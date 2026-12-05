@@ -19,6 +19,7 @@
 | 04 | `04_WorkPortal_Design.md` | 工作门户详细设计（1 通用 + N 业务、会话、工作空间、智能助理、资产库、工作台） | 待讨论 |
 | 05 | `05_AI_Worker_Collaboration.md` | 智能员工与跨岗位协同设计（触发、执行身份、人机交接与闭环） | 待讨论 |
 | 06 | `06_Roadmap_and_MVP.md` | 分阶段落地路线、首批标杆场景与 MVP 验收边界 | 待讨论 |
+| 07 | [07_User_Management_and_Resource_Sharing.md](07_User_Management_and_Resource_Sharing.md) | 一期用户管理、角色与用户分组分离、单一资源池与全资源共享分配规则 | 已完成 |
 | — | [Admin_Governance_Research.md](Admin_Governance_Research.md) | 参考源码与市场产品调研、逐功能对照、独立管理后台原型复审 | 已完成本轮 |
 
 > 注：上述文档清单会随讨论进程按需合并、拆分或调整，仅在进入对应主题讨论后创建并持续迭代。
@@ -32,3 +33,4 @@
 | 2026-11-30 | 重构管理后台导航与 16 页详细设计 | 取消顶栏切分，采用单左侧栏常驻「4 大组 × 每组 4 页 = 16 页」（运行与监管 / 业务与能力 / 组织与空间 / 平台与扩展底座）；确立模型服务合一、连接器与凭据合一、共享空间治理、离职全资产交接及 Token 异常熔断与外部写操作护栏规则。 | [03_Admin_and_Governance_Design.md](03_Admin_and_Governance_Design.md) |
 | 2026-11-30 | 独立管理后台原型 | 基于本仓库参考项目和市场产品调研，从头建立多层交互原型；主入口下提供对象详情、执行证据、版本差异、权限与审计联查。 | [调研与复审](Admin_Governance_Research.md) · [原型](../prototypes/admin-governance/README.md) |
 | 2026-12-01 | 确立功能轨道与资产轨道双轨分离及动态维度 Agent 机制 | 统一命名为「代码功能包（Plugin / Bundle，功能轨道，承载工作台、连接器驱动、能力扩展引擎）」与「业务资产包（Package，资产轨道，承载能力服务实例与 Agent 实例）」；Agent 实例 YAML 维度不固定写死，随已安装的能力扩展动态生长；整包导入自动还原包内引用，现场环境依赖通过抽象插槽勾选绑定。 | [02_Plugin_Bundle_and_Package_Design.md](02_Plugin_Bundle_and_Package_Design.md) |
+| 2026-12-05 | 确立一期用户管理与资源共享分配极简方案 | 角色（单选，实时决定管理后台功能权限）与用户分组（多选，资源页单向配置批量使用权限，内置`全员`组）解耦；管理后台与工作门户双端视角分离，不拆分个人/组织两套表结构，不做多版本/多状态（保存即生效）；一期取消对外分配`编辑权`，采用唯一归属人独占编辑 + 后台「变更归属人」实现多管理员交接；Agent 仅分配使用权且运行时嵌套依赖取当前用户权限交集，技能支持使用权与复制权，门户个人模型仅限本人自用且后台禁转分配。 | [07_User_Management_and_Resource_Sharing.md](07_User_Management_and_Resource_Sharing.md) |

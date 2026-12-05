@@ -1,6 +1,6 @@
 # 项目记忆
 
-更新日期：2026-12-02。
+更新日期：2026-12-05。
 
 开始项目工作时，读取 [产品概述](PRD/EnterpriseAI_Platform_Overview.md) 和 [平台 PRD](PRD/EnterpriseAI_Platform_PRD.md)，再查阅对应阶段的需求文档。本文件维护项目摘要、文档分工和协作规则。
 
@@ -16,6 +16,7 @@
 | [EnterpriseAI.md](EnterpriseAI/EnterpriseAI.md) | 面向领导的转型讨论稿，记录客户与场景、产品与交付形态、团队工作方式及竞品对照。 |
 | 前端原型 | 页面布局、导航位置、视觉样式和响应式呈现。UI 设计排版直接在前端原型中调整。 |
 | [独立治理原型](prototypes/admin-governance/README.md) 与 [治理调研](docs/Admin_Governance_Research.md) | 参考仓库、市场产品对照及按四组 16 页展开的后台治理多层交互。独立演示使用单独的浏览器模拟数据。 |
+| [一期用户管理与资源分配设计](docs/07_User_Management_and_Resource_Sharing.md) | 基于 DSH 的一期极简权限与共享规则（角色与用户分组分离、单一资源池、唯一归属人独占编辑、无版本即刻生效）。 |
 
 ## 项目定位
 
