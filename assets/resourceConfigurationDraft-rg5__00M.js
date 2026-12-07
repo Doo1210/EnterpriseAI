@@ -1,0 +1,1 @@
+function o(e){try{const t=localStorage.getItem(e);if(!t)return;const r=JSON.parse(t);if(typeof r?.revision=="string"&&r.fields&&typeof r.fields=="object")return r}catch{return}}function a(e,t){try{return t?localStorage.setItem(e,JSON.stringify(t)):localStorage.removeItem(e),!0}catch{return!1}}export{o as r,a as s};
