@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import DetailBreadcrumbs from '@/components/DetailBreadcrumbs.vue'
+import FilterTabs from '@/components/FilterTabs.vue'
 import { computed, ref } from 'vue'
 import { useRoute, useRouter, type RouteLocationRaw } from 'vue-router'
 import { ElDrawer } from 'element-plus'
@@ -107,13 +109,12 @@ function statusTone(status: string) {
               <el-button :type="canReviewAssets ? 'default' : 'primary'" @click="showDependencies">查看依赖</el-button>
             </div>
             <div class="overview-filters">
-              <el-select :model-value="period" aria-label="统计时间" class="period-filter" @update:model-value="filterBy('period', $event)">
-                <el-option v-for="item in periods" :key="item.value" :value="item.value" :label="item.label" />
-              </el-select>
-              <el-select :model-value="departmentId" :empty-values="[null, undefined]" aria-label="统计部门" class="department-filter" @update:model-value="filterBy('department', $event)">
-                <el-option value="" label="全部部门" />
-                <el-option v-for="item in organization.departments" :key="item.id" :value="item.id" :label="item.name" />
-              </el-select>
+              <FilterTabs :model-value="period" label="统计时间"
+                :options="periods"
+                @update:model-value="filterBy('period', $event)" />
+              <FilterTabs :model-value="departmentId" label="统计部门"
+                :options="[{ value: '', label: '全部部门' }, ...organization.departments.map(item => ({ value: item.id, label: item.name }))]"
+                @update:model-value="filterBy('department', $event)" />
               <el-button :icon="RefreshCw" @click="overview.refresh">刷新</el-button>
             </div>
             <div class="metric-grid" role="group" aria-label="活动指标">
@@ -233,15 +234,17 @@ function statusTone(status: string) {
 
       <ElDrawer v-model="drawerOpen" :title="currentRecord ? '记录详情' : (currentMetric?.label ?? '') + '明细'"
         size="min(580px, 100vw)" append-to-body destroy-on-close>
+        <template v-if="currentRecord && currentMetric" #header="{ titleId }">
+          <DetailBreadcrumbs :parent="{ label: currentMetric.label + '明细', to: metricLocation(currentMetric.id) }"
+            :title="currentRecord.title" :title-id="titleId" heading="h2" />
+        </template>
         <template v-if="currentMetric">
           <template v-if="currentRecord">
-            <RouterLink class="text-link back-to-metric" :to="metricLocation(currentMetric.id)">返回{{ currentMetric.label }}明细</RouterLink>
-            <h2 class="record-title">{{ currentRecord.title }}</h2>
             <p class="record-subtitle">{{ currentRecord.subtitle }}</p>
             <dl class="record-facts">
               <div v-for="fact in currentRecord.facts" :key="fact.label"><dt>{{ fact.label }}</dt><dd>{{ fact.value }}</dd></div>
             </dl>
-            <div v-if="currentRecord.related?.length" class="issue-related"><h3>受影响的启用能力</h3><RouterLink v-for="item in currentRecord.related" :key="item.id" :to="item.to">{{ item.title }}</RouterLink></div>
+            <div v-if="currentRecord.related?.length" class="issue-related"><h3>受影响的启用能力</h3><template v-for="item in currentRecord.related" :key="item.id"><RouterLink v-if="organization.canViewCapabilities" :to="item.to">{{ item.title }}</RouterLink><span v-else>{{ item.title }}</span></template></div>
             <RouterLink v-if="currentRecord.to" class="el-button" :to="currentRecord.to">{{ currentMetric.id === 'issues' ? '查看依赖详情' : '查看管理对象' }}</RouterLink>
           </template>
           <template v-else>
@@ -286,8 +289,6 @@ function statusTone(status: string) {
 .overview-actions .el-button > span { display: inline-flex; align-items: center; gap: 6px; }
 .overview-actions .el-button, .overview-filters .el-button { margin: 0; }
 .overview-filters { margin-bottom: 12px; }
-.period-filter { width: 119px; }
-.department-filter { width: 146px; }
 .metric-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .metric-link {
   display: grid; gap: 5px; align-content: start; min-width: 0; padding: 10px 12px;
@@ -313,7 +314,6 @@ function statusTone(status: string) {
 .count-badge { min-width: 20px; padding: 2px 6px; border-radius: var(--radius-pill); background: var(--surface-muted); color: var(--muted); font-size: 12px; text-align: center; }
 .current-attention .count-badge { background: var(--warning-fill); color: var(--warning-text); }
 .trend-toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
-.trend-toolbar .page-segments { background: var(--surface); }
 .trend-total { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
 .trend-chart { position: relative; display: flex; align-items: stretch; gap: 8px; height: clamp(150px, 17cqi, 225px); margin: 16px 0; }
 .chart-grid { position: absolute; inset: 21px 0 22px; display: flex; flex-direction: column; justify-content: space-between; pointer-events: none; }
@@ -364,7 +364,6 @@ function statusTone(status: string) {
 .metric-detail-row small { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
 .detail-value { display: inline-flex; align-items: center; flex: none; gap: 6px; font-size: 13px; white-space: nowrap; }
 a.metric-detail-row:hover { color: var(--accent); }
-.record-title { margin: 20px 0 8px; font-size: 19px; font-weight: 650; }
 .record-facts { display: grid; gap: 0; margin: 18px 0; }
 .record-facts div { display: grid; grid-template-columns: 90px minmax(0, 1fr); gap: 10px; padding: 12px 0; border-bottom: 1px solid var(--line); font-size: 13px; line-height: 1.7; }
 .record-facts dt { color: var(--muted); }
@@ -374,9 +373,6 @@ a.metric-detail-row:hover { color: var(--accent); }
 }
 @container (max-width: 440px) {
   .overview-filters { gap: 6px; }
-  .overview-filters :deep(.el-select__wrapper) { gap: 4px; padding-inline: 7px; }
-  .period-filter { width: 98px; }
-  .department-filter { width: 110px; }
   .overview-filters .el-button { padding-inline: 8px; }
   .attention-list a { grid-template-columns: auto minmax(0, 1fr); }
   .attention-list :deep(.el-tag) { grid-column: 2; }

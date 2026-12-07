@@ -1,9 +1,10 @@
 <script setup lang="ts">
+import FilterTabs from '@/components/FilterTabs.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { ArrowLeft, ArrowUpRight, ChevronRight, Search, Zap } from 'lucide-vue-next'
+import { ArrowUpRight, ChevronRight, Search, Zap } from 'lucide-vue-next'
 import { useOrganizationAdminStore } from '@/stores/organizationAdmin'
 import { usePlatformStore } from '@/stores/platform'
 import { usagePeriods } from '@/stores/adminUsage'
@@ -110,11 +111,9 @@ function restoreDependency() {
 </script>
 
 <template>
-  <section class="page page-surface page-with-control-inset" :aria-label="selectedId ? '任务运行详情' : '运行监管'">
-    <PageHeader v-if="selectedId" :title="selected?.title ?? '任务运行详情'">
-      <template #back>
-        <RouterLink class="run-link back-link" :to="locationFor()"><ArrowLeft :size="16" aria-hidden="true" />返回运行监管</RouterLink>
-      </template>
+  <section class="page page-surface page-with-control-inset" :class="{ 'list-page': !selectedId }" :aria-label="selectedId ? '任务运行详情' : '运行监管'">
+    <PageHeader v-if="selectedId" :title="selected?.title ?? '任务运行详情'"
+      :parent="{ label: 'AI 员工运行', to: locationFor() }">
       <template v-if="canRecoverConnection" #actions>
         <el-button :icon="Zap" type="primary" @click="restoreDependency">模拟恢复连接</el-button>
       </template>
@@ -184,16 +183,18 @@ function restoreDependency() {
         <div class="page-toolbar page-tab-toolbar run-filters">
           <div class="page-toolbar-filters">
             <el-input :model-value="queryValue('q')" :prefix-icon="Search" clearable aria-label="搜索运行任务" placeholder="搜索任务编号、记录编号或员工" @update:model-value="updateFilter('q', $event)" />
-            <el-select :model-value="queryValue('period')" placeholder="全部时间" aria-label="任务时间" clearable @update:model-value="updateFilter('period', $event ?? '')"><el-option v-for="item in usagePeriods" :key="item.value" :label="item.label" :value="item.value" /></el-select>
-            <el-select :model-value="queryValue('employee')" popper-class="filter-options" aria-label="AI 员工" placeholder="全部员工" clearable @update:model-value="updateFilter('employee', $event ?? '')">
-              <el-option v-for="id in employees" :key="id" :label="employeeNames.get(id) ?? id" :value="id" />
-            </el-select>
-            <el-select :model-value="queryValue('origin')" popper-class="filter-options" aria-label="发起方式" placeholder="全部发起方式" clearable @update:model-value="updateFilter('origin', $event ?? '')">
-              <el-option v-for="origin in origins" :key="origin" :label="origin" :value="origin" />
-            </el-select>
-            <el-select :model-value="queryValue('status')" popper-class="filter-options" aria-label="任务状态" placeholder="全部状态" clearable @update:model-value="updateFilter('status', $event ?? '')">
-              <el-option v-for="(label, status) in scenarioStatusLabels" :key="status" :label="label" :value="status" />
-            </el-select>
+            <FilterTabs :model-value="queryValue('period')" label="任务时间"
+              :options="[{ value: '', label: '全部时间' }, ...usagePeriods]"
+              @update:model-value="updateFilter('period', $event)" />
+            <FilterTabs :model-value="queryValue('employee')" label="AI 员工"
+              :options="[{ value: '', label: '全部员工' }, ...employees.map(value => ({ value, label: employeeNames.get(value) ?? value }))]"
+              @update:model-value="updateFilter('employee', $event)" />
+            <FilterTabs :model-value="queryValue('origin')" label="发起方式"
+              :options="[{ value: '', label: '全部发起方式' }, ...origins.map(value => ({ value, label: value }))]"
+              @update:model-value="updateFilter('origin', $event)" />
+            <FilterTabs :model-value="queryValue('status')" label="任务状态"
+              :options="[{ value: '', label: '全部状态' }, ...Object.entries(scenarioStatusLabels).map(([value, label]) => ({ value, label }))]"
+              @update:model-value="updateFilter('status', $event)" />
             <el-tag v-if="queryValue('connection')" effect="plain" closable @close="updateFilter('connection', '')">{{ connections.get(queryValue('connection'))?.name ?? '连接不可用' }}</el-tag>
           </div>
           <div class="page-toolbar-controls">
@@ -210,9 +211,9 @@ function restoreDependency() {
         <div class="panel"><dt>执行记录</dt><dd>{{ stats.attempts }}</dd></div>
       </dl>
 
-      <section class="page-body" aria-label="任务运行列表">
+      <section class="page-body list-scroll" aria-label="任务运行列表">
         <template v-if="visibleTasks.length">
-          <div class="run-columns run-labels" aria-hidden="true"><span>业务记录</span><span>AI 员工</span><span>发起方式</span><span>任务状态</span><span>最近更新</span><span></span></div>
+          <div class="run-columns run-labels list-head" aria-hidden="true"><span>业务记录</span><span>AI 员工</span><span>发起方式</span><span>任务状态</span><span>最近更新</span><span></span></div>
           <ul class="run-list">
             <li v-for="task in visibleTasks" :key="task.id">
               <RouterLink class="run-columns run-row" :to="locationFor(task.id)">
@@ -235,14 +236,12 @@ function restoreDependency() {
 <style scoped>
 .run-link { display: inline-flex; align-items: center; gap: 5px; color: var(--accent); overflow-wrap: anywhere; }
 .run-link:hover { text-decoration: underline; }
-.back-link { font-size: 13px; }
 .runtime-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 0; }
 .runtime-stats > div { display: flex; flex-direction: column; gap: 7px; padding: 14px 16px; }
 .runtime-stats dt { color: var(--muted); font-size: 13px; }
 .runtime-stats dd { margin: 0; color: var(--text); font-size: 24px; font-weight: 680; font-variant-numeric: tabular-nums; }
 .runtime-stats .stat-issue { color: #a83232; }
 .run-filters .el-input { width: min(100%, 204px); }
-.run-filters .el-select { width: 112px; }
 .run-filters .el-tag { max-width: 100%; height: auto; min-height: 24px; white-space: normal; overflow-wrap: anywhere; }
 .run-filters .run-link, .run-filter-count { font-size: 12px; }
 .run-filter-count { white-space: nowrap; }

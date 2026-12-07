@@ -3,20 +3,23 @@ import { computed, defineAsyncComponent, nextTick, ref, shallowRef, watch } from
 import { useRoute, useRouter } from 'vue-router'
 import { Download, Search, Upload } from '@element-plus/icons-vue'
 import {
-  ClipboardCheck, CodeXml, Download as DownloadIcon, Eye, FileBox, FileImage, FileSpreadsheet, FileText,
-  Folder, FolderInput, FolderOpen, FolderPlus, Pencil, Trash2, UsersRound, X,
+  ChevronRight, ClipboardCheck, Download as DownloadIcon, Eye, FileBox, FileImage, FileSpreadsheet, FileText,
+  Folder, FolderInput, FolderOpen, FolderPlus, Pencil, Trash2, X,
 } from 'lucide-vue-next'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElTooltip } from 'element-plus'
+import ConversationMarkdown from '@/components/ConversationMarkdown.vue'
 import EtReviewFindings from '@/components/EtReviewFindings.vue'
 import SharedWorkspaceCards from '@/components/SharedWorkspaceCards.vue'
 import SharedWorkspaceMembersDialog from '@/components/SharedWorkspaceMembersDialog.vue'
-import { downloadEtReviewMaterials, reviewDrawingName, type EtReviewVersion } from '@/components/etReviewDrawing'
+import WorkspaceDialog from '@/components/WorkspaceDialog.vue'
+import {
+  downloadEtReviewDrawing, downloadEtReviewMaterials, etReviewMaterialsSize, reviewDrawingName, reviewDrawingSource, type EtReviewVersion,
+} from '@/components/etReviewDrawing'
 import { useEtDrawingReviewStore } from '@/stores/etDrawingReview'
 import { makeId, nowIso, usePlatformStore, type WorkspaceFile, type WorkspaceFolder } from '@/stores/platform'
 import { etWorkspaceId, isEtWorkspaceSystemFolder, useSharedWorkspacesStore, type SharedWorkspace, type SharedWorkspaceFile } from '@/stores/sharedWorkspaces'
 import { scenarioStatusLabels, useScenarioTaskStore } from '@/stores/scenarioTasks'
-import { CODING_WORKBENCH_ID } from '@/stores/workbenchScenarios'
-import { fileCenterName, personalFilesName, sharedSpacesName, workspaceDirectoryQuery, workspacePath } from '@/workspaceDirectory'
+import { personalFilesName, sharedSpacesName, workspaceName, workspacePath } from '@/workspaceDirectory'
 import { isWorkspaceTextFileName, workspaceTextFileAccept } from '@/workspaceTextFiles'
 
 const EtSharedDrawingPreview = defineAsyncComponent(() => import('@/components/EtSharedDrawingPreview.vue'))
@@ -29,9 +32,9 @@ const workspaceUserId = platform.currentUser.id
 const route = useRoute()
 const router = useRouter()
 const sharedGroups = [
-  { id: 'all', name: '全部空间' },
-  { id: 'created', name: '我创建的空间' },
-  { id: 'joined', name: '我加入的空间' },
+  { id: 'all', name: '全部' },
+  { id: 'created', name: '我创建的' },
+  { id: 'joined', name: '我加入的' },
 ] as const
 type SharedGroup = typeof sharedGroups[number]['id']
 const drawingVersions: EtReviewVersion[] = ['V1', 'V2']
@@ -60,6 +63,12 @@ const unavailableSpace = computed(() => sharedScope.value
   && ((selectedSpace.value !== undefined && !currentSpace.value)
     || (folderQuery.value !== undefined && !currentFolder.value)))
 const canEditDirectory = computed(() => !sharedScope.value || (!!currentSpace.value && !unavailableSpace.value && shared.canEdit(currentSpace.value.id)))
+const currentSpacePermission = computed(() => currentSpace.value && spacePermissionLabel(currentSpace.value.id))
+
+function spacePermissionLabel(spaceId: string, isOwner = shared.canManage(spaceId)) {
+  return isOwner ? '可管理' : shared.canEdit(spaceId) ? '可编辑' : '可查看'
+}
+
 const sharedTasks = computed(() => isEtSpaceOpen.value ? scenarioTasks.tasksForObject('et-review', etWorkspaceId) : [])
 type EntryIcon = WorkspaceFile['type'] | 'folder' | 'drawing' | 'task'
 type EntryKind = 'file' | 'folder'
@@ -67,10 +76,8 @@ type Entry = {
   id: string
   name: string
   icon: EntryIcon
-  type: string
   date?: string
   size?: number
-  source?: string
   subtitle?: string
   editableKind?: EntryKind
   open: () => void
@@ -84,6 +91,7 @@ const entryActions = [
 ] as const
 type EntryAction = (typeof entryActions)[number]
 const entryMutation = shallowRef<{ action: EntryAction; entry: EditableEntry }>()
+const entryKindLabel = computed(() => entryMutation.value?.entry.editableKind === 'folder' ? '文件夹' : '文件')
 const entryDialogOpen = computed({
   get: () => !!entryMutation.value,
   set: (open: boolean) => { if (!open) entryMutation.value = undefined },
@@ -123,7 +131,10 @@ const uploading = ref(false)
 type SpaceCardAction = 'rename' | 'members' | 'delete' | 'leave'
 const spaceAction = shallowRef<{ kind: 'create' } | { kind: SpaceCardAction; spaceId: string }>()
 const spaceActionTitles = {
-  create: '新建共享空间', rename: '重命名空间', delete: '删除空间', leave: '退出空间',
+  create: '新建共享空间', rename: '重命名共享空间', delete: '删除共享空间', leave: '退出共享空间',
+}
+const spaceSubmitLabels = {
+  create: '创建空间', rename: '保存', delete: '删除空间', leave: '退出空间',
 }
 const actionSpace = computed(() => {
   const action = spaceAction.value
@@ -155,18 +166,19 @@ const folderError = ref('')
 const personalPreview = computed(() => !sharedScope.value ? platform.myFiles.find(file => file.id === previewId.value) : undefined)
 const preview = computed(() => sharedScope.value
   ? currentSpace.value?.files.find(file => file.id === previewId.value) : personalPreview.value)
+const previewContext = computed(() => {
+  const file = preview.value
+  if (file) return [typeLabels[file.type], displaySize(file.size), personalPreview.value ? sourceLabels[personalPreview.value.source] : '共享文件'].join(' · ')
+})
+const sharedPreviewContext = computed(() => {
+  if (drawingPreview.value) return [etWorkspaceId, drawingPreview.value.version].join(' · ')
+  const checklist = checklistPreview.value
+  if (checklist) return [etWorkspaceId, checklist.version, checklist.scope, checklist.authorName + '确认', modifiedDate.format(new Date(checklist.confirmedAt))].join(' · ')
+})
 const foldersById = computed(() => new Map((sharedScope.value ? currentSpace.value?.folders ?? [] : platform.myFolders)
   .map(folder => [folder.id, folder])))
 const currentFolder = computed(() => typeof folderQuery.value === 'string' ? foldersById.value.get(folderQuery.value) : undefined)
 const currentFolderId = computed(() => currentFolder.value?.id)
-const codingLocation = computed(() => {
-  if (isSharedList.value || unavailableSpace.value || (folderQuery.value !== undefined && !currentFolderId.value)
-    || !platform.visibleWorkbenches.some(workbench => workbench.id === CODING_WORKBENCH_ID)) return
-  return {
-    name: 'workbench', params: { id: CODING_WORKBENCH_ID },
-    query: workspaceDirectoryQuery({ spaceId: currentSpace.value?.id, folderId: currentFolderId.value }),
-  }
-})
 function folderPath(folderId?: string) {
   const parents: FolderEntry[] = []
   const visited = new Set<string>()
@@ -177,6 +189,8 @@ function folderPath(folderId?: string) {
   return parents.reverse()
 }
 const breadcrumbs = computed(() => folderPath(currentFolderId.value))
+const directoryRootName = computed(() => currentSpace.value?.name ?? personalFilesName)
+const directoryPath = computed(() => [directoryRootName.value, ...breadcrumbs.value.map(folder => folder.name)].join(' / '))
 const moveDirectories = computed(() => {
   const entry = entryMutation.value?.entry
   if (entryMutation.value?.action.id !== 'move' || !entry) return []
@@ -202,7 +216,7 @@ function folderEntries(folders: FolderEntry[]): Entry[] {
     .filter(folder => folder.parentId === currentFolderId.value)
     .sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'))
     .map(folder => ({
-      id: folder.id, name: folder.name, icon: 'folder', type: '文件夹', date: folder.updatedAt,
+      id: folder.id, name: folder.name, icon: 'folder', date: folder.updatedAt,
       editableKind: currentSpace.value && isEtWorkspaceSystemFolder(currentSpace.value.id, folder.id) ? undefined : 'folder',
       open: () => openFolder(folder.id),
     }))
@@ -213,23 +227,24 @@ const personalEntries = computed<Entry[]>(() => {
   return [
     ...folderEntries(platform.myFolders),
     ...files.map(file => ({
-      id: file.id, name: file.name, icon: file.type, type: typeLabels[file.type], date: file.updatedAt,
+      id: file.id, name: file.name, icon: file.type, date: file.updatedAt,
       editableKind: 'file' as const,
-      size: file.size, source: sourceLabels[file.source], open: () => showFile(file),
+      size: file.size, open: () => showFile(file),
     })),
   ]
 })
 
 const etReferenceFiles = computed<Entry[]>(() => [
   ...drawingVersions.map(version => ({
-    id: version, name: reviewDrawingName(version), icon: 'drawing' as const, type: 'DXF 图纸',
+    id: version, name: reviewDrawingName(version), icon: 'drawing' as const,
     date: version === 'V2' ? etReview.release?.publishedAt : undefined,
-    source: version === 'V2' ? etReview.release ? '已发布' : '待发布' : '初始版本',
+    size: new Blob([reviewDrawingSource(version)]).size,
+    subtitle: version === 'V2' ? etReview.release ? '已发布' : '待发布' : '初始版本',
     open: () => openSharedDrawing(version),
     action: { label: '打开', icon: FolderOpen },
   })),
   {
-    id: 'materials', name: '材料清单 V1.csv', icon: 'sheet', type: 'CSV 表格', source: '共享资料',
+    id: 'materials', name: '材料清单 V1.csv', icon: 'sheet', size: etReviewMaterialsSize,
     open: downloadEtReviewMaterials, action: { label: '下载', icon: DownloadIcon },
   },
 ])
@@ -240,15 +255,15 @@ function sampleEntriesIn(folderId?: string): Entry[] {
     case 'files': return etReferenceFiles.value
     case 'checklists':
       return etReview.confirmed.map(item => ({
-        id: item.id, name: '出图检查清单 · ' + item.version, icon: 'document', type: '评审清单',
-        date: item.confirmedAt, source: item.authorName, subtitle: item.scope,
+        id: item.id, name: '出图检查清单 · ' + item.version, icon: 'document',
+        date: item.confirmedAt, subtitle: item.scope,
         open: () => { checklistId.value = item.id },
         action: { label: '预览', icon: Eye },
       }))
     case 'deliveries':
       return sharedTasks.value.map(task => ({
-        id: task.id, name: task.title + ' · ' + task.objectVersion, icon: 'task', type: 'AI 员工任务',
-        date: task.writtenAt ?? task.updatedAt, source: task.writtenAt ? '已写回' : scenarioStatusLabels[task.status],
+        id: task.id, name: task.title + ' · ' + task.objectVersion, icon: 'task',
+        date: task.writtenAt ?? task.updatedAt, subtitle: task.writtenAt ? '已写回' : scenarioStatusLabels[task.status],
         open: () => { void router.push({ name: 'scenario-task', params: { taskId: task.id } }) },
         action: { label: '查看', icon: Eye },
       }))
@@ -264,9 +279,8 @@ const sharedEntries = computed<Entry[]>(() => {
     ...folderEntries(space.folders),
     ...etSampleEntries.value,
     ...space.files.filter(file => file.folderId === currentFolderId.value).map(file => ({
-      id: file.id, name: file.name, icon: file.type, type: typeLabels[file.type], date: file.updatedAt,
-      editableKind: 'file' as const,
-      size: file.size, source: platform.users.find(user => user.id === file.uploadedById)?.name ?? '共享上传',
+      id: file.id, name: file.name, icon: file.type, date: file.updatedAt,
+      editableKind: 'file' as const, size: file.size,
       open: () => showFile(file),
     })),
   ]
@@ -287,7 +301,7 @@ const sharedCards = computed(() => {
       return {
         id: space.id, name: space.name, updatedAt, isOwner,
         ownerName: platform.users.find(user => user.id === space.creatorId)?.name ?? '未知成员',
-        permission: isOwner ? '可管理' : shared.canEdit(space.id) ? '可编辑' : '可查看',
+        permission: spacePermissionLabel(space.id, isOwner),
         collaboratorCount: platform.users.filter(user => shared.canAccess(space.id, user.id)).length,
         fileCount: space.files.length + (isEt ? etReferenceFiles.value.length + etReview.confirmed.length : 0),
         to: spaceLocation(space.id),
@@ -330,7 +344,9 @@ watch([sharedScope, currentFolderId, activeSharedGroup, selectedSpace, () => cur
 }, { immediate: true })
 
 watch(canEditDirectory, allowed => {
-  if (!allowed) entryMutation.value = undefined
+  if (allowed) return
+  folderDialog.value = false
+  entryMutation.value = undefined
 })
 
 watch(address, (element, _, onCleanup) => {
@@ -624,50 +640,28 @@ function displaySize(bytes: number) {
 </script>
 
 <template>
-  <section class="page-surface page-with-control-inset workspace-page" aria-labelledby="workspace-title">
+  <section class="page-surface page-with-control-inset list-page workspace-page" aria-labelledby="workspace-title">
     <header class="page-controls workspace-toolbar" :class="{ 'is-searching': compactSearchOpen }">
       <div class="page-title-row">
-        <h1 id="workspace-title">{{ fileCenterName }}</h1>
+        <h1 id="workspace-title">{{ workspaceName }}</h1>
       </div>
-      <nav class="page-tabs" :aria-label="`${fileCenterName}页签`">
-        <RouterLink :to="sharedScope ? workspacePath : route.fullPath" custom v-slot="{ href, navigate }">
-          <a class="page-tab" :href="href" :aria-current="!sharedScope ? 'page' : undefined" @click="navigate">
-            <FolderOpen :size="16" aria-hidden="true" />{{ personalFilesName }}
-          </a>
-        </RouterLink>
-        <RouterLink :to="sharedScope ? route.fullPath : sharedLocation" custom v-slot="{ href, navigate }">
-          <a class="page-tab" :href="href" :aria-current="sharedScope ? 'page' : undefined" @click="navigate">
-            <UsersRound :size="16" aria-hidden="true" />{{ sharedSpacesName }}
-            <small class="shared-tab-count">{{ shared.workspaces.length }}</small>
-          </a>
-        </RouterLink>
-      </nav>
-      <div class="workspace-directory-toolbar page-tab-toolbar">
-        <el-select v-if="isSharedList" :model-value="activeSharedGroup" class="filter-field filter-select shared-scope-filter"
-          aria-label="参与方式" popper-class="filter-options" @update:model-value="selectSharedGroup">
+      <div class="page-tab-toolbar workspace-directory-toolbar">
+        <nav class="page-segments" :aria-label="`${workspaceName}页签`">
+          <RouterLink :to="sharedScope ? workspacePath : route.fullPath" custom v-slot="{ href, navigate }">
+            <a class="page-segment" :href="href" :aria-current="!sharedScope ? 'page' : undefined" @click="navigate">
+              {{ personalFilesName }}
+            </a>
+          </RouterLink>
+          <RouterLink :to="sharedScope ? route.fullPath : sharedLocation" custom v-slot="{ href, navigate }">
+            <a class="page-segment" :href="href" :aria-current="sharedScope ? 'page' : undefined" @click="navigate">
+              {{ sharedSpacesName }}
+            </a>
+          </RouterLink>
+        </nav>
+        <el-select v-if="isSharedList" class="shared-scope-filter filter-field" :model-value="activeSharedGroup" aria-label="空间范围"
+          @update:model-value="selectSharedGroup">
           <el-option v-for="group in sharedGroups" :key="group.id" :value="group.id" :label="group.name" />
         </el-select>
-        <nav v-else class="folder-address" aria-label="当前文件目录">
-          <div ref="address" class="folder-path">
-            <template v-if="sharedScope">
-              <RouterLink :to="sharedLocation" class="crumb" aria-current-value="false">{{ sharedSpacesName }}</RouterLink>
-              <template v-if="currentSpace">
-                <span class="crumb-separator" aria-hidden="true">/</span>
-                <button v-if="currentFolder" type="button" class="crumb" :title="currentSpace.name" @click="openFolder()">{{ currentSpace.name }}</button>
-                <span v-else class="crumb current-crumb" :title="currentSpace.name" aria-current="location">{{ currentSpace.name }}</span>
-              </template>
-            </template>
-            <template v-else>
-              <button v-if="currentFolder" type="button" class="crumb" @click="openFolder()">{{ personalFilesName }}</button>
-              <span v-else class="crumb current-crumb" aria-current="location">{{ personalFilesName }}</span>
-            </template>
-            <template v-for="(folder, index) in breadcrumbs" :key="folder.id">
-              <span class="crumb-separator" aria-hidden="true">/</span>
-              <span v-if="index === breadcrumbs.length - 1" class="crumb current-crumb" :title="folder.name" aria-current="location">{{ folder.name }}</span>
-              <button v-else type="button" class="crumb" :title="folder.name" @click="openFolder(folder.id)">{{ folder.name }}</button>
-            </template>
-          </div>
-        </nav>
         <el-input ref="searchInput" class="directory-search filter-field" v-model="search" :prefix-icon="Search"
           :placeholder="isSharedList ? '搜索共享空间' : '搜索当前目录'"
           :aria-label="isSharedList ? '搜索共享空间' : '搜索当前目录'"
@@ -680,27 +674,49 @@ function displaySize(bytes: number) {
           <component :is="compactSearchOpen ? X : Search" :size="16" aria-hidden="true" />
         </button>
         <div class="page-toolbar-controls workspace-actions">
-          <RouterLink v-if="codingLocation" :to="codingLocation" class="el-button workspace-coding-link" aria-label="在 Coding 打开" title="在 Coding 打开">
-            <CodeXml :size="16" aria-hidden="true" /><span>在 Coding 打开</span>
-          </RouterLink>
-          <el-button v-if="isSharedList" type="primary" :icon="FolderPlus" @click="newSpace">{{ spaceActionTitles.create }}</el-button>
-          <template v-else-if="canEditDirectory">
-            <el-button :icon="FolderPlus" @click="newFolder">新建文件夹</el-button>
-            <el-button :icon="Upload" :loading="uploading" @click="fileInput?.click()">上传文件</el-button>
-            <input ref="fileInput" type="file" multiple hidden
+          <el-button v-if="isSharedList" :icon="FolderPlus" @click="newSpace">{{ spaceActionTitles.create }}</el-button>
+          <template v-else-if="canEditDirectory || (currentSpace && !unavailableSpace)">
+            <ElTooltip :disabled="canEditDirectory" :trigger="['hover', 'focus']" placement="top" content="新建文件夹需要编辑权限">
+              <el-button :icon="FolderPlus" :aria-disabled="!canEditDirectory || undefined" @click="newFolder">新建文件夹</el-button>
+            </ElTooltip>
+            <ElTooltip :disabled="canEditDirectory" :trigger="['hover', 'focus']" placement="top" content="上传文件需要编辑权限">
+              <el-button :icon="Upload" :loading="uploading" :aria-disabled="!canEditDirectory || undefined"
+                @click="canEditDirectory && fileInput?.click()">上传文件</el-button>
+            </ElTooltip>
+            <input v-if="canEditDirectory" ref="fileInput" type="file" multiple hidden
               :accept="`image/*,.xlsx,.xls,.ods,.pdf,.doc,.docx,.ppt,.pptx,.dxf,${workspaceTextFileAccept}`" @change="upload" />
           </template>
-          <span v-else-if="currentSpace && !unavailableSpace" class="workspace-permission">查看权限</span>
         </div>
       </div>
     </header>
 
-    <SharedWorkspaceCards v-if="isSharedList && filteredCards.length" :cards="filteredCards" @action="openSpaceAction" />
-    <div v-else-if="!isSharedList && filteredEntries.length" class="workspace-directory" :aria-label="sharedScope ? '共享目录' : '个人文件'">
-      <div class="file-table" :class="{ 'shared-files': sharedScope }">
-        <div class="file-row file-head" aria-hidden="true">
-          <span>名称</span><span class="file-date">修改日期</span><span class="file-type">类型</span>
-          <span v-if="!sharedScope" class="file-size">大小</span><span class="file-source">{{ sharedScope ? '共享信息' : '来源' }}</span><span class="file-actions">操作</span>
+    <nav v-if="sharedScope ? !isSharedList : currentFolder" class="folder-address" aria-label="当前文件目录">
+      <div ref="address" class="directory-path">
+        <template v-if="sharedScope">
+          <RouterLink :to="sharedLocation" class="directory-path-item">{{ sharedSpacesName }}</RouterLink>
+          <template v-if="currentSpace">
+            <ChevronRight class="directory-path-separator" :size="13" aria-hidden="true" />
+            <span class="directory-space">
+              <button v-if="currentFolder" type="button" class="directory-path-item" :title="currentSpace.name" @click="openFolder()">{{ currentSpace.name }}</button>
+              <span v-else class="directory-path-item directory-path-current" :title="currentSpace.name" aria-current="location">{{ currentSpace.name }}</span>
+              <span class="workspace-permission-badge" title="我的权限">{{ currentSpacePermission }}</span>
+            </span>
+          </template>
+        </template>
+        <button v-else type="button" class="directory-path-item" @click="openFolder()">{{ personalFilesName }}</button>
+        <template v-for="(folder, index) in breadcrumbs" :key="folder.id">
+          <ChevronRight class="directory-path-separator" :size="13" aria-hidden="true" />
+          <span v-if="index === breadcrumbs.length - 1" class="directory-path-item directory-path-current" :title="folder.name" aria-current="location">{{ folder.name }}</span>
+          <button v-else type="button" class="directory-path-item" :title="folder.name" @click="openFolder(folder.id)">{{ folder.name }}</button>
+        </template>
+      </div>
+    </nav>
+
+    <SharedWorkspaceCards v-if="isSharedList && filteredCards.length" class="list-scroll" :cards="filteredCards" @action="openSpaceAction" />
+    <div v-else-if="!isSharedList && filteredEntries.length" class="workspace-directory list-scroll" :aria-label="sharedScope ? '共享目录' : '个人文件'">
+      <div class="file-table">
+        <div class="file-row file-head list-head" aria-hidden="true">
+          <span>名称</span><span class="file-date">修改日期</span><span class="file-size">大小</span><span class="file-actions">操作</span>
         </div>
         <article v-for="entry in filteredEntries" :key="entry.icon + '-' + entry.id" class="file-row">
           <button type="button" class="file-name" :title="entry.name"
@@ -713,19 +729,21 @@ function displaySize(bytes: number) {
           </button>
           <time v-if="entry.date" class="file-date" :datetime="entry.date">{{ modifiedDate.format(new Date(entry.date)) }}</time>
           <span v-else class="file-date">—</span>
-          <span class="file-type">{{ entry.type }}</span>
-          <span v-if="!sharedScope" class="file-size">{{ entry.size !== undefined ? displaySize(entry.size) : '—' }}</span>
-          <span class="file-source">{{ entry.source || '—' }}</span>
+          <span class="file-size">{{ entry.size !== undefined ? displaySize(entry.size) : '—' }}</span>
           <div class="file-actions">
             <button v-if="entry.action" type="button" class="icon-button file-action" :title="entry.action.label"
               :aria-label="entry.action.label + ' ' + entry.name" @click="entry.open()">
               <component :is="entry.action.icon" :size="16" aria-hidden="true" />
             </button>
-            <template v-if="canChangeEntry(entry)">
-              <button v-for="action in entryActions" :key="action.id" type="button" class="icon-button file-action"
-                :title="action.label" :aria-label="action.label + ' ' + entry.name" @click="openEntryMutation(action, entry)">
-                <component :is="action.icon" :size="16" aria-hidden="true" />
-              </button>
+            <template v-if="entry.editableKind">
+              <ElTooltip v-for="action in entryActions" :key="action.id" :disabled="canEditDirectory"
+                :trigger="['hover', 'focus']" placement="top" :content="action.label + '需要编辑权限'">
+                <button type="button" class="icon-button file-action" :title="canEditDirectory ? action.label : undefined"
+                  :aria-label="action.label + ' ' + entry.name" :aria-disabled="!canEditDirectory || undefined"
+                  @click="openEntryMutation(action, entry)">
+                  <component :is="action.icon" :size="16" aria-hidden="true" />
+                </button>
+              </ElTooltip>
             </template>
           </div>
         </article>
@@ -734,125 +752,130 @@ function displaySize(bytes: number) {
     <div v-else class="empty">
       <span class="empty-icon"><FolderOpen :size="24" aria-hidden="true" /></span>
       <p>{{ emptyMessage }}</p>
-      <RouterLink v-if="unavailableSpace" :to="sharedLocation" class="empty-link">返回共享空间列表</RouterLink>
     </div>
 
-    <footer class="workspace-status" aria-live="polite">
+    <p class="workspace-status" role="status">
       {{ searchKeyword ? visibleCount + ' / ' + totalCount : totalCount }} {{ isSharedList ? '个空间' : '项' }}
-    </footer>
+    </p>
 
     <template v-if="isSharedList">
       <SharedWorkspaceMembersDialog v-if="spaceAction?.kind === 'members'" v-model="spaceDialogOpen" :space-id="spaceAction.spaceId" />
-      <el-dialog v-else v-model="spaceDialogOpen" :title="spaceAction ? spaceActionTitles[spaceAction.kind] : ''"
-        width="min(420px, calc(100vw - 30px))">
-        <el-form v-if="spaceAction" label-position="top" @submit.prevent="submitSpaceAction">
-          <el-form-item v-if="spaceAction.kind === 'create' || spaceAction.kind === 'rename'"
-            :label="spaceAction.kind === 'create' ? '空间名称' : undefined">
+      <WorkspaceDialog v-else v-model="spaceDialogOpen" :title="spaceAction ? spaceActionTitles[spaceAction.kind] : ''">
+        <el-form v-if="spaceAction" id="workspace-space-form" class="workspace-dialog-form" label-position="top" @submit.prevent="submitSpaceAction">
+          <el-form-item v-if="spaceAction.kind === 'create' || spaceAction.kind === 'rename'" label="空间名称">
             <el-input v-model="spaceName" placeholder="请输入空间名称" aria-label="空间名称" @input="spaceError = ''" />
           </el-form-item>
-          <div v-else class="entry-delete-prompt">
-            <p>{{ spaceActionTitles[spaceAction.kind] }}「{{ actionSpace?.name ?? spaceName }}」？</p>
-            <p v-if="spaceAction.kind === 'delete'" class="muted">空间目录和其中的文件将一并删除，所有成员将失去访问权限。</p>
-            <p v-else class="muted">退出后需要创建者重新邀请才能访问。你上传的文件会留在空间内。</p>
-          </div>
-          <el-form-item v-if="spaceAction.kind === 'create'" label="空间成员（可选）">
-            <el-select v-model="selectedSpaceMemberIds" multiple filterable clearable collapse-tags :reserve-keyword="false"
-              placement="top-start" placeholder="按姓名或部门选择成员" aria-label="选择空间成员" no-data-text="暂无可选成员">
-              <el-option v-for="user in spaceMemberOptions" :key="user.id" :value="user.id"
-                :label="user.department ? user.name + ' · ' + user.department : user.name" />
-            </el-select>
+          <template v-else>
+            <p class="workspace-dialog-subject">{{ spaceAction.kind === 'delete' ? '删除' : '退出' }}「{{ actionSpace?.name ?? spaceName }}」？</p>
+            <p v-if="spaceAction.kind === 'delete'" class="workspace-dialog-warning">空间中的文件和文件夹将一并删除，所有成员将失去访问权限。</p>
+            <p v-else class="workspace-dialog-note">再次访问需要创建者重新邀请。你上传的文件会留在空间内。</p>
+          </template>
+          <div v-if="spaceAction.kind === 'create'">
+            <el-form-item label="空间成员（可选）">
+              <el-select v-model="selectedSpaceMemberIds" multiple filterable clearable collapse-tags :reserve-keyword="false"
+                placement="top-start" placeholder="按姓名或部门选择成员" aria-label="选择空间成员" no-data-text="暂无可选成员">
+                <el-option v-for="user in spaceMemberOptions" :key="user.id" :value="user.id"
+                  :label="user.department ? user.name + ' · ' + user.department : user.name" />
+              </el-select>
+            </el-form-item>
             <ul v-if="initialSpaceMembers.length" class="space-member-list" aria-label="已选成员及权限">
               <li v-for="member in initialSpaceMembers" :key="member.userId">
                 <span>{{ initialMemberNames[member.userId] ?? '不可用成员' }}</span>
-                <select v-model="member.permission" :aria-label="(initialMemberNames[member.userId] ?? member.userId) + '的权限'">
-                  <option value="view">查看</option>
-                  <option value="edit">编辑</option>
+                <select v-model="member.permission" class="workspace-dialog-select" :aria-label="(initialMemberNames[member.userId] ?? member.userId) + '的权限'">
+                  <option value="view">可查看</option>
+                  <option value="edit">可编辑</option>
                 </select>
+                <button type="button" class="workspace-dialog-remove" :aria-label="'移除' + (initialMemberNames[member.userId] ?? member.userId)"
+                  @click="selectedSpaceMemberIds = selectedSpaceMemberIds.filter(id => id !== member.userId)">移除</button>
               </li>
             </ul>
-          </el-form-item>
-          <p v-if="spaceError" class="entry-dialog-error" role="alert">{{ spaceError }}</p>
-          <div class="folder-dialog-actions">
-            <el-button @click="spaceDialogOpen = false">取消</el-button>
-            <el-button native-type="submit" :type="spaceAction.kind === 'delete' || spaceAction.kind === 'leave' ? 'danger' : 'primary'"
-              :disabled="((spaceAction.kind === 'create' || spaceAction.kind === 'rename') && !spaceName.trim())
-                || (spaceAction.kind === 'rename' && spaceName.trim() === actionSpace?.name)">
-              {{ spaceAction.kind === 'create' ? '创建' : spaceAction.kind === 'rename' ? '保存' : spaceActionTitles[spaceAction.kind] }}
-            </el-button>
           </div>
+          <p v-if="spaceError" class="workspace-dialog-error" role="alert">{{ spaceError }}</p>
         </el-form>
-      </el-dialog>
+        <template v-if="spaceAction" #footer>
+          <el-button @click="spaceDialogOpen = false">取消</el-button>
+          <el-button native-type="submit" form="workspace-space-form" :type="spaceAction.kind === 'delete' ? 'danger' : 'primary'"
+            :disabled="((spaceAction.kind === 'create' || spaceAction.kind === 'rename') && !spaceName.trim())
+              || (spaceAction.kind === 'rename' && spaceName.trim() === actionSpace?.name)">
+            {{ spaceSubmitLabels[spaceAction.kind] }}
+          </el-button>
+        </template>
+      </WorkspaceDialog>
     </template>
 
-    <el-dialog v-model="entryDialogOpen"
-      :title="entryMutation ? entryMutation.action.label + (entryMutation.entry.editableKind === 'folder' ? '文件夹' : '文件') : ''"
-      width="min(460px, calc(100vw - 30px))">
-      <el-form v-if="entryMutation" class="entry-dialog-form" @submit.prevent="commitEntryMutation">
-        <el-form-item v-if="entryMutation.action.id === 'rename'">
-          <el-input v-model="renameName" aria-label="新名称" placeholder="输入新名称" @input="entryError = ''" />
+    <WorkspaceDialog v-model="entryDialogOpen" :title="entryMutation ? entryMutation.action.label + entryKindLabel : ''" :context="directoryPath">
+      <el-form v-if="entryMutation" id="workspace-entry-form" class="workspace-dialog-form" label-position="top" @submit.prevent="commitEntryMutation">
+        <el-form-item v-if="entryMutation.action.id === 'rename'" :label="entryKindLabel + '名称'">
+          <el-input v-model="renameName" :aria-label="entryKindLabel + '名称'" placeholder="输入新名称" @input="entryError = ''" />
         </el-form-item>
         <template v-else-if="entryMutation.action.id === 'move'">
-          <p class="entry-dialog-name">{{ entryMutation.entry.name }}</p>
-          <label class="entry-dialog-field">
+          <p class="workspace-dialog-subject">{{ entryMutation.entry.name }}</p>
+          <label class="workspace-dialog-field">
             <span>移动到</span>
-            <select v-model="destinationFolderId" aria-label="目标文件夹" @change="entryError = ''">
-              <option value="">{{ currentSpace?.name ?? personalFilesName }}（根目录）</option>
-              <option v-for="directory in moveDirectories" :key="directory.id" :value="directory.id">{{ directory.label }}</option>
+            <select v-model="destinationFolderId" class="workspace-dialog-select" @change="entryError = ''">
+              <option value="">{{ directoryRootName }}（根目录）</option>
+              <option v-for="directory in moveDirectories" :key="directory.id" :value="directory.id">{{ directoryRootName }} / {{ directory.label }}</option>
             </select>
           </label>
         </template>
-        <div v-else class="entry-delete-prompt">
-          <p>删除「{{ entryMutation.entry.name }}」？</p>
-          <p v-if="entryMutation.entry.editableKind === 'folder'" class="muted">其中的文件和子文件夹也会一并删除。</p>
-        </div>
-        <p v-if="entryError" class="entry-dialog-error" role="alert">{{ entryError }}</p>
-        <div class="folder-dialog-actions">
-          <el-button @click="entryDialogOpen = false">取消</el-button>
-          <el-button native-type="submit" :type="entryMutation.action.id === 'delete' ? 'danger' : 'primary'"
-            :disabled="entryMutation.action.id === 'rename' ? !renameName.trim() || renameName.trim() === entryMutation.entry.name
-              : entryMutation.action.id === 'move' && destinationFolderId === (currentFolderId ?? '')">
-            {{ entryMutation.action.id === 'rename' ? '保存' : entryMutation.action.label }}
-          </el-button>
-        </div>
+        <template v-else>
+          <p class="workspace-dialog-subject">删除「{{ entryMutation.entry.name }}」？</p>
+          <p v-if="entryMutation.entry.editableKind === 'folder'" class="workspace-dialog-warning">文件夹内的文件和子文件夹将一并删除。</p>
+        </template>
+        <p v-if="entryError" class="workspace-dialog-error" role="alert">{{ entryError }}</p>
       </el-form>
-    </el-dialog>
+      <template v-if="entryMutation" #footer>
+        <el-button @click="entryDialogOpen = false">取消</el-button>
+        <el-button native-type="submit" form="workspace-entry-form" :type="entryMutation.action.id === 'delete' ? 'danger' : 'primary'"
+          :disabled="entryMutation.action.id === 'rename' ? !renameName.trim() || renameName.trim() === entryMutation.entry.name
+            : entryMutation.action.id === 'move' && destinationFolderId === (currentFolderId ?? '')">
+          {{ entryMutation.action.id === 'rename' ? '保存' : entryMutation.action.id === 'move' ? '移动' : '删除' + entryKindLabel }}
+        </el-button>
+      </template>
+    </WorkspaceDialog>
 
-    <el-dialog v-if="canEditDirectory" v-model="folderDialog" title="新建文件夹" width="min(420px, calc(100vw - 30px))">
-        <el-form @submit.prevent="createFolder">
-          <el-form-item :error="folderError">
-            <el-input v-model="folderName" placeholder="文件夹名称" aria-label="文件夹名称" @input="folderError = ''" />
-          </el-form-item>
-          <div class="folder-dialog-actions">
-            <el-button @click="folderDialog = false">取消</el-button>
-            <el-button type="primary" native-type="submit">创建</el-button>
-          </div>
-        </el-form>
-    </el-dialog>
+    <WorkspaceDialog v-if="canEditDirectory" v-model="folderDialog" title="新建文件夹" :context="directoryPath">
+      <el-form id="workspace-folder-form" class="workspace-dialog-form" label-position="top" @submit.prevent="createFolder">
+        <el-form-item label="文件夹名称">
+          <el-input v-model="folderName" placeholder="请输入文件夹名称" aria-label="文件夹名称" @input="folderError = ''" />
+        </el-form-item>
+        <p v-if="folderError" class="workspace-dialog-error" role="alert">{{ folderError }}</p>
+      </el-form>
+      <template #footer>
+        <el-button @click="folderDialog = false">取消</el-button>
+        <el-button type="primary" native-type="submit" form="workspace-folder-form" :disabled="!folderName.trim()">创建</el-button>
+      </template>
+    </WorkspaceDialog>
 
-    <el-dialog v-model="previewOpen" :title="preview?.name ?? '文件详情'" width="min(690px, calc(100vw - 30px))" @closed="clearPreviewLocation">
-        <template v-if="preview">
-          <div class="preview-meta">{{ typeLabels[preview.type] }} · {{ displaySize(preview.size) }} · {{ personalPreview ? sourceLabels[personalPreview.source] : '共享文件' }}</div>
-          <img v-if="preview.type === 'image' && preview.dataUrl" class="preview-image" :src="preview.dataUrl" :alt="preview.name" />
-          <pre v-else-if="preview.content" class="preview-content">{{ preview.content }}</pre>
-          <p v-else class="muted">此文件可下载后查看。</p>
-        </template>
-        <template #footer>
-          <el-button v-if="preview" :icon="Download" @click="download(preview)">下载</el-button>
-        </template>
-    </el-dialog>
+    <WorkspaceDialog v-model="previewOpen" :title="preview?.name ?? '文件详情'" :context="previewContext" :width="586" @closed="clearPreviewLocation">
+      <template v-if="preview">
+        <img v-if="preview.type === 'image' && preview.dataUrl" class="preview-image" :src="preview.dataUrl" :alt="preview.name" />
+        <ConversationMarkdown v-else-if="preview.content && /\.(?:md|markdown)$/i.test(preview.name)" class="preview-markdown" :text="preview.content" />
+        <pre v-else-if="preview.content" class="preview-content">{{ preview.content }}</pre>
+        <p v-else class="preview-content">可下载此文件后查看。</p>
+      </template>
+      <template #footer>
+        <el-button @click="previewOpen = false">关闭</el-button>
+        <el-button v-if="preview" type="primary" :icon="Download" @click="download(preview)">下载</el-button>
+      </template>
+    </WorkspaceDialog>
 
-    <el-dialog v-if="sharedScope" v-model="sharedPreviewOpen"
+    <WorkspaceDialog v-if="sharedScope" v-model="sharedPreviewOpen"
       :title="drawingPreview ? reviewDrawingName(drawingPreview.version) : '出图检查清单'"
-      :width="drawingPreview ? 'min(940px, calc(100vw - 30px))' : 'min(620px, calc(100vw - 30px))'" destroy-on-close>
+      :parent="drawingPreview && checklistPreview
+        ? { label: '出图检查清单', action: () => { drawingPreview = undefined } } : undefined"
+      :context="sharedPreviewContext" :width="drawingPreview ? 940 : 586" destroy-on-close>
       <template v-if="drawingPreview && isEtSpaceOpen">
-        <el-button v-if="checklistPreview" text type="primary" class="preview-back" @click="drawingPreview = undefined">返回检查清单</el-button>
         <EtSharedDrawingPreview :version="drawingPreview.version" :indices="drawingPreview.indices" />
       </template>
       <template v-else-if="checklistPreview">
-        <p class="preview-meta">{{ checklistPreview.version }} · {{ checklistPreview.scope }} · {{ checklistPreview.authorName }}确认 · {{ modifiedDate.format(new Date(checklistPreview.confirmedAt)) }}</p>
-        <EtReviewFindings :findings="checklistPreview.findings" @locate="openSharedDrawing(checklistPreview.version, $event)" />
+        <EtReviewFindings :findings="checklistPreview.findings" locate-label="定位图纸" @locate="openSharedDrawing(checklistPreview.version, $event)" />
       </template>
-    </el-dialog>
+      <template #footer>
+        <el-button @click="sharedPreviewOpen = false">关闭</el-button>
+        <el-button v-if="drawingPreview && isEtSpaceOpen" type="primary" :icon="Download" @click="downloadEtReviewDrawing(drawingPreview.version)">下载 DXF</el-button>
+      </template>
+    </WorkspaceDialog>
   </section>
 </template>
 
@@ -869,47 +892,33 @@ function displaySize(bytes: number) {
 .workspace-toolbar {
   position: sticky; top: 0; z-index: 1;
 }
-.shared-tab-count { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 .workspace-directory-toolbar {
-  display: flex; align-items: center; gap: 6px; min-width: 0;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0;
 }
+.workspace-directory-toolbar > .page-segments { flex: 0 0 auto; }
+.shared-scope-filter { flex: none; width: 110px; }
 .folder-address {
-  display: flex; align-items: center; flex: 0 1 auto; min-width: 0; min-height: 32px;
-  max-width: min(480px, 55cqi); margin-inline-end: 8px; font-size: 13px;
+  display: flex; align-items: center; min-width: 0; min-height: 32px;
+  padding-inline: var(--page-control-inline);
 }
-.folder-path {
-  display: flex; align-items: center; gap: 7px; min-width: 0; padding-block: 2px;
-  overflow-x: auto; white-space: nowrap; scrollbar-width: thin;
-}
-.crumb {
-  display: block; flex: none; max-width: 100%; padding: 0; overflow: hidden;
-  color: var(--accent); line-height: 28px; text-overflow: ellipsis;
-}
-button.crumb, a.crumb { border: 0; border-radius: 3px; background: transparent; }
-button.crumb:hover, a.crumb:hover { color: var(--accent-hover); text-decoration: underline; text-underline-offset: 3px; }
-button.crumb:focus-visible, a.crumb:focus-visible { outline-offset: -2px; }
-.current-crumb { color: var(--text); font-weight: 650; }
-.crumb-separator { flex: none; color: var(--muted); }
+.directory-space { display: flex; flex: none; align-items: center; gap: 4px; max-width: 100%; }
+.directory-space .directory-path-item { flex: 0 1 auto; min-width: 0; }
 .directory-search { flex: 0 1 clamp(132px, 19%, 240px); min-width: 0; }
 .compact-search-toggle { display: none; }
 .workspace-actions { flex: none; flex-wrap: nowrap; }
 .workspace-actions:empty { display: none; }
-.workspace-actions .workspace-coding-link { gap: 6px; margin: 0; text-decoration: none; }
-.workspace-coding-link + .el-button { margin-left: 0; }
-.workspace-permission { padding-inline: 4px; color: var(--muted); font-size: 12px; white-space: nowrap; }
-.workspace-directory { padding: var(--page-body-start) var(--page-control-inline) 0; }
+.workspace-directory { margin-block-start: var(--page-body-start); padding-inline: var(--page-control-inline); }
 .file-table {
   --file-actions-width: 100px;
-  --file-columns: minmax(0, 1fr) 126px 94px 64px 104px var(--file-actions-width);
+  --file-columns: minmax(0, 1fr) 126px 64px var(--file-actions-width);
 }
-.file-table.shared-files { --file-columns: minmax(0, 1fr) 126px 94px 104px var(--file-actions-width); }
 .file-table .file-row {
   display: grid; grid-template-columns: var(--file-columns); align-items: center; gap: 10px;
   min-height: 48px; padding-inline: 8px; border-bottom: 1px solid var(--line); font-size: 13px;
 }
 .file-table .file-head { min-height: 31px; color: var(--muted); background: var(--surface-muted); font-size: 12px; }
 .file-table article:hover, .file-table article:focus-within { background: var(--surface-muted); }
-.file-date, .file-type, .file-size, .file-source {
+.file-date, .file-size {
   min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted);
 }
 .file-date, .file-size { font-variant-numeric: tabular-nums; }
@@ -936,67 +945,59 @@ button.crumb:focus-visible, a.crumb:focus-visible { outline-offset: -2px; }
 .file-actions { display: flex; align-items: center; gap: 2px; }
 .file-head .file-actions { padding-inline-start: 8px; }
 .file-action { flex: none; width: 32px; height: 32px; padding: 0; }
-.workspace-status {
-  margin-top: auto; padding: 6px var(--page-control-inline);
-  background: var(--surface-muted); color: var(--muted); font-size: 12px;
+:is(.workspace-actions .el-button, .file-action)[aria-disabled='true'] {
+  color: color-mix(in srgb, var(--muted) 75%, var(--surface));
+  border-color: transparent;
+  background: var(--surface-hover);
+  cursor: not-allowed;
 }
-.folder-dialog-actions { display: flex; justify-content: flex-end; }
+.workspace-status {
+  position: absolute; width: 1px; height: 1px; margin: 0;
+  overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+}
+.workspace-dialog-form { display: grid; gap: 13px; }
+.workspace-dialog-form :deep(.el-form-item) { margin-bottom: 0; }
+.workspace-dialog-form :deep(.el-form-item__label), .workspace-dialog-field > span { color: var(--text); font-weight: 600; }
+.workspace-dialog-form :deep(.el-select) { width: 100%; }
 .space-member-list {
   width: 100%; max-height: min(200px, 30dvh); overflow: auto; margin: 8px 0 0; padding: 0;
-  list-style: none; border: 1px solid var(--line); border-radius: 7px;
+  list-style: none;
 }
 .space-member-list li {
-  display: grid; grid-template-columns: minmax(0, 1fr) 74px; align-items: center; gap: 8px; padding: 6px 10px;
+  display: grid; grid-template-columns: minmax(0, 1fr) 88px auto; align-items: center; gap: 8px; padding-block: 6px;
 }
 .space-member-list li + li { border-top: 1px solid var(--line); }
 .space-member-list li > span { overflow-wrap: anywhere; line-height: 1.4; }
-.entry-dialog-field { display: grid; gap: 6px; margin-bottom: 15px; color: var(--text); }
-.entry-dialog-field select, .space-member-list select {
-  width: 100%; min-height: 34px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 7px;
-  color: var(--text); background: var(--surface);
-}
-.space-member-list select { min-height: 30px; }
-.entry-dialog-name, .entry-delete-prompt { margin: 0 0 14px; overflow-wrap: anywhere; }
-.entry-delete-prompt p { margin: 0 0 5px; }
-.entry-dialog-error { margin: 0 0 12px; color: #a5342a; }
-.preview-content { max-height: 52vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; border: 1px solid var(--line); border-radius: var(--radius-surface); background: var(--surface-muted); padding: 15px; font: inherit; line-height: 1.65; }
-.preview-meta { margin: 0 0 12px; color: var(--muted); font-size: 13px; }
-.preview-back { margin: 0 0 8px; }
+.workspace-dialog-field { display: grid; gap: 6px; }
+.workspace-dialog-subject, .workspace-dialog-warning, .workspace-dialog-error, .workspace-dialog-note { margin: 0; overflow-wrap: anywhere; }
+.workspace-dialog-subject { font-weight: 600; }
+.workspace-dialog-warning { padding: 11px 12px; border-radius: 7px; background: var(--el-color-danger-light-9); color: var(--el-color-danger-dark-2); }
+.workspace-dialog-error { color: var(--el-color-danger-dark-2); }
+.workspace-dialog-note { color: var(--muted); }
+.preview-content { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; border-radius: var(--radius-surface); background: var(--surface-muted); padding: 15px; font: inherit; line-height: 1.65; }
+.preview-markdown { border-radius: var(--radius-surface); background: var(--surface-muted); padding: 15px; }
 .preview-image { display: block; max-width: 100%; max-height: 52vh; margin: 0 auto; object-fit: contain; }
 .empty { display: grid; justify-items: center; padding: 45px 16px; color: var(--muted); }
 .empty p { margin: 9px 0 0; }
-.empty-link { color: var(--accent); margin-top: 8px; }
-@container (max-width: 710px) {
-  .file-table, .file-table.shared-files { --file-columns: minmax(0, 1fr) 118px 74px 85px var(--file-actions-width); }
-  .file-size { display: none; }
-}
 @container (max-width: 620px) {
-  .file-table, .file-table.shared-files { --file-columns: minmax(0, 1fr) 78px var(--file-actions-width); }
-  .file-date, .file-source { display: none; }
+  .file-table { --file-columns: minmax(0, 1fr) 64px var(--file-actions-width); }
+  .file-date { display: none; }
 }
 @container (max-width: 540px) {
   .workspace-directory-toolbar { gap: 5px; }
-  .folder-address { max-width: 100%; margin-inline-end: 0; }
-  .folder-path { gap: 4px; }
   .directory-search { display: none; }
   .compact-search-toggle {
     display: grid; flex: 0 0 30px; width: 30px; height: 30px;
     border: 1px solid var(--line); border-radius: 6px; background: var(--surface);
   }
   .compact-search-toggle.has-filter { color: var(--accent); background: var(--soft); }
-  .workspace-toolbar.is-searching .directory-search { display: inline-flex; flex: 1; }
-  .workspace-toolbar.is-searching :is(.folder-address, .shared-scope-filter, .workspace-actions) { display: none; }
+  .workspace-toolbar.is-searching .directory-search { display: inline-flex; flex: 1 0 132px; }
+  .workspace-toolbar.is-searching :is(.shared-scope-filter, .workspace-actions) { display: none; }
 }
 @container (max-width: 420px) {
   .workspace-actions { gap: 4px; }
   .workspace-actions > .el-button { padding-inline: 8px; font-size: 13px; }
   .workspace-actions :deep(.el-button > .el-icon:not(.is-loading)) { display: none; }
   .workspace-actions :deep(.el-button:not(.is-loading) > .el-icon + span) { margin-inline-start: 0; }
-  .workspace-actions .workspace-coding-link span { display: none; }
-}
-@container (max-width: 380px) {
-  .folder-address { font-size: 12px; }
-  .file-table, .file-table.shared-files { --file-columns: minmax(0, 1fr) var(--file-actions-width); }
-  .file-type { display: none; }
 }
 </style>

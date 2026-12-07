@@ -1,13 +1,19 @@
-import { capabilityNodes, dependencyIssues } from '@/adminDependencies'
-import { defaultWorkbenchIds, demoWorkbenchIds, isAssetDiscoverable, type AssetAccessRequest } from '@/assetAccess'
+import { validResourceEndpoint, type ResourceGrant } from '@/resourceGovernance'
+import { isConversationModel, isPortalModel, validModelProtocol, type ModelCategory, type ModelProtocol } from '@/modelConfiguration'
+import { contextMarker, type AssistantRuntimeConfiguration, type AssistantShareOptions, type RuntimeBinding, type SkillContextSnapshot } from '@/assistantRuntime'
+import { capabilityNodes, dependencyIssues, pluginIssues } from '@/adminDependencies'
+import { connectorCatalog, defaultWorkbenchIds, demoWorkbenchIds, isAssetDiscoverable, type AssetAccessRequest } from '@/assetAccess'
+import type { ImportedSkill, SkillFile } from '@/skillPackage'
 import { useAdminUsageStore } from './adminUsage'
 import { addAssistantCatalogSamples } from './assistantCatalogSample'
+import { addResourceCatalogSamples } from './resourceCatalogSample'
+import { addConversationHistorySamples } from './conversationHistorySample'
 import { assetDiscoverySampleVersion, makeAssetDiscoverySamples, makePendingAssetRequests, previousSampleModelNames } from './assetDiscoverySample'
 import { computed, reactive, shallowRef, toRefs, watch } from 'vue'
 import { defineStore } from 'pinia'
 import {
   ET_DESIGN_ASSISTANT_ID, ET_DESIGN_WORKBENCH_ID,
-  makeSampleEtDesignAssistant, makeSampleSharedAssistants, makeSampleState,
+  makeSampleEtDesignAssistant, makeSampleSharedAssistants, makeSampleState, makeSampleTenderAssistant,
 } from './sample'
 import { AO_WORKBENCH_ID, AO_WORKBENCH_NAME, CODING_WORKBENCH_ID, COST_WORKBENCH_ID, EID_WORKBENCH_ID, TRADE_WORKBENCH_ID } from './workbenchScenarios'
 import { TENDER_WORKBENCH_ID } from './tenderSample'
@@ -15,19 +21,28 @@ import { DESIGN_STUDIO_WORKBENCH_ID } from './designStudio'
 import { PROJECT_WORKBENCH_ID } from './projectWorkbench'
 import { draftOfficeDocument } from '@/officeDocument'
 import { orderConversationsByActivity } from '@/conversationOrder'
-import { conversationDirectoryDisplay, validWorkspaceEntryName, workspaceFolderTree, type ResolvedWorkspaceDirectory, type WorkspaceDirectory } from '@/workspaceDirectory'
+import { conversationAttachmentLimit, conversationAttachmentName, conversationPermissions, defaultConversationPermission,
+  type ConversationAttachment, type ConversationPermission } from '@/conversationPermission'
+import { conversationDirectoryDisplay, validWorkspaceEntryName, workspaceFolderTree, type ResolvedWorkspaceDirectory, type WorkspaceDirectory, type WorkspaceDirectoryDisplay } from '@/workspaceDirectory'
 import { isWorkspaceTextFile, planWorkspaceTextFiles, workspaceFileSizeLimit, workspaceTotalSizeLimit, type WorkspaceTextWrite } from '@/workspaceTextFiles'
-import { type OrganizationRole, type RoleAssignment } from './organizationRoles'
+import { migrateOrganizationRoles, type OrganizationRole, type RoleAssignment } from './organizationRoles'
+import { organizationDepartmentSampleVersion, upgradeSampleOrganizationDepartments } from './organizationDepartmentSample'
+import { addOrganizationUserSamples } from './organizationUserSample'
 import { etWorkspaceId, useSharedWorkspacesStore } from './sharedWorkspaces'
 import {
-  activeCapabilityVersion, activeConfiguration, capabilityVersions, captureCapabilityVersion,
+  activeCapabilityVersion, activeConfiguration, capabilityConnectionId, capabilityVersions, captureCapabilityVersion,
   type AdminPlugin, type AdminChange, type AdminConnection, type OrganizationCapabilityFields, type OrganizationDepartment,
-  type organizationRoleLabels,
+  type OrganizationGroup, type organizationRoleLabels,
 } from './organizationAdminData'
 
 export interface User {
+  defaultModelId?: string
+  sharedAssistantModelIds?: Record<string, string>
   id: string
+  loginName?: string
   name: string
+  email?: string
+  mobile?: string
   role: keyof typeof organizationRoleLabels
   department: string
   departmentId?: string
@@ -39,6 +54,11 @@ export interface User {
 }
 
 export interface Assistant extends OrganizationCapabilityFields {
+  sharedSkillIds?: string[]
+  disabledSkillIds?: string[]
+  icon?: string
+  modelSelection?: 'default' | 'specified'
+  modelId?: string
   id: string
   userId: string
   scope?: 'personal' | 'organization'
@@ -47,10 +67,13 @@ export interface Assistant extends OrganizationCapabilityFields {
   description: string
   instructions: string
   resourceIds: string[]
-  enabled?: boolean
 }
 
 export interface AssistantDraft {
+  icon?: string
+  disabledSkillIds?: string[]
+  modelSelection?: 'default' | 'specified'
+  modelId?: string
   name: string
   description: string
   instructions: string
@@ -59,18 +82,22 @@ export interface AssistantDraft {
 }
 
 export interface Message {
+  execution?: { state: 'pending' | 'complete' | 'blocked'; reason?: string; warnings?: string[]; resourceIds?: string[]; contextMarker?: string; skillMarkers?: Record<string, string>; permission?: ConversationPermission; plan?: boolean }
   id: string
   role: 'user' | 'assistant'
   text: string
   createdAt: string
   references?: string[]
+  attachments?: ConversationAttachment[]
   taskId?: string
   taskProposal?: EmployeeTaskDraft
   artifactName?: string
   artifactContent?: string
+  plan?: boolean
   automationTaskId?: string
   automationRequest?: string
   model?: ComposerModel
+  estimatedTokens?: number
 }
 
 type AutomationReply = Pick<Message, 'text' | 'automationTaskId' | 'automationRequest'>
@@ -93,7 +120,12 @@ export interface Conversation {
   readonly assistantId: string
   readonly directory?: WorkspaceDirectory
   readonly etDrawing?: EtDrawingContext
+  assistantLabel?: string
+  directoryLabel?: WorkspaceDirectoryDisplay
   modelId?: string
+  permission?: ConversationPermission
+  planMode?: boolean
+  assistantConfiguration?: AssistantRuntimeConfiguration
   archived?: boolean
   messages: Message[]
   createdAt: string
@@ -130,9 +162,22 @@ interface ArtifactSaveOptions {
 }
 
 export interface Resource extends OrganizationCapabilityFields {
+  modelCategory?: ModelCategory
+  modelIdentifier?: string
+  modelProtocol?: ModelProtocol
+  connectorType?: Exclude<AdminConnection['type'], '模型'>
   id: string
   name: string
-  type: '模型' | '技能' | '工具' | 'MCP' | '知识' | '可调用服务'
+  skillInstructions?: string
+  skillSlug?: string
+  skillImportedFromZip?: boolean
+  skillFiles?: SkillFile[]
+  skillMetadata?: Record<string, unknown>
+  unavailableReason?: string
+  personalEndpoint?: string
+  personalCredentialRef?: string
+  statusBeforeSuspension?: '可用' | '未连接' | '停用'
+  type: '模型' | '技能' | '工具' | 'MCP' | '知识' | '可调用服务' | '连接器'
   description: string
   scope: 'personal' | 'organization' | 'shared'
   ownerId: string
@@ -213,7 +258,10 @@ export interface PlatformState {
   users: User[]
   assistantSharingVersion: number
   assistantCatalogSampleVersion: number
+  resourceCatalogSampleVersion: number
+  conversationHistorySampleVersion: number
   assistants: Assistant[]
+  retiredAssistants?: Assistant[]
   conversations: Conversation[]
   files: WorkspaceFile[]
   workspaceFolders: WorkspaceFolder[]
@@ -228,9 +276,12 @@ export interface PlatformState {
   organizationConnections: AdminConnection[]
   organizationChanges: AdminChange[]
   organizationDepartments: OrganizationDepartment[]
+  organizationDepartmentSampleVersion: number
+  organizationUserSampleVersion: number
   organizationRoles: OrganizationRole[]
   organizationRoleAssignments: RoleAssignment[]
   organizationDirectGrants: Record<string, string[]>
+  organizationGroups: OrganizationGroup[]
 }
 
 const storageKey = 'ai-worker-platform-prototype-v2'
@@ -249,7 +300,7 @@ function persistState(state: PlatformState) {
 }
 
 function migrateEtDesignPair(state: PlatformState, workbench: Workbench | undefined) {
-  if (!workbench) return false
+  if (!workbench || state.retiredAssistants?.some(item => item.id === ET_DESIGN_ASSISTANT_ID)) return false
   // Null is a saved choice to leave the workbench unpaired.
   const pair = workbench.pairedAssistantId
   if (pair !== undefined && pair !== ET_DESIGN_ASSISTANT_ID) return false
@@ -262,6 +313,27 @@ function migrateEtDesignPair(state: PlatformState, workbench: Workbench | undefi
   if (!assistant) state.assistants.push({ ...makeSampleEtDesignAssistant(), allowedUserIds: [] })
   workbench.pairedAssistantId = ET_DESIGN_ASSISTANT_ID
   return true
+}
+
+function migrateAssistantAvailability(state: PlatformState) {
+  let changed = false
+  const retired = new Map(state.retiredAssistants?.map(item => [item.id, item]))
+  state.assistants = state.assistants.filter((item: Assistant & { enabled?: boolean }) => {
+    if (!Object.hasOwn(item, 'enabled')) return true
+    changed = true
+    const wasDisabled = item.enabled === false
+    delete item.enabled
+    if (wasDisabled) retired.set(item.id, item)
+    return !wasDisabled
+  })
+  if (changed && retired.size) {
+    state.retiredAssistants = [...retired.values()]
+    for (const conversation of state.conversations) {
+      const assistant = retired.get(conversation.assistantId)
+      if (assistant && !conversation.assistantLabel) conversation.assistantLabel = assistant.name
+    }
+  }
+  return changed
 }
 
 function migrateWorkbenchConfiguration(item: Workbench) {
@@ -425,21 +497,38 @@ function loadState(): PlatformState {
         const state = { ...seed, ...parsed }
         state.assetAccessRequests = Array.isArray(parsed.assetAccessRequests) ? parsed.assetAccessRequests : seed.assetAccessRequests
         state.resources = Array.isArray(parsed.resources) ? parsed.resources : seed.resources
+        for (const resource of seed.resources.filter(item => item.defaultAccess !== undefined)) {
+          if (!state.resources.some(item => item.id === resource.id)) state.resources.push(resource)
+        }
         state.organizationConnections = Array.isArray(parsed.organizationConnections) ? parsed.organizationConnections : seed.organizationConnections
         state.conversations = Array.isArray(parsed.conversations) ? parsed.conversations : seed.conversations
+        let recoveredInterruptedTurns = false
+        for (const conversation of state.conversations) {
+          for (const message of conversation.messages) {
+            if (message.execution?.state !== 'pending') continue
+            message.execution = { state: 'blocked', reason: '页面刷新中断了本轮执行，请重新发送。' }
+            message.estimatedTokens = undefined
+            recoveredInterruptedTurns = true
+          }
+        }
         const migratedConversationTimes = migrateSampleConversationTimes(state.conversations, seed.conversations)
         state.organizationDepartments = Array.isArray(parsed.organizationDepartments) ? parsed.organizationDepartments : seed.organizationDepartments
+        const upgradedDepartmentSample = (parsed.organizationDepartmentSampleVersion ?? 0) < organizationDepartmentSampleVersion
         state.organizationRoles = Array.isArray(parsed.organizationRoles) ? parsed.organizationRoles : seed.organizationRoles
         state.organizationRoleAssignments = Array.isArray(parsed.organizationRoleAssignments) ? parsed.organizationRoleAssignments : []
         state.organizationDirectGrants = parsed.organizationDirectGrants && typeof parsed.organizationDirectGrants === 'object' ? parsed.organizationDirectGrants : {}
+        state.organizationGroups = Array.isArray(parsed.organizationGroups) ? parsed.organizationGroups : []
         state.organizationPlugins = Array.isArray(parsed.organizationPlugins) ? parsed.organizationPlugins : seed.organizationPlugins
-        for (const role of seed.organizationRoles.filter(item => item.builtin)) {
-          const existing = state.organizationRoles.find(item => item.id === role.id)
-          if (existing) Object.assign(existing, { name: role.name, description: role.description })
-          else state.organizationRoles.push(role)
-        }
+        const migratedRoles = migrateOrganizationRoles(state.organizationRoles, state.organizationRoleAssignments, state.users)
         if (state.users.find(user => user.id === 'lin')?.title === '组织管理员') state.users.find(user => user.id === 'lin')!.title = '系统管理员'
         const migratedDepartments = migrateDepartmentMembership(state)
+        if (upgradedDepartmentSample) {
+          upgradeSampleOrganizationDepartments(state.organizationDepartments)
+          migrateDepartmentMembership(state)
+          state.organizationDepartmentSampleVersion = organizationDepartmentSampleVersion
+        }
+        state.organizationUserSampleVersion = parsed.organizationUserSampleVersion ?? 0
+        const addedOrganizationUserSamples = addOrganizationUserSamples(state)
         const userIds = new Set(state.users.map(user => user.id))
         const savedWorkbenches = Array.isArray(parsed.workbenches) ? parsed.workbenches : seed.workbenches
         const existingWorkbenches = savedWorkbenches.filter(item => !retiredWorkbenchIds.has(item.id))
@@ -464,12 +553,15 @@ function loadState(): PlatformState {
           state.assistants = seed.assistants.filter(item =>
             item.scope !== 'organization' && !item.allowedUserIds?.length && userIds.has(item.userId))
         }
+        const migratedAssistantAvailability = migrateAssistantAvailability(state)
+        const retiredAssistantIds = new Set(state.retiredAssistants?.map(item => item.id))
         const migrateAssistantSharing = typeof parsed.assistantSharingVersion !== 'number'
           || parsed.assistantSharingVersion < seed.assistantSharingVersion
         if (migrateAssistantSharing) {
           const existingIds = new Set(state.assistants.map(assistant => assistant.id))
           const examples = makeSampleSharedAssistants()
             .filter(assistant => !existingIds.has(assistant.id)
+              && !retiredAssistantIds.has(assistant.id)
               && (assistant.scope === 'organization' || userIds.has(assistant.userId)))
             .map(assistant => ({
               ...assistant,
@@ -486,12 +578,23 @@ function loadState(): PlatformState {
             return example?.folderId ? { ...file, folderId: example.folderId } : file
           })
         }
+        state.conversationHistorySampleVersion = typeof parsed.conversationHistorySampleVersion === 'number' ? parsed.conversationHistorySampleVersion : 0
+        const addedConversationHistorySamples = addConversationHistorySamples(state)
         const migratedEtPair = migrateEtDesignPair(state, designWorkbench)
         const migratedDiscoverySamples = migrateAssetDiscoverySamples(state, seed.resources, parsed.assetDiscoverySampleVersion)
         state.assistantCatalogSampleVersion = typeof parsed.assistantCatalogSampleVersion === 'number' ? parsed.assistantCatalogSampleVersion : 0
         const migratedAssistantCatalog = addAssistantCatalogSamples(state)
+        const tenderAssistant = makeSampleTenderAssistant()
+        const addedTenderAssistant = !retiredAssistantIds.has(tenderAssistant.id) && !state.assistants.some(item => item.id === tenderAssistant.id)
+        if (addedTenderAssistant) {
+          tenderAssistant.allowedUserIds = tenderAssistant.allowedUserIds?.filter(id => userIds.has(id))
+          state.assistants.push(tenderAssistant)
+          for (const id of tenderAssistant.allowedUserIds ?? []) state.organizationDirectGrants[id]?.push(tenderAssistant.id)
+        }
+        state.resourceCatalogSampleVersion = typeof parsed.resourceCatalogSampleVersion === 'number' ? parsed.resourceCatalogSampleVersion : 0
+        const addedResourceCatalogSamples = addResourceCatalogSamples(state)
         const migratedAssetCopy = migratePresetAssetCopy(state)
-        if (migrateAssistantSharing || removedWorkbenches || newWorkbenches.length || migratedEtPair || migratedDepartments || migratedWorkbenchConfiguration || migratedConversationTimes || migratedDiscoverySamples || migratedAssistantCatalog || migratedAssetCopy) persistState(state)
+        if (recoveredInterruptedTurns || migratedRoles || migrateAssistantSharing || migratedAssistantAvailability || removedWorkbenches || newWorkbenches.length || migratedEtPair || migratedDepartments || upgradedDepartmentSample || addedOrganizationUserSamples || migratedWorkbenchConfiguration || migratedConversationTimes || addedConversationHistorySamples || migratedDiscoverySamples || migratedAssistantCatalog || addedTenderAssistant || addedResourceCatalogSamples || migratedAssetCopy) persistState(state)
         return state
       }
     }
@@ -559,44 +662,643 @@ export const usePlatformStore = defineStore('platform', () => {
   const state = reactive(loadState())
   const workbenchShortcuts = reactive(new Map<string, string[]>())
   const etDrawingLaunch = shallowRef<{ id: string; userId: string; context: EtDrawingContext }>()
-  const pendingConversations = new Set<string>()
+  const pendingConversations = new Map<string, AbortController>()
   const pendingThreads = new Set<string>()
   const timers = new Map<string, ReturnType<typeof setTimeout>>()
   const currentUser = computed(() => state.users.find(user => user.id === state.currentUserId && user.status !== 'disabled')
     ?? state.users.find(user => user.status !== 'disabled') ?? state.users[0]!)
   const nodes = computed(() => capabilityNodes(state))
   const isReady = (id: string) => !dependencyIssues(id, nodes.value, state.organizationConnections, state.organizationPlugins, currentUser.value.id).length
-  const myAssistants = computed(() => state.assistants.filter(item => item.scope !== 'organization' && item.userId === currentUser.value.id))
+  const activeMemberIds = computed(() => new Set(state.users.filter(user => user.status !== 'disabled').map(user => user.id)))
+
+  function memberGroupGrants(memberId: string, groups = state.organizationGroups) {
+    if (!activeMemberIds.value.has(memberId)) return []
+    return groups.filter(group => group.enabled && group.memberIds.includes(memberId))
+  }
+
+  function sharingTarget(id: string) {
+    const assistant = state.assistants.find(item => item.id === id)
+    if (assistant) return { item: assistant, ownerId: assistant.userId, kind: 'assistant' as const, direct: assistant.allowedUserIds ?? [] }
+    const resource = state.resources.find(item => item.id === id && ['技能', '模型', '工具'].includes(item.type))
+    if (resource) {
+      const kind = resource.type === '技能' ? 'skill' as const : resource.type === '工具' ? 'tool' as const : 'model' as const
+      return { item: resource, ownerId: resource.ownerId, kind, direct: resource.allowedUserIds }
+    }
+    const workbench = state.workbenches.find(item => item.id === id)
+    if (workbench) return { item: workbench, kind: 'workbench' as const, direct: workbench.allowedUserIds }
+    const connector = state.organizationConnections.find(item => item.id === id && item.type !== '模型')
+    if (connector) return { item: connector, kind: 'connector' as const, direct: [] }
+  }
+
+  function departmentContains(ancestor: string, departmentId?: string) {
+    const visited = new Set<string>()
+    for (let id = departmentId; id && !visited.has(id); id = state.organizationDepartments.find(item => item.id === id)?.parentId) {
+      if (id === ancestor) return true
+      visited.add(id)
+    }
+    return false
+  }
+
+  function resourceAssignmentSubject({ subject, id }: ResourceGrant) {
+    if (subject === 'everyone') return { name: '全员', detail: '全部启用账号' }
+    if (subject === 'member') {
+      const member = state.users.find(user => user.id === id)
+      return { name: member?.name ?? id, detail: member?.department ? `个人 · ${member.department}` : '个人' }
+    }
+    if (subject === 'department') {
+      return { name: state.organizationDepartments.find(item => item.id === id)?.name ?? id, detail: '部门及下属部门' }
+    }
+    const group = state.organizationGroups.find(item => item.id === id)
+    return { name: group?.name ?? id, detail: group?.enabled ? `用户分组 · ${group.memberIds.length} 人` : '用户分组 · 已停用' }
+  }
+
+  function resourceAssignments(id: string): ResourceGrant[] {
+    const target = sharingTarget(id)
+    if (!target || (target.kind === 'model' && target.item.scope !== 'organization')) return []
+    if (target.item.grants && target.kind !== 'tool') return target.item.grants
+    if (target.kind === 'connector') {
+      const grants = state.resources.filter(item => item.type === 'MCP' && capabilityConnectionId(item) === id)
+        .flatMap((item): ResourceGrant[] => {
+          const direct = item.scope === 'organization' ? state.users.filter(user => state.organizationDirectGrants[user.id]
+            ? state.organizationDirectGrants[user.id]!.includes(item.id) : item.allowedUserIds.includes(user.id)).map(user => user.id) : item.allowedUserIds
+          return [
+            ...(item.grants ?? [...direct.map(id => ({ subject: 'member' as const, id, permission: 'use' as const })),
+              ...state.organizationGroups.filter(group => group.capabilityIds.includes(item.id)).map(group => ({ subject: 'group' as const, id: group.id, permission: 'use' as const }))]),
+            ...(item.scope !== 'organization' ? [{ subject: 'member' as const, id: item.ownerId, permission: 'use' as const }] : []),
+            ...(item.defaultAccess ? [{ subject: 'everyone' as const, id: '*', permission: 'use' as const }] : []),
+          ]
+        })
+      grants.push(...state.organizationGroups.filter(group => group.capabilityIds.includes(id))
+        .map(group => ({ subject: 'group' as const, id: group.id, permission: 'use' as const })))
+      for (const request of state.assetAccessRequests.filter(request => request.status === 'approved'
+        && request.asset.kind === 'connector' && resolveConnectorId(request.asset.id) === id)) {
+        grants.push({ subject: 'member', id: request.memberId, permission: 'use' })
+      }
+      const unique = new Map(grants.map(grant => [grant.subject + ':' + grant.id, { ...grant, permission: 'use' as const }]))
+      return [...unique.values()]
+    }
+    const usesLedger = target.kind === 'workbench' || ('scope' in target.item && target.item.scope === 'organization')
+    const targetDirect: readonly string[] = target.direct
+    const direct = usesLedger ? state.users.filter(user => state.organizationDirectGrants[user.id]
+      ? state.organizationDirectGrants[user.id]!.includes(id) : targetDirect.includes(user.id)).map(user => user.id) : targetDirect
+    const grants = target.item.grants ?? [
+      ...direct.map(id => ({ subject: 'member' as const, id, permission: 'use' as const })),
+      ...state.organizationGroups.filter(group => group.capabilityIds.includes(id))
+        .map(group => ({ subject: 'group' as const, id: group.id, permission: 'use' as const })),
+    ]
+    if (target.kind !== 'tool') return grants
+    const previous: ResourceGrant[] = []
+    if (target.item.defaultAccess && !grants.some(grant => grant.subject === 'everyone')) {
+      previous.push({ subject: 'everyone', id: '*', permission: 'use' })
+    }
+    if (!usesLedger && state.users.some(user => user.id === target.ownerId)
+      && !grants.some(grant => grant.subject === 'member' && grant.id === target.ownerId)) {
+      previous.push({ subject: 'member', id: target.ownerId, permission: 'use' })
+    }
+    return [...previous, ...grants]
+  }
+
+  function assignmentMatches(grant: ResourceGrant, memberId: string, groups = state.organizationGroups) {
+    const member = state.users.find(user => user.id === memberId && user.status !== 'disabled')
+    if (!member) return false
+    if (grant.subject === 'everyone') return true
+    if (grant.subject === 'member') return grant.id === memberId
+    if (grant.subject === 'department') return departmentContains(grant.id, member.departmentId)
+    return memberGroupGrants(memberId, groups).some(group => group.id === grant.id)
+  }
+
+  function matchingAssignments(id: string, memberId: string, groups = state.organizationGroups) {
+    return resourceAssignments(id).filter(grant => assignmentMatches(grant, memberId, groups))
+  }
+
+  function capabilityMemberIds(id: string, baseMemberIds: readonly string[] = [], groups = state.organizationGroups) {
+    const connectorId = state.resources.some(item => item.id === id && item.type === 'MCP') ? resolveConnectorId(id) : undefined
+    if (connectorId && connectorId !== id) return state.users.filter(user => connectorAccess(connectorId, user.id).hasUsePermission).map(user => user.id)
+    const target = sharingTarget(id)
+    if (target?.kind === 'model' && target.item.scope !== 'organization') return []
+    const assignedGroups = groups.filter(group => group.capabilityIds.includes(id))
+    return state.users.filter(user => user.status !== 'disabled' && (
+      legacyCapabilityRoles(id, user.id).length > 0 || (target?.kind === 'connector' || target?.kind === 'tool' || target?.item.grants
+        ? matchingAssignments(id, user.id, groups).length > 0 || target.item.defaultAccess === true
+        : baseMemberIds.includes(user.id) || memberGroupGrants(user.id, assignedGroups).length > 0 || target?.item.defaultAccess === true)
+    )).map(user => user.id)
+  }
+
+  function legacyCapabilityRoles(id: string, memberId: string) {
+    if (!activeMemberIds.value.has(memberId)) return []
+    const ids = state.organizationConnections.some(item => item.id === id && item.type !== '模型')
+      ? [id, ...state.resources.filter(item => item.type === 'MCP' && capabilityConnectionId(item) === id).map(item => item.id)] : [id]
+    return state.organizationRoles.filter(role => role.enabled && role.kind === 'business'
+      && state.organizationRoleAssignments.some(assignment => assignment.memberId === memberId
+        && assignment.roleId === role.id && assignment.capabilityIds.some(value => ids.includes(value))))
+  }
+
+  function resolveConnectorId(id: string) {
+    if (state.organizationConnections.some(item => item.id === id && item.type !== '模型')) return id
+    const entry = connectorCatalog.find(item => item.id === id)
+    const resource = state.resources.find(item => item.id === id && item.type === 'MCP')
+    const linked = entry?.connectionId ?? (resource && capabilityConnectionId(resource))
+    if (linked && state.organizationConnections.some(item => item.id === linked && item.type !== '模型')) return linked
+    if (entry && !entry.connectionId) {
+      const dedicated = new Set(connectorCatalog.flatMap(item => item.connectionId ? [item.connectionId] : []))
+      const candidates = state.organizationConnections.filter(item => item.type === entry.type && !dedicated.has(item.id))
+      if (candidates.length === 1) return candidates[0]!.id
+    }
+  }
+
+  function connectorIsDiscoverable(id: string) {
+    const connection = state.organizationConnections.find(item => item.id === id && item.type !== '模型')
+    if (!connection) return false
+    return connection.discoverable ?? (connectorCatalog.some(item => item.connectionId === id)
+      || state.resources.some(item => item.type === 'MCP' && item.scope === 'organization'
+        && capabilityConnectionId(item) === id && isAssetDiscoverable(item))
+      || connectorCatalog.some(item => !item.connectionId && resolveConnectorId(item.id) === id))
+  }
+
+  function connectorAccess(id: string, memberId = currentUser.value.id) {
+    const canonicalId = resolveConnectorId(id)
+    const connection = state.organizationConnections.find(item => item.id === canonicalId && item.type !== '模型')
+    const hasUsePermission = !!connection && activeMemberIds.value.has(memberId)
+      && (matchingAssignments(connection.id, memberId).length > 0 || connection.defaultAccess === true
+        || legacyCapabilityRoles(connection.id, memberId).length > 0)
+    const pluginReady = !!connection && state.organizationPlugins.filter(item => item.capabilityIds.includes(connection.id))
+      .every(item => !pluginIssues(item.id, state.organizationPlugins).length)
+    const ready = connection?.status === '正常' && pluginReady
+    const hasCredential = !!connection && (connection.credentialMode === 'member' ? !!connection.memberCredentialRefs?.[memberId]
+      : connection.credentialMode === 'organization' ? !!connection.credentialRef : true)
+    const reason = !connection ? '连接实例不存在或已删除。' : !hasUsePermission ? '未获得此连接实例的使用权。'
+      : !ready ? connection.status === '正常' ? '连接器插件未就绪，请联系管理员检查。' : `连接${connection.status}，请联系管理员检查接入。`
+        : !hasCredential ? connection.credentialMode === 'member' ? '需绑定本人凭据。' : '待管理员配置组织凭据。' : ''
+    return { id: canonicalId, hasUsePermission, ready, hasCredential, canBind: hasUsePermission && ready && hasCredential, reason,
+      sources: canonicalId ? capabilityGrantSources(canonicalId, memberId) : [] }
+  }
+
+  function saveMyConnectorCredential(id: string, credential: string) {
+    const connection = state.organizationConnections.find(item => item.id === resolveConnectorId(id))
+    if (!connection || connection.credentialMode !== 'member' || !connectorAccess(id).hasUsePermission || !credential.trim()) return false
+    connection.memberCredentialRefs ??= {}
+    connection.memberCredentialRefs[currentUser.value.id] = makeId('demo-member-credential')
+    state.organizationChanges.unshift({ id: makeId('admin-change'), at: nowIso(), actor: currentUser.value.name,
+      targetId: connection.id, target: connection.name, targetType: 'connection', action: '绑定本人连接凭据', before: '凭据状态', after: '已配置（演示）' })
+    return true
+  }
+
+  function setAssetDiscoverable(id: string, open: boolean) {
+    if (currentUser.value.role !== 'admin') return false
+    const item = state.resources.find(item => item.id === id && item.type !== '工具'
+      && (item.type !== '模型' || (item.scope === 'organization' && isPortalModel(item))))
+      ?? state.workbenches.find(item => item.id === id) ?? state.organizationConnections.find(item => item.id === id && item.type !== '模型')
+    if (!item) return false
+    item.discoverable = open
+    state.organizationChanges.unshift({ id: makeId('admin-change'), at: nowIso(), actor: currentUser.value.name,
+      targetId: item.id, target: item.name, targetType: 'capability', action: open ? '开放资产申请' : '停止开放资产申请', before: open ? '关闭' : '开放', after: open ? '开放' : '关闭' })
+    return true
+  }
+
+  const portalConnectors = computed(() => state.organizationConnections.filter(item => item.type !== '模型').map(item => {
+    const catalog = connectorCatalog.find(entry => entry.connectionId === item.id)
+    return { id: item.id, connectionId: item.id, type: item.type as Exclude<AdminConnection['type'], '模型'>,
+      name: item.name.replace(/（演示）$/, ''), description: catalog?.description ?? `通过${item.type}连接获授权的工具与业务数据。` }
+  }))
+
+  function capabilityGrantSources(id: string, memberId: string) {
+    const connectorId = resolveConnectorId(id)
+    if (connectorId && connectorId !== id) return capabilityGrantSources(connectorId, memberId)
+    if (!activeMemberIds.value.has(memberId)) return []
+    const target = sharingTarget(id)
+    return [
+      ...(target?.kind !== 'tool' && target?.item.defaultAccess ? ['默认全员'] : []),
+      ...matchingAssignments(id, memberId).map(grant => {
+        if (grant.subject === 'everyone') return '全员授权'
+        if (grant.subject === 'member') return '直接分配'
+        if (grant.subject === 'department') return '部门 · ' + (state.organizationDepartments.find(item => item.id === grant.id)?.name ?? grant.id)
+        return '分组 · ' + (state.organizationGroups.find(item => item.id === grant.id)?.name ?? grant.id)
+      }),
+      ...legacyCapabilityRoles(id, memberId).map(role => `角色 · ${role.name}`),
+    ]
+  }
+
+  function resourceAccess(id: string, memberId = currentUser.value.id) {
+    const item = state.resources.find(resource => resource.id === id)
+    const ownerId = item && (item.type === '技能' ? skillOwner(item) : item.ownerId)
+    const isOwner = !!item && item.type !== '工具' && activeMemberIds.value.has(memberId) && ownerId === memberId
+    const hasUsePermission = item?.type === 'MCP' && resolveConnectorId(id) ? connectorAccess(id, memberId).hasUsePermission
+      : !!item && activeMemberIds.value.has(memberId) && (isOwner
+      || (!(item.type === '模型' && item.scope !== 'organization') && capabilityMemberIds(id, item.allowedUserIds).includes(memberId)))
+    const unauthorizedDependency = item?.type === '技能' && skillHasUnauthorizedDependency(id, memberId)
+    const available = !!item && !unauthorizedDependency && item.status === '可用' && (item.type === 'MCP'
+      ? connectorAccess(id, memberId).canBind : item.scope !== 'organization' && item.type !== '技能'
+        || !dependencyIssues(id, nodes.value, state.organizationConnections, state.organizationPlugins, memberId).length)
+    return { ownerId, isOwner, hasUsePermission, canUse: hasUsePermission && available,
+      canEdit: isOwner && !!item && (item.type === '技能' || (item.scope !== 'organization' && !['工具', 'MCP', '连接器'].includes(item.type))),
+      canCopy: !!item && item.type === '技能' && !isOwner && hasUsePermission && available
+        && matchingAssignments(id, memberId).some(grant => grant.permission === 'copy'),
+      sources: isOwner ? ['归属人'] : capabilityGrantSources(id, memberId),
+      unavailableReason: item?.type === 'MCP' && !resolveConnectorId(id) ? '历史 MCP 条目未关联连接实例，请联系管理员补齐接入。'
+        : unauthorizedDependency ? '技能依赖的资源未授权，请联系归属人或管理员补齐权限。' : undefined,
+    }
+  }
+
+  function skillHasUnauthorizedDependency(id: string, memberId: string, visited = new Set<string>()): boolean {
+    if (visited.has(id)) return false
+    visited.add(id)
+    return (nodes.value.find(item => item.id === id)?.dependencies ?? []).some(dependencyId => {
+      const resource = state.resources.find(item => item.id === dependencyId)
+      const owner = resource && (resource.type === '技能' ? skillOwner(resource) : resource.type === '工具' ? undefined : resource.ownerId)
+      const entitled = owner === memberId || (!(resource?.type === '模型' && resource.scope !== 'organization')
+        && capabilityMemberIds(dependencyId, resource?.allowedUserIds).includes(memberId))
+      return !entitled || skillHasUnauthorizedDependency(dependencyId, memberId, visited)
+    })
+  }
+
+  function validResourceAssignments(id: string, grants: ResourceGrant[], via: 'admin' | 'portal') {
+    const target = sharingTarget(id)
+    if (!target || (target.kind === 'model' && target.item.scope !== 'organization')) return false
+    if (via === 'admin' ? currentUser.value.role !== 'admin'
+      : (target.kind === 'assistant' ? assistantOwner(target.item) : target.kind === 'skill' ? skillOwner(target.item) : undefined)
+        !== currentUser.value.id) return false
+    if (target.kind === 'connector' && target.item.status !== '正常' && grants.some(grant =>
+      !resourceAssignments(id).some(existing => existing.subject === grant.subject && existing.id === grant.id))) return false
+    const keys = new Set<string>()
+    for (const grant of grants) {
+      const key = grant.subject + ':' + grant.id
+      if (keys.has(key) || !['use', 'copy'].includes(grant.permission) || (grant.permission === 'copy' && target.kind !== 'skill')) return false
+      keys.add(key)
+      if (target.kind === 'assistant' && grant.subject === 'everyone'
+        && !target.item.grants?.some(existing => existing.subject === 'everyone' && existing.id === grant.id
+          && existing.permission === grant.permission)) return false
+      if (target.kind === 'tool' && grant.subject === 'everyone'
+        && !resourceAssignments(id).some(existing => existing.subject === 'everyone')) return false
+      if ((grant.subject === 'everyone' && grant.id !== '*')
+        || (grant.subject === 'member' && !state.users.some(user => user.id === grant.id))
+        || (grant.subject === 'department' && !state.organizationDepartments.some(item => item.id === grant.id))
+        || (grant.subject === 'group' && !state.organizationGroups.some(item => item.id === grant.id))) return false
+      if (grant.subject !== 'everyone' && grant.subject !== 'member' && grant.subject !== 'department' && grant.subject !== 'group') return false
+      if (grant.quota !== undefined && (target.kind !== 'model' || !Number.isSafeInteger(grant.quota) || grant.quota < 1
+        || (grant.period !== 'day' && grant.period !== 'month'))) return false
+    }
+    return true
+  }
+
+  function writeResourceAssignments(id: string, grants: ResourceGrant[], via: 'admin' | 'portal', action = '更新资源使用权限') {
+    if (!validResourceAssignments(id, grants, via)) return false
+    const target = sharingTarget(id)!
+    const previous = resourceAssignments(id)
+    const next = grants.map(grant => ({ ...grant }))
+    target.item.grants = next
+    if (target.kind === 'tool') {
+      target.item.scope = 'organization'
+      target.item.ownerId = 'org'
+      target.item.defaultAccess = false
+    }
+    const direct = next.filter(grant => grant.subject === 'member').map(grant => grant.id)
+    if (target.kind !== 'connector') {
+      target.item.allowedUserIds = direct
+      if (target.kind === 'workbench' || target.item.scope === 'organization') {
+        for (const user of state.users) {
+          const remaining = (state.organizationDirectGrants[user.id] ?? []).filter(value => value !== id)
+          state.organizationDirectGrants[user.id] = direct.includes(user.id) ? [...remaining, id] : remaining
+        }
+      }
+    }
+    for (const group of state.organizationGroups) {
+      const related = next.some(grant => grant.subject === 'group' && grant.id === group.id)
+      if (related && !group.capabilityIds.includes(id)) group.capabilityIds.push(id)
+      if (!related && group.capabilityIds.includes(id)) group.capabilityIds = group.capabilityIds.filter(value => value !== id)
+    }
+    if (JSON.stringify(previous) !== JSON.stringify(next)) {
+      state.organizationChanges.unshift({
+        id: makeId('admin-change'), at: nowIso(), actor: currentUser.value.name, target: target.item.name,
+        action, before: previous.length + ' 项授权', after: next.length + ' 项授权',
+        targetId: id, targetType: target.kind === 'connector' ? 'connection' : 'capability',
+      })
+    }
+    return true
+  }
+
+  function saveResourceAssignments(id: string, grants: ResourceGrant[], via: 'admin' | 'portal', options: AssistantShareOptions = {}) {
+    if (sharingTarget(id)?.kind === 'assistant') return saveAssistantSharing(id, grants, via, options).ok
+    if (options.expectedGrants !== undefined && options.expectedGrants !== JSON.stringify(resourceAssignments(id))) return false
+    return writeResourceAssignments(id, grants, via)
+  }
+
+  function effectiveAssignmentMembers(id: string, grants: ResourceGrant[]) {
+    const target = sharingTarget(id)
+    return state.users.filter(user => user.status !== 'disabled' && (target?.item.defaultAccess === true
+      || legacyCapabilityRoles(id, user.id).length > 0 || grants.some(grant => assignmentMatches(grant, user.id))))
+  }
+
+  function runtimeBinding(id: string, memberId = currentUser.value.id, configuration?: AssistantRuntimeConfiguration,
+    grantOverrides = new Map<string, ResourceGrant[]>(), path = new Set<string>()): RuntimeBinding {
+    const canonicalId = canonicalBindingId(id)
+    const connection = state.organizationConnections.find(item => item.id === canonicalId && item.type !== '模型')
+    if (connection) {
+      const access = connectorAccess(canonicalId, memberId)
+      return { id: canonicalId, type: '连接器', name: access.hasUsePermission ? connection.name.replace(/（演示）$/, '') : undefined,
+        status: !access.hasUsePermission ? '未授权' : access.canBind ? '可用' : connection.status === '已停用' ? '停用' : '未连接',
+        reason: access.reason, canUse: access.canBind }
+    }
+    const resource = state.resources.find(item => item.id === canonicalId)
+    const type = resource?.type ?? configuration?.bindingTypes?.[canonicalId]
+    if (!resource) return { id: canonicalId, type, status: '已删除', reason: '资源已删除或引用已失效，本轮不使用。', canUse: false }
+    const override = grantOverrides.get(resource.id)
+    const rights = resourceAccess(resource.id, memberId)
+    const entitled = override ? rights.isOwner || resource.defaultAccess === true || legacyCapabilityRoles(resource.id, memberId).length > 0
+      || override.some(grant => assignmentMatches(grant, memberId)) : rights.hasUsePermission
+    const base = { id: canonicalId, type: resource.type, name: entitled ? resource.name : undefined }
+    if (!entitled) return { ...base, status: '未授权', reason: '未获得该资源的使用权，本轮不使用。', canUse: false }
+    if (resource.status === '停用') return { ...base, status: '停用', reason: '资源已停用，本轮不使用。', canUse: false }
+    if (resource.status !== '可用') return { ...base, status: '未连接', reason: '资源尚未就绪，本轮不使用。', canUse: false }
+    if (resource.type === '技能') {
+      if (path.has(resource.id)) return { ...base, status: '未连接', reason: '技能依赖存在循环，本轮跳过。', canUse: false }
+      const ownNodes = nodes.value.map(node => node.id === resource.id ? { ...node, dependencies: [] } : node)
+      if (dependencyIssues(resource.id, ownNodes, state.organizationConnections, state.organizationPlugins, memberId).length) {
+        return { ...base, status: '未连接', reason: '技能接入或插件尚未就绪，本轮跳过。', canUse: false }
+      }
+      const dependencies = configuration?.skills?.[resource.id]?.dependencyIds ?? resource.dependencyIds ?? []
+      const nextPath = new Set(path).add(resource.id)
+      if (dependencies.some(dependency => !runtimeBinding(dependency, memberId, configuration, grantOverrides, nextPath).canUse)) {
+        return { ...base, status: '未连接', reason: '技能依赖未授权或不可用，本轮跳过该技能。', canUse: false }
+      }
+      return { ...base, status: '可用', reason: '', canUse: true }
+    }
+    return { ...base, status: rights.canUse ? '可用' : '未连接', reason: rights.canUse ? '' : rights.unavailableReason ?? '资源连接或插件尚未就绪，本轮不使用。', canUse: rights.canUse }
+  }
+
+  function assistantDependencyIds(assistant: Assistant) {
+    const ids = new Set<string>()
+    function visit(id: string) {
+      const canonicalId = canonicalBindingId(id)
+      if (ids.has(canonicalId)) return
+      ids.add(canonicalId)
+      const skill = state.resources.find(item => item.id === canonicalId && item.type === '技能')
+      skill?.dependencyIds?.forEach(visit)
+    }
+    assistant.resourceIds.forEach(visit)
+    return [...ids].filter(id => !state.resources.some(item => item.id === id && item.type === '模型'))
+  }
+
+  function assistantSharePreview(id: string, grants: ResourceGrant[], via: 'admin' | 'portal') {
+    const assistant = state.assistants.find(item => item.id === id)
+    const valid = !!assistant && validResourceAssignments(id, grants, via)
+    const previous = resourceAssignments(id)
+    const previousParticipants = effectiveAssignmentMembers(id, previous)
+    const participants = assistant ? effectiveAssignmentMembers(id, grants).filter(user => user.id !== assistantOwner(assistant)) : []
+    const dependencies = assistant ? assistantDependencyIds(assistant) : []
+    const removedSubjects = previous.filter(grant => !grants.some(item => item.subject === grant.subject && item.id === grant.id))
+    const syncAudience = grants.filter(grant => grant.subject !== 'everyone' && (!removedSubjects.length
+      || !previous.some(item => item.subject === grant.subject && item.id === grant.id)))
+    const skillPlans = dependencies.flatMap(resourceId => {
+      const skill = state.resources.find(item => item.id === resourceId && item.type === '技能')
+      if (!skill || !(skillOwner(skill) === currentUser.value.id || (via === 'admin' && currentUser.value.role === 'admin'))) return []
+      const existing = resourceAssignments(skill.id)
+      if (skill.defaultAccess || existing.some(grant => grant.subject === 'everyone')) return []
+      const additions = syncAudience.filter(grant => !(grant.subject === 'member' && grant.id === skillOwner(skill))
+        && !existing.some(item => item.subject === grant.subject && item.id === grant.id))
+        .map(grant => ({ subject: grant.subject, id: grant.id, permission: 'use' as const, sourceAssistantIds: [id] }))
+      return additions.length ? [{ id: skill.id, name: skill.name, ownerId: skillOwner(skill), additions,
+        grants: [...existing.map(grant => ({ ...grant })), ...additions] }] : []
+    })
+    const overrides = new Map(skillPlans.map(plan => [plan.id, plan.grants]))
+    const members = participants.map(user => {
+      const model = modelSelectionForMember(user.id, assistant)
+      const missing = dependencies.map(resourceId => runtimeBinding(resourceId, user.id, undefined, overrides)).filter(binding => !binding.canUse)
+      return { id: user.id, name: user.name, model: model.reason || model.notice || '模型可用',
+        modelUnavailable: !model.model, missing, needsAcknowledgement: !model.model || missing.length > 0 }
+    })
+    const removedMembers = assistant ? effectiveAssignmentMembers(id, previous).filter(user => !participants.some(next => next.id === user.id)
+      && user.id !== assistantOwner(assistant)) : []
+    const retainedSkills = [...new Set([...(assistant?.sharedSkillIds ?? []), ...dependencies])].flatMap(resourceId => {
+      const skill = state.resources.find(item => item.id === resourceId && item.type === '技能')
+      if (!skill) return []
+      const related = resourceAssignments(skill.id).filter(grant => removedSubjects.some(subject => subject.subject === grant.subject && subject.id === grant.id)
+        || grant.sourceAssistantIds?.includes(id))
+      if (!related.length || !removedSubjects.length) return []
+      const canManage = skillOwner(skill) === currentUser.value.id || (via === 'admin' && currentUser.value.role === 'admin')
+      return [{ id: skill.id, name: canManage || resourceAccess(skill.id).hasUsePermission ? skill.name : '独立技能授权', canManage, grants: related }]
+    })
+    const signature = JSON.stringify({ id, actor: currentUser.value.id, valid, configuration: assistant && [assistantOwner(assistant),
+      assistant.instructions, assistant.resourceIds, assistant.modelSelection, assistant.modelId], grants, skillPlans, members, retainedSkills,
+      users: state.users.map(user => [user.id, user.departmentId, user.status]), groups: state.organizationGroups,
+      dependencies: dependencies.map(id => { const resource = state.resources.find(item => item.id === id); return resource && [id, resource.status, resource.ownerId, resource.skillInstructions, resource.dependencyIds] }) })
+    return { valid, skillPlans, members, removedMembers: removedMembers.map(user => user.name), retainedSkills,
+      needsAcknowledgement: members.some(member => member.needsAcknowledgement && (JSON.stringify(previous) === JSON.stringify(grants)
+        || !previousParticipants.some(user => user.id === member.id))), signature,
+      grantsRevision: JSON.stringify(previous), assistantName: assistant?.name ?? '' }
+  }
+
+  function saveAssistantSharing(id: string, grants: ResourceGrant[], via: 'admin' | 'portal', options: AssistantShareOptions = {}) {
+    const preview = assistantSharePreview(id, grants, via)
+    const fail = (error: string) => ({ ok: false, error, retainedSkills: preview.retainedSkills })
+    if (!preview.valid) return fail('归属或管理权限已变更，或授权对象无效，请重新检查。')
+    if (options.expectedGrants !== undefined && options.expectedGrants !== preview.grantsRevision) return fail('授权清单已被其他操作更新，请重新打开后检查，避免覆盖新授权。')
+    if (options.expectedPreview !== undefined && options.expectedPreview !== preview.signature) return fail('成员或依赖条件已变化，请重新检查共享预览。')
+    if (preview.skillPlans.some(plan => !options.syncSkillIds?.includes(plan.id))) return fail('请确认同步授予所列技能的独立使用权。')
+    if (preview.needsAcknowledgement && !options.allowUnavailable) return fail('部分成员缺少模型或可选资源，请检查依赖并确认当前使用范围。')
+    for (const plan of preview.skillPlans) {
+      if (!validResourceAssignments(plan.id, plan.grants, via)) return fail('技能归属或授权条件已变化，未保存任何权限，请重新检查。')
+    }
+    // Preflight every target before the synchronous batch; no partial writes or silent rollback.
+    for (const plan of preview.skillPlans) writeResourceAssignments(plan.id, plan.grants, via, '共享助理同步技能使用权 · ' + preview.assistantName)
+    writeResourceAssignments(id, grants, via)
+    const assistant = state.assistants.find(item => item.id === id)!
+    if (preview.skillPlans.length) assistant.sharedSkillIds = [...new Set([...(assistant.sharedSkillIds ?? []), ...preview.skillPlans.map(plan => plan.id)])]
+    return { ok: true, error: '', retainedSkills: preview.retainedSkills }
+  }
+
+  function transferResourceOwnership(ids: string[], memberId: string, retain: boolean) {
+    if (currentUser.value.role !== 'admin' || !ids.length || new Set(ids).size !== ids.length
+      || !activeMemberIds.value.has(memberId)) return false
+    const items = ids.map(id => {
+      const assistant = state.assistants.find(item => item.id === id)
+      const skill = state.resources.find(item => item.id === id && item.type === '技能')
+      const previousOwner = assistant ? assistantOwner(assistant) : skill ? skillOwner(skill) : undefined
+      const grants = resourceAssignments(id).map(grant => ({ ...grant }))
+      if (retain && previousOwner && previousOwner !== memberId && state.users.some(user => user.id === previousOwner)
+        && !grants.some(grant => grant.subject === 'member' && grant.id === previousOwner)) grants.push({ subject: 'member', id: previousOwner, permission: 'use' })
+      return { id, assistant, skill, previousOwner, grants }
+    })
+    if (items.some(item => (!item.assistant && !item.skill) || !validResourceAssignments(item.id, item.grants, 'admin'))) return false
+    for (const item of items) {
+      if (item.previousOwner === memberId) continue
+      if (item.assistant) item.assistant.userId = memberId
+      if (item.skill) item.skill.ownerId = memberId
+      if (retain) writeResourceAssignments(item.id, item.grants, 'admin', '移交后保留原归属人使用权')
+    }
+    return true
+  }
+
+  function canCopySkill(id: string) {
+    return resourceAccess(id).canCopy
+  }
+
+  function copySkill(id: string) {
+    if (!canCopySkill(id)) return
+    const source = state.resources.find(item => item.id === id)!
+    // Copy the complete supported payload, including unfamiliar package content, but never its authority.
+    const copy: Resource = JSON.parse(JSON.stringify(source))
+    for (const key of ['maintainerId', 'publisherIds', 'packageKey', 'defaultAccess', 'grants', 'versionSnapshots',
+      'publishedVersion', 'activeVersion', 'availableVersions', 'releases', 'versions', 'statusBeforeSuspension', 'personalCredentialRef', 'personalEndpoint', 'skillImportedFromZip']) {
+      delete (copy as unknown as Record<string, unknown>)[key]
+    }
+    Object.assign(copy, { id: makeId('resource'), name: source.name.slice(0, 55) + '（副本）', ownerId: currentUser.value.id,
+      scope: 'personal', status: '可用', allowedUserIds: [], grants: [], discoverable: false,
+      skillSlug: uniqueSkillSlug((source.skillSlug ?? 'skill').slice(0, 50) + '-copy', currentUser.value.id) })
+    state.resources.push(copy)
+    return copy
+  }
+
+  function uniqueSkillSlug(base: string, ownerId: string, exceptId?: string) {
+    let slug = base
+    let suffix = 2
+    while (state.resources.some(item => item.type === '技能' && skillOwner(item) === ownerId && item.id !== exceptId && item.skillSlug === slug)) slug = `${base}-${suffix++}`
+    return slug
+  }
+
+  function assistantOwner(item: Assistant) {
+    return item.userId === 'org' ? item.maintainerId ?? state.users.find(user => user.role === 'admin')?.id : item.userId
+  }
+  function skillOwner(item: Resource) {
+    return item.ownerId === 'org' ? item.maintainerId ?? state.users.find(user => user.role === 'admin')?.id : item.ownerId
+  }
+  const myAssistants = computed(() => state.assistants.filter(item => assistantOwner(item) === currentUser.value.id))
   const sharedAssistants = computed(() => state.assistants.filter(item =>
-    (item.scope === 'organization' || item.userId !== currentUser.value.id)
-    && (item.scope !== 'organization' || item.enabled !== false)
-    && item.allowedUserIds?.includes(currentUser.value.id))
-    .map(item => item.scope === 'organization' ? activeConfiguration(item) : item))
+    assistantOwner(item) !== currentUser.value.id
+      && capabilityMemberIds(item.id, item.allowedUserIds).includes(currentUser.value.id)))
   const organizationAssistants = computed(() => state.assistants.filter(item => item.scope === 'organization'
     && (currentUser.value.role === 'admin' || item.maintainerId === currentUser.value.id)))
+  const generalAssistant = computed<Assistant>(() => ({
+    id: 'default', userId: currentUser.value.id, name: generalAssistantName, icon: 'star',
+    description: '处理日常办公，协助整理资料和起草文稿。', instructions: '', resourceIds: [],
+  }))
   const visibleAssistants = computed<Assistant[]>(() => [
-    { id: 'default', userId: currentUser.value.id, name: generalAssistantName, description: '适用于日常办公和通用工作', instructions: '', resourceIds: [] },
+    generalAssistant.value,
     ...myAssistants.value,
     ...sharedAssistants.value,
   ])
   const myFiles = computed(() => recentFirst(state.files.filter(file => file.userId === currentUser.value.id)))
   const myFolders = computed(() => recentFirst(state.workspaceFolders.filter(folder => folder.userId === currentUser.value.id)))
   const visibleResources = computed(() => state.resources
-    .filter(item => item.ownerId === currentUser.value.id || (item.scope !== 'personal' && item.allowedUserIds.includes(currentUser.value.id)))
+    .filter(item => (item.type !== '模型' || isPortalModel(item)) && resourceAccess(item.id).hasUsePermission)
     .map(item => {
-      const snapshot = item.scope === 'organization' ? item.versionSnapshots?.[activeCapabilityVersion(item) ?? ''] : undefined
-      const resource = snapshot ? { ...item, name: snapshot.name, description: snapshot.description } : item
-      return item.scope === 'organization' && item.status === '可用' && !isReady(item.id)
-        ? { ...resource, status: '未连接' as const } : resource
+      const connection = state.organizationConnections.find(value => value.id === capabilityConnectionId(item))
+      if (item.type === 'MCP' && connection?.grants !== undefined
+        && !capabilityMemberIds(connection.id).includes(currentUser.value.id)) return { ...item, status: '未连接' as const }
+      const snapshot = item.scope === 'organization' && item.type !== '技能' && item.type !== '模型' ? item.versionSnapshots?.[activeCapabilityVersion(item) ?? ''] : undefined
+      let resource = snapshot ? { ...item, name: snapshot.name, description: snapshot.description } : item
+      if (item.type === '技能' && !resourceAccess(item.id).isOwner) {
+        // Recipients see the usage card, not the skill's editable body or package payload.
+        resource = { id: item.id, name: item.name, description: item.description, type: item.type,
+          scope: item.scope, ownerId: item.ownerId, status: item.status, allowedUserIds: [], skillSlug: item.skillSlug }
+      }
+      const rights = resourceAccess(item.id)
+      return (item.scope === 'organization' || item.type === '技能' || item.type === 'MCP') && item.status === '可用' && !rights.canUse
+        ? { ...resource, status: '未连接' as const, unavailableReason: rights.unavailableReason } : resource
     }))
-  const availableComposerModels = computed(() => visibleResources.value.filter(item => item.type === '模型' && item.status === '可用'))
+  function modelUsage(memberId: string, id: string, period: NonNullable<ResourceGrant['period']>) {
+    const now = new Date()
+    const start = new Date(now.getFullYear(), now.getMonth(), period === 'day' ? now.getDate() : 1).getTime()
+    return state.conversations.reduce((sum, conversation) => sum + (conversation.userId === memberId
+      ? conversation.messages.reduce((used, message) => used + (message.model?.id === id && Date.parse(message.createdAt) >= start
+        ? message.estimatedTokens ?? 0 : 0), 0) : 0), 0)
+  }
 
-  function resolveComposerModel(assistant?: Assistant, modelId?: string): ComposerModel | undefined {
-    const ordered = availableComposerModels.value
-    const model = ordered.find(item => item.id === modelId)
-      ?? assistant?.resourceIds.map(id => ordered.find(item => item.id === id)).find(item => item !== undefined)
-      ?? ordered[0]
-    return model && { id: model.id, name: model.name }
+  function modelQuota(id: string, memberId = currentUser.value.id, desired = 1) {
+    const item = state.resources.find(resource => resource.id === id && resource.type === '模型')
+    const rights = resourceAccess(id, memberId)
+    const grants = matchingAssignments(id, memberId)
+    const unlimited = rights.isOwner || item?.defaultAccess === true || legacyCapabilityRoles(id, memberId).length > 0
+      || !grants.length || grants.some(grant => grant.quota === undefined)
+    const periods = ['day', 'month'] as const
+    const limits = periods.flatMap(period => {
+      const values = grants.filter(grant => grant.quota !== undefined && (grant.period ?? 'month') === period).map(grant => grant.quota!)
+      if (!values.length) return []
+      const limit = Math.max(...values)
+      const used = modelUsage(memberId, id, period)
+      const now = new Date()
+      const reset = period === 'day' ? new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1) : new Date(now.getFullYear(), now.getMonth() + 1, 1)
+      return [{ period, limit, used, remaining: Math.max(0, limit - used), resetAt: reset.toISOString() }]
+    })
+    const allowed = rights.canUse && (unlimited || limits.some(limit => limit.remaining >= desired))
+    const summary = unlimited ? '不限额' : limits.map(limit => `${limit.period === 'day' ? '每日' : '每月'} ${limit.used.toLocaleString()} / ${limit.limit.toLocaleString()}`).join(' · ')
+    const reason = !rights.hasUsePermission ? '未获得此模型的使用权。' : !rights.canUse ? '模型已停用或连接未就绪。'
+      : !allowed ? 'Token 额度不足，请选择其他模型或等待额度恢复。' : ''
+    return { unlimited, limits, allowed, summary, reason }
+  }
+
+  const availableComposerModels = computed(() => visibleResources.value.filter(item => isConversationModel(item)
+    && item.status === '可用' && modelQuota(item.id).allowed))
+
+  function assistantModelConfiguration(assistant?: Pick<Assistant, 'modelSelection' | 'modelId' | 'resourceIds'>) {
+    if (assistant?.modelSelection) return { mode: assistant.modelSelection, id: assistant.modelId }
+    const id = assistant?.resourceIds.find(id => state.resources.some(item => item.id === id && isConversationModel(item)))
+    return { mode: id ? 'specified' as const : 'default' as const, id }
+  }
+
+  function modelSelectionForMember(memberId: string, assistant?: Pick<Assistant, 'modelSelection' | 'modelId' | 'resourceIds'>, override?: string, desired = 1) {
+    const config = override ? { mode: 'specified', id: override } : assistantModelConfiguration(assistant)
+    const specified = config.id && state.resources.find(item => item.id === config.id && item.type === '模型')
+    if (config.mode === 'specified' && specified && !isConversationModel(specified)) {
+      return { model: undefined, notice: '', reason: '请选择可用于会话的对话模型。' }
+    }
+    const privateFallback = config.mode === 'specified' && specified && specified.scope !== 'organization' && specified.ownerId !== memberId
+    if (config.mode === 'specified' && !privateFallback) {
+      const visible = state.resources.find(item => item.id === config.id && item.type === '模型' && resourceAccess(item.id, memberId).hasUsePermission)
+      const quota = config.id ? modelQuota(config.id, memberId, desired) : undefined
+      const model = visible && quota?.allowed ? { id: visible.id, name: visible.name } : undefined
+      return { model, notice: '', reason: model ? '' : quota?.reason || '指定模型已失效，请重新选择模型。' }
+    }
+    const candidates = state.resources.filter(item => isConversationModel(item) && modelQuota(item.id, memberId, desired).allowed)
+    const chosen = candidates.find(item => item.id === state.users.find(user => user.id === memberId)?.defaultModelId) ?? candidates[0]
+    return { model: chosen ? { id: chosen.id, name: chosen.name } : undefined,
+      notice: privateFallback ? '此助理引用了他人的个人模型，已改用你的可用默认模型。' : '',
+      reason: chosen ? '' : '暂无可用模型，请申请公共模型、接入个人模型或等待额度恢复。' }
+  }
+
+  function sharedAssistantModelId(id: string) {
+    if (!sharedAssistants.value.some(item => item.id === id)) return
+    const preferences = currentUser.value.sharedAssistantModelIds
+    return preferences && Object.hasOwn(preferences, id) ? preferences[id] : undefined
+  }
+
+  function setSharedAssistantModel(id: string, modelId?: string) {
+    if (!sharedAssistants.value.some(item => item.id === id) || (modelId && !availableComposerModels.value.some(item => item.id === modelId))) return false
+    if (sharedAssistantModelId(id) === modelId) return true
+    const user = currentUser.value
+    const previous = user.sharedAssistantModelIds
+    const preferences = { ...previous }
+    if (modelId) user.sharedAssistantModelIds = { ...preferences, [id]: modelId }
+    else {
+      delete preferences[id]
+      user.sharedAssistantModelIds = preferences
+    }
+    if (persistState(state)) return true
+    user.sharedAssistantModelIds = previous
+    return false
+  }
+
+  function modelSelectionStatus(assistant?: Pick<Assistant, 'modelSelection' | 'modelId' | 'resourceIds'> & { id?: string }, override?: string, desired = 1) {
+    const modelId = override || (assistant?.id ? sharedAssistantModelId(assistant.id) : undefined)
+    return modelSelectionForMember(currentUser.value.id, assistant, modelId, desired)
+  }
+
+  function resolveComposerModel(assistant?: Assistant, modelId?: string, estimatedTokens = 1): ComposerModel | undefined {
+    return modelSelectionStatus(assistant, modelId, estimatedTokens).model
+  }
+
+  function setDefaultModel(id: string) {
+    if (!availableComposerModels.value.some(item => item.id === id)) return false
+    currentUser.value.defaultModelId = id
+    return true
+  }
+
+  function testPersonalModel(id: string) {
+    const model = state.resources.find(item => item.id === id && item.type === '模型' && item.scope !== 'organization' && item.ownerId === currentUser.value.id)
+    if (!model || model.statusBeforeSuspension !== undefined) return '模型已被管理员停用或当前账号无权维护。'
+    if (!model.personalEndpoint || !validResourceEndpoint(model.personalEndpoint) || !model.modelIdentifier
+      || !model.modelProtocol || !model.personalCredentialRef) return '请先填写模型标识、协议、接入地址及凭据。'
+    model.status = '可用'
+    return ''
   }
 
   const personalConversations = computed(() => orderConversationsByActivity(state.conversations.filter(item => item.userId === currentUser.value.id)))
@@ -608,18 +1310,18 @@ export const usePlatformStore = defineStore('platform', () => {
   const employeeThreads = computed(() => recentFirst(state.threads.filter(item => item.userId === currentUser.value.id && visibleEmployees.value.some(employee => employee.id === item.employeeId))))
   const myTasks = computed(() => recentFirst(state.tasks.filter(item => item.userId === currentUser.value.id && visibleEmployees.value.some(employee => employee.id === item.employeeId))))
   const visibleWorkbenches = computed(() => state.workbenches.filter(item => item.status === 'active'
-    && item.allowedUserIds.includes(currentUser.value.id)
+    && capabilityMemberIds(item.id, item.allowedUserIds).includes(currentUser.value.id)
     && isReady(item.id)))
   const defaultWorkbenches = computed(() => [...defaultWorkbenchIds].flatMap(id => state.workbenches.find(item => item.id === id) ?? []))
   const workbenchCatalogItems = computed(() => [
     ...defaultWorkbenches.value,
-    ...[...demoWorkbenchIds].flatMap(id => state.workbenches.find(item => item.id === id) ?? []),
+    ...state.workbenches.filter(item => !defaultWorkbenchIds.has(item.id)),
   ])
   const openableWorkbenches = computed(() => {
     const shortcutIds = workbenchShortcuts.get(currentUser.value.id) ?? []
     const authorizedIds = new Set(visibleWorkbenches.value.map(item => item.id))
     return state.workbenches.filter(item => authorizedIds.has(item.id) || (
-      demoWorkbenchIds.has(item.id) && shortcutIds.includes(item.id)
+      item.grants === undefined && demoWorkbenchIds.has(item.id) && shortcutIds.includes(item.id)
       && item.status === 'active' && isAssetDiscoverable(item)
       && !dependencyIssues(item.id, nodes.value, state.organizationConnections, state.organizationPlugins).length
     ))
@@ -628,16 +1330,18 @@ export const usePlatformStore = defineStore('platform', () => {
     const memberId = currentUser.value.id
     const available = new Set(openableWorkbenches.value.map(item => item.id))
     const defaults = defaultWorkbenches.value.filter(item => available.has(item.id))
+    const groupManagedIds = new Set(state.organizationGroups.flatMap(group => group.capabilityIds))
+    const managed = [...defaults, ...visibleWorkbenches.value.filter(item => (!demoWorkbenchIds.has(item.id) || item.grants !== undefined || groupManagedIds.has(item.id)) && !defaultWorkbenchIds.has(item.id))]
     const shortcutIds = workbenchShortcuts.get(memberId) ?? []
     const shortcuts = shortcutIds.flatMap(id => {
-      if (defaults.some(item => item.id === id)) return []
+      if (managed.some(item => item.id === id)) return []
       const item = workbenchCatalogItems.value.find(workbench => workbench.id === id)
       if (!item || item.status !== 'active' || !isAssetDiscoverable(item)) return []
       const latestRequest = state.assetAccessRequests.find(request => request.memberId === memberId
         && request.asset.kind === 'workbench' && request.asset.id === id)
       return available.has(id) || latestRequest?.status === 'pending' ? [item] : []
     })
-    return [...defaults, ...shortcuts].map(item => ({ ...item, canOpen: available.has(item.id) }))
+    return [...managed, ...shortcuts].map(item => ({ ...item, canOpen: available.has(item.id) }))
   })
 
   function rememberWorkbenchShortcut(id: string) {
@@ -652,17 +1356,76 @@ export const usePlatformStore = defineStore('platform', () => {
     if (state.users.some(user => user.id === id && user.status !== 'disabled')) state.currentUserId = id
   }
 
-  function savePersonalResource(draft: Pick<Resource, 'name' | 'description' | 'type' | 'status' | 'allowedUserIds'>, id?: string) {
+  const assistantBindableResources = computed<Resource[]>(() => [
+    ...visibleResources.value.filter(item => item.type !== 'MCP' && (item.type !== '模型' || isConversationModel(item))),
+    ...portalConnectors.value.flatMap(item => {
+      const access = connectorAccess(item.id)
+      return access.hasUsePermission ? [{ id: item.id, name: item.name, description: item.description, type: '连接器' as const,
+        connectorType: item.type, scope: 'organization' as const, ownerId: 'org', status: access.canBind ? '可用' as const : '未连接' as const,
+        allowedUserIds: [], unavailableReason: access.reason }] : []
+    }),
+  ])
+
+  function canonicalBindingId(id: string) {
+    return resolveConnectorId(id) ?? id
+  }
+
+  function importPersonalSkill(skill: ImportedSkill, via: 'admin' | 'portal' = 'portal') {
+    const actor = currentUser.value
+    const ownerId = actor.id
+    if (actor.status === 'disabled' || (via === 'admin' && actor.role !== 'admin')) throw new Error('当前账号无法导入技能。')
+    if (uniqueSkillSlug(skill.skillSlug, ownerId) !== skill.skillSlug) {
+      throw new Error(`「${skill.skillSlug}」已存在于你的技能库，请使用不同标识的技能包。`)
+    }
+    const resource: Resource = {
+      ...skill, id: makeId('resource'), type: '技能', ownerId, scope: 'personal', skillImportedFromZip: true,
+      status: '可用', allowedUserIds: [], grants: [], discoverable: false,
+    }
+    const change: AdminChange | undefined = via === 'admin' ? {
+      id: makeId('admin-change'), at: nowIso(), actor: actor.name, target: resource.name, targetId: resource.id,
+      targetType: 'capability', action: '导入技能包', before: '无', after: resource.skillSlug ?? '',
+    } : undefined
+    const organizationChanges = change ? [change, ...state.organizationChanges] : state.organizationChanges
+    if (!persistState({ ...state, resources: [resource, ...state.resources], organizationChanges })) {
+      throw new Error('浏览器无法保存技能包，请检查可用存储空间后重试。')
+    }
+    state.resources.unshift(resource)
+    if (change) state.organizationChanges.unshift(change)
+    return resource
+  }
+
+  function savePersonalResource(draft: Pick<Resource, 'name' | 'description' | 'type' | 'status' | 'allowedUserIds' | 'skillInstructions' | 'skillSlug' | 'personalEndpoint' | 'modelIdentifier' | 'modelProtocol'>
+    & { credentialValue?: string }, id?: string) {
     const ownerId = currentUser.value.id
-    const existing = state.resources.find(item => item.id === id && item.scope !== 'organization' && item.ownerId === ownerId)
+    const existing = state.resources.find(item => item.id === id && (item.type === '技能' ? skillOwner(item) === ownerId : item.scope !== 'organization' && item.ownerId === ownerId))
     const name = draft.name.trim()
-    const allowedUserIds = [...new Set(draft.allowedUserIds)].filter(userId => userId !== ownerId)
-    if (!name || (id !== undefined && !existing)
-      || allowedUserIds.some(userId => !state.users.some(user => user.id === userId && user.status !== 'disabled'))) return
-    const scope = allowedUserIds.length ? 'shared' : 'personal'
-    const values = { name, description: draft.description.trim(), type: draft.type, status: draft.status, allowedUserIds, scope, ownerId } as const
-    if (existing) return Object.assign(existing, values)
-    const resource: Resource = { id: makeId('resource'), ...values }
+    const endpoint = draft.type === '模型' ? draft.personalEndpoint?.trim() : undefined
+    const allowedUserIds = draft.type === '模型' ? [] : draft.type === '技能' ? existing?.allowedUserIds ?? []
+      : [...new Set(draft.allowedUserIds)].filter(userId => userId !== ownerId)
+    const slug = draft.type === '技能' ? draft.skillSlug?.trim().replace(/^\//, '') || existing?.skillSlug || uniqueSkillSlug('skill', ownerId, id) : undefined
+    if (!name || (id !== undefined && !existing) || (existing && existing.type !== draft.type)
+      || ['工具', 'MCP', '连接器'].includes(draft.type)
+      || (draft.modelProtocol !== undefined && !validModelProtocol(draft.modelProtocol))
+      || (slug && (!/^[a-z0-9][a-z0-9_-]{0,63}$/.test(slug) || uniqueSkillSlug(slug, ownerId, id) !== slug))
+      || (endpoint && !validResourceEndpoint(endpoint))
+      || (draft.type !== '技能' && allowedUserIds.some(userId => !state.users.some(user => user.id === userId && user.status !== 'disabled')))) return
+    const scope = existing?.scope === 'organization' ? 'organization' : allowedUserIds.length ? 'shared' : 'personal'
+    const values = { name, description: draft.description.trim(), type: draft.type,
+      status: draft.type === '技能' ? existing?.status ?? '可用' : existing?.statusBeforeSuspension !== undefined ? '停用' : draft.status, allowedUserIds, scope, ownerId,
+      skillSlug: slug,
+      skillInstructions: draft.type === '技能' ? draft.skillInstructions?.trim() ?? existing?.skillInstructions : undefined,
+      modelIdentifier: draft.type === '模型' ? draft.modelIdentifier?.trim() || existing?.modelIdentifier || name : undefined,
+      modelProtocol: draft.type === '模型' ? draft.modelProtocol ?? existing?.modelProtocol ?? 'openai-chat' : undefined,
+      personalEndpoint: endpoint || existing?.personalEndpoint,
+      personalCredentialRef: endpoint && draft.credentialValue?.trim() ? makeId('demo-personal-credential') : existing?.personalCredentialRef,
+    } as const
+    if (existing) {
+      const modelChanged = draft.type === '模型' && (values.personalEndpoint !== existing.personalEndpoint
+        || values.personalCredentialRef !== existing.personalCredentialRef || values.modelIdentifier !== existing.modelIdentifier
+        || values.modelProtocol !== existing.modelProtocol)
+      return Object.assign(existing, values, modelChanged && existing.statusBeforeSuspension === undefined ? { status: '未连接' as const } : {})
+    }
+    const resource: Resource = { id: makeId('resource'), ...values, ...(draft.type === '技能' ? { grants: [] } : {}) }
     state.resources.push(resource)
     return resource
   }
@@ -670,27 +1433,20 @@ export const usePlatformStore = defineStore('platform', () => {
   function assistantResourceBindings(id: string) {
     const assistant = visibleAssistants.value.find(item => item.id === id)
     if (!assistant) return []
-    const visible = new Map(visibleResources.value.map(resource => [resource.id, resource]))
-    const types = new Map(state.resources.map(resource => [resource.id, resource.type]))
+    const visible = new Map(assistantBindableResources.value.map(resource => [resource.id, resource]))
+    const types = new Map([
+      ...state.resources.map(resource => [resource.id, resource.type] as const),
+      ...state.organizationConnections.map(item => [item.id, 'MCP'] as const),
+    ])
     return assistant.resourceIds.map(resourceId => {
-      const resource = visible.get(resourceId)
-      const type = types.get(resourceId)
+      const resource = visible.get(canonicalBindingId(resourceId))
+      const type = resolveConnectorId(resourceId) ? '连接器' as const : types.get(resourceId)
       const status = resource?.status === '可用' ? '可用' : !resource && type ? '未授权' : '已失效'
       return { resource, type, status }
     })
   }
 
-  function copySharedAssistant(id: string) {
-    const source = sharedAssistants.value.find(item => item.id === id)
-    if (!source) return
-    const resourceIds = assistantResourceBindings(id).flatMap(({ resource, status }) => resource && status === '可用' ? [resource.id] : [])
-    return savePersonalAssistant({
-      name: source.name.slice(0, 32) + '（副本）', description: source.description,
-      instructions: source.instructions, resourceIds, allowedUserIds: [],
-    })
-  }
-
-  function saveAssistant(draft: AssistantDraft, scope: NonNullable<Assistant['scope']>, id?: string): Assistant | undefined {
+  function saveAssistant(draft: AssistantDraft, scope: NonNullable<Assistant['scope']>, id?: string, creationId?: string): Assistant | undefined {
     const isOrganization = scope === 'organization'
     if (isOrganization && id === undefined && currentUser.value.role !== 'admin') return
     const editable = isOrganization ? organizationAssistants.value : myAssistants.value
@@ -699,30 +1455,50 @@ export const usePlatformStore = defineStore('platform', () => {
 
     const name = draft.name.trim()
     const userId = isOrganization ? 'org' : currentUser.value.id
-    const recipients = isOrganization ? existing?.allowedUserIds : draft.allowedUserIds
+    const recipients = existing ? existing.allowedUserIds : draft.allowedUserIds
     const allowedUserIds = [...new Set(recipients)].filter(id => isOrganization || id !== userId)
-    const resourceIds = [...new Set(draft.resourceIds)]
+    const resourceIds = [...new Set(draft.resourceIds.map(canonicalBindingId))].filter(id => draft.modelSelection === undefined || !state.resources.some(item => item.id === id && item.type === '模型'))
     const allowedResources = isOrganization
       ? state.resources.filter(resource => resource.scope === 'organization')
-      : visibleResources.value
-    if (!name
+      : assistantBindableResources.value.filter(resource => resource.status === '可用')
+    const previousIds = existing?.resourceIds.map(canonicalBindingId) ?? []
+    const previousDisabledSkills = existing?.disabledSkillIds ?? []
+    const disabledSkillIds = [...new Set(draft.disabledSkillIds ?? previousDisabledSkills)].filter(id => !resourceIds.includes(id))
+    const invalidDisabledSkill = disabledSkillIds.some(id => {
+      if (previousDisabledSkills.includes(id)) return false
+      if (previousIds.includes(id)) {
+        const type = state.resources.find(resource => resource.id === id)?.type
+        return type !== undefined && type !== '技能'
+      }
+      return !allowedResources.some(resource => resource.id === id && resource.type === '技能')
+    })
+    const model = draft.modelId && state.resources.find(item => item.id === draft.modelId && item.type === '模型')
+    if (!name || invalidDisabledSkill
+      || (draft.modelSelection !== undefined && !['default', 'specified'].includes(draft.modelSelection))
+      || (draft.modelSelection === 'specified' && model && !isConversationModel(model))
+      || (draft.modelSelection === 'specified' && (!draft.modelId || (!modelQuota(draft.modelId).allowed
+        && assistantModelConfiguration(existing).id !== draft.modelId)))
+      || (draft.modelSelection === 'specified' && !model && assistantModelConfiguration(existing).id !== draft.modelId)
       || allowedUserIds.some(id => !state.users.some(user => user.id === id))
       || resourceIds.some(id => !allowedResources.some(resource => resource.id === id)
-        && (isOrganization || !existing?.resourceIds.includes(id)))) return
+        && (isOrganization || !previousIds.includes(id)))) return
 
     const values = {
-      userId, scope, name, description: draft.description.trim(), instructions: draft.instructions.trim(),
+      userId: existing?.userId ?? userId, scope: existing?.scope ?? scope, name, description: draft.description.trim(), instructions: draft.instructions.trim(),
       resourceIds, allowedUserIds,
+      ...(draft.disabledSkillIds || existing?.disabledSkillIds ? { disabledSkillIds } : {}),
+      ...(draft.icon !== undefined ? { icon: draft.icon } : {}),
+      ...(draft.modelSelection !== undefined ? { modelSelection: draft.modelSelection, modelId: draft.modelSelection === 'specified' ? draft.modelId : undefined } : {}),
     }
     if (existing) {
+      if (!isOrganization) existing.versionSnapshots = undefined
       if (isOrganization) {
         for (const version of capabilityVersions(existing)) captureCapabilityVersion(existing, version)
       }
       return Object.assign(existing, values)
     }
-    const created: Assistant = { id: makeId('assistant'), ...values }
+    const created: Assistant = { id: creationId ?? makeId('assistant'), ...values }
     if (isOrganization) {
-      created.enabled = false
       created.availableVersions = []
       created.maintainerId = currentUser.value.id
     }
@@ -730,7 +1506,21 @@ export const usePlatformStore = defineStore('platform', () => {
     return created
   }
 
-  function savePersonalAssistant(draft: AssistantDraft, id?: string): Assistant | undefined {
+  function assistantConfigurationRevision(assistant: Assistant) {
+    return JSON.stringify([assistantOwner(assistant), assistant.name, assistant.description, assistant.instructions,
+      assistant.resourceIds, assistant.disabledSkillIds, assistant.modelSelection, assistant.modelId, assistant.icon])
+  }
+
+  function createPersonalAssistant(draft: AssistantDraft, creationId: string): Assistant | undefined {
+    if (!/^assistant-[a-z0-9-]+$/.test(creationId) || sharingTarget(creationId)) return
+    return saveAssistant(draft, 'personal', undefined, creationId)
+  }
+
+  function savePersonalAssistant(draft: AssistantDraft, id?: string, expectedConfiguration?: string): Assistant | undefined {
+    if (expectedConfiguration !== undefined) {
+      const current = state.assistants.find(item => item.id === id)
+      if (!current || assistantConfigurationRevision(current) !== expectedConfiguration) return
+    }
     return saveAssistant(draft, 'personal', id)
   }
 
@@ -895,20 +1685,153 @@ export const usePlatformStore = defineStore('platform', () => {
     if (launch?.id === id && launch.userId === currentUser.value.id && canUseEtDrawingContext(launch.context)) return launch.context
   }
 
+  function runtimeConfiguration(assistant: Assistant, existing?: AssistantRuntimeConfiguration, legacy = false, recordedModelId?: string): AssistantRuntimeConfiguration {
+    if (existing?.snapshotVersion === 1) return existing
+    const source = existing ?? { instructions: assistant.instructions, resourceIds: assistant.resourceIds,
+      modelSelection: assistant.modelSelection, modelId: assistant.modelId }
+    // Older records stored the selected model among resource IDs, even when it has since been deleted.
+    const personalModelId = !existing && !legacy ? sharedAssistantModelId(assistant.id) : undefined
+    const legacyModelId = source.modelSelection === undefined && !source.modelId && recordedModelId && source.resourceIds.includes(recordedModelId)
+      ? recordedModelId : undefined
+    const specifiedModelId = personalModelId ?? legacyModelId
+    const model = specifiedModelId ? { mode: 'specified' as const, id: specifiedModelId } : assistantModelConfiguration(source)
+    const modelResource = state.resources.find(item => item.id === model.id && item.type === '模型')
+    const resourceIds = [...new Set(source.resourceIds.map(canonicalBindingId))].filter(id => id !== model.id && !state.resources.some(item => item.id === id && item.type === '模型'))
+    const bindingTypes = Object.fromEntries(resourceIds.flatMap(id => {
+      const type = state.organizationConnections.some(item => item.id === id && item.type !== '模型') ? '连接器' as const
+        : state.resources.find(item => item.id === id)?.type ?? existing?.bindingTypes?.[id]
+      return type ? [[id, type]] : []
+    }))
+    return { snapshotVersion: 1, capturedAt: nowIso(), source: legacy || !!existing ? 'legacy-recovery' : 'first-send',
+      assistantName: existing?.assistantName ?? assistant.name, instructions: source.instructions, resourceIds,
+      modelSelection: model.mode, modelId: model.id, modelScope: existing?.modelScope ?? modelResource?.scope,
+      modelOwnerId: existing?.modelOwnerId ?? modelResource?.ownerId,
+      bindingTypes, skills: existing?.skills ? JSON.parse(JSON.stringify(existing.skills)) : {} }
+  }
+
+  function configurationModelStatus(configuration: AssistantRuntimeConfiguration, memberId: string, override?: string, desired = 1) {
+    const deletedOtherPersonal = !override && configuration.modelSelection === 'specified' && configuration.modelScope !== undefined
+      && configuration.modelScope !== 'organization' && configuration.modelOwnerId !== memberId
+      && !state.resources.some(item => item.id === configuration.modelId)
+    if (deletedOtherPersonal) {
+      const result = modelSelectionForMember(memberId, { modelSelection: 'default', resourceIds: [] }, undefined, desired)
+      return { ...result, notice: '原助理的个人模型已不可用，当前按你本人的默认模型设置选择。' }
+    }
+    return modelSelectionForMember(memberId, configuration, override, desired)
+  }
+
+  function findConversationAssistant(id: string) {
+    return id === 'default' ? visibleAssistants.value.find(item => item.id === id) : state.assistants.find(item => item.id === id)
+  }
+
+  function conversationAssistantIssue(id: string) {
+    const assistant = findConversationAssistant(id)
+    if (!assistant) return '原助理已删除或不存在。'
+    const memberId = currentUser.value.id
+    const hasAccess = assistant.id === 'default' || assistantOwner(assistant) === memberId
+      || capabilityMemberIds(assistant.id, assistant.allowedUserIds).includes(memberId)
+    if (!hasAccess) return '当前账号已无法使用此会话的助理，请联系助理归属人或管理员恢复使用权限。'
+    const root = { id: assistant.id, name: assistant.name, enabled: true, dependencies: [] as string[], connectionId: capabilityConnectionId(assistant) }
+    return dependencyIssues(assistant.id, [root], state.organizationConnections, state.organizationPlugins, memberId).length
+      ? '原助理的运行接入或插件未就绪。' : ''
+  }
+
+  function conversationDirectoryIssue(directory: WorkspaceDirectory = {}) {
+    if (directory.spaceId !== undefined && !useSharedWorkspacesStore().canAccess(directory.spaceId)) {
+      return '原共享空间已不存在，或当前账号已无权访问。'
+    }
+    return resolveConversationDirectory(directory) ? '' : '原工作目录已删除或不存在。'
+  }
+
+  function conversationBindingIssues(conversation: Pick<Conversation, 'assistantId' | 'directory' | 'etDrawing'>) {
+    return {
+      assistant: conversationAssistantIssue(conversation.assistantId),
+      directory: conversationDirectoryIssue(conversation.directory),
+      context: conversation.etDrawing && !canUseEtDrawingContext(conversation.etDrawing) ? '当前图纸上下文已不可继续使用。' : '',
+    }
+  }
+
+  function conversationRuntime(id: string, override?: string, desired = 1, skipModel = false) {
+    const conversation = personalConversations.value.find(item => item.id === id)
+    if (!conversation) return
+    const memberId = currentUser.value.id
+    const assistant = findConversationAssistant(conversation.assistantId)
+    const bindingIssues = conversationBindingIssues(conversation)
+    const bindingIssue = Object.values(bindingIssues).filter(Boolean).join(' ')
+    const configuration = conversation.assistantConfiguration?.snapshotVersion === 1 ? conversation.assistantConfiguration
+      : assistant ? runtimeConfiguration(assistant, conversation.assistantConfiguration, conversation.messages.length > 0,
+        conversation.messages.find(message => message.model)?.model?.id) : conversation.assistantConfiguration
+    const bindings = configuration?.resourceIds.map(resourceId => runtimeBinding(resourceId, memberId, configuration)) ?? []
+    const model = configuration ? configurationModelStatus(configuration, memberId, override ?? conversation.modelId, desired)
+      : { model: undefined, reason: '无法恢复会话配置，请新建会话。', notice: '' }
+    const snapshotNotice = !configuration ? '' : configuration.source === 'legacy-recovery'
+      ? '历史记录缺少完整的首次配置；继续时保留已记录内容，其余按兼容配置固定，技能在首次使用时固定。'
+      : configuration.snapshotVersion === 1 && conversation.assistantConfiguration
+        ? '本会话沿用首次发送时的工作指令和资源绑定，已使用的技能内容保持不变。' : ''
+    const personalModelId = sharedAssistantModelId(conversation.assistantId)
+    const currentModel = personalModelId ? { mode: 'specified' as const, id: personalModelId }
+      : assistant && assistantModelConfiguration(assistant)
+    const skillContentChanged = Object.values(configuration?.skills ?? {}).some(snapshot => {
+      const skill = state.resources.find(item => item.id === snapshot.id && item.type === '技能')
+      return !!skill && JSON.stringify([snapshot.instructions, snapshot.dependencyIds, snapshot.skillSlug, snapshot.skillFiles, snapshot.skillMetadata])
+        !== JSON.stringify([skill.skillInstructions ?? '', (skill.dependencyIds ?? []).map(canonicalBindingId), skill.skillSlug, skill.skillFiles, skill.skillMetadata])
+    })
+    const configurationChanged = !!assistant && !!conversation.assistantConfiguration && !!configuration && (
+      assistant.instructions !== configuration.instructions
+      || JSON.stringify([...new Set(assistant.resourceIds.map(canonicalBindingId))].filter(id => !state.resources.some(item => item.id === id && item.type === '模型'))) !== JSON.stringify(configuration.resourceIds)
+      || currentModel?.mode !== (configuration.modelSelection ?? 'default') || currentModel?.id !== configuration.modelId || skillContentChanged)
+    return { assistant, configuration, bindings, model: model.model, modelReason: model.reason, modelNotice: model.notice,
+      bindingIssue, bindingIssues, blockedReason: conversation.archived ? '此会话已归档，请取消归档后继续。' : bindingIssue || (!skipModel ? model.reason : ''),
+      snapshotNotice, configurationChanged,
+      warnings: bindings.filter(binding => !binding.canUse).map(binding => `${binding.name ?? binding.type ?? '资源'}：${binding.reason}`) }
+  }
+
+  function captureSkillContexts(configuration: AssistantRuntimeConfiguration, bindings: RuntimeBinding[], memberId: string) {
+    const used: SkillContextSnapshot[] = []
+    const visited = new Set<string>()
+    function visit(id: string) {
+      const canonicalId = canonicalBindingId(id)
+      if (visited.has(canonicalId)) return
+      visited.add(canonicalId)
+      const skill = state.resources.find(item => item.id === canonicalId && item.type === '技能')
+      if (!skill || !runtimeBinding(canonicalId, memberId, configuration).canUse) return
+      configuration.skills ??= {}
+      configuration.skills[canonicalId] ??= JSON.parse(JSON.stringify({ id: canonicalId, instructions: skill.skillInstructions ?? '',
+        dependencyIds: (skill.dependencyIds ?? []).map(canonicalBindingId), skillSlug: skill.skillSlug,
+        skillFiles: skill.skillFiles, skillMetadata: skill.skillMetadata })) as SkillContextSnapshot
+      const context = configuration.skills[canonicalId]!
+      used.push(context)
+      context.dependencyIds.forEach(visit)
+    }
+    bindings.filter(binding => binding.canUse && binding.type === '技能').forEach(binding => visit(binding.id))
+    return used
+  }
+
   function createConversation(assistantId: string, title = '新建会话', directory: WorkspaceDirectory = {}, etDrawingLaunchId?: string) {
     const etDrawing = etDrawingLaunchId ? getEtDrawingLaunch(etDrawingLaunchId) : undefined
-    const assistantAvailable = visibleAssistants.value.some(assistant => assistant.id === assistantId)
-    if (!resolveConversationDirectory(directory) || (etDrawingLaunchId && (!etDrawing || !assistantAvailable))) return
+    const assistant = visibleAssistants.value.find(item => item.id === assistantId)
+    const resolvedDirectory = resolveConversationDirectory(directory)
+    if (!assistant || conversationAssistantIssue(assistantId) || !resolvedDirectory || (etDrawingLaunchId && !etDrawing)) return
     const id = makeId('chat')
     state.conversations.push({
       id, userId: currentUser.value.id, title,
-      assistantId: assistantAvailable ? assistantId : 'default',
+      assistantId,
       directory: { ...directory },
+      assistantLabel: assistant.name,
+      directoryLabel: { label: resolvedDirectory.label, path: resolvedDirectory.path },
       ...(etDrawing ? { etDrawing: { ...etDrawing } } : {}),
       messages: [], createdAt: nowIso(), updatedAt: nowIso(),
     })
     if (etDrawing) etDrawingLaunch.value = undefined
     return id
+  }
+
+  function renameConversation(id: string, name: string) {
+    const conversation = personalConversations.value.find(item => item.id === id)
+    const title = name.trim()
+    if (!conversation?.messages.length || !title) return false
+    conversation.title = title
+    return true
   }
 
   function setConversationArchived(id: string, archived: boolean) {
@@ -925,62 +1848,129 @@ export const usePlatformStore = defineStore('platform', () => {
     conversation.modelId = modelId || undefined
   }
 
+  function effectiveConversationPermission(permission = defaultConversationPermission) {
+    return permission === 'full-access' && currentUser.value.role !== 'admin' ? defaultConversationPermission : permission
+  }
+
+  function setConversationPermission(id: string, permission: ConversationPermission) {
+    const conversation = personalConversations.value.find(item => item.id === id)
+    if (!conversation || conversation.archived || pendingConversations.has(id) || !Object.hasOwn(conversationPermissions, permission)
+      || effectiveConversationPermission(permission) !== permission) return false
+    conversation.permission = permission
+    return true
+  }
+
+  function setConversationPlanMode(id: string, enabled: boolean) {
+    const conversation = personalConversations.value.find(item => item.id === id)
+    if (!conversation || conversation.archived || pendingConversations.has(id)) return false
+    conversation.planMode = enabled
+    return true
+  }
+
+  function stopConversationReply(id: string) {
+    const conversation = personalConversations.value.find(item => item.id === id)
+    if (conversation) pendingConversations.get(id)?.abort()
+  }
+
   async function sendConversationMessage(
     id: string, text: string, references: string[] = [], automationReply?: () => AutomationReply,
+    options: { attachments?: ConversationAttachment[]; plan?: boolean } = {},
   ) {
     const conversation = personalConversations.value.find(item => item.id === id)
     const content = text.trim()
     if (!conversation || !content || pendingConversations.has(id)) return
     if (conversation.archived) throw new Error('请取消归档后继续会话。')
     if (conversation.etDrawing && !canUseEtDrawingContext(conversation.etDrawing)) throw new Error('当前账号已无法使用会话中的图纸上下文。')
-    const assistant = visibleAssistants.value.find(item => item.id === conversation.assistantId)
-    if (!assistant) throw new Error('当前账号已无法使用此会话的助理。')
-    const directory = resolveConversationDirectory(conversation.directory)
-    if (!directory) throw new Error('当前账号已无法访问此会话的工作目录。')
-    if (assistant.scope === 'organization' && !isReady(assistant.id)) {
-      const reason = dependencyIssues(assistant.id, nodes.value, state.organizationConnections, state.organizationPlugins, currentUser.value.id).join('；')
-      useAdminUsageStore().record({ userId: conversation.userId, targetId: assistant.id, kind: 'assistant', operation: '助理请求', status: '失败', metering: 'not-called', inputTokens: 0, outputTokens: 0, priced: false, source: '原型操作', note: '执行前依赖检查未通过：' + reason })
-      throw new Error('助理依赖尚未就绪：' + reason)
+    const attachments = options.attachments ?? []
+    if (attachments.length) {
+      const existing = state.conversations.flatMap(item => item.messages.flatMap(message => message.attachments ?? []))
+      const total = [...existing, ...attachments].reduce((size, file) => size + new Blob([file.content]).size, 0)
+      if (total > conversationAttachmentLimit || attachments.some(file => !conversationAttachmentName.test(file.name))) {
+        throw new Error('当前原型仅支持文本附件，所有会话附件共用 256 KB 的本地存储额度。')
+      }
     }
-    const allowedFiles = directory.files.filter(file => references.includes(file.id))
-    const model = automationReply ? undefined : resolveComposerModel(assistant, conversation.modelId)
-    const resourceNames = visibleResources.value
-      .filter(item => item.type !== '模型' && item.status === '可用' && assistant.resourceIds.includes(item.id))
-      .map(resource => resource.name)
-    if (model) resourceNames.unshift(model.name)
-    const officeDocument = automationReply ? undefined : conversation.etDrawing
-      ? draftEtDrawingReply(content, conversation.etDrawing) : draftOfficeDocument(content, allowedFiles)
-    const reply = automationReply ? undefined
-      : officeDocument ?? draftReply(content, assistant.id === 'default' ? '我' : assistant.name,
-        allowedFiles.map(file => file.name), resourceNames)
-    pendingConversations.add(id)
-    conversation.messages.push(newMessage('user', content, { references: allowedFiles.map(file => file.id) }))
-    if (conversation.title === '新建会话') conversation.title = content.replace(/\s+/g, ' ').slice(0, 24)
+    const desired = Math.max(1, Array.from(content).length)
+    const runtime = conversationRuntime(id, conversation.modelId, desired, !!automationReply)
+    if (!runtime || runtime.blockedReason || !runtime.configuration || !runtime.assistant) throw new Error(runtime?.blockedReason || '当前会话不可用。')
+    conversation.assistantConfiguration = runtime.configuration
+    const configuration = conversation.assistantConfiguration
+    const plan = !!options.plan && !automationReply
+    const permission = plan ? 'read-only' : effectiveConversationPermission(conversation.permission)
+    const pendingMessage = newMessage('user', content, { references: directoryReferences(conversation, references),
+      ...(attachments.length ? { attachments: attachments.map(file => ({ ...file })) } : {}),
+      model: automationReply ? undefined : runtime.model, execution: { state: 'pending', permission, plan } })
+    const execution = new AbortController()
+    pendingConversations.set(id, execution)
+    conversation.messages.push(pendingMessage)
+    const userMessage = conversation.messages[conversation.messages.length - 1]!
+    if (conversation.messages.length === 1 && conversation.title === '新建会话') {
+      conversation.title = content.replace(/\s+/g, ' ').slice(0, 24)
+    }
     conversation.updatedAt = nowIso()
     try {
-      await delay(550)
+      await new Promise<void>((resolve, reject) => {
+        const timeout = setTimeout(resolve, 550)
+        execution.signal.addEventListener('abort', () => {
+          clearTimeout(timeout)
+          reject(new DOMException('已停止本轮处理。', 'AbortError'))
+        }, { once: true })
+      })
+      if (conversation.userId !== currentUser.value.id) throw new Error('账号已切换，本轮未继续执行。')
+      const latest = conversationRuntime(id, conversation.modelId, desired, !!automationReply)
+      if (!latest || latest.blockedReason || !latest.assistant || !latest.configuration) throw new Error(latest?.blockedReason || '当前会话不可用。')
+      const directory = resolveConversationDirectory(conversation.directory)!
+      const allowedFiles = directory.files.filter(file => references.includes(file.id))
+      const model = automationReply ? undefined : latest.model
+      const usedSkills = automationReply ? [] : captureSkillContexts(configuration, latest.bindings, conversation.userId)
+      const resourceIds = latest.bindings.filter(binding => binding.canUse).map(binding => binding.id)
+      const resourceNames = latest.bindings.filter(binding => binding.canUse && binding.name).map(binding => binding.name!)
+      if (model) resourceNames.unshift(model.name)
+      const warnings = [...(latest.modelNotice ? [latest.modelNotice] : []), ...latest.warnings]
+      const context = { instructions: configuration.instructions, skills: usedSkills }
+      userMessage.model = model
+      userMessage.references = allowedFiles.map(file => file.id)
+      userMessage.estimatedTokens = model ? desired : undefined
+      userMessage.execution = { state: 'complete', permission, plan, warnings, resourceIds,
+        contextMarker: contextMarker(context), skillMarkers: Object.fromEntries(usedSkills.map(skill => [skill.id, contextMarker(skill)])) }
       if (automationReply) {
-        const { text: result, ...details } = conversation.userId === currentUser.value.id
-          ? automationReply() : { text: '账号已切换，请重新发送创建任务的指令。' }
+        const { text: result, ...details } = automationReply()
         conversation.messages.push(newMessage('assistant', result, details))
-      } else if (reply) {
-        conversation.messages.push(newMessage('assistant', reply.text, {
-          artifactName: reply.artifactName,
-          model,
-          ...(officeDocument ? { artifactContent: officeDocument.artifactContent, references: allowedFiles.map(file => file.id) } : {}),
+      } else if (plan) {
+        const planText = `## 目标\n\n${content}\n\n## 建议步骤\n\n1. 核对工作目标、资料版本和交付范围。\n2. 整理要点，标出需要确认的信息。\n3. 复核草稿并确认交付位置。`
+        conversation.messages.push(newMessage('assistant', '已准备一份方案草稿，请核对目标与步骤。', {
+          plan: true, artifactName: '执行方案.md', artifactContent: planText, model,
         }))
+      } else {
+        const officeDocument = conversation.etDrawing ? draftEtDrawingReply(content, conversation.etDrawing)
+          : draftOfficeDocument(content, [...allowedFiles, ...attachments])
+        const reply = officeDocument ?? draftReply(content, configuration.assistantName ?? latest.assistant.name,
+          [...allowedFiles, ...attachments].map(file => file.name), resourceNames)
+        conversation.messages.push(newMessage('assistant', reply.text, { artifactName: reply.artifactName, model,
+          ...(officeDocument ? { artifactContent: officeDocument.artifactContent, references: allowedFiles.map(file => file.id) } : {}) }))
       }
       conversation.updatedAt = nowIso()
-      if (assistant.scope === 'organization') useAdminUsageStore().record({ userId: conversation.userId, targetId: assistant.id, kind: 'assistant', operation: '助理请求', status: '成功', modelId: model?.id, metering: automationReply ? 'not-called' : 'uncollected', inputTokens: 0, outputTokens: 0, priced: false, source: '原型操作', note: '已记录模拟回复；Token 未接入真实计量。' })
+      if (latest.assistant.scope === 'organization') useAdminUsageStore().record({ userId: conversation.userId, targetId: latest.assistant.id,
+        kind: 'assistant', operation: '助理请求', status: '成功', modelId: model?.id, metering: automationReply ? 'not-called' : 'uncollected',
+        inputTokens: 0, outputTokens: 0, priced: false, source: '原型操作', note: '已记录模拟回复与本轮可用资源；Token 未接入真实计量。' })
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : '本轮执行失败。'
+      userMessage.estimatedTokens = undefined
+      userMessage.execution = { state: 'blocked', reason, permission, plan }
+      conversation.updatedAt = nowIso()
+      throw error
     } finally {
       pendingConversations.delete(id)
     }
   }
 
+  function directoryReferences(conversation: Conversation, references: string[]) {
+    return resolveConversationDirectory(conversation.directory)?.files.filter(file => references.includes(file.id)).map(file => file.id) ?? []
+  }
+
   function saveMessageFile(conversationId: string, messageId: string, options?: ArtifactSaveOptions): string | undefined {
     const conversation = personalConversations.value.find(item => item.id === conversationId)
     const message = conversation?.messages.find(item => item.id === messageId && item.role === 'assistant')
-    if (!conversation || !message) return
+    if (!conversation || !message || !canSaveConversationArtifact(conversation)) return
     const directory = resolveConversationDirectory(conversation.directory)
     if (!directory?.canWrite) return
     const id = `artifact-${message.id}`
@@ -1009,6 +1999,14 @@ export const usePlatformStore = defineStore('platform', () => {
     if (existing) Object.assign(existing, values)
     else state.files.push({ ...values, id, userId: currentUser.value.id, type: 'text', source: 'assistant' })
     return id
+  }
+
+  function canSaveConversationArtifact(conversation: Conversation) {
+    return conversation.userId === currentUser.value.id && !conversation.archived && !conversation.planMode
+      && effectiveConversationPermission(conversation.permission) !== 'read-only'
+      && !!resolveConversationDirectory(conversation.directory)?.canWrite
+      && !conversationAssistantIssue(conversation.assistantId)
+      && (!conversation.etDrawing || canUseEtDrawingContext(conversation.etDrawing))
   }
 
   function startEmployeeThread(employeeId: string) {
@@ -1129,15 +2127,24 @@ export const usePlatformStore = defineStore('platform', () => {
   state.tasks.filter(task => task.status === '进行中').forEach(runTask)
 
   return {
-    ...toRefs(state), currentUser, myAssistants, sharedAssistants, organizationAssistants,
-    visibleAssistants, myFiles, myFolders,
-    visibleResources, availableComposerModels, resolveComposerModel, personalConversations, visibleEmployees, employeeThreads, myTasks, visibleWorkbenches,
+    assignmentMatches, effectiveAssignmentMembers, assistantSharePreview, saveAssistantSharing, runtimeBinding,
+    matchingAssignments, modelQuota, modelSelectionStatus, assistantModelConfiguration, sharedAssistantModelId, setSharedAssistantModel,
+    setDefaultModel, testPersonalModel,
+    portalConnectors, connectorAccess, resolveConnectorId, connectorIsDiscoverable, saveMyConnectorCredential, setAssetDiscoverable, canonicalBindingId,
+    ...toRefs(state), currentUser, myAssistants, sharedAssistants, organizationAssistants, memberGroupGrants, capabilityMemberIds,
+    generalAssistant, visibleAssistants, myFiles, myFolders,
+    sharingTarget, departmentContains, resourceAssignmentSubject, resourceAssignments, saveResourceAssignments, canCopySkill, copySkill, assistantOwner, skillOwner, modelUsage,
+    legacyCapabilityRoles, capabilityGrantSources, resourceAccess,
+    assistantBindableResources, visibleResources, availableComposerModels, resolveComposerModel, personalConversations, visibleEmployees, employeeThreads, myTasks, visibleWorkbenches,
     openableWorkbenches, workbenchNavigationItems, workbenchCatalogItems, rememberWorkbenchShortcut,
-    setCurrentUser, savePersonalResource, assistantResourceBindings, copySharedAssistant, savePersonalAssistant, saveOrganizationAssistant,
+    setCurrentUser, importPersonalSkill, savePersonalResource, assistantResourceBindings, assistantConfigurationRevision, createPersonalAssistant, savePersonalAssistant, saveOrganizationAssistant,
     createWorkspaceFolder, renameWorkspaceEntry, moveWorkspaceEntry, deleteWorkspaceEntry, workspaceDirectoryHasName,
     canUseEtDrawingContext, prepareEtDrawingConversation, getEtDrawingLaunch,
     resolveConversationDirectory, writeWorkspaceTextFile, importWorkspaceTextProject,
-    createConversation, setConversationArchived, setConversationModel, sendConversationMessage, saveMessageFile,
+    transferResourceOwnership, conversationRuntime, conversationAssistantIssue, conversationDirectoryIssue,
+    createConversation, renameConversation, setConversationArchived, setConversationModel,
+    effectiveConversationPermission, setConversationPermission, setConversationPlanMode, sendConversationMessage, stopConversationReply,
+    saveMessageFile, canSaveConversationArtifact,
     startEmployeeThread, sendEmployeeMessage, assignEmployeeTask, supplementEmployeeTask, advanceEmployeeTask,
   }
 })

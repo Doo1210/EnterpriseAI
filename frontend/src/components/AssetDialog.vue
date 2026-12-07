@@ -10,15 +10,19 @@ defineProps<{
   description?: string
   facts?: { label: string; value: string }[]
   icon?: LucideIcon
+  compact?: boolean
+  beforeClose?: (done: () => void) => void
 }>()
 const open = defineModel<boolean>({ required: true })
 </script>
 
 <template>
-  <el-dialog v-model="open" :title="title" class="asset-dialog" width="min(620px, calc(100vw - 24px))" append-to-body align-center>
+  <el-dialog v-model="open" :title="title" class="asset-dialog" :class="{ 'asset-dialog-compact': compact }"
+    :width="compact ? 'min(480px, calc(100vw - 24px))' : 'min(620px, calc(100vw - 24px))'"
+    append-to-body align-center :before-close="beforeClose" :close-on-click-modal="!beforeClose">
     <template #header="{ titleId }">
       <div class="asset-dialog-heading">
-        <span class="asset-dialog-icon" aria-hidden="true"><component :is="icon ?? assetTypeIcons.get(type)" :size="22" :stroke-width="1.7" /></span>
+        <span v-if="!compact" class="asset-dialog-icon" aria-hidden="true"><component :is="icon ?? assetTypeIcons.get(type)" :size="22" :stroke-width="1.7" /></span>
         <div class="asset-dialog-heading-text">
           <p v-if="context" class="asset-dialog-context">{{ context }}</p>
           <h2 :id="titleId">{{ title }}</h2>
@@ -59,6 +63,10 @@ const open = defineModel<boolean>({ required: true })
 .asset-dialog-section { display: grid; gap: 8px; padding-top: 13px; border-top: 1px solid var(--line); }
 .asset-dialog-section h3 { margin: 0; font-size: 14px; font-weight: 650; }
 .asset-dialog-section > p { margin: 0; color: var(--text-secondary); line-height: 1.6; overflow-wrap: anywhere; }
+.asset-dialog-compact .el-dialog__header { padding: 16px 50px 12px 18px; border-bottom: 0; }
+.asset-dialog-compact .asset-dialog-heading h2 { font-size: 19px; }
+.asset-dialog-compact .asset-dialog-content { gap: 12px; padding: 0 18px 16px; }
+.asset-dialog-compact .el-dialog__footer { padding: 10px 18px; }
 @media (max-width: 480px) {
   .asset-dialog .el-dialog__header { padding: 16px 52px 14px 16px; }
   .asset-dialog .el-dialog__headerbtn { inset-block-start: 10px; inset-inline-end: 8px; }

@@ -1,0 +1,679 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>知识库共享权限示例</title>
+  <style>
+    :root {
+      color:#201f20; background:#f7f8fb;
+      --muted:#60646b; --line:#e0e4eb; --white:#fff; --blue:#2e5bff; --soft:#edf1ff;
+      --danger:#a82f28; --warning:#7b4900;
+      font:14px/1.55 'Host Grotesk Variable','PingFang SC','Microsoft YaHei',system-ui,sans-serif;
+    }
+    *,*::before,*::after { box-sizing:border-box }
+    body { margin:0 }
+    h1,h2,h3,p,ul,dl,dd { margin:0 }
+    h1 { font-size:20px; line-height:1.3; font-weight:650 }
+    h2 { font-size:16px; line-height:1.4; font-weight:650 }
+    h3 { font-size:14px; font-weight:650 }
+    ul { padding:0; list-style:none }
+    button,input,select { font:inherit }
+    button { cursor:pointer }
+    button:disabled { cursor:default; opacity:.48 }
+    a { color:#2347d9 }
+    :focus-visible { outline:2px solid var(--blue); outline-offset:2px }
+    [hidden] { display:none !important }
+    .muted { color:var(--muted) }
+    .topbar { border-bottom:1px solid var(--line); background:var(--white) }
+    .topbar-inner,main { width:min(calc(100% - 32px),1080px); margin-inline:auto }
+    .topbar-inner { display:flex; align-items:center; justify-content:space-between; gap:12px; min-height:56px }
+    .topbar-inner strong { font-size:14px }
+    .topbar-inner a { font-size:13px; text-underline-offset:3px }
+    main { padding-block:32px 48px }
+    .page-header { margin-bottom:22px }
+    .path { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-bottom:8px }
+    .path span { color:#70747c; font-size:20px; font-weight:650 }
+    .path .separator { font-size:16px; font-weight:400 }
+    .content { display:grid; grid-template-columns:minmax(0,1fr) minmax(276px,.58fr); align-items:start; gap:16px }
+    .panel { min-width:0; border:1px solid var(--line); border-radius:12px; background:var(--white); overflow:hidden }
+    .panel-header,.panel-body,.panel-footer { padding:16px }
+    .panel-header { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px 12px }
+    .panel-header p { margin-top:3px; font-size:13px }
+    .button { display:inline-flex; align-items:center; justify-content:center; min-height:34px; padding:3px 12px; border:1px solid var(--line); border-radius:999px; color:inherit; background:var(--white); font-size:13px; font-weight:560; white-space:nowrap }
+    .button:not(:disabled):hover { background:#f0f3f9 }
+    .button.primary { border-color:var(--blue); background:var(--blue); color:var(--white) }
+    .button.primary:not(:disabled):hover { border-color:#284cdd; background:#284cdd }
+    select { width:100%; min-height:34px; min-width:0; padding:4px 8px; border:1px solid #c7cdd8; border-radius:7px; color:inherit; background:var(--white) }
+    .grant-frame { max-height:max(150px,calc(100dvh - 280px)); margin:0 16px; overflow:auto; overscroll-behavior-y:contain; border:1px solid var(--line); border-radius:9px }
+    .grant-list { width:100%; table-layout:fixed; border-collapse:collapse; text-align:start }
+    .grant-list th,.grant-list td { padding:10px 12px; text-align:start }
+    .grant-list thead { position:sticky; top:0; z-index:1; background:#f5f7fa; color:#596275 }
+    .grant-list th { font-size:12px; font-weight:600 }
+    .grant-list td { height:66px; border-top:1px solid var(--line) }
+    .grant-list .level-column { width:132px }
+    .grant-list .action-column { width:78px }
+    .grant-list :is(th,td):last-child { text-align:end }
+    .grant-row:hover,.grant-row:focus-within { background:#f8faff }
+    .grant-row.removed { background:#fff9f5 }
+    .grant-identity { display:flex; align-items:center; gap:10px }
+    .grant-icon { display:grid; flex:none; place-items:center; width:34px; height:34px; border-radius:9px; color:#3657b9; background:#eef2ff }
+    .grant-icon.group { color:#674aa1; background:#f3eefb }
+    .grant-icon.person { color:#226859; background:#e8f5f1 }
+    .grant-icon svg { width:18px; height:18px }
+    .grant-name { min-width:0; overflow-wrap:anywhere }
+    .grant-name strong { font-size:14px; font-weight:650 }
+    .grant-name small { display:block; margin-top:2px; font-size:12px }
+    .grant-control { position:relative; width:100%; max-width:104px }
+    .grant-control .chevron { position:absolute; inset-inline-end:9px; top:12px; pointer-events:none }
+    .grant-select { appearance:none; min-height:32px; padding:4px 24px 4px 9px; border-color:#e1e5ed; color:#3d4759; background:#f6f7fa; font-size:13px; font-weight:560; cursor:pointer }
+    .grant-select[data-level="2"] { border-color:#dce5ff; color:#2447b4; background:#edf2ff }
+    .grant-select:hover { border-color:#9da9bf }
+    .grant-state { display:block; margin-top:4px; color:#3152b6; font-size:12px; line-height:1.4 }
+    .grant-state:empty { display:none }
+    .grant-row.removed .grant-state { color:var(--warning) }
+    .grant-action { min-width:40px; min-height:32px; padding:3px 6px; border:0; border-radius:6px; color:#525c70; background:transparent; font-size:13px; white-space:nowrap }
+    .grant-action:hover { color:var(--danger); background:#fff1ef }
+    .grant-row.removed .grant-action { color:#2347b9 }
+    .grant-row.removed .grant-action:hover { background:var(--soft) }
+    .grant-list .empty { padding:18px 12px; color:var(--muted); text-align:center }
+    .panel-footer { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px }
+    .actions { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-inline-start:auto }
+    .panel-footer output { display:inline-flex; align-items:center; gap:6px; font-size:12px }
+    .panel-footer output::before { content:""; width:6px; height:6px; border-radius:50%; background:#818a9b }
+    .panel-footer output[data-dirty="true"]::before { background:#a96313 }
+    .member-form { display:grid; gap:6px }
+    .member-form label,.field label { font-weight:560 }
+    .member-summary { margin-top:16px; padding:13px; border-radius:8px; background:#f5f7fc }
+    .member-summary p { margin-top:4px; font-size:13px }
+    .source-heading { margin-top:16px }
+    .source-list { margin-top:5px }
+    .source-list li { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:8px 0; border-bottom:1px solid var(--line); font-size:13px }
+    .source-list li:last-child { border-bottom:0 }
+    .permission { flex:none; display:inline-block; width:fit-content; padding:2px 7px; border-radius:6px; background:#eef1f6; color:#3e475b; font-size:12px; font-weight:560; white-space:nowrap }
+    .permission.write { color:#2347b9; background:var(--soft) }
+    .permission.none { color:#555b65; background:#eeeff1 }
+    dialog { width:min(560px,calc(100% - 24px)); max-height:calc(100dvh - 24px); padding:0; border:1px solid var(--line); border-radius:12px; color:inherit; background:var(--white); box-shadow:0 16px 48px #1c284828 }
+    #add-dialog { --dialog-top:clamp(12px,8dvh,68px); margin-block:var(--dialog-top) auto; max-height:calc(100dvh - var(--dialog-top) - 12px) }
+    dialog::backdrop { background:#19253860 }
+    dialog header,dialog footer { padding:14px 18px }
+    dialog header { border-bottom:1px solid var(--line) }
+    dialog footer { display:flex; justify-content:flex-end; gap:8px; border-top:1px solid var(--line) }
+    .dialog-body { display:grid; gap:12px; padding:16px 18px }
+    .field { display:grid; gap:5px }
+    .target-toggle { display:flex; align-items:center; justify-content:space-between; gap:8px; min-height:38px; padding:6px 11px; border:1px solid #c7cdd8; border-radius:8px; color:inherit; background:var(--white); text-align:start }
+    .target-toggle[aria-expanded="true"] { border-color:var(--blue) }
+    .chevron { flex:none; width:7px; height:7px; margin:0 3px 3px; border:solid #666f80; border-width:0 1.5px 1.5px 0; transform:rotate(45deg) }
+    .target-toggle[aria-expanded="true"] .chevron { margin:3px 3px 0; transform:rotate(225deg) }
+    .target-picker { min-width:0; border:1px solid var(--line); border-radius:10px; background:var(--white) }
+    .target-tools { display:grid; gap:8px; padding:9px; border-bottom:1px solid var(--line) }
+    .target-tabs { display:grid; grid-template-columns:1fr 1fr; gap:2px; padding:3px; border-radius:9px; background:#f1f3f6 }
+    .target-tabs button { min-height:30px; border:1px solid transparent; border-radius:7px; color:var(--muted); background:transparent; font-size:13px }
+    .target-tabs button[aria-selected="true"] { border-color:#e2e6ed; color:#202635; background:var(--white); font-weight:650; box-shadow:0 1px 2px #1829470d }
+    .target-search { width:100%; min-width:0; min-height:34px; padding:5px 9px; border:1px solid #c7cdd8; border-radius:7px; color:inherit; background:var(--white) }
+    .target-hint { color:var(--muted); font-size:12px }
+    .target-options { max-height:min(230px,32dvh); overflow:auto; padding:5px 9px; scrollbar-gutter:stable }
+    .target-children { margin-inline-start:11px; padding-inline-start:8px; border-inline-start:1px solid var(--line) }
+    .target-node { display:flex; align-items:center; gap:2px; min-width:0; border-radius:6px }
+    .target-node:hover { background:#f5f7fc }
+    .target-node:has(input:checked) { background:var(--soft) }
+    .target-branch,.target-indent { flex:none; width:24px }
+    .target-branch { display:grid; place-items:center; min-height:32px; padding:0; border:0; border-radius:5px; background:transparent }
+    .target-branch .chevron { margin:0 2px 0 0; transform:rotate(-45deg) }
+    .target-branch[aria-expanded="true"] .chevron { margin:0 0 4px; transform:rotate(45deg) }
+    .target-node label { display:flex; flex:1; align-items:center; gap:8px; min-width:0; min-height:34px; padding:4px 5px 4px 0; font-size:13px; cursor:pointer }
+    .target-group label { padding-inline-start:5px }
+    .target-node label:has(input:disabled) { color:var(--muted); cursor:default }
+    .target-node input { flex:none; width:15px; height:15px; margin:0; accent-color:var(--blue) }
+    .target-node .target-name { overflow-wrap:anywhere }
+    .target-meta { flex:none; margin-inline-start:auto; color:var(--muted); font-size:12px }
+    .target-empty { padding:8px; color:var(--muted); font-size:13px }
+    .target-selection { display:flex; flex-wrap:wrap; gap:5px; max-height:80px; overflow:auto; padding:3px }
+    .target-chip { display:inline-flex; align-items:center; gap:5px; max-width:100%; min-height:26px; padding:3px 8px; border:0; border-radius:6px; color:#2347b9; background:var(--soft); font-size:12px; overflow-wrap:anywhere }
+    .target-chip:hover { background:#dee7ff }
+    .changes li { padding-block:10px; border-bottom:1px solid var(--line) }
+    .changes li:last-child { border-bottom:0 }
+    .change-row { display:flex; align-items:center; flex-wrap:wrap; gap:5px 8px }
+    .change-row strong { min-width:56px }
+    .changes li p { margin-top:4px; color:var(--muted); font-size:13px }
+    .change-summary { color:#35415a }
+    @media (max-width:760px) {
+      main { padding-block:22px 32px }
+      .content { grid-template-columns:minmax(0,1fr) }
+    }
+    @media (max-width:420px) {
+      .topbar-inner,main { width:calc(100% - 24px) }
+      h1,.path span { font-size:18px }
+      .button { min-height:32px; padding-inline:10px }
+      .panel-header,.panel-body,.panel-footer { padding-inline:12px }
+      .grant-frame { margin-inline:12px }
+      .grant-list th,.grant-list td { padding-inline:7px }
+      .grant-list .level-column { width:77px }
+      .grant-list .action-column { width:49px }
+      .grant-identity { gap:6px }
+      .grant-icon { width:25px; height:25px; border-radius:6px }
+      .grant-icon svg { width:15px; height:15px }
+      #add-dialog header,#add-dialog footer,#add-dialog .dialog-body { padding-inline:12px }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <strong>企业 AI 应用中台</strong>
+      <a href="资源共享与权限设计.md">方案说明</a>
+    </div>
+  </header>
+  <main>
+    <header class="page-header">
+      <div class="path"><span>知识库</span><span class="separator" aria-hidden="true">›</span><h1>产品交付知识库</h1></div>
+      <p class="muted">组织知识库 · 共享权限示例</p>
+    </header>
+    <div class="content">
+      <section class="panel" aria-labelledby="grants-title">
+        <header class="panel-header">
+          <div>
+            <h2 id="grants-title">权限分配</h2>
+            <p id="grant-summary" class="muted" aria-live="polite"></p>
+          </div>
+          <button class="button primary" id="add-grant" type="button">添加授权</button>
+        </header>
+        <div class="grant-frame">
+          <table class="grant-list" aria-labelledby="grants-title">
+            <thead>
+              <tr>
+                <th scope="col">授权对象</th>
+                <th scope="col" class="level-column">权限</th>
+                <th scope="col" class="action-column">操作</th>
+              </tr>
+            </thead>
+            <tbody id="grants"></tbody>
+          </table>
+        </div>
+        <footer class="panel-footer">
+          <output id="save-status" role="status" class="muted"></output>
+          <div class="actions">
+            <button class="button" id="discard" type="button" hidden>放弃更改</button>
+            <button class="button primary" id="review" type="button" disabled>查看变更并保存</button>
+          </div>
+        </footer>
+      </section>
+      <section class="panel panel-body" aria-labelledby="member-title">
+        <div class="member-form">
+          <h2 id="member-title">成员当前权限</h2>
+          <label for="member">选择成员</label>
+          <select id="member"></select>
+        </div>
+        <div class="member-summary" aria-live="polite">
+          <div id="effective-permission"></div>
+          <p id="permission-description" class="muted"></p>
+        </div>
+        <h3 class="source-heading">授权来源</h3>
+        <ul class="source-list" id="sources"></ul>
+      </section>
+    </div>
+  </main>
+
+  <dialog id="add-dialog" aria-labelledby="add-title">
+    <form id="add-form">
+      <header><h2 id="add-title">添加授权</h2></header>
+      <div class="dialog-body">
+        <div class="field">
+          <label id="target-label" for="target-toggle">授权对象</label>
+          <button class="target-toggle" id="target-toggle" type="button" aria-expanded="false" aria-controls="target-picker" aria-labelledby="target-label target-value">
+            <span id="target-value"></span><span class="chevron" aria-hidden="true"></span>
+          </button>
+          <div class="target-picker" id="target-picker" hidden>
+            <div class="target-tools">
+              <div class="target-tabs" role="tablist" aria-labelledby="target-label">
+                <button id="target-organization" data-target-tab="organization" type="button" role="tab" aria-selected="true" aria-controls="target-panel">组织树</button>
+                <button id="target-groups" data-target-tab="groups" type="button" role="tab" aria-selected="false" aria-controls="target-panel" tabindex="-1">用户分组</button>
+              </div>
+              <input class="target-search" id="target-search" type="search" aria-label="搜索部门或成员" placeholder="搜索部门或成员">
+              <p class="target-hint" id="target-hint">部门授权覆盖下属部门成员。也可单独选择成员。</p>
+            </div>
+            <div class="target-options" id="target-panel" role="tabpanel" aria-labelledby="target-organization"></div>
+          </div>
+          <ul class="target-selection" id="target-selection" aria-label="已选授权对象" hidden></ul>
+        </div>
+        <div class="field">
+          <label for="new-permission">权限</label>
+          <select id="new-permission">
+            <option value="1">只读</option>
+            <option value="2">读写</option>
+          </select>
+          <p class="muted">只读可查阅、检索和引用。读写还可维护库内文档，授权和整库管理由负责人办理。</p>
+        </div>
+      </div>
+      <footer>
+        <button class="button" type="button" data-close="add-dialog">取消</button>
+        <button class="button primary" id="add-selected" type="submit" disabled>加入待保存变更</button>
+      </footer>
+    </form>
+  </dialog>
+  <dialog id="review-dialog" aria-labelledby="review-title">
+    <header><h2 id="review-title">确认授权变更</h2></header>
+    <div class="dialog-body">
+      <p id="change-summary" class="change-summary"></p>
+      <ul class="changes" id="changes"></ul>
+      <p id="no-effective-change" class="muted" hidden>保存后成员的有效权限相同。</p>
+    </div>
+    <footer>
+      <button class="button" type="button" data-close="review-dialog">继续编辑</button>
+      <button class="button primary" id="commit" type="button">确认保存</button>
+    </footer>
+  </dialog>
+
+  <script>
+    const members = [
+      { id:'zhang', name:'张三', department:'platform' }, { id:'li', name:'李四', department:'research' },
+      { id:'wang', name:'王敏', department:'delivery-team' }, { id:'zhou', name:'周可欣', department:'support' },
+    ];
+    const departments = [
+      { id:'research', name:'研发部' },
+      { id:'platform', name:'平台研发组', parent:'research' },
+      { id:'delivery-team', name:'项目交付部' },
+      { id:'support', name:'客户服务部' },
+    ];
+    const groups = [
+      { id:'delivery', name:'交付组', type:'用户分组', members:['zhang','wang'] },
+      { id:'quality', name:'质量复核组', type:'用户分组', members:['li','zhou'] },
+    ];
+    const people = members.map(member => ({ ...member, type:'个人', members:[member.id] }));
+
+    function departmentMembers(id) {
+      const direct = members.filter(member => member.department === id).map(member => member.id);
+      const children = departments.filter(department => department.parent === id);
+      return [...direct,...children.flatMap(department => departmentMembers(department.id))];
+    }
+
+    const departmentSubjects = departments.map(department => ({
+      ...department, type:'部门', members:departmentMembers(department.id),
+    }));
+    const subjects = [...departmentSubjects,...groups,...people];
+    const subjectsById = new Map(subjects.map(subject => [subject.id,subject]));
+    const permissionNames = ['无权限','只读','读写'];
+    const descriptions = ['当前无法访问此知识库。','可查阅、检索和引用库内知识。','可查阅、检索、引用并维护库内文档。'];
+    let saved = new Map([['research',1],['delivery',2]]);
+    let draft = new Map(saved);
+    const byId = id => document.getElementById(id);
+    const addDialog = byId('add-dialog');
+    const reviewDialog = byId('review-dialog');
+    const memberPicker = byId('member');
+    const targetToggle = byId('target-toggle');
+    const targetPicker = byId('target-picker');
+    const targetSearch = byId('target-search');
+    const targetPanel = byId('target-panel');
+    const targetTabs = [...document.querySelectorAll('[data-target-tab]')];
+    const selected = new Set();
+    const expanded = new Set();
+    let targetTab = 'organization';
+
+    function node(tag, content, className) {
+      const element = document.createElement(tag);
+      if (content !== undefined) element.textContent = content;
+      if (className) element.className = className;
+      return element;
+    }
+    function levelBadge(level) {
+      return node('span',permissionNames[level],['permission none','permission','permission write'][level]);
+    }
+    function access(member, grants) {
+      const sources = subjects.filter(subject => grants.has(subject.id) && subject.members.includes(member.id));
+      return { sources, level: Math.max(0,...sources.map(subject => grants.get(subject.id))) };
+    }
+    function coverage(grants) {
+      return members.filter(member => access(member,grants).level > 0).length;
+    }
+    function isDirty() {
+      return subjects.some(subject => saved.get(subject.id) !== draft.get(subject.id));
+    }
+    function permissionOptions() {
+      return [1,2].map(level => new Option(permissionNames[level],level));
+    }
+    function unlistedSubjects() {
+      return subjects.filter(subject => !saved.has(subject.id) && !draft.has(subject.id));
+    }
+    function grantIcon(type) {
+      const [kind,outline] = {
+        部门:['department','M3 21h18M5 21V4h14v17M9 8h.01M15 8h.01M9 12h.01M15 12h.01M10 21v-5h4v5'],
+        用户分组:['group','M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z'],
+        个人:['person','M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z'],
+      }[type];
+      const icon = node('span',undefined,'grant-icon ' + kind);
+      icon.setAttribute('aria-hidden','true');
+      const svg = document.createElementNS('http://www.w3.org/2000/svg','svg');
+      svg.setAttribute('viewBox','0 0 24 24');
+      svg.setAttribute('fill','none');
+      svg.setAttribute('stroke','currentColor');
+      svg.setAttribute('stroke-width','1.65');
+      svg.setAttribute('stroke-linecap','round');
+      svg.setAttribute('stroke-linejoin','round');
+      const path = document.createElementNS(svg.namespaceURI,'path');
+      path.setAttribute('d',outline);
+      svg.append(path);
+      icon.append(svg);
+      return icon;
+    }
+    function grantRow(subject) {
+      const isRemoved = !draft.has(subject.id);
+      const previous = saved.get(subject.id);
+      const row = node('tr',undefined,'grant-row');
+      row.classList.toggle('removed',isRemoved);
+      const type = subject.type === '个人' ? '个人' : subject.type + ' · ' + subject.members.length + ' 人';
+      const objectCell = node('td');
+      const identity = node('div',undefined,'grant-identity');
+      const name = node('div',undefined,'grant-name');
+      name.append(node('strong',subject.name),node('small',type,'muted'));
+      identity.append(grantIcon(subject.type),name);
+      objectCell.append(identity);
+      const permissionCell = node('td');
+      const state = node('span',undefined,'grant-state');
+      state.id = 'grant-state-' + subject.id;
+      state.setAttribute('aria-live','polite');
+      const actionCell = node('td');
+      const action = node('button',isRemoved ? '恢复' : previous ? '撤回' : '移除','grant-action');
+      action.type = 'button';
+      action.dataset.subject = subject.id;
+      action.setAttribute('aria-label',action.textContent + ' ' + subject.name);
+      action.addEventListener('click',() => {
+        if (isRemoved) draft.set(subject.id,previous);
+        else draft.delete(subject.id);
+        renderGrants();
+        const sameRowAction = byId('grants').querySelector('button[data-subject="' + subject.id + '"]');
+        (sameRowAction ?? byId('add-grant')).focus();
+      });
+      if (isRemoved) {
+        state.textContent = '待撤回';
+        permissionCell.append(levelBadge(previous));
+      } else {
+        const control = node('div',undefined,'grant-control');
+        const picker = node('select',undefined,'grant-select');
+        picker.setAttribute('aria-label',subject.name + '的权限');
+        picker.setAttribute('aria-describedby',state.id);
+        picker.replaceChildren(...permissionOptions());
+        picker.value = draft.get(subject.id);
+        const update = () => {
+          picker.dataset.level = picker.value;
+          state.textContent = previous === undefined ? '待新增' : Number(picker.value) !== previous ? '待修改' : '';
+        };
+        update();
+        picker.addEventListener('change',() => {
+          draft.set(subject.id,Number(picker.value));
+          update();
+          renderGrantStatus();
+        });
+        const arrow = node('span',undefined,'chevron');
+        arrow.setAttribute('aria-hidden','true');
+        control.append(picker,arrow);
+        permissionCell.append(control);
+      }
+      permissionCell.append(state);
+      actionCell.append(action);
+      row.append(objectCell,permissionCell,actionCell);
+      return row;
+    }
+    function renderGrantStatus() {
+      const dirty = isDirty();
+      const coverageLabel = dirty ? '保存后覆盖 ' : '覆盖 ';
+      byId('grant-summary').textContent = draft.size + ' 条授权 · ' + coverageLabel + coverage(draft) + ' 人';
+      const status = byId('save-status');
+      status.dataset.dirty = String(dirty);
+      status.textContent = dirty ? '有未保存的更改' : '已保存';
+      byId('discard').hidden = !dirty;
+      byId('review').disabled = !dirty;
+    }
+    function renderGrants() {
+      const rows = subjects.filter(subject => draft.has(subject.id) || saved.has(subject.id)).map(grantRow);
+      if (!rows.length) {
+        const row = node('tr');
+        const cell = node('td','暂无授权记录','empty');
+        cell.colSpan = 3;
+        row.append(cell);
+        rows.push(row);
+      }
+      byId('grants').replaceChildren(...rows);
+      byId('add-grant').disabled = !unlistedSubjects().length;
+      renderGrantStatus();
+    }
+    function renderMember() {
+      const member = members.find(item => item.id === memberPicker.value);
+      const { level, sources } = access(member,saved);
+      byId('effective-permission').replaceChildren(levelBadge(level));
+      byId('permission-description').textContent = descriptions[level];
+      const rows = sources.map(subject => {
+        const item = node('li');
+        item.append(node('span',subject.name + ' · ' + subject.type),levelBadge(saved.get(subject.id)));
+        return item;
+      });
+      byId('sources').replaceChildren(...(rows.length ? rows : [node('li','暂无有效授权来源','muted')]));
+    }
+    function renderSelection() {
+      const value = byId('target-value');
+      value.textContent = selected.size ? '已选 ' + selected.size + ' 个对象' : '选择部门、成员或分组';
+      value.classList.toggle('muted',!selected.size);
+      byId('add-selected').disabled = !selected.size;
+      const selection = byId('target-selection');
+      selection.hidden = !selected.size;
+      selection.replaceChildren(...[...selected].map(id => {
+        const subject = subjectsById.get(id);
+        const chip = node('button',subject.name,'target-chip');
+        chip.type = 'button';
+        chip.setAttribute('aria-label','移除已选' + subject.type + ' ' + subject.name);
+        const close = node('span','×');
+        close.setAttribute('aria-hidden','true');
+        chip.append(close);
+        chip.addEventListener('click',() => {
+          selected.delete(id);
+          const checkbox = byId('pick-' + id);
+          if (checkbox) checkbox.checked = false;
+          renderSelection();
+          targetToggle.focus();
+        });
+        const item = node('li');
+        item.append(chip);
+        return item;
+      }));
+    }
+    function targetRow(subject) {
+      const row = node('div',undefined,'target-node');
+      const checkbox = node('input');
+      checkbox.type = 'checkbox';
+      checkbox.id = 'pick-' + subject.id;
+      checkbox.checked = selected.has(subject.id);
+      checkbox.disabled = saved.has(subject.id) || draft.has(subject.id);
+      checkbox.addEventListener('change',() => {
+        if (checkbox.checked) selected.add(subject.id);
+        else selected.delete(subject.id);
+        renderSelection();
+      });
+      const label = node('label');
+      const name = node('span',subject.name,'target-name');
+      name.id = 'pick-name-' + subject.id;
+      checkbox.setAttribute('aria-labelledby',name.id);
+      label.append(checkbox,name);
+      const status = saved.has(subject.id)
+        ? (draft.has(subject.id) ? '已授权' : '待撤回')
+        : (draft.has(subject.id) ? '待保存' : '');
+      const detail = status || (subject.type === '个人' ? '成员' : subject.members.length + ' 人');
+      const meta = node('span',detail,'target-meta');
+      meta.id = 'pick-meta-' + subject.id;
+      checkbox.setAttribute('aria-describedby',meta.id);
+      label.append(meta);
+      row.append(label);
+      return row;
+    }
+    function departmentNode(department, query) {
+      const matches = !query || department.name.toLocaleLowerCase().includes(query);
+      const childQuery = matches ? '' : query;
+      const branches = departmentSubjects.filter(item => item.parent === department.id)
+        .map(item => departmentNode(item,childQuery)).filter(Boolean);
+      const leaves = people.filter(person => person.department === department.id && person.name.toLocaleLowerCase().includes(childQuery))
+        .map(person => {
+          const leaf = node('li');
+          const row = targetRow(person);
+          row.prepend(node('span',undefined,'target-indent'));
+          leaf.append(row);
+          return leaf;
+        });
+      const children = [...branches,...leaves];
+      if (!matches && !children.length) return null;
+
+      const item = node('li');
+      const row = targetRow(department);
+      const list = node('ul',undefined,'target-children');
+      list.id = 'children-' + department.id;
+      list.append(...children);
+      if (children.length) {
+        const branch = node('button',undefined,'target-branch');
+        const arrow = node('span',undefined,'chevron');
+        arrow.setAttribute('aria-hidden','true');
+        branch.append(arrow);
+        branch.type = 'button';
+        branch.setAttribute('aria-controls',list.id);
+        const setBranch = open => {
+          branch.setAttribute('aria-expanded',String(open));
+          branch.setAttribute('aria-label',(open ? '收起 ' : '展开 ') + department.name);
+          list.hidden = !open;
+        };
+        setBranch(Boolean(targetSearch.value.trim()) || expanded.has(department.id));
+        branch.addEventListener('click',() => {
+          const open = list.hidden;
+          if (open) expanded.add(department.id);
+          else expanded.delete(department.id);
+          setBranch(open);
+        });
+        row.prepend(branch);
+        item.append(row,list);
+      } else {
+        row.prepend(node('span',undefined,'target-indent'));
+        item.append(row);
+      }
+      return item;
+    }
+    function renderTargetOptions() {
+      const query = targetSearch.value.trim().toLocaleLowerCase();
+      const list = node('ul');
+      if (targetTab === 'organization') {
+        list.append(...departmentSubjects.filter(department => !department.parent)
+          .map(department => departmentNode(department,query)).filter(Boolean));
+      } else {
+        list.append(...groups.filter(group => group.name.toLocaleLowerCase().includes(query)).map(group => {
+          const item = node('li');
+          const row = targetRow(group);
+          row.classList.add('target-group');
+          item.append(row);
+          return item;
+        }));
+      }
+      targetPanel.replaceChildren(list.children.length ? list : node('p','没有找到匹配的对象','target-empty'));
+      targetPanel.scrollTop = 0;
+    }
+    function selectTargetTab(tab) {
+      targetTab = tab;
+      const organization = tab === 'organization';
+      for (const button of targetTabs) {
+        const active = button.dataset.targetTab === tab;
+        button.setAttribute('aria-selected',String(active));
+        button.tabIndex = active ? 0 : -1;
+        if (active) targetPanel.setAttribute('aria-labelledby',button.id);
+      }
+      targetSearch.value = '';
+      targetSearch.placeholder = organization ? '搜索部门或成员' : '搜索用户分组';
+      targetSearch.setAttribute('aria-label',targetSearch.placeholder);
+      const hint = byId('target-hint');
+      hint.hidden = !organization;
+      renderTargetOptions();
+    }
+    function showTargetPicker(open) {
+      targetPicker.hidden = !open;
+      targetToggle.setAttribute('aria-expanded',String(open));
+    }
+    function openAdd() {
+      selected.clear();
+      expanded.clear();
+      expanded.add('research');
+      expanded.add('platform');
+      selectTargetTab('organization');
+      renderSelection();
+      showTargetPicker(true);
+      byId('new-permission').value = '1';
+      addDialog.showModal();
+    }
+    function openReview() {
+      const rows = [];
+      for (const member of members) {
+        const before = access(member,saved);
+        const after = access(member,draft);
+        const changed = [...before.sources,...after.sources].some(subject => saved.get(subject.id) !== draft.get(subject.id));
+        if (!changed) continue;
+        const item = node('li');
+        const detail = node('div',undefined,'change-row');
+        detail.append(node('strong',member.name),levelBadge(before.level),node('span','→','muted'),levelBadge(after.level));
+        const remaining = after.sources.map(subject => subject.name + ' · ' + permissionNames[draft.get(subject.id)]).join('、');
+        item.append(detail,node('p',remaining ? '保存后来源　' + remaining : '保存后失去访问权限'));
+        rows.push(item);
+      }
+      byId('change-summary').textContent = '有权成员 ' + coverage(saved) + ' 人 → ' + coverage(draft) + ' 人';
+      byId('changes').replaceChildren(...rows);
+      byId('no-effective-change').hidden = !!rows.length;
+      reviewDialog.showModal();
+    }
+
+    memberPicker.replaceChildren(...members.map(member => new Option(member.name,member.id)));
+    memberPicker.addEventListener('change',renderMember);
+    byId('add-grant').addEventListener('click',openAdd);
+    targetToggle.addEventListener('click',() => showTargetPicker(targetPicker.hidden));
+    for (const [index,tab] of targetTabs.entries()) {
+      tab.addEventListener('click',() => selectTargetTab(tab.dataset.targetTab));
+      tab.addEventListener('keydown',event => {
+        if (!['ArrowLeft','ArrowRight','Home','End'].includes(event.key)) return;
+        event.preventDefault();
+        const nextIndex = event.key === 'Home' ? 0 : event.key === 'End' ? targetTabs.length - 1 : 1 - index;
+        const next = targetTabs[nextIndex];
+        selectTargetTab(next.dataset.targetTab);
+        next.focus();
+      });
+    }
+    targetSearch.addEventListener('input',renderTargetOptions);
+    targetSearch.addEventListener('keydown',event => {
+      if (event.key === 'Enter') event.preventDefault();
+    });
+    addDialog.addEventListener('cancel',event => {
+      if (targetPicker.hidden) return;
+      event.preventDefault();
+      showTargetPicker(false);
+      targetToggle.focus();
+    });
+    byId('add-form').addEventListener('submit',event => {
+      event.preventDefault();
+      if (!selected.size) return;
+      const permission = Number(byId('new-permission').value);
+      for (const id of selected) draft.set(id,permission);
+      addDialog.close();
+      renderGrants();
+      byId('review').focus();
+    });
+    byId('discard').addEventListener('click',() => {
+      draft = new Map(saved);
+      renderGrants();
+      if (!byId('add-grant').disabled) byId('add-grant').focus();
+      byId('save-status').textContent = '已放弃更改';
+    });
+    byId('review').addEventListener('click',openReview);
+    byId('commit').addEventListener('click',() => {
+      saved = new Map(draft);
+      reviewDialog.close();
+      renderGrants();
+      renderMember();
+      if (!byId('add-grant').disabled) byId('add-grant').focus();
+      byId('save-status').textContent = '已保存权限';
+    });
+    for (const button of document.querySelectorAll('[data-close]')) {
+      button.addEventListener('click',() => byId(button.dataset.close).close());
+    }
+    renderGrants();
+    renderMember();
+  </script>
+</body>
+</html>

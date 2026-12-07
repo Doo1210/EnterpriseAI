@@ -1,14 +1,16 @@
 <script setup lang="ts">
+import FilterTabs from '@/components/FilterTabs.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import { computed, defineAsyncComponent, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElTabPane, ElTabs } from 'element-plus'
-import { ArrowLeft, Plus, Search } from '@element-plus/icons-vue'
+import { Plus, Search } from '@element-plus/icons-vue'
 import { Activity, Bot, ChevronRight } from 'lucide-vue-next'
 import EmployeeAutomationPanel from '@/components/EmployeeAutomationPanel.vue'
+import OrganizationResourceCreateDialog from '@/components/OrganizationResourceCreateDialog.vue'
 import { useEmployeePendingTasks } from '@/employeePendingTasks'
 import { resourceTypes } from '@/resourceNavigation'
-import { makeId, usePlatformStore, type Employee, type Resource } from '@/stores/platform'
+import { makeId, usePlatformStore, type Employee } from '@/stores/platform'
 import { useOrganizationAdminStore } from '@/stores/organizationAdmin'
 
 const EmployeeResponsibilityRuns = defineAsyncComponent(() => import('@/components/EmployeeResponsibilityRuns.vue'))
@@ -23,6 +25,16 @@ const routeName = computed(() => employeeMode.value ? 'employee-management' : 'r
 const admin = computed(() => platform.currentUser.role === 'admin')
 const selectedId = computed(() => String(route.params.id ?? ''))
 const fromAdmin = computed(() => employeeMode.value && admin.value && route.query.from === 'admin')
+const resourceAdminOrigin = computed(() => {
+  const source = route.query.returnTo
+  if (employeeMode.value || !organization.canVisitAdmin('admin-resources') || typeof source !== 'string' || !source.startsWith('/admin/resources/')) return
+  const origin = router.resolve(source)
+  if (origin.name === 'admin-resources' && origin.params.id === selectedId.value) return origin
+})
+const resourceBack = computed(() => resourceAdminOrigin.value?.fullPath ?? (selectedId.value ? { name: 'resource-management', params: { id: '' } } : '/work/resources'))
+const resourceActivationLocation = computed(() => ({
+  name: 'admin-resources', params: { id: selectedId.value }, query: { ...resourceAdminOrigin.value?.query, tab: 'release' },
+}))
 const title = computed(() => employeeMode.value ? selectedId.value ? 'AI 员工配置' : '我的员工分身' : '组织资源维护')
 const runtimeMode = computed(() => employeeMode.value && !selectedId.value && route.query.scope === 'runs')
 const lifecycleOptions = {
@@ -69,6 +81,11 @@ const employeeCreation = computed(() => employeeMode.value && admin.value && !se
 const employeeBack = computed(() => fromAdmin.value
   ? { name: 'admin-employees', params: { id: selectedId.value } }
   : responsibleListLocation.value)
+const detailParent = computed(() => {
+  if (employeeMode.value) return { label: fromAdmin.value ? 'AI 员工' : '我的员工分身', to: employeeBack.value }
+  if (resourceAdminOrigin.value) return { label: '组织资源', to: resourceBack.value }
+  if (selectedId.value) return { label: title.value, to: resourceBack.value }
+})
 const employeeGrant = computed(() => organization.myEmployeeMaintenance.get(selectedId.value))
 const editable = computed(() => employeeMode.value && !fromAdmin.value
   ? employeeGrant.value?.canConfigure ?? false : organization.canConfigureCapability(selectedId.value))
@@ -91,7 +108,7 @@ const historyVersions = computed(() => (selectedCapability.value?.availableVersi
 const query = ref('')
 const tab = ref('configuration')
 const createOpen = ref(false)
-const draft = reactive({ name: '', role: '', description: '', instructions: '', resourceIds: [] as string[], type: '知识' as Resource['type'] })
+const draft = reactive({ name: '', role: '', description: '', instructions: '', resourceIds: [] as string[] })
 const trialSamples = {
   normal: {
     label: '正常样本',
@@ -163,7 +180,6 @@ function resetDraft() {
     description: entry.value?.description ?? '',
     instructions: employee.value?.instructions ?? '',
     resourceIds: [...(employee.value?.resourceIds ?? [])],
-    type: resource.value?.type ?? '知识',
   })
 }
 
@@ -194,37 +210,25 @@ function updateCreateOpen(open: boolean) {
   if (!open && employeeCreation.value) void router.replace(employeeBack.value)
 }
 
-function saveNew() {
-  if (!admin.value || !draft.name.trim() || (employeeMode.value && !draft.role.trim())) return
-  const id = makeId(employeeMode.value ? 'employee' : 'resource')
-  if (employeeMode.value) {
-    platform.employees.push({
-      id, name: draft.name.trim(), role: draft.role.trim(), description: '', instructions: '',
-      ownerId: platform.currentUser.id, publisherIds: [platform.currentUser.id], status: 'draft', allowedUserIds: [], resourceIds: [],
-      color: '#315cde', trainingNotes: [],
-    })
-  } else {
-    platform.resources.push({
-      id, name: draft.name.trim(), type: draft.type, description: draft.description.trim(), scope: 'organization',
-      ownerId: 'org', maintainerId: platform.currentUser.id, status: '停用', allowedUserIds: [], availableVersions: [],
-      ...(draft.type === '模型' || draft.type === 'MCP' ? { connectionId: null } : {}),
-    })
-  }
+function createEmployeeDraft() {
+  if (!admin.value || !employeeMode.value || !draft.name.trim() || !draft.role.trim()) return
+  const id = makeId('employee')
+  platform.employees.push({
+    id, name: draft.name.trim(), role: draft.role.trim(), description: '', instructions: '',
+    ownerId: platform.currentUser.id, publisherIds: [platform.currentUser.id], status: 'draft', allowedUserIds: [], resourceIds: [],
+    color: '#315cde', trainingNotes: [],
+  })
   ElMessage.success('已创建草稿')
-  if (employeeMode.value) {
-    const location = {
-      name: 'employee-management', params: { id },
-      query: fromAdmin.value ? { from: 'admin' } : employeeListQuery.value,
-    }
-    if (employeeCreation.value) void router.replace(location)
-    else {
-      createOpen.value = false
-      void router.push(location)
-    }
-  } else {
+  const location = { name: 'employee-management', params: { id }, query: fromAdmin.value ? { from: 'admin' } : employeeListQuery.value }
+  if (employeeCreation.value) void router.replace(location)
+  else {
     createOpen.value = false
-    void router.push({ name: 'resource-management', params: { id } })
+    void router.push(location)
   }
+}
+
+function openNewResource(id: string) {
+  void router.push({ name: 'resource-management', params: { id } })
 }
 
 function saveConfiguration() {
@@ -282,14 +286,9 @@ function publish() {
 </script>
 
 <template>
-  <section class="page page-surface page-with-control-inset development-page" :aria-label="entry?.name ?? title">
+  <section class="page page-surface page-with-control-inset development-page" :class="{ 'list-page': !selectedId && !runtimeMode && !employeeCreation }" :aria-label="entry?.name ?? title">
     <PageHeader v-if="!employeeMode || selectedId || employeeCreation"
-      :title="employeeCreation ? '新建 AI 员工' : entry?.name ?? title">
-      <template #back>
-        <RouterLink class="development-back" :to="employeeMode ? employeeBack : selectedId ? { name: 'resource-management', params: { id: '' } } : '/work/resources'">
-          <el-icon><ArrowLeft /></el-icon>{{ employeeMode ? fromAdmin ? '管理后台 · AI 员工' : '我的员工分身' : selectedId ? title : '资产库' }}
-        </RouterLink>
-      </template>
+      :title="employeeCreation ? '新建 AI 员工' : entry?.name ?? (selectedId && !employeeMode ? '资源详情' : title)" :parent="detailParent">
       <template v-if="employee || (!employeeMode && !selectedId && admin)" #actions>
         <template v-if="employee">
           <el-tag v-if="employeeStatus" :type="employeeStatus.type" effect="light">{{ employeeStatus.label }}</el-tag>
@@ -326,16 +325,14 @@ function publish() {
         <div class="page-toolbar-filters responsible-list-filters">
           <el-input v-model="employeeSearch" class="responsible-search" :prefix-icon="Search"
             placeholder="搜索员工、岗位或负责人" aria-label="搜索我的员工分身" clearable />
-          <select v-model="employeeLifecycle" class="filter-field" aria-label="员工状态">
-            <option value="">全部状态</option>
-            <option v-for="(status, value) in lifecycleOptions" :key="value" :value="value">{{ status.label }}</option>
-          </select>
+          <FilterTabs v-model="employeeLifecycle" label="员工状态"
+            :options="[{ value: '', label: '全部状态' }, ...Object.entries(lifecycleOptions).map(([value, status]) => ({ value: value as Lifecycle, label: status.label }))]" />
         </div>
       </div>
     </PageHeader>
 
     <EmployeeResponsibilityRuns v-if="runtimeMode && !employeeCreation" />
-    <section v-else-if="employeeMode && !selectedId && !employeeCreation" class="page-body" aria-label="员工管理">
+    <section v-else-if="employeeMode && !selectedId && !employeeCreation" class="page-body list-scroll" aria-label="员工管理">
       <div v-if="responsibleEmployees.length" class="responsible-grid">
         <article v-for="{ employee, members, active, pending, permissions, status, detail, action, todoCount } in responsibleEmployees"
           :key="employee.id" class="panel responsible-card">
@@ -379,7 +376,7 @@ function publish() {
         <el-button v-if="employeeSearch.trim() || employeeLifecycle" text type="primary" @click="updateEmployeeList({ q: '', lifecycle: '' })">清除筛选</el-button>
       </el-empty>
     </section>
-    <section v-else-if="!employeeMode && !selectedId" class="page-body" aria-label="负责的对象">
+    <section v-else-if="!employeeMode && !selectedId" class="page-body list-scroll" aria-label="负责的对象">
       <RouterLink v-for="item in resourceList" :key="item.id" class="development-row" :to="{ name: routeName, params: { id: item.id } }">
         <div><strong>{{ item.name }}</strong><p class="muted">{{ item.description || item.type }}</p></div>
         <el-tag effect="plain">{{ item.version || '待发布' }}</el-tag>
@@ -493,30 +490,31 @@ function publish() {
             <p>当前生效版本 · {{ effectiveVersion || '尚未启用' }}</p>
             <div class="development-versions"><el-tag v-for="version in selectedCapability?.availableVersions" :key="version" effect="plain">{{ version }}</el-tag></div>
             <p class="muted">发布会记录一个稳定版本。启用和切换生效版本在管理后台办理。</p>
-            <el-button v-if="canPublish" type="primary" @click="publish">发布已保存的配置</el-button>
+            <div class="responsible-actions version-actions">
+              <el-button v-if="canPublish" type="primary" @click="publish">发布已保存的配置</el-button>
+              <RouterLink v-if="admin && latestVersion && (!selectedCapability?.enabled || latestVersion !== effectiveVersion)" class="responsible-action" :to="resourceActivationLocation">
+                {{ selectedCapability?.enabled ? '前往管理后台切换版本' : '前往管理后台启用' }}
+              </RouterLink>
+            </div>
           </div>
         </ElTabPane>
       </ElTabs>
     </section>
     <el-empty v-else-if="!employeeCreation" description="对象不存在或当前账号无配置权限" />
 
-    <el-dialog :model-value="createOpen" :title="employeeMode ? '新建 AI 员工' : '新增组织资源'" width="min(480px, 94vw)" append-to-body @update:model-value="updateCreateOpen">
-      <el-form label-position="top" @submit.prevent="saveNew">
+    <el-dialog v-if="employeeMode" :model-value="createOpen" title="新建 AI 员工" width="min(480px, 94vw)" append-to-body @update:model-value="updateCreateOpen">
+      <el-form label-position="top" @submit.prevent="createEmployeeDraft">
         <el-form-item label="名称" required><el-input v-model="draft.name" /></el-form-item>
-        <el-form-item v-if="employeeMode" label="岗位职责" required><el-input v-model="draft.role" /></el-form-item>
-        <template v-else>
-          <el-form-item label="资源类型"><el-select v-model="draft.type"><el-option v-for="type in resourceTypes" :key="type" :value="type" :label="type" /></el-select></el-form-item>
-          <el-form-item label="用途说明"><el-input v-model="draft.description" type="textarea" /></el-form-item>
-        </template>
-        <el-button v-if="employeeMode" @click="updateCreateOpen(false)">取消</el-button>
-        <el-button type="primary" native-type="submit" :disabled="!draft.name.trim() || (employeeMode && !draft.role.trim())">创建草稿</el-button>
+        <el-form-item label="岗位职责" required><el-input v-model="draft.role" /></el-form-item>
+        <el-button @click="updateCreateOpen(false)">取消</el-button>
+        <el-button type="primary" native-type="submit" :disabled="!draft.name.trim() || !draft.role.trim()">创建草稿</el-button>
       </el-form>
     </el-dialog>
+    <OrganizationResourceCreateDialog v-else v-model="createOpen" @saved="openNewResource" />
   </section>
 </template>
 
 <style scoped>
-.development-back { display: inline-flex; align-items: center; gap: 5px; color: var(--accent); font-size: 13px; }
 .responsible-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
 .responsible-search { width: 215px; max-width: 100%; min-width: 0; }
 .responsible-list-filters select { width: 112px; }

@@ -2,13 +2,15 @@
 import type { LucideIcon } from 'lucide-vue-next'
 import type { RouteLocationRaw } from 'vue-router'
 import type { AssetType } from '@/assetAccess'
+import type { ModelCategory } from '@/modelConfiguration'
 import { assetTypeIcons } from '@/resourceNavigation'
+import ModelCategoryTag from './ModelCategoryTag.vue'
 
-defineProps<{ type: AssetType; name: string; description?: string; status?: string; metadata?: string; icon?: LucideIcon; detail?: RouteLocationRaw; detailLabel?: string }>()
+defineProps<{ type: AssetType; name: string; description?: string; status?: string; metadata?: string; icon?: LucideIcon; detail?: RouteLocationRaw; detailLabel?: string; linkLabel?: string; modelCategory?: ModelCategory }>()
 
 const statusTones: Record<string, string> = {
   可用: 'positive', 已获得: 'positive', 已添加: 'positive',
-  未连接: 'warning', 审核中: 'warning', 未通过: 'negative',
+  未连接: 'warning', 审核中: 'warning', 额度不足: 'warning', 待绑定本人身份: 'warning', 暂不可用: 'warning', 未通过: 'negative',
 }
 </script>
 
@@ -16,18 +18,21 @@ const statusTones: Record<string, string> = {
   <article class="asset-card">
     <div class="asset-card-top">
       <span class="asset-card-icon" aria-hidden="true"><component :is="icon ?? assetTypeIcons.get(type)" :size="22" :stroke-width="1.7" /></span>
-      <span v-if="status" class="asset-card-status" :data-tone="statusTones[status] ?? 'neutral'">{{ status }}</span>
+      <div v-if="type === '模型' || status" class="asset-card-labels">
+        <ModelCategoryTag v-if="type === '模型'" :model-category="modelCategory" />
+        <span v-if="status" class="asset-card-status" :data-tone="statusTones[status] ?? 'neutral'">{{ status }}</span>
+      </div>
     </div>
     <h2 class="asset-card-title">
-      <RouterLink v-if="detail" class="asset-card-detail-link" :to="detail">{{ name }}</RouterLink>
+      <RouterLink v-if="detail" class="asset-card-detail-link" :to="detail" :aria-label="linkLabel ? `${linkLabel}：${name}` : undefined">{{ name }}</RouterLink>
       <template v-else>{{ name }}</template>
     </h2>
     <p v-if="description" class="asset-card-description">{{ description }}</p>
     <slot name="notice" />
-    <footer v-if="metadata || $slots.action || detail" class="asset-card-footer">
+    <footer v-if="metadata || $slots.action || (detail && detailLabel)" class="asset-card-footer">
       <span v-if="metadata" class="asset-card-metadata">{{ metadata }}</span>
       <div v-if="$slots.action" class="asset-card-actions"><slot name="action" /></div>
-      <span v-else-if="detail" class="asset-card-detail-label" aria-hidden="true">{{ detailLabel ?? '查看详情' }}</span>
+      <span v-else-if="detail && detailLabel" class="asset-card-detail-label" aria-hidden="true">{{ detailLabel }}</span>
     </footer>
   </article>
 </template>
@@ -53,6 +58,7 @@ const statusTones: Record<string, string> = {
 .asset-card-detail-label { margin-inline-start: auto; color: var(--asset-link); font-size: 13px; font-weight: 620; }
 .asset-card:focus-within { border-color: var(--line-strong); }
 .asset-card-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.asset-card-labels { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 6px; }
 .asset-card-icon {
   display: grid;
   flex: none;
@@ -97,6 +103,7 @@ const statusTones: Record<string, string> = {
 }
 .asset-card-footer {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   margin-top: auto;
@@ -104,7 +111,7 @@ const statusTones: Record<string, string> = {
   border-top: 1px solid var(--line);
 }
 .asset-card-metadata { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
-.asset-card-actions { position: relative; z-index: 1; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; margin-inline-start: auto; }
+.asset-card-actions { position: relative; z-index: 1; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; max-width: 100%; margin-inline-start: auto; }
 .asset-card-actions :deep(.asset-card-action) {
   display: inline-flex;
   align-items: center;

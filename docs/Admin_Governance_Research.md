@@ -7,12 +7,38 @@
 | 项目 | 可核实机制 | 对本平台的启发 |
 | --- | --- | --- |
 | movo-main | 成员目录与岗位管理分开组织。运行时岗位策略读岗位分配、岗位配置和个人覆盖。配额策略分组织池、个人规则和有期限的额度覆盖，运行时有准入判断。另有离线交付包上传页面。部分岗位能力是粗粒度开关。 | 成员页必须解释每项有效权限的来源。离线登记与组织生效分步。部门及个人额度和 AI 员工的接单熔断要分别定义周期、计量与处置。 [成员目录](../related%20projects/movo-main/apps/admin-web/src/views/organizations/OrganizationUsersPage.vue) · [岗位策略](../related%20projects/movo-main/services/chat-api/app/governance/position_policy.py) · [配额策略](../related%20projects/movo-main/services/admin-api/app/core/quota_policy.py) · [离线包页面](../related%20projects/movo-main/apps/admin-web/src/views/offline-packages/OfflinePackagesPage.vue) |
-| Octop-main | 管理员从共享模型页集中管理供应商。连接实例按用户取数、独立保存加密凭据，并支持凭据刷新和连接探测。身份提供方与存储配置各有入口。 | 分开建模供应商、模型用途、调用人和凭据引用。把探测结果、身份范围与可执行动作做成可下钻的证据。Octop 的存储管理也有浏览抽屉；本项目的后台空间页遵循治理设计的元数据边界。 [共享模型页](../related%20projects/Octop-main/dashboard/src/pages/Admin/SharedModels/index.tsx) · [连接服务](../related%20projects/Octop-main/src/octop/infra/connectors/service.py) · [连接探测](../related%20projects/Octop-main/src/octop/infra/connectors/probe.py) · [企业登录](../related%20projects/Octop-main/dashboard/src/pages/Admin/Users/SsoPanel.tsx) · [存储浏览抽屉](../related%20projects/Octop-main/dashboard/src/pages/Admin/Storage/StorageBrowseDrawer.tsx) |
+| Octop-main | 后台「模型配置」集中管理供应商，旧「共享模型」地址跳转至现行入口。连接实例按用户取数、独立保存加密凭据，并支持凭据刷新和连接探测。身份提供方与存储配置各有入口。 | 分开建模供应商、模型用途、调用人和凭据引用。把探测结果、身份范围与可执行动作做成可下钻的证据。Octop 的存储管理也有浏览抽屉。本项目的后台空间页遵循治理设计的元数据边界。 [模型入口](../related%20projects/Octop-main/dashboard/src/routes/index.tsx#L218) · [连接服务](../related%20projects/Octop-main/src/octop/infra/connectors/service.py) · [连接探测](../related%20projects/Octop-main/src/octop/infra/connectors/probe.py) · [企业登录](../related%20projects/Octop-main/dashboard/src/pages/Admin/Users/SsoPanel.tsx) · [存储浏览抽屉](../related%20projects/Octop-main/dashboard/src/pages/Admin/Storage/StorageBrowseDrawer.tsx) |
 | MonkeyCode-main | 审计通过团队成员 ID 收窄查询，支持操作人、动作和时间等筛选，并记录请求及响应字段。模型代理单独采集输入、输出、缓存命中和推理等 Token。不同供应商响应字段有差异。 | 本平台审计事件发生时冻结组织与对象范围，用字段差异追溯配置。运行账单保存供应商计量口径与参考价格快照。请求和响应原文不进入后台审计视图。 [团队审计查询](../related%20projects/MonkeyCode-main/backend/biz/team/repo/audit.go) · [模型用量采集](../related%20projects/MonkeyCode-main/backend/biz/llmproxy/usage_capture.go) |
 | LoopForge-main | 运行详情用例覆盖流程定义快照、节点状态、执行尝试次数、遥测、人工审批等待及子运行。运营分析另有用量聚合。 | AI 员工任务与派工轮次分开建模，保留每轮版本、卡点和关联回执。工作空间和产物在组织管理控制台仅显示治理元数据。 [运行详情用例](../related%20projects/LoopForge-main/webtest/tests/runs-detail.test.mjs) · [运行存储](../related%20projects/LoopForge-main/internal/repo/runs.go) · [用量分析](../related%20projects/LoopForge-main/internal/repo/analytics_activity_usage.go) |
 | dsh-superagent-prototype | 策略代码有 Off／Observe／Auto。Observe 记录会否接收的判断和建议，策略可对已有 Mandate 重新校验。 | 把准入事件、任务、派工和回执串起来。保留历史核准凭证，对当前授权失效或重试时的重新校验单列设计。 [接单策略源码](../related%20projects/dsh-superagent-prototype/src/policy.ts) |
 
 核查范围为上述本地源码与测试。所列参考仓库未运行，也未据此推断其生产部署、具体授权或服务等级。
+
+### Octop 模型配置补查
+
+2026-12-07 对照 `related projects/Octop-main` 的现行路由、前端组件和接口实现。
+
+「模型配置」按用途提供六个入口，各入口按账号的配置权限开放。前端为不同用途渲染相应的配置面板。 [入口与权限](../related%20projects/Octop-main/dashboard/src/pages/Settings/Models/index.tsx#L91) · [用途与面板映射](../related%20projects/Octop-main/dashboard/src/pages/Settings/Models/index.tsx#L291)
+
+| 用途 | 管理对象 |
+| --- | --- |
+| 对话模型 | 助理与会话选用的模型，支持文本、图片输入及推理等能力配置。 [对话模型池](../related%20projects/Octop-main/dashboard/src/pages/Settings/Models/index.tsx#L406) |
+| 向量模型 | 知识库索引与检索使用的 Embedding 模型，支持本地 ONNX 或在线服务。 [向量模型配置](../related%20projects/Octop-main/dashboard/src/pages/Settings/Models/components/EmbeddingSettingsPanel.tsx#L68) |
+| 生成模型 | 图片和视频生成服务，分别设置默认服务。 [生成配置](../related%20projects/Octop-main/dashboard/src/pages/Settings/MediaGeneration/index.tsx#L151) |
+| 语音模型 | 语音转文字和文字转语音，分别配置使用的服务。 [语音配置](../related%20projects/Octop-main/dashboard/src/pages/Settings/Voice/index.tsx#L370) |
+| 决策模型 | 在对话模型生成回答前，按本轮相关性缩小技能、工具和团队成员范围，默认关闭。 [决策用途](../related%20projects/Octop-main/dashboard/src/locales/zh.json#L3739) |
+| 搜索引擎 | 联网搜索服务的供应商和接入配置。 [搜索设置](../related%20projects/Octop-main/dashboard/src/pages/Settings/SearchConfig/index.tsx#L296) |
+
+下表聚焦对话模型的接入和使用。
+
+| 环节 | 源码中可核实的做法 |
+| --- | --- |
+| 供应商接入 | 后台按供应商管理。预设带出接入地址和模型清单，也支持自定义供应商。同一供应商可维护多个模型。新增、点击供应商卡片编辑均使用抽屉。卡片支持启停、测试、编辑和删除，内置本地运行时受删除保护。 [模型配置](../related%20projects/Octop-main/dashboard/src/pages/Settings/Models/index.tsx#L407) · [供应商卡片](../related%20projects/Octop-main/dashboard/src/pages/Settings/Models/components/cards/ProviderCard.tsx#L226) · [供应商配置抽屉](../related%20projects/Octop-main/dashboard/src/pages/Settings/Models/components/modals/ProviderConfigModal.tsx#L1104) |
+| 模型录入和校验 | 在供应商内手工新增模型，或从支持的 OpenAI 兼容服务获取模型清单。获取的新增项默认停用，已有项保留。可在保存前用草稿试连，也可对已保存的连接指定模型测试。探测返回耗时或失败原因，卡片就绪状态由凭据是否存在与启停状态计算。 [获取模型](../related%20projects/Octop-main/dashboard/src/pages/Settings/Models/components/modals/CustomProviderModal.tsx#L126) · [测试接口](../related%20projects/Octop-main/src/octop/api/routers/providers.py#L530) · [卡片状态](../related%20projects/Octop-main/dashboard/src/pages/Settings/Models/components/cards/ProviderCard.tsx#L55) |
+| 单模型配置及授权 | 供应商抽屉内按行维护单模型的标识、显示名、输入模态、上下文、输出限制与推理配置，提供启停、测试、编辑和移除。模型可对全员开放或限制到用户分组。会话模型目录从已启用的供应商和对话模型中按调用者权限过滤，发送与自动回退也校验权限。 [编辑和授权](../related%20projects/Octop-main/dashboard/src/pages/Settings/Models/components/modals/ModelListEditor.tsx#L308) · [可选目录](../related%20projects/Octop-main/src/octop/api/routers/providers.py#L321) · [自动回退授权](../related%20projects/Octop-main/src/octop/infra/agents/providers/turn_access.py#L33) |
+| 默认模型和凭据 | 模型池按供应商归组，星标写入当前账号的偏好。供应商用于测试的默认模型、全局回退和 Agent 配置各有独立含义。配置表单清空已保存密钥的输入框，卡片遮盖部分字符，供应商序列化仍包含保存的密钥字段。 [个人偏好](../related%20projects/Octop-main/dashboard/src/pages/Settings/Models/components/sections/ActiveModelPool.tsx#L84) · [全局默认与供应商序列化](../related%20projects/Octop-main/src/octop/api/routers/providers.py#L279) · [凭据表单](../related%20projects/Octop-main/dashboard/src/pages/Settings/Models/components/modals/ProviderConfigModal.tsx#L666) |
+
+候选做法是公共模型复用供应商连接和凭据引用，按单模型维护标识、能力、状态、授权与额度。兼容服务获取的新增模型先待启用，测试区分接入是否可达与指定模型是否能调用。工作门户保留单模型弹窗、个人接入和本人默认模型。组织分配、申请和周期额度继续遵循[后台模型](../design/管理后台/资源/模型.md#审批额度与监管)。
 
 ## 市面产品的同类机制
 

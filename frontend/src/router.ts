@@ -1,13 +1,17 @@
 import type { Pinia } from 'pinia'
 import { createRouter, createWebHashHistory } from 'vue-router'
-import { adminCatalogs, catalogForType } from '@/adminCatalogs'
-import { adminRunKind, adminRunLocation, adminRunMenus } from '@/adminRunRoutes'
+import { resourceModules, type ResourceModule } from '@/resourceGovernance'
+import { adminCatalogs, adminConnectionLocation, catalogForType } from '@/adminCatalogs'
+import { adminRunKind, adminRunLocation, adminRunMenus, isAdminRunRoute } from '@/adminRunRoutes'
+import { adminDetailLocation } from '@/adminDetailDialog'
 import { useAssetAccessStore } from '@/stores/assetAccess'
 import { usePlatformStore } from '@/stores/platform'
 import { useOrganizationAdminStore } from '@/stores/organizationAdmin'
 import { useAdminRuntimeStore } from '@/stores/adminRuntime'
+import { resourceInfoLocation } from '@/resourceNavigation'
 
 const adminCatalogView = () => import('@/views/AdminCapabilitiesView.vue')
+const resourceManagementView = () => import('@/views/AdminResourceManagementView.vue')
 const adminActivityView = () => import('@/views/AdminActivityView.vue')
 
 export function makeRouter(pinia: Pinia) {
@@ -22,6 +26,7 @@ export function makeRouter(pinia: Pinia) {
       { path: '/work/assistants/:id/configuration', name: 'personal-assistant-configuration', component: () => import('@/views/AssistantConfigurationView.vue') },
       { path: '/work/workspace', component: () => import('@/views/WorkspaceView.vue') },
       { path: '/work/automations', name: 'personal-automations', component: () => import('@/views/PersonalAutomationsView.vue') },
+      { path: '/work/automations/:id', name: 'personal-automation-detail', component: () => import('@/views/PersonalAutomationsView.vue') },
       { path: '/work/resources', component: () => import('@/views/ResourcesView.vue') },
       { path: '/work/resources/workbenches', name: 'asset-workbenches', component: () => import('@/views/AssetDirectoryView.vue'), props: { directory: 'workbench' } },
       { path: '/work/resources/connectors', name: 'asset-connectors', component: () => import('@/views/AssetDirectoryView.vue'), props: { directory: 'connector' } },
@@ -40,21 +45,35 @@ export function makeRouter(pinia: Pinia) {
       { path: '/employees/:id/autonomous-tasks', name: 'employee-autonomous-tasks', component: () => import('@/views/EmployeeAutonomousTasksView.vue') },
       { path: '/employees/:id', name: 'employee-contact', component: () => import('@/views/EmployeesView.vue') },
       { path: '/admin/plugins/:id?', name: 'admin-plugins', component: () => import('@/views/AdminPluginsView.vue') },
+      { path: '/admin/extensions', name: 'admin-extensions', component: () => import('@/views/AdminCapabilityExtensionsView.vue') },
       { path: '/admin/activity', name: 'admin-activity', component: adminActivityView },
       { path: adminRunMenus.assistant.path, name: adminRunMenus.assistant.route, component: adminActivityView, props: { kind: 'assistant' } },
       { path: adminRunMenus.workbench.path, name: adminRunMenus.workbench.route, component: adminActivityView, props: { kind: 'workbench' } },
       { path: '/admin/usage', name: 'admin-usage', component: () => import('@/views/AdminUsageView.vue') },
       { path: '/admin/overview', name: 'admin-overview', component: () => import('@/views/AdminOverviewView.vue') },
-      { path: '/admin/members/:id?', name: 'admin-members', component: () => import('@/views/AdminMembersView.vue') },
+      { path: '/admin/members', name: 'admin-members', component: () => import('@/views/AdminMembersView.vue') },
+      { path: '/admin/members/:id', redirect: to => adminDetailLocation('admin-members', String(to.params.id), to.query) },
       { path: '/admin/departments', name: 'admin-departments', redirect: to => ({ name: 'admin-members', query: to.query }) },
-      { path: '/admin/roles/:id?', name: 'admin-roles', component: () => import('@/views/AdminRolesView.vue') },
-      { path: '/admin/workbenches/:id?', name: 'admin-workbenches', component: adminCatalogView },
-      { path: '/admin/assistants/:id?', name: 'admin-assistants', component: adminCatalogView },
+      { path: '/admin/roles', name: 'admin-roles', component: () => import('@/views/AdminRolesView.vue') },
+      { path: '/admin/roles/:id', redirect: to => adminDetailLocation('admin-roles', String(to.params.id), to.query) },
+      { path: '/admin/groups', name: 'admin-groups', component: () => import('@/views/AdminGroupsView.vue') },
+      { path: '/admin/groups/:id', redirect: to => adminDetailLocation('admin-groups', String(to.params.id), to.query) },
+      ...Object.keys(resourceModules).map(name => ({
+        path: '/admin/' + name.slice('admin-'.length) + '/:id?', name, component: resourceManagementView,
+        props: { module: name as ResourceModule },
+      })),
       { path: '/admin/employees/:id?', name: 'admin-employees', component: adminCatalogView },
       { path: '/admin/resources/:id?', name: 'admin-resources', component: adminCatalogView },
       { path: '/admin/asset-requests', name: 'admin-asset-requests', component: () => import('@/views/AdminAssetRequestsView.vue') },
       { path: '/admin/capabilities/:id?', name: 'admin-capabilities', component: adminCatalogView },
-      { path: '/admin/connections/:id?', name: 'admin-connections', component: () => import('@/views/AdminConnectionsView.vue') },
+      { path: '/admin/connections/:id?', name: 'admin-connections', redirect: to => {
+        const organization = useOrganizationAdminStore(pinia)
+        if (!organization.canManagePlatform) return organization.adminHome
+        const connection = organization.connections.find(item => item.id === to.params.id)
+        if (connection) return adminConnectionLocation(connection)
+        if (to.query.create === 'model') return { name: 'admin-models', params: { id: '' }, query: { modelConnection: 'new' } }
+        return { name: 'admin-connectors', params: { id: '' }, query: {} }
+      } },
       { path: '/admin/runs', name: 'admin-scenario-runs', component: () => import('@/views/AdminScenarioRunsView.vue') },
       { path: '/admin/changes', name: 'admin-changes', component: () => import('@/views/AdminChangesView.vue') },
       { path: '/admin/:section?/:id?', name: 'admin-legacy', component: () => import('@/views/AdminMembersView.vue') },
@@ -63,6 +82,10 @@ export function makeRouter(pinia: Pinia) {
   })
 
   router.beforeEach(to => {
+    if (to.name === 'personal-automations' && typeof to.query.task === 'string' && to.query.task) {
+      const { task, ...query } = to.query
+      return { name: 'personal-automation-detail', params: { id: task }, query, replace: true }
+    }
     if ((to.name === 'employee-directory' || to.name === 'employee-contact') && to.query.tasks === '1') {
       if (typeof to.query.task === 'string' && to.query.task) {
         return { name: 'employee-task', params: { taskId: to.query.task }, replace: true }
@@ -76,6 +99,11 @@ export function makeRouter(pinia: Pinia) {
     }
 
     const store = usePlatformStore(pinia)
+    if (to.name === 'asset-detail' && to.params.kind === 'resource' && typeof to.params.id === 'string') {
+      const id = to.params.id
+      const type = store.resources.find(resource => resource.id === id)?.type ?? to.query.type
+      if (type === '模型' || type === '工具') return { ...resourceInfoLocation(type, id, to.query), replace: true }
+    }
     if (to.name === 'asset-knowledge-extension' && !useAssetAccessStore(pinia).hasAccess({ id: String(to.params.id), kind: 'extension' }, store.currentUser.id)) {
       return { name: 'asset-extensions', query: { tab: 'discover' }, replace: true }
     }
@@ -87,6 +115,9 @@ export function makeRouter(pinia: Pinia) {
         }
       }
       return { name: 'personal-assistants', query, replace: true }
+    }
+    if (to.name === 'personal-assistants' && to.query.scope === 'builtin') {
+      return { name: 'personal-assistants', query: { ...to.query, scope: 'own' }, replace: true }
     }
     const organization = useOrganizationAdminStore(pinia)
     const admin = store.currentUser.role === 'admin'
@@ -100,6 +131,10 @@ export function makeRouter(pinia: Pinia) {
       }
     }
     if (to.path.startsWith('/admin')) {
+      if ((to.name === 'admin-legacy' && !to.params.section)
+        || (isAdminRunRoute(String(to.name)) && !organization.canVisitAdmin(String(to.name)))) {
+        return { path: organization.adminHome, replace: true }
+      }
       if (to.name === 'admin-activity' && organization.canViewRuns) {
         const { kind, ...query } = to.query
         const record = typeof query.record === 'string'
@@ -110,9 +145,6 @@ export function makeRouter(pinia: Pinia) {
         if (resolved) return { ...adminRunLocation(resolved, query), replace: true }
         return { name: 'admin-overview', query: { period: query.period, department: query.department }, replace: true }
       }
-      if (to.name === 'admin-scenario-runs' && !organization.canVisitAdmin('admin-scenario-runs')) {
-        return { path: organization.canOpenAdmin ? organization.adminHome : '/work/chat', replace: true }
-      }
       if (to.name === 'admin-employees' && !admin && !organization.canViewCapabilities && organization.myEmployeeMaintenance.size) {
         return { name: 'employee-management', params: { id: to.params.id }, replace: true }
       }
@@ -122,6 +154,10 @@ export function makeRouter(pinia: Pinia) {
         const item = to.params.id ? organization.capabilities.find(capability => capability.id === to.params.id) : undefined
         let catalog = to.name
         if (item) catalog = catalogForType(item.type)
+        else if (catalog === 'admin-resources' && !to.params.id) {
+          if (type === 'MCP') catalog = 'admin-connectors'
+          else if (type === undefined || ['模型', '技能', '工具'].includes(String(type))) catalog = catalogForType(type ?? '模型')
+        }
         else if (catalog === 'admin-capabilities') catalog = typeof type === 'string' && type ? catalogForType(type) : 'admin-workbenches'
         else if (catalog === 'admin-workbenches' && !to.params.id && type === '组织助理') catalog = 'admin-assistants'
         const keepsType = catalog === 'admin-resources'
@@ -133,12 +169,15 @@ export function makeRouter(pinia: Pinia) {
         if (organization.canVisitAdmin(String(to.name)) && !['admin-members', 'admin-departments'].includes(String(to.name))) return true
         if (!organization.canOpenAdmin) return '/work/chat'
         if (to.name === 'admin-departments' && organization.canVisitAdmin('admin-departments')) return true
-        if (to.name === 'admin-members' && organization.canVisitAdmin('admin-members') && (!to.params.id || organization.visibleMembers.some(member => member.id === to.params.id))) return true
+        if (to.name === 'admin-members' && organization.canVisitAdmin('admin-members')) {
+          const { detail, tab, ...query } = to.query
+          if (detail === undefined || organization.visibleMembers.some(member => member.id === detail)) return true
+          return { name: 'admin-members', query, replace: true }
+        }
         return { path: organization.adminHome, replace: true }
       }
 
-      if (to.path === '/admin') return { name: 'admin-overview', replace: true }
-      if (to.name === 'admin-legacy') return { name: 'admin-members', replace: true }
+      if (to.name === 'admin-legacy') return { path: organization.adminHome, replace: true }
       return true
     }
     if (to.name === 'employee-directory' && 'tab' in to.query) {
@@ -154,6 +193,12 @@ export function makeRouter(pinia: Pinia) {
       return admin || maintenance.size
         ? { name: 'employee-management', params: { id: '' }, replace: true }
         : { name: 'employee-directory', replace: true }
+    }
+    if (admin && to.name === 'resource-management') {
+      const item = store.resources.find(resource => resource.id === to.params.id)
+      if (!item || ['模型', '技能', '工具'].includes(item.type)) {
+        return { name: catalogForType(item?.type ?? '模型'), params: { id: item?.id }, replace: true }
+      }
     }
     if (!admin && to.name === 'resource-management') {
       const allowed = organization.capabilities.some(item =>

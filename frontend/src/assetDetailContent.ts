@@ -1,4 +1,5 @@
-import type { AssetType, DiscoverableAsset } from '@/assetAccess'
+import { assetUsageGuidance, type AssetType, type DiscoverableAsset } from '@/assetAccess'
+import type { Resource } from '@/stores/platform'
 
 export interface AssetDetailFact {
   label: string
@@ -20,6 +21,17 @@ export interface AssetDetailSection {
   entries?: AssetDetailEntry[]
   steps?: string[]
   code?: string
+}
+
+export function skillResourceSections(resource: Resource, ownsSkill: boolean): AssetDetailSection[] {
+  if (!ownsSkill) return [{ title: '使用方式', description: assetUsageGuidance.技能 }]
+  return [
+    { title: '使用指令', code: resource.skillInstructions || '尚未填写技能指令。' },
+    ...(resource.skillFiles?.length ? [{ title: '参考资料', entries: resource.skillFiles.map(file => ({
+      title: file.name, text: file.encoding === 'base64' ? '已保留二进制附件，当前提供文件名。' : file.content,
+    })) }] : []),
+    ...(resource.skillMetadata ? [{ title: '附带元数据 · 只读', code: JSON.stringify(resource.skillMetadata, null, 2) }] : []),
+  ]
 }
 
 interface DirectoryAsset {
@@ -355,10 +367,6 @@ export function ownedResourceSections(asset: DiscoverableAsset): AssetDetailSect
       ...(modelTasks[asset.id] ? [{ title: '参考任务', entries: [
         { title: modelTasks[asset.id][0], text: modelTasks[asset.id][1] }, { title: '预期输出', text: modelTasks[asset.id][2] },
       ] }] : []),
-      { title: '任务配置建议', columns: ['配置项', '建议'], rows: [
-        ['任务说明', `使用${asset.name}处理当前配置所对应的业务任务。`], ['输入内容', '说明目标、交付格式和需要引用的资料。'],
-        ['输出约束', '提供结构化字段，要求对缺失条件标注待确认。'], ['验收方式', '逐项核对数字、原文引用和关键结论。'],
-      ] },
       { title: '使用边界', entries: [{ title: '模型规格', text: '上下文长度、输出限制、实际接入参数与许可，以组织登记的发布信息和供应方说明为准。' }, { title: '敏感资料', text: '使用已授权的工作目录与文件，确认模型部署环境允许处理该类资料。' }] },
     ]
     case '技能': return skillInstructions[asset.id] ?? [

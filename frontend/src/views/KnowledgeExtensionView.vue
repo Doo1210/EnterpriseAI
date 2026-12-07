@@ -33,10 +33,10 @@ const visible = computed(() => {
 <template>
   <AssetCatalog v-if="extension" v-model:search="search" type="能力扩展" :title="extension.directoryName" :discover="discover"
     :search-label="`搜索${extension.directoryName}`" :count="visible.length" custom-discovery>
-    <div v-if="visible.length" class="page-body asset-grid">
+    <div v-if="visible.length" class="page-body asset-grid list-scroll">
       <AssetCard v-for="item in visible" :key="item.id" type="能力扩展" :name="item.name" :description="item.description"
         :icon="capabilityExtensionIcons.get(extension.id)" :status="discover ? undefined : '可用'" :metadata="discover ? '目录模板' : '平台内置'"
-        :detail="assetDetailLocation({ kind: extension.id, id: item.id }, route.query)" />
+        :detail="assetDetailLocation({ kind: extension.id, id: item.id }, route.query)" detail-label="查看详情" />
     </div>
     <el-empty v-else class="asset-empty" :description="`没有符合搜索条件的${extension.directoryName}`" :image-size="80">
       <el-button @click="search = ''">清除搜索</el-button>

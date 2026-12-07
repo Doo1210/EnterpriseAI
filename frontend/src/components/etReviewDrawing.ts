@@ -20,9 +20,23 @@ export function reviewDrawingName(version: EtReviewVersion) {
   return `南区产线电气图纸-${version}.dxf`
 }
 
+export function downloadEtReviewDrawing(version: EtReviewVersion) {
+  const url = URL.createObjectURL(new Blob([reviewDrawingSource(version)], { type: 'application/dxf' }))
+  const link = document.createElement('a')
+  link.href = url
+  link.download = reviewDrawingName(version)
+  link.click()
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
+const etReviewMaterials = new Blob([
+  '\uFEFF图纸版本,线路,起点 X,终点 X\r\nV1,回路 1,40,75\r\nV1,回路 2,110,145\r\n',
+], { type: 'text/csv;charset=utf-8' })
+
+export const etReviewMaterialsSize = etReviewMaterials.size
+
 export function downloadEtReviewMaterials() {
-  const content = '\uFEFF图纸版本,线路,起点 X,终点 X\r\nV1,回路 1,40,75\r\nV1,回路 2,110,145\r\n'
-  const url = URL.createObjectURL(new Blob([content], { type: 'text/csv;charset=utf-8' }))
+  const url = URL.createObjectURL(etReviewMaterials)
   const link = document.createElement('a')
   link.href = url
   link.download = 'ET-052-材料清单-V1.csv'

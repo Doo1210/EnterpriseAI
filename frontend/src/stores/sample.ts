@@ -2,14 +2,27 @@ import type { Assistant, Conversation, Employee, EmployeeThread, Message, Platfo
 import { makeScenarioWorkbenches } from './workbenchScenarios'
 import { makeAdminChanges, makeAdminConnections, makeAdminPlugins } from './organizationAdminData'
 import { makeOrganizationRoles } from './organizationRoles'
+import { makeSampleOrganizationDepartments, organizationDepartmentSampleVersion } from './organizationDepartmentSample'
 import { assetDiscoverySampleVersion, makeAssetDiscoverySamples, makePendingAssetRequests } from './assetDiscoverySample'
 import { addAssistantCatalogSamples } from './assistantCatalogSample'
+import { addConversationHistorySamples } from './conversationHistorySample'
+import { addOrganizationUserSamples } from './organizationUserSample'
+import { addResourceCatalogSamples } from './resourceCatalogSample'
 
 const date = (day: number, time = '09:30:00') => `2026-11-${String(day).padStart(2, '0')}T${time}+08:00`
 const memberIds = ['lin', 'zhou', 'song']
 export const ET_DESIGN_WORKBENCH_ID = 'workbench-design'
 export const ET_DESIGN_ASSISTANT_ID = 'assistant-org-et-design'
 export const ET_DESIGN_DESCRIPTION = '查看 CAD 图纸、转换格式，并针对当前图纸或框选范围提问。'
+
+export function makeSampleTenderAssistant(): Assistant {
+  return {
+    id: 'assistant-org-tender-review', userId: 'org', scope: 'organization', allowedUserIds: ['lin', 'zhou'],
+    name: '招投标合规审查助理', description: '梳理招标要求、资格材料和需复核的投标条款。',
+    instructions: '按资质、截止时间和响应材料核对招标要求，列出缺项和待复核条款。',
+    resourceIds: ['model-deepseek', 'skill-summary'], maintainerId: 'lin', publisherIds: ['lin'],
+  }
+}
 
 export function makeSampleEtDesignAssistant(): Assistant {
   return {
@@ -41,6 +54,9 @@ export function makeSampleState(): PlatformState {
     { id: 'skill-summary', name: '文档总结', type: '技能', description: '提取关键结论、待办事项和需要补充的信息。', scope: 'organization', ownerId: 'org', allowedUserIds: [...memberIds], status: '可用' },
     { id: 'mcp-files', name: '企业文档服务', type: 'MCP', description: '检索授权范围内的企业文档与制度。', scope: 'organization', ownerId: 'org', allowedUserIds: ['lin', 'song'], status: '可用' },
     { id: 'knowledge-design', name: '设计交付规范', type: '知识', description: '图纸命名、评审、归档与交付检查清单。', scope: 'organization', ownerId: 'org', allowedUserIds: ['lin', 'zhou'], status: '可用' },
+    { id: 'tool-file-read', name: '工作目录读取', type: '工具', description: '读取当前会话已授权工作目录中的资料。', scope: 'organization', ownerId: 'org', allowedUserIds: [], defaultAccess: true, risk: '常规', status: '可用' },
+    { id: 'tool-external-network', name: '联网访问', type: '工具', description: '在组织允许的范围内访问外部信息。', scope: 'organization', ownerId: 'org', allowedUserIds: [], defaultAccess: false, risk: '高敏', status: '可用' },
+    { id: 'tool-file-write', name: '工作目录写入', type: '工具', description: '向有写入权限的当前工作目录保存产物。', scope: 'organization', ownerId: 'org', allowedUserIds: [], defaultAccess: false, risk: '高敏', status: '可用' },
     { id: 'tool-sheet', name: '表格分析', type: '工具', description: '读取表格并汇总指标、异常与变化。', scope: 'organization', ownerId: 'org', allowedUserIds: [...memberIds], status: '可用' },
     { id: 'skill-weekly', name: '周报撰写', type: '技能', description: '按进展、风险和下周计划组织周报。', scope: 'personal', ownerId: 'lin', allowedUserIds: [], status: '可用' },
     { id: 'knowledge-writing', name: '业务邮件范例', type: '知识', description: '周可欣共享的邮件措辞和服务沟通示例。', scope: 'shared', ownerId: 'zhou', allowedUserIds: ['lin'], status: '可用' },
@@ -116,6 +132,8 @@ export function makeSampleState(): PlatformState {
     currentUserId: 'lin',
     assistantSharingVersion: 1,
     assistantCatalogSampleVersion: 0,
+    resourceCatalogSampleVersion: 0,
+    conversationHistorySampleVersion: 0,
     assetAccessRequests: [...makePendingAssetRequests(resources, workbenches, organizationConnections), ...discovery.approvals],
     assetDiscoverySampleVersion,
     organizationConnections,
@@ -124,24 +142,27 @@ export function makeSampleState(): PlatformState {
     organizationRoles: makeOrganizationRoles(),
     organizationRoleAssignments: [],
     organizationDirectGrants: {},
-    organizationDepartments: [
-      { id: 'department-delivery', name: '产品与交付', leaderId: 'lin' },
-      { id: 'department-design', name: '设计部', parentId: 'department-delivery' },
-      { id: 'department-service', name: '客户服务', leaderId: 'song' },
-    ],
+    organizationGroups: [],
+    organizationDepartments: makeSampleOrganizationDepartments(),
+    organizationDepartmentSampleVersion,
+    organizationUserSampleVersion: 0,
     users: [
-      { id: 'lin', name: '林知远', role: 'admin', department: '产品与交付', departmentId: 'department-delivery', title: '系统管理员', initials: '林' },
-      { id: 'zhou', name: '周可欣', role: 'member', department: '客户服务', departmentId: 'department-service', title: '普通成员', initials: '周' },
-      { id: 'song', name: '宋予安', role: 'member', department: '客户服务', departmentId: 'department-service', title: 'AI 员工负责人', initials: '宋' },
+      { id: 'lin', loginName: 'lin', name: '林知远', role: 'admin', department: '产品与交付中心', departmentId: 'department-delivery', title: '系统管理员', initials: '林' },
+      { id: 'zhou', loginName: 'zhou', name: '周可欣', role: 'member', department: '客户服务部', departmentId: 'department-service', title: '普通成员', initials: '周' },
+      { id: 'song', loginName: 'song', name: '宋予安', role: 'member', department: '客户服务部', departmentId: 'department-service', title: 'AI 员工负责人', initials: '宋' },
     ],
     assistants: [
       { id: 'assistant-report', userId: 'lin', scope: 'personal', allowedUserIds: [], name: '报告助理', description: '整理工作材料，撰写周报和汇报初稿。', instructions: '优先给出进展、风险和下一步行动，保留待补充的数据。', resourceIds: ['skill-weekly', 'tool-sheet', 'model-deepseek'] },
       { id: 'assistant-review', userId: 'lin', scope: 'personal', allowedUserIds: [], name: '设计评审助理', description: '按交付规范检查资料与评审要点。', instructions: '检查文件完整性、版本、材料清单和责任人。', resourceIds: ['knowledge-design', 'model-deepseek'] },
       ...makeSampleSharedAssistants(),
+      makeSampleTenderAssistant(),
       makeSampleEtDesignAssistant(),
     ],
     resources, files, workspaceFolders, conversations, employees, threads, tasks, workbenches,
   }
+  addOrganizationUserSamples(state)
   addAssistantCatalogSamples(state)
+  addResourceCatalogSamples(state)
+  addConversationHistorySamples(state)
   return state
 }

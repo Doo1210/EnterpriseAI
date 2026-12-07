@@ -2,7 +2,9 @@
 import { computed, useId } from 'vue'
 import { Search } from 'lucide-vue-next'
 import type { AssetType } from '@/assetAccess'
+import { modelMatchesCategory, type ModelCategoryFilter } from '@/modelConfiguration'
 import { useAssetAccessStore } from '@/stores/assetAccess'
+import { usePlatformStore } from '@/stores/platform'
 import AssetDiscovery from './AssetDiscovery.vue'
 import AssetLibraryTabs from './AssetLibraryTabs.vue'
 import PageHeader from './PageHeader.vue'
@@ -12,40 +14,51 @@ const props = defineProps<{
   title?: string
   discover: boolean
   customDiscovery?: boolean
+  includeApplications?: boolean
+  modelCategory?: ModelCategoryFilter
   searchLabel: string
   count: number
 }>()
 const search = defineModel<string>('search', { required: true })
 const access = useAssetAccessStore()
+const platform = usePlatformStore()
 const searchId = useId()
 const title = computed(() => props.title ?? props.type)
 const showAssetDiscovery = computed(() => props.discover && !props.customDiscovery)
 const discoveryEntries = computed(() => {
-  if (!showAssetDiscovery.value) return []
+  if (!showAssetDiscovery.value && !props.includeApplications) return []
   const term = search.value.trim().toLowerCase()
-  return access.discoveryEntries.filter(({ asset }) => asset.type === props.type
+  return access.discoveryEntries.filter(({ asset }) => (props.type === 'MCP' ? access.isMcpAsset(asset) : asset.type === props.type)
+    && (!props.modelCategory || modelMatchesCategory(asset, props.modelCategory))
+    && (!props.includeApplications || !access.hasAccess(asset, platform.currentUser.id))
     && `${asset.name} ${asset.description}`.toLowerCase().includes(term))
 })
-const resultCount = computed(() => showAssetDiscovery.value ? discoveryEntries.value.length : props.count)
+const resultCount = computed(() => (showAssetDiscovery.value ? 0 : props.count) + discoveryEntries.value.length)
 </script>
 
 <template>
-  <section class="page-surface page-with-control-inset asset-catalog" :data-asset-type="title" :aria-label="title">
+  <section class="page-surface page-with-control-inset list-page asset-catalog" :data-asset-type="title" :aria-label="title">
     <PageHeader :title="title">
       <template v-if="$slots.actions && !discover" #actions><slot name="actions" /></template>
-      <AssetLibraryTabs />
       <div class="page-toolbar page-tab-toolbar">
-        <el-input :id="searchId" v-model="search" :aria-label="searchLabel" class="filter-field asset-catalog-search" clearable>
-          <template #prefix>
-            <label :for="searchId" class="asset-search-label"><Search :size="16" aria-hidden="true" />{{ searchLabel }}</label>
-          </template>
-        </el-input>
-        <p class="asset-catalog-count" role="status">{{ resultCount }} 项{{ title === 'MCP' ? ' MCP' : title }}</p>
+        <AssetLibraryTabs :type="type" />
+        <div class="page-toolbar-filters asset-catalog-filters">
+          <slot name="filters" />
+          <el-input :id="searchId" v-model="search" :aria-label="searchLabel" class="filter-field asset-catalog-search" clearable>
+            <template #prefix>
+              <label :for="searchId" class="asset-search-label"><Search :size="16" aria-hidden="true" />{{ searchLabel }}</label>
+            </template>
+          </el-input>
+          <p class="asset-catalog-count" role="status">{{ resultCount }} 项{{ title === 'MCP' ? ' MCP' : title }}</p>
+        </div>
       </div>
     </PageHeader>
 
-    <AssetDiscovery v-if="showAssetDiscovery" :type="type" :entries="discoveryEntries" :search="search" @clear-search="search = ''" />
-    <slot v-else />
+    <AssetDiscovery v-if="showAssetDiscovery || $slots.cards" :type="type" :entries="discoveryEntries" :search="search" @clear-search="search = ''">
+      <template v-if="!showAssetDiscovery && count && $slots.cards" #default><slot name="cards" /></template>
+      <template v-if="!showAssetDiscovery && $slots.empty" #empty><slot name="empty" /></template>
+    </AssetDiscovery>
+    <slot v-if="!showAssetDiscovery" />
   </section>
 </template>
 
@@ -55,6 +68,15 @@ const resultCount = computed(() => showAssetDiscovery.value ? discoveryEntries.v
   --asset-link: #2347d9;
   background: var(--surface);
 }
+.asset-catalog-filters {
+  flex: 1 1 min(280px, 100%);
+  flex-wrap: nowrap;
+}
+.asset-catalog[data-asset-type='模型'] .asset-catalog-filters {
+  flex-basis: min(400px, 100%);
+  flex-wrap: wrap;
+}
+.asset-catalog[data-asset-type='模型'] .asset-catalog-search { flex: 1 1 140px; max-width: 280px; }
 .asset-catalog-search {
   flex: 0 1 280px;
   min-width: 0;
@@ -77,6 +99,7 @@ const resultCount = computed(() => showAssetDiscovery.value ? discoveryEntries.v
 .asset-catalog-count {
   flex: none;
   margin: 0;
+  margin-inline-start: auto;
   color: var(--muted);
   font-size: 13px;
   font-variant-numeric: tabular-nums;
@@ -85,6 +108,7 @@ const resultCount = computed(() => showAssetDiscovery.value ? discoveryEntries.v
 .asset-catalog :deep(.asset-grid) {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
+  grid-auto-rows: max-content;
   gap: 16px;
 }
 .asset-catalog :deep(.asset-empty) {
@@ -97,10 +121,16 @@ const resultCount = computed(() => showAssetDiscovery.value ? discoveryEntries.v
 @container asset-catalog (min-width: 700px) {
   .asset-catalog :deep(.asset-grid) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+@container asset-catalog (min-width: 450px) {
+  .asset-catalog[data-asset-type='工具'] :deep(.asset-grid) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container asset-catalog (min-width: 740px) {
+  .asset-catalog[data-asset-type='工具'] :deep(.asset-grid) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
 @container asset-catalog (min-width: 1060px) {
   .asset-catalog :deep(.asset-grid) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 @container asset-catalog (min-width: 1420px) {
-  .asset-catalog:not([data-asset-type='模型'], [data-asset-type='工作台'], [data-asset-type='能力扩展']) :deep(.asset-grid) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .asset-catalog:not([data-asset-type='模型'], [data-asset-type='工具'], [data-asset-type='工作台'], [data-asset-type='能力扩展']) :deep(.asset-grid) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 </style>

@@ -1,0 +1,47 @@
+export type SidebarTab = 'guide' | 'files' | 'terminal' | 'browser' | 'tasks' | `file:${string}` | `artifact:${string}`
+export type SidebarPaneId = 'primary' | 'secondary'
+
+export interface SidebarPane {
+  tabs: SidebarTab[]
+  active: SidebarTab
+}
+
+export interface SidebarLayout extends SidebarPane {
+  open: boolean
+  secondary?: SidebarPane
+  focused?: SidebarPaneId
+  width?: number
+  ratio?: number
+}
+
+export const sidebarGuide: SidebarPane = { tabs: ['guide'], active: 'guide' }
+
+function isSidebarTab(value: unknown): value is SidebarTab {
+  return typeof value === 'string' && /^(guide|files|terminal|browser|tasks|file:.+|artifact:.+)$/.test(value)
+}
+
+function readPane(value: unknown): SidebarPane | undefined {
+  if (!value || typeof value !== 'object') return
+  const { tabs, active } = value as Partial<SidebarPane>
+  if (Array.isArray(tabs) && tabs.length && tabs.every(isSidebarTab) && active && tabs.includes(active)) {
+    return { tabs: [...new Set(tabs)], active }
+  }
+}
+
+export function readSidebarLayout(value: unknown): SidebarLayout | undefined {
+  if (!value || typeof value !== 'object') return
+  const { open, secondary, focused, width, ratio } = value as Partial<SidebarLayout>
+  const primary = readPane(value)
+  if (!primary || typeof open !== 'boolean') return
+  const second = readPane(secondary)
+  return {
+    ...primary, open, secondary: second, focused: second && focused === 'secondary' ? 'secondary' : 'primary',
+    width: typeof width === 'number' && Number.isFinite(width) ? Math.min(960, Math.max(300, width)) : undefined,
+    ratio: typeof ratio === 'number' && Number.isFinite(ratio) ? Math.min(.7, Math.max(.3, ratio)) : undefined,
+  }
+}
+
+export function resetSidebarFiles(pane: SidebarPane): SidebarPane {
+  const tabs = pane.tabs.filter(tab => !tab.startsWith('file:'))
+  return tabs.length ? { tabs, active: tabs.includes(pane.active) ? pane.active : tabs[0]! } : sidebarGuide
+}

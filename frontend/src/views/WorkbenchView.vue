@@ -1,8 +1,10 @@
 <script setup lang="ts">
+import DetailBreadcrumbs from '@/components/DetailBreadcrumbs.vue'
+import FilterTabs from '@/components/FilterTabs.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import { computed, defineAsyncComponent, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Close, Grid, MagicStick, Search } from '@element-plus/icons-vue'
+import { Grid, MagicStick, Search } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import CostWorkbench from '@/components/CostWorkbench.vue'
 import EtDesignWorkbench from '@/components/EtDesignWorkbench.vue'
@@ -108,8 +110,8 @@ watch([workbenchId, () => store.currentUser?.id], () => {
       <ProjectWorkbench v-else-if="isProjectWorkbench" :key="store.currentUser.id" :user-id="store.currentUser.id" :page-title="workbench.name" />
       <template v-else>
         <PageHeader :title="workbench.name" />
-        <div class="records-layout" :class="{ 'has-detail': record }">
-          <section class="records-panel" aria-label="业务记录">
+        <div class="records-layout list-split" :class="{ 'has-detail': record }">
+          <section class="records-panel list-column" aria-label="业务记录">
             <div class="records-header page-toolbar page-tab-toolbar">
               <div>
                 <h2 class="section-title">业务记录</h2>
@@ -117,16 +119,14 @@ watch([workbenchId, () => store.currentUser?.id], () => {
               </div>
               <div class="record-filters page-toolbar-filters">
                 <el-input v-model="searchText" :prefix-icon="Search" placeholder="搜索业务记录" aria-label="搜索业务记录" clearable />
-                <el-select v-model="statusFilter" popper-class="filter-options" aria-label="按状态筛选" placeholder="全部状态" clearable>
-                  <el-option v-for="status in statuses" :key="status" :label="status" :value="status" />
-                </el-select>
-                <el-select v-if="categories.length > 1" v-model="categoryFilter" popper-class="filter-options" aria-label="按分类筛选" placeholder="全部分类" clearable>
-                  <el-option v-for="category in categories" :key="category" :label="category" :value="category" />
-                </el-select>
+                <FilterTabs v-model="statusFilter" label="按状态筛选"
+                  :options="[{ value: '', label: '全部状态' }, ...statuses.map(value => ({ value, label: value }))]" />
+                <FilterTabs v-if="categories.length > 1" v-model="categoryFilter" label="按分类筛选"
+                  :options="[{ value: '', label: '全部分类' }, ...categories.map(value => ({ value, label: value }))]" />
               </div>
             </div>
 
-            <div v-if="filteredRecords.length" class="records-table-wrap">
+            <div v-if="filteredRecords.length" class="records-table-wrap list-scroll">
               <table class="records-table">
                 <thead><tr><th scope="col">记录</th><th scope="col">分类</th><th scope="col">状态</th><th scope="col">最近更新</th></tr></thead>
                 <tbody>
@@ -160,11 +160,7 @@ watch([workbenchId, () => store.currentUser?.id], () => {
           </section>
 
           <aside v-if="record" class="record-details" aria-label="记录详情">
-            <div class="record-detail-bar">
-              <h2 class="section-title">记录详情</h2>
-              <el-button :icon="Close" circle text aria-label="关闭记录详情" @click="closeRecord" />
-            </div>
-            <h3>{{ record.title }}</h3>
+            <DetailBreadcrumbs :parent="{ label: '业务记录', action: closeRecord }" :title="record.title" heading="h2" />
             <dl class="record-fields">
               <div><dt>记录编号</dt><dd>{{ record.id }}</dd></div>
               <div><dt>分类</dt><dd>{{ record.category || '—' }}</dd></div>
@@ -200,6 +196,8 @@ watch([workbenchId, () => store.currentUser?.id], () => {
 
 <style scoped>
 .workbench-page { display: flex; flex-direction: column; }
+.workbench-page:has(> .records-layout) { height: 100%; min-height: 0; }
+.workbench-page:has(> .records-layout) > .page-controls { flex-shrink: 0; }
 .records-layout { display: grid; flex: 1; grid-template-columns: minmax(0, 1fr); }
 .records-layout.has-detail { grid-template-columns: minmax(0, 1fr) minmax(230px, 300px); }
 .records-panel { min-width: 0; }
@@ -207,7 +205,6 @@ watch([workbenchId, () => store.currentUser?.id], () => {
 .records-header .section-title { margin: 0; }
 .record-count { color: var(--muted); font-size: 12px; }
 .record-filters .el-input { width: min(180px, 100%); }
-.record-filters .el-select { width: 108px; }
 .records-table-wrap { margin: var(--page-body-start) var(--page-control-inline) 0; overflow-x: auto; }
 .records-table { width: 100%; border-collapse: collapse; text-align: left; font-size: 13px; }
 .records-table th, .records-table td { padding: 10px 13px; border-top: 1px solid var(--line); }
@@ -217,10 +214,8 @@ watch([workbenchId, () => store.currentUser?.id], () => {
 .records-table tbody tr:hover, .records-table tbody .record-selected { background: #edf2ff; }
 .record-link { padding: 0; border: 0; background: transparent; color: var(--text); text-align: left; font: inherit; font-weight: 650; cursor: pointer; }
 .record-link:hover, .record-link[aria-current="true"] { color: var(--accent); }
-.record-details { min-width: 0; padding: 14px; border-inline-start: 1px solid var(--line); }
-.record-detail-bar { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
-.record-detail-bar .section-title { margin: 0; }
-.record-details h3 { margin: 8px 0 13px; font-size: 16px; overflow-wrap: anywhere; }
+.record-details { min-width: 0; padding: 14px; border-inline-start: 1px solid var(--line); overflow: auto; }
+.record-details .detail-breadcrumbs { margin-bottom: 12px; }
 .record-fields { display: grid; gap: 9px; margin: 0; font-size: 13px; }
 .record-fields > div { display: grid; align-items: center; grid-template-columns: 66px minmax(0, 1fr); gap: 9px; }
 .record-fields dt { color: var(--muted); }
@@ -231,7 +226,7 @@ watch([workbenchId, () => store.currentUser?.id], () => {
 .workbench-empty .el-icon { color: var(--accent); font-size: 25px; }
 .workbench-empty h2 { margin: 0; font-size: 15px; }
 @media (max-width: 1020px) {
-  .records-layout.has-detail { grid-template-columns: minmax(0, 1fr); align-content: start; }
-  .record-details { order: -1; border-inline-start: 0; border-bottom: 1px solid var(--line); }
+  .records-layout.has-detail { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .record-details { order: -1; max-height: 36dvh; border-inline-start: 0; border-bottom: 1px solid var(--line); }
 }
 </style>

@@ -41,8 +41,7 @@
 
 .cost-shell { grid-column: 2; grid-row: 1 / -1; display: flex; flex-direction: column; min-width: 0; }
 .cost-footer { display: flex; align-items: center; justify-content: space-between; gap: 9px 12px; }
-.cost-crumbs { display: flex; align-items: center; min-width: 0; max-width: 100%; gap: 8px; }
-.cost-home-link, .cost-project-button, .cost-search-button, .cost-ai-button, .cost-icon-button, .cost-text-button {
+.cost-project-button, .cost-search-button, .cost-ai-button, .cost-icon-button, .cost-text-button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -55,11 +54,10 @@
   color: var(--cost-muted);
   white-space: nowrap;
 }
-.cost-home-link, .cost-search-button, .cost-ai-button { font-size: 12px; }
-.cost-home-link:hover, .cost-ai-button:hover, .cost-ai-button[aria-expanded="true"], .cost-icon-button:hover, .cost-project-button:hover { background: #eaedf1; color: var(--cost-ink); }
-.cost-project-select { display: flex; min-width: 0; padding-left: 8px; border-left: 1px solid var(--cost-line); }
+.cost-search-button, .cost-ai-button { font-size: 12px; }
+.cost-ai-button:hover, .cost-ai-button[aria-expanded="true"], .cost-icon-button:hover, .cost-project-button:hover { background: #eaedf1; color: var(--cost-ink); }
+.cost-project-select { display: flex; min-width: 0; max-width: 100%; }
 .cost-project-button { min-width: 0; color: var(--cost-ink); font-weight: 650; }
-.cost-project-button span { overflow: hidden; text-overflow: ellipsis; }
 .cost-project-button svg { flex: none; }
 .cost-search-button { background: #eef0f2; }
 .cost-search-button:hover { background: #e7ebef; color: var(--cost-ink); }

@@ -1,20 +1,35 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { ChevronDown, Cpu } from 'lucide-vue-next'
+import { isConversationModel } from '@/modelConfiguration'
 import { usePlatformStore, type Assistant } from '@/stores/platform'
 
-const props = defineProps<{ assistant?: Assistant; disabled?: boolean }>()
+const props = defineProps<{ assistant?: Assistant; disabled?: boolean; selection?: ReturnType<ReturnType<typeof usePlatformStore>['modelSelectionStatus']> }>()
 const modelId = defineModel<string>({ required: true })
 const platform = usePlatformStore()
-const models = computed(() => platform.availableComposerModels)
-const defaultModel = computed(() => platform.resolveComposerModel(props.assistant))
+const models = computed(() => platform.visibleResources.filter(isConversationModel))
+const defaultModel = computed(() => props.selection ?? platform.modelSelectionStatus(props.assistant))
 const selectedModel = computed(() => models.value.find(model => model.id === modelId.value))
 const selectedValue = computed({
-  get: () => selectedModel.value?.id ?? '',
+  get: () => modelId.value,
   set: (value: string) => { modelId.value = value },
 })
-const label = computed(() => selectedModel.value?.name ?? defaultModel.value?.name ?? '暂无可用模型')
-const defaultLabel = computed(() => defaultModel.value ? `跟随默认 · ${defaultModel.value.name}` : '暂无可用模型')
+const label = computed(() => selectedModel.value?.name ?? (modelId.value ? '原选模型已不可用' : defaultModel.value.model?.name ?? '暂无可用模型'))
+const defaultLabel = computed(() => defaultModel.value.model ? `助理默认 · ${defaultModel.value.model.name}` : defaultModel.value.reason)
+const picker = ref<HTMLSelectElement>()
+
+function open() {
+  const select = picker.value
+  if (!select || select.disabled) return
+  select.focus()
+  try {
+    select.showPicker?.()
+  } catch {
+    // Browsers that block programmatic opening still support keyboard selection.
+  }
+}
+
+defineExpose({ open })
 </script>
 
 <template>
@@ -23,9 +38,10 @@ const defaultLabel = computed(() => defaultModel.value ? `跟随默认 · ${defa
     <Cpu :size="14" aria-hidden="true" />
     <span>{{ label }}</span>
     <ChevronDown :size="12" aria-hidden="true" />
-    <select v-model="selectedValue" aria-label="选择模型" :disabled="disabled || !models.length">
+    <select ref="picker" v-model="selectedValue" aria-label="选择模型" :disabled="disabled || !models.length">
       <option value="">{{ defaultLabel }}</option>
-      <option v-for="model in models" :key="model.id" :value="model.id">{{ model.name }}</option>
+      <option v-if="modelId && !selectedModel" :value="modelId" disabled>原选模型已撤权或删除，请重新选择</option>
+      <option v-for="model in models" :key="model.id" :value="model.id" :disabled="!platform.modelQuota(model.id).allowed">{{ model.name }}{{ platform.modelQuota(model.id).reason ? ' · ' + platform.modelQuota(model.id).reason : '' }}</option>
     </select>
   </label>
 </template>

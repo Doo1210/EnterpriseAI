@@ -1,11 +1,12 @@
 <script setup lang="ts">
+import FilterTabs from '@/components/FilterTabs.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import { isAdminRunLocation } from '@/adminRunRoutes'
 import { useAdminListQuery } from '@/adminListQuery'
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { ArrowLeft, ArrowUpRight, Cable, Cpu, Pencil, Plus, Power, Search, Server, Zap } from 'lucide-vue-next'
+import { ArrowUpRight, Cable, Cpu, Pencil, Plus, Power, Search, Server, Zap } from 'lucide-vue-next'
 import AdminObjectChanges from '@/components/AdminObjectChanges.vue'
 import { useUnsavedChanges } from '@/useUnsavedChanges'
 import { connectionCredentialLabel } from '@/adminDependencies'
@@ -92,6 +93,13 @@ function openEditor(connection?: AdminConnection) {
   editorOpen.value = true
 }
 
+watch(() => route.query.create, value => {
+  if (value !== 'model' || !admin.canManagePlatform) return
+  openEditor()
+  draft.value.type = '模型'
+  draftSnapshot.value = JSON.stringify(draft.value)
+}, { immediate: true })
+
 function save() {
   const fields = { ...draft.value, name: draft.value.name.trim(), endpoint: draft.value.endpoint.trim() }
   if (!fields.name) {
@@ -104,7 +112,11 @@ function save() {
   }
   ElMessage.success(editingId.value ? '连接已更新' : '连接已添加')
   editorOpen.value = false
-  if (!editingId.value) {
+  if (!editingId.value && route.query.create === 'model') {
+    const created = admin.connections.find(item => item.name === fields.name)
+    if (created) admin.testConnection(created.id)
+    void router.push({ name: 'admin-models', query: { connection: created?.id } })
+  } else if (!editingId.value) {
     const created = admin.connections.find(item => item.name === fields.name)
     if (created) void router.push({ name: 'admin-connections', params: { id: created.id }, query: { ...route.query, tab: undefined } })
   }
@@ -128,14 +140,10 @@ function toggle(connection: AdminConnection) {
 
 <template>
   <div class="page page-surface page-with-control-inset">
-    <PageHeader v-if="selectedId" :title="selected?.name ?? '系统连接'">
-      <template #back>
-        <RouterLink class="back-link" :to="{ name: 'admin-connections', query: { ...route.query, tab: undefined, returnTo: undefined } }">
-          <ArrowLeft :size="16" aria-hidden="true" />返回系统连接
-        </RouterLink>
-      </template>
+    <PageHeader v-if="selectedId" :title="selected?.name ?? '连接详情'"
+      :parent="{ label: '系统连接', to: { name: 'admin-connections', params: { id: '' }, query: { ...route.query, tab: undefined, returnTo: undefined } } }">
       <template v-if="selected" #actions>
-        <RouterLink v-if="admin.canViewRuns && route.query.returnTo" class="text-link" :to="returnTo">返回运行监管</RouterLink>
+        <RouterLink v-if="admin.canViewRuns && route.query.returnTo" class="text-link" :to="returnTo">查看原运行页面</RouterLink>
         <el-button :icon="Pencil" @click="openEditor(selected)">编辑连接</el-button>
         <el-button :icon="Zap" type="primary" :disabled="selected.status === '已停用'" @click="test(selected)">检测连接</el-button>
         <el-dropdown trigger="click"><el-button>更多操作</el-button><template #dropdown><el-dropdown-menu><el-dropdown-item @click="selected.status === '已停用' ? toggle(selected) : confirmOpen = true">{{ selected.status === '已停用' ? '启用连接' : '停用连接' }}</el-dropdown-item><el-dropdown-item divided :disabled="selected.status === '已停用'" @click="test(selected, true)">测试连接异常</el-dropdown-item></el-dropdown-menu></template></el-dropdown>
@@ -168,7 +176,7 @@ function toggle(connection: AdminConnection) {
       <section v-else-if="detailTab === 'impact'" class="panel admin-detail-card">
         <h2>受影响能力 · {{ affectedCapabilities.length }} 项</h2>
         <div v-for="capability in affectedCapabilities" :key="capability.id" class="admin-list-row">
-          <RouterLink :to="adminCapabilityLink(capability)">{{ capability.name }}</RouterLink>
+          <RouterLink v-if="admin.canViewCapabilities" :to="adminCapabilityLink(capability)">{{ capability.name }}</RouterLink><span v-else>{{ capability.name }}</span>
           <span class="muted">{{ capability.type }} · {{ capability.connectionId === selected.id ? '直接使用连接' : '通过资源使用连接' }}</span>
         </div>
         <p v-if="!affectedCapabilities.length" class="muted">暂无能力引用此连接</p>
@@ -182,9 +190,7 @@ function toggle(connection: AdminConnection) {
       <section v-else class="panel admin-detail-card"><AdminObjectChanges :target-id="selected.id" /></section>
     </div>
 
-    <el-empty v-else-if="selectedId" description="连接不存在">
-      <RouterLink class="text-link" :to="{ name: 'admin-connections', query: { ...route.query, tab: undefined, returnTo: undefined } }">返回连接列表</RouterLink>
-    </el-empty>
+    <el-empty v-else-if="selectedId" description="连接不存在" />
 
     <section v-else aria-label="系统连接目录">
       <PageHeader title="系统连接">
@@ -194,12 +200,10 @@ function toggle(connection: AdminConnection) {
         <div class="page-toolbar page-tab-toolbar filters">
           <div class="page-toolbar-filters">
             <el-input v-model="query" clearable :prefix-icon="Search" aria-label="搜索连接" placeholder="搜索名称或地址" />
-            <el-select v-model="typeFilter" popper-class="filter-options" clearable aria-label="连接类型" placeholder="全部类型">
-              <el-option v-for="type in types" :key="type" :label="type" :value="type" />
-            </el-select>
-            <el-select v-model="statusFilter" popper-class="filter-options" clearable aria-label="连接状态" placeholder="全部状态">
-              <el-option v-for="status in statuses" :key="status" :label="status" :value="status" />
-            </el-select>
+            <FilterTabs v-model="typeFilter" label="连接类型"
+              :options="[{ value: '', label: '全部类型' }, ...types.map(value => ({ value, label: value }))]" />
+            <FilterTabs v-model="statusFilter" label="连接状态"
+              :options="[{ value: '', label: '全部状态' }, ...statuses.map(value => ({ value, label: value }))]" />
           </div>
         </div>
       </PageHeader>
@@ -264,13 +268,11 @@ function toggle(connection: AdminConnection) {
 
 <style scoped>
 .connection-checks { padding-left: 20px; font-size: 14px; line-height: 1.7; }.connection-checks p { color: var(--muted); margin: 3px 0 10px; }
-.back-link, .text-link { display: inline-flex; align-items: center; gap: 5px; color: var(--accent); }
-.back-link { font-size: 13px; }
-.back-link:hover, .text-link:hover { text-decoration: underline; }
+.text-link { display: inline-flex; align-items: center; gap: 5px; color: var(--accent); }
+.text-link:hover { text-decoration: underline; }
 .connection-title strong, .dependency-title strong, .connection-fields dd { overflow-wrap: anywhere; }
 .connection-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .filters .el-input { width: min(100%, 190px); }
-.filters .el-select { width: 112px; }
 .connection-grid, .dependency-list { list-style: none; margin: 0; }
 .dependency-list { padding: 0; }
 .connection-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 265px), 1fr)); gap: 14px; }

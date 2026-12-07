@@ -68,10 +68,10 @@ export const useAdminOverviewStore = defineStore('admin-overview', () => {
       const affected = organization.affectedByCapability(item.id).filter(capability => capability.id !== item.id && capability.enabled && capability.type !== 'AI 员工')
       if (!affected.length) continue
       affected.forEach(capability => covered.add(capability.id))
-      issueDetails.push({ id: item.id, title: item.name, subtitle: '该资源当前不可用，启用中的能力仍在引用。请核对资源状态与依赖配置。', value: '资源不可用', severity: 'danger', to: adminCapabilityLink(item), related: related(affected) })
+      issueDetails.push({ id: item.id, title: item.name, subtitle: '该资源当前不可用，启用中的能力仍在引用。请核对资源状态与依赖配置。', value: '资源不可用', severity: 'danger', to: organization.canViewCapabilities ? adminCapabilityLink(item) : undefined, related: related(affected) })
     }
     for (const item of capabilities.filter(item => item.enabled && !item.ready && !covered.has(item.id))) {
-      issueDetails.push({ id: item.id, title: item.name, subtitle: item.issues.join('；') || '尚无已发布版本', value: '能力未就绪', severity: 'warning', to: adminCapabilityLink(item) })
+      issueDetails.push({ id: item.id, title: item.name, subtitle: item.issues.join('；') || '尚无已发布版本', value: '能力未就绪', severity: 'warning', to: organization.canViewCapabilities ? adminCapabilityLink(item) : undefined })
     }
     issueDetails.sort((a, b) => Number(b.severity === 'danger') - Number(a.severity === 'danger'))
     const byKind = (kind: RunKind): OverviewDetailRow[] => [...new Set(records.filter(item => item.kind === kind).map(item => item.targetId))].map(id => {

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, reactive, watch } from 'vue'
-import { ElCheckboxGroup, ElDrawer, ElMessage } from 'element-plus'
+import { ElCheckboxGroup, ElMessage } from 'element-plus'
 import { capabilityResponsibilities, useOrganizationAdminStore } from '@/stores/organizationAdmin'
 import { usePlatformStore, type User } from '@/stores/platform'
 
@@ -9,10 +9,9 @@ const open = defineModel<boolean>({ required: true })
 const platform = usePlatformStore()
 const organization = useOrganizationAdminStore()
 const transfer = reactive({
-  departmentId: '', title: '', revokeIds: [] as string[], handoverIds: [] as string[], successorId: '',
+  departmentId: '', title: '', handoverIds: [] as string[], successorId: '',
 })
 const destinations = computed(() => organization.departments.filter(department => department.id !== props.member.departmentId))
-const grants = computed(() => organization.capabilities.filter(item => organization.directCapabilityIds(props.member.id).includes(item.id)))
 const duties = computed(() => organization.capabilities.flatMap(item => {
   const label = capabilityResponsibilities(item, props.member.id)
   return label ? [{ item, label }] : []
@@ -21,12 +20,12 @@ const successors = computed(() => platform.users.filter(member => member.id !== 
 
 watch(open, visible => {
   if (!visible) return
-  Object.assign(transfer, { departmentId: '', title: props.member.title, revokeIds: [], handoverIds: [], successorId: '' })
+  Object.assign(transfer, { departmentId: '', title: props.member.title, handoverIds: [], successorId: '' })
 })
 
 function submit() {
   if (!organization.transferMember(props.member.id, transfer)) {
-    ElMessage.warning('请核对调入部门、授权及交接人员')
+    ElMessage.warning('请核对调入部门和交接人员')
     return
   }
   open.value = false
@@ -35,8 +34,8 @@ function submit() {
 </script>
 
 <template>
-  <el-drawer v-model="open" title="调岗交接" size="min(100vw, 540px)" append-to-body>
-    <el-form class="transfer-form" label-position="top" @submit.prevent="submit">
+  <el-dialog v-model="open" title="调岗交接" width="min(620px, calc(100vw - 24px))" class="organization-dialog" :close-on-click-modal="false" align-center append-to-body>
+    <el-form id="member-transfer-form" class="transfer-form" label-position="top" @submit.prevent="submit">
       <p class="transfer-member"><strong>{{ member.name }}</strong><span>{{ member.department }} · {{ member.title || '未设置岗位' }}</span></p>
       <div class="transfer-destination">
         <el-form-item label="调入部门" required>
@@ -48,16 +47,6 @@ function submit() {
           <el-input v-model="transfer.title" aria-label="调入后岗位" maxlength="60" />
         </el-form-item>
       </div>
-      <section aria-labelledby="transfer-grants">
-        <h3 id="transfer-grants">使用授权</h3>
-        <p v-if="grants.length" class="muted">勾选此次要收回的直接授权。角色来源的授权需在角色分配中调整，调入后可单独分配所需能力。</p>
-        <div v-if="grants.length" class="transfer-checks">
-          <el-checkbox-group v-model="transfer.revokeIds" aria-label="要收回的授权">
-            <el-checkbox v-for="item in grants" :key="item.id" :value="item.id">{{ item.name }} · {{ item.type }}</el-checkbox>
-          </el-checkbox-group>
-        </div>
-        <p v-else class="muted">当前没有直接授权。</p>
-      </section>
       <section aria-labelledby="transfer-duties">
         <h3 id="transfer-duties">负责维护</h3>
         <p v-if="duties.length" class="muted">勾选要交接的对象，并选择接手人。</p>
@@ -75,12 +64,14 @@ function submit() {
         </template>
         <p v-else class="muted">当前没有维护或发布职责。</p>
       </section>
-      <div class="transfer-actions">
-        <el-button @click="open = false">取消</el-button>
-        <el-button type="primary" native-type="submit" :disabled="!transfer.departmentId || (!!transfer.handoverIds.length && !transfer.successorId)">确认调岗</el-button>
-      </div>
     </el-form>
-  </el-drawer>
+    <template #footer>
+      <div class="organization-dialog-actions">
+        <el-button @click="open = false">取消</el-button>
+        <el-button type="primary" native-type="submit" form="member-transfer-form" :disabled="!transfer.departmentId || (!!transfer.handoverIds.length && !transfer.successorId)">确认调岗</el-button>
+      </div>
+    </template>
+  </el-dialog>
 </template>
 
 <style scoped>
@@ -94,5 +85,4 @@ function submit() {
 .transfer-checks { margin: 8px 0; padding: 7px 10px; background: var(--canvas); border-radius: 8px; }
 .transfer-checks .el-checkbox-group { display: grid; }
 .transfer-checks .el-checkbox { height: auto; min-height: 30px; margin: 0; white-space: normal; }
-.transfer-actions { display: flex; justify-content: flex-end; }
 </style>

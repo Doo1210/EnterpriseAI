@@ -20,8 +20,7 @@ export interface ResolvedWorkspaceDirectory extends WorkspaceDirectory, Workspac
 }
 
 export const workspaceName = '工作空间'
-export const fileCenterName = '文件中心'
-export const personalFilesName = '我的文件'
+export const personalFilesName = '我的云盘'
 export const sharedSpacesName = '共享空间'
 export const workspacePath = '/work/workspace'
 const defaultDirectoryLabel = '默认工作目录'

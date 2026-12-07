@@ -193,7 +193,6 @@
   .coding-surface[data-pane=assistant] .coding-assistant { display: flex; }
 }
 @container (max-width: 420px) {
-  .coding-workbench .page-title-row h1 { font-size: 20px; }
   .coding-workbench .page-toolbar-controls .coding-button { gap: 4px; padding-inline: 7px; }
   .coding-repo-button { max-width: 116px; }
   .coding-editor { grid-template-columns: 31px minmax(0, 1fr); }

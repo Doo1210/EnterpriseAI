@@ -2,7 +2,7 @@
 import PageHeader from '@/components/PageHeader.vue'
 import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { ArrowLeft, ArrowRight, ChatLineRound, CircleCheck, Clock, Close, Document, Tickets } from '@element-plus/icons-vue'
+import { ArrowRight, ChatLineRound, CircleCheck, Clock, Close, Document, Tickets } from '@element-plus/icons-vue'
 import EmployeeTaskViewTabs from '@/components/EmployeeTaskViewTabs.vue'
 import { assignedTasksLabel, employeeRunsLocation, taskOverviewLocation } from '@/employeeTaskRoutes'
 import { usePlatformStore, type Task } from '@/stores/platform'
@@ -118,7 +118,7 @@ function continueTask() {
 </script>
 
 <template>
-  <section class="page page-surface page-with-control-inset employee-tasks-page" :aria-label="selectedTask?.title ?? assignedTasksLabel">
+  <section class="page page-surface page-with-control-inset employee-tasks-page" :class="{ 'list-page': !taskId }" :aria-label="selectedTask?.title ?? assignedTasksLabel">
     <template v-if="!taskId">
       <PageHeader :title="assignedTasksLabel">
         <EmployeeTaskViewTabs />
@@ -136,7 +136,7 @@ function continueTask() {
         </div>
       </PageHeader>
 
-      <ul v-if="filteredTasks.length || filteredScenarioTasks.length" class="page-body task-grid" aria-label="交办任务">
+      <ul v-if="filteredTasks.length || filteredScenarioTasks.length" class="page-body task-grid list-scroll" aria-label="交办任务">
         <li v-for="task in filteredScenarioTasks" :key="task.id">
           <RouterLink class="panel task-card" :to="{ name: 'scenario-task', params: { taskId: task.id }, query: { ...taskQuery, from: 'assigned' } }">
             <div class="task-card-heading">
@@ -179,12 +179,10 @@ function continueTask() {
     </template>
 
     <template v-else>
-      <PageHeader :title="selectedTask?.title ?? '任务详情'">
-        <template #back>
-          <RouterLink class="task-back" :to="taskListLink"><el-icon><ArrowLeft /></el-icon> {{ taskListLabel }}</RouterLink>
-        </template>
+      <PageHeader :title="selectedTask?.title ?? '任务详情'"
+        :parent="{ label: taskListLabel, to: taskListLink }">
         <template v-if="conversationLink" #actions>
-          <RouterLink class="task-link" :to="conversationLink"><el-icon><ChatLineRound /></el-icon> 返回原会话</RouterLink>
+          <RouterLink class="task-link" :to="conversationLink"><el-icon><ChatLineRound /></el-icon> 查看原会话</RouterLink>
         </template>
       </PageHeader>
       <template v-if="selectedTask">
@@ -298,8 +296,8 @@ function continueTask() {
 .task-status.done { background: #e9f5ed; color: #246744; }
 .task-date { color: var(--muted); font-size: 12px; }
 .task-date, .activity-meta time { font-variant-numeric: tabular-nums; }
-.task-back, .task-link { display: inline-flex; align-items: center; justify-content: center; gap: 7px; color: var(--accent); font-size: 13px; font-weight: 600; }
-.task-back:hover, .task-link:hover { text-decoration: underline; }
+.task-link { display: inline-flex; align-items: center; justify-content: center; gap: 7px; color: var(--accent); font-size: 13px; font-weight: 600; }
+.task-link:hover { text-decoration: underline; }
 .task-link { min-height: 34px; padding: 5px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); white-space: nowrap; }
 .detail-task-name { margin: 0 0 6px; font-size: 14px; font-weight: 650; overflow-wrap: anywhere; }
 .detail-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-bottom: 8px; color: var(--muted); font-size: 13px; }

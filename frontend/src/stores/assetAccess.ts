@@ -1,39 +1,51 @@
 import { computed, reactive } from 'vue'
 import { defineStore } from 'pinia'
-import { capabilityExtensionCatalog, connectorCatalog, isAssetDiscoverable, isDemoAsset, isDemoWorkbench, type AssetAccessRequest, type DiscoverableAsset } from '@/assetAccess'
+import { capabilityExtensionCatalog, isAssetDiscoverable, isDemoAsset, isDemoWorkbench, type AssetAccessRequest, type DiscoverableAsset } from '@/assetAccess'
 import { makeId, nowIso, usePlatformStore } from './platform'
 import { useOrganizationAdminStore } from './organizationAdmin'
+import { capabilityNodes, dependencyIssues } from '@/adminDependencies'
+import { isPortalModel } from '@/modelConfiguration'
 
 type AssetReference = Pick<DiscoverableAsset, 'id' | 'kind'>
 const assetKey = (asset: AssetReference) => `${asset.kind}:${asset.id}`
-const connectorsById = new Map(connectorCatalog.map(connector => [connector.id, connector]))
-const dedicatedConnectionIds = new Set(connectorCatalog.flatMap(connector => connector.connectionId ? [connector.connectionId] : []))
 
 export const useAssetAccessStore = defineStore('asset-access', () => {
   const platform = usePlatformStore()
   const organization = useOrganizationAdminStore()
   const demoExtensionsByMember = reactive(new Map<string, Set<string>>())
+  const connectors = computed(() => platform.portalConnectors)
+  function canonicalAsset(asset: AssetReference): AssetReference {
+    const id = asset.kind === 'connector' || asset.kind === 'resource' ? platform.resolveConnectorId(asset.id) : undefined
+    return id ? { id, kind: 'connector' } : asset
+  }
+  const keyFor = (asset: AssetReference) => assetKey(canonicalAsset(asset))
+  function isMcpAsset(asset: AssetReference) {
+    return asset.kind === 'connector' && connectors.value.some(item => item.id === canonicalAsset(asset).id && item.type === 'MCP')
+  }
   const capabilities = computed(() => new Map(organization.capabilities.map(item => [item.id, item])))
   const discoverableAssets = computed<DiscoverableAsset[]>(() => [
     ...platform.resources.flatMap((resource): DiscoverableAsset[] => {
-      if (resource.scope !== 'organization' || !isAssetDiscoverable(resource)) return []
+      if (resource.type === '工具' || resource.type === 'MCP' || !isAssetDiscoverable(resource)
+        || (resource.type === '模型' && (resource.scope !== 'organization' || !isPortalModel(resource)))) return []
       const capability = capabilities.value.get(resource.id)
-      if (!capability?.enabled || !capability.ready || !capability.version) return []
-      return [{ id: resource.id, kind: 'resource', type: resource.type, name: capability.name, description: capability.description }]
+      if (resource.status !== '可用' || dependencyIssues(resource.id, capabilityNodes(platform), platform.organizationConnections, platform.organizationPlugins).length) return []
+      if (!capability && !(resource.type === '技能' && resource.discoverable === true)) return []
+      return [{ id: resource.id, kind: 'resource', type: resource.type, name: resource.name, description: resource.description,
+        modelCategory: resource.modelCategory }]
     }),
     ...platform.workbenchCatalogItems.flatMap((workbench): DiscoverableAsset[] => {
       if (workbench.status !== 'active' || !isAssetDiscoverable(workbench) || !capabilities.value.get(workbench.id)?.ready) return []
       return [{ id: workbench.id, kind: 'workbench', type: '工作台', name: workbench.name, description: workbench.description }]
     }),
-    ...connectorCatalog.map((item): DiscoverableAsset => ({ id: item.id, kind: 'connector', type: '连接器', name: item.name, description: item.description })),
+    ...connectors.value.filter(item => platform.connectorIsDiscoverable(item.id) && platform.connectorAccess(item.id).ready).map((item): DiscoverableAsset => ({ id: item.id, kind: 'connector', type: '连接器', name: item.name, description: item.description })),
     ...capabilityExtensionCatalog,
   ])
-  const listedAssets = computed(() => new Map(discoverableAssets.value.map(asset => [assetKey(asset), asset])))
+  const listedAssets = computed(() => new Map(discoverableAssets.value.map(asset => [keyFor(asset), asset])))
   const myRequests = computed(() => {
     const latest = new Map<string, AssetAccessRequest>()
     for (const request of platform.assetAccessRequests) {
       if (request.asset.kind === 'extension' || request.memberId !== platform.currentUser.id) continue
-      const key = assetKey(request.asset)
+      const key = keyFor(request.asset)
       if (!latest.has(key)) latest.set(key, request)
     }
     return latest
@@ -41,62 +53,56 @@ export const useAssetAccessStore = defineStore('asset-access', () => {
   const discoveryEntries = computed(() => [
     ...discoverableAssets.value.map(asset => ({ asset, listed: true })),
     ...[...myRequests.value.values()].flatMap(request => {
-      if (isDemoWorkbench(request.asset)) return []
+      if (request.asset.type === '工具' || isDemoWorkbench(request.asset)
+        || (request.asset.type === '模型' && !isPortalModel(request.asset))) return []
       if (request.asset.kind === 'workbench' && !platform.workbenchCatalogItems.some(item => item.id === request.asset.id)) return []
-      if (listedAssets.value.has(assetKey(request.asset)) || request.status === 'approved' || hasAccess(request.asset, request.memberId)) return []
-      return [{ asset: { ...request.asset, description: '' }, listed: false }]
+      if (listedAssets.value.has(keyFor(request.asset)) || request.status === 'approved' || hasAccess(request.asset, request.memberId)) return []
+      const canonical = canonicalAsset(request.asset)
+      const connector = canonical.kind === 'connector' && connectors.value.find(item => item.id === canonical.id)
+      return [{ asset: { ...request.asset, ...canonical, type: connector ? '连接器' as const : request.asset.type, name: connector ? connector.name : request.asset.name, description: '' }, listed: false }]
     }),
   ])
 
-  function hasApprovedRequest(asset: AssetReference, memberId: string) {
-    return platform.assetAccessRequests.some(request => request.memberId === memberId && request.asset.kind === asset.kind
-      && request.asset.id === asset.id && request.status === 'approved')
-  }
-
   function connectionsForConnector(connectorId: string) {
-    const connector = connectorsById.get(connectorId)
-    if (!connector) return []
-    return platform.organizationConnections.filter(connection => connection.type === connector.type
-      && (connector.connectionId ? connection.id === connector.connectionId : !dedicatedConnectionIds.has(connection.id)))
-  }
-
-  function hasConnectionAccess(connectionId: string, memberId: string) {
-    return organization.affectedByConnection(connectionId).some(capability => capability.enabled && capability.memberIds.includes(memberId))
+    const id = platform.resolveConnectorId(connectorId)
+    return platform.organizationConnections.filter(item => item.id === id && item.type !== '模型')
   }
 
   function hasConnectorAccess(connectorId: string) {
-    return hasAccess({ id: connectorId, kind: 'connector' }, platform.currentUser.id)
+    return platform.connectorAccess(connectorId).hasUsePermission
   }
 
   function connectorConnections(connectorId: string) {
-    const memberId = platform.currentUser.id
-    const canSeeConnector = organization.canManagePlatform || hasApprovedRequest({ id: connectorId, kind: 'connector' }, memberId)
-    return connectionsForConnector(connectorId).filter(connection => canSeeConnector || hasConnectionAccess(connection.id, memberId))
+    return platform.connectorAccess(connectorId).hasUsePermission ? connectionsForConnector(connectorId) : []
   }
 
   function hasAccess(asset: AssetReference, memberId: string) {
-    if (asset.kind === 'resource' || asset.kind === 'workbench') return capabilities.value.get(asset.id)?.memberIds.includes(memberId) ?? false
+    const canonical = canonicalAsset(asset)
+    if (canonical.kind === 'connector') return platform.connectorAccess(canonical.id, memberId).hasUsePermission
+    if (canonical.kind === 'resource') return platform.resourceAccess(canonical.id, memberId).hasUsePermission
+    if (canonical.kind === 'workbench') return capabilities.value.get(canonical.id)?.memberIds.includes(memberId) ?? false
     const member = platform.users.find(user => user.id === memberId)
-    if (asset.kind === 'extension') {
-      return !!member && member.status !== 'disabled'
-        && (asset.id === 'knowledge' || demoExtensionsByMember.get(memberId)?.has(asset.id) === true)
-    }
-    return member?.role === 'admin' || member?.role === 'platform-operator'
-      || hasApprovedRequest(asset, memberId)
-      || connectionsForConnector(asset.id).some(connection => hasConnectionAccess(connection.id, memberId))
+    return !!member && member.status !== 'disabled'
+      && (capabilityExtensionCatalog.some(item => item.id === canonical.id && item.defaultEnabled)
+        || demoExtensionsByMember.get(memberId)?.has(canonical.id) === true)
   }
 
   function latestRequest(asset: AssetReference) {
-    return myRequests.value.get(assetKey(asset))
+    return myRequests.value.get(keyFor(asset))
+  }
+
+  function usesDemoActivation(asset: AssetReference) {
+    return isDemoAsset(asset) && (asset.kind !== 'workbench'
+      || platform.workbenches.find(item => item.id === asset.id)?.grants === undefined)
   }
 
   function canRequest(asset: AssetReference) {
-    return !isDemoAsset(asset) && listedAssets.value.has(assetKey(asset)) && platform.currentUser.status !== 'disabled'
+    return !usesDemoActivation(asset) && listedAssets.value.has(keyFor(asset)) && platform.currentUser.status !== 'disabled'
       && !hasAccess(asset, platform.currentUser.id) && latestRequest(asset)?.status !== 'pending'
   }
 
   function canActivateDemo(asset: AssetReference) {
-    if (!isDemoAsset(asset) || !listedAssets.value.has(assetKey(asset)) || platform.currentUser.status === 'disabled') return false
+    if (!usesDemoActivation(asset) || !listedAssets.value.has(keyFor(asset)) || platform.currentUser.status === 'disabled') return false
     return asset.kind === 'extension'
       ? !hasAccess(asset, platform.currentUser.id)
       : !platform.workbenchNavigationItems.some(item => item.id === asset.id)
@@ -115,12 +121,12 @@ export const useAssetAccessStore = defineStore('asset-access', () => {
   }
 
   function submitRequest(asset: AssetReference, purpose: string) {
-    const current = listedAssets.value.get(assetKey(asset))
+    const current = listedAssets.value.get(keyFor(asset))
     const reason = purpose.trim()
     if (!current || !canRequest(current) || !reason || reason.length > 300) return false
-    const { id, kind, type, name } = current
+    const { id, kind, type, name, modelCategory } = current
     platform.assetAccessRequests.unshift({
-      id: makeId('asset-request'), asset: { id, kind, type, name }, memberId: platform.currentUser.id,
+      id: makeId('asset-request'), asset: { id, kind, type, name, modelCategory }, memberId: platform.currentUser.id,
       purpose: reason, submittedAt: nowIso(), status: 'pending',
     })
     if (kind === 'workbench') platform.rememberWorkbenchShortcut(id)
@@ -130,9 +136,10 @@ export const useAssetAccessStore = defineStore('asset-access', () => {
   function canReview(request: AssetAccessRequest) {
     if (request.asset.kind === 'extension') return false
     if (organization.isAdmin) return true
-    if (!organization.canVisitAdmin('admin-asset-requests') || request.asset.kind === 'connector') return false
+    const target = canonicalAsset(request.asset)
+    if (!organization.canVisitAdmin('admin-asset-requests') || target.kind === 'connector') return false
     const member = platform.users.find(user => user.id === request.memberId)
-    return !!member && organization.canManageMember(member) && organization.canAssignCapability(request.asset.id)
+    return !!member && organization.canManageMember(member) && organization.canAssignCapability(target.id)
   }
 
   const reviewQueue = computed(() => platform.assetAccessRequests.filter(canReview))
@@ -140,23 +147,35 @@ export const useAssetAccessStore = defineStore('asset-access', () => {
   function reviewRequest(id: string, decision: 'approved' | 'rejected', note: string) {
     const request = platform.assetAccessRequests.find(item => item.id === id)
     if (!request || request.status !== 'pending' || !canReview(request)) return '当前申请已处理或超出审核权限。'
+    if (decision === 'approved' && request.asset.type === '工具') return '工具使用权统一在「资源 → 工具」分配。'
     const reason = note.trim()
     if (decision === 'rejected' && !reason) return '请填写未通过原因。'
     if (reason.length > 300) return '审核说明不能超过 300 字。'
     if (decision === 'approved') {
       const member = platform.users.find(user => user.id === request.memberId)
       if (!member || member.status === 'disabled') return '申请人已不可用，请拒绝此申请。'
-      if (!listedAssets.value.has(assetKey(request.asset))) {
+      if (!listedAssets.value.has(keyFor(request.asset))) {
         return '该资产已停止开放申请或暂不可用。'
       }
-      if ((request.asset.kind === 'resource' || request.asset.kind === 'workbench') && !hasAccess(request.asset, member.id)) {
-        const capabilityIds = [...organization.directCapabilityIds(member.id), request.asset.id]
-        if (!organization.setMembersCapabilities([{ memberId: member.id, capabilityIds }])) return '授权未成功，请检查人员和资产权限。'
+      const canonical = canonicalAsset(request.asset)
+      if (canonical.kind === 'connector' && !hasAccess(canonical, member.id)) {
+        if (!platform.saveResourceAssignments(canonical.id, [...platform.resourceAssignments(canonical.id),
+          { subject: 'member', id: member.id, permission: 'use' }], 'admin') || !hasAccess(canonical, member.id)) return '连接器授权未成功。'
+      }
+      if ((canonical.kind === 'resource' || canonical.kind === 'workbench') && !hasAccess(request.asset, member.id)) {
+        if (canonical.kind === 'resource' && platform.sharingTarget(canonical.id)) {
+          if (!platform.saveResourceAssignments(canonical.id, [...platform.resourceAssignments(canonical.id),
+            { subject: 'member', id: member.id, permission: 'use' }], 'admin')) return '授权未成功，请检查资产权限。'
+        } else {
+          const capabilityIds = [...organization.directCapabilityIds(member.id), canonical.id]
+          if (!organization.setMembersCapabilities([{ memberId: member.id, capabilityIds }])) return '授权未成功，请检查人员和资产权限。'
+        }
+        if (!hasAccess(request.asset, member.id)) return '授权尚未生效，请检查资产权限后重试。'
       }
     }
     Object.assign(request, { status: decision, reviewedAt: nowIso(), reviewerId: platform.currentUser.id, note: reason })
     return ''
   }
 
-  return { discoveryEntries, reviewQueue, latestRequest, hasAccess, hasConnectorAccess, connectorConnections, canRequest, canActivateDemo, activateDemo, submitRequest, reviewRequest }
+  return { canonicalAsset, isMcpAsset, connectors, usesDemoActivation, discoveryEntries, reviewQueue, latestRequest, hasAccess, hasConnectorAccess, connectorConnections, canRequest, canActivateDemo, activateDemo, submitRequest, reviewRequest }
 })

@@ -2,7 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { isDemoAsset, type AssetType, type DiscoverableAsset } from '@/assetAccess'
+import { type AssetType, type DiscoverableAsset } from '@/assetAccess'
 import { assetDetailLocation, capabilityExtensionIcons, capabilityExtensionLocation } from '@/resourceNavigation'
 import { useAssetAccessStore } from '@/stores/assetAccess'
 import { usePlatformStore } from '@/stores/platform'
@@ -16,33 +16,38 @@ const platform = usePlatformStore()
 const route = useRoute()
 const selected = ref<DiscoverableAsset>()
 const open = ref(false)
+const applyFromDetails = computed(() => ['模型', '技能', '工具', '工作台', '连接器', 'MCP'].includes(props.type))
 const assets = computed(() => props.entries.map(({ asset, listed }) => {
-  if (isDemoAsset(asset)) {
+  const canOpenWorkbench = asset.kind === 'workbench' && platform.workbenchNavigationItems.some(item => item.id === asset.id && item.canOpen)
+  const workbenchDestination = canOpenWorkbench ? { name: 'workbench', params: { id: asset.id } } : undefined
+  if (access.usesDemoActivation(asset)) {
     const canApply = access.canActivateDemo(asset)
     if (asset.kind === 'extension') {
       const available = access.hasAccess(asset, platform.currentUser.id)
       const destination = available ? capabilityExtensionLocation(asset.id) : undefined
-      return { asset, listed, canApply, status: available ? '可用' : '', note: '', destination }
+      return { asset, listed, canApply, status: available ? '可用' : '', note: '', destination, preview: true }
     }
-    return { asset, listed, canApply, status: canApply ? '' : '已添加', note: '', destination: undefined }
+    return { asset, listed, canApply, status: canApply ? '可申请' : '已添加', note: '', destination: workbenchDestination, preview: !canOpenWorkbench }
   }
   const obtained = access.hasAccess(asset, platform.currentUser.id)
   const latest = access.latestRequest(asset)
+  const canApply = access.canRequest(asset)
   return {
-    asset, listed, canApply: access.canRequest(asset), destination: undefined,
-    status: obtained ? '已获得' : latest?.status === 'pending' ? '审核中' : latest?.status === 'rejected' ? '未通过' : '',
+    asset, listed, canApply, destination: workbenchDestination,
+    preview: !(canOpenWorkbench || (obtained && asset.kind === 'connector')),
+    status: obtained ? '已获得' : latest?.status === 'pending' ? '审核中' : latest?.status === 'rejected' ? '未通过' : canApply ? '可申请' : '',
     note: !obtained && latest?.status === 'rejected' ? latest.note : '',
   }
 }))
-watch([() => props.type, () => platform.currentUser.id], () => { open.value = false })
+watch([() => props.type, () => route.query.tab, () => platform.currentUser.id], () => { open.value = false })
 
 function start(asset: DiscoverableAsset) {
-  if (isDemoAsset(asset)) {
+  if (access.usesDemoActivation(asset)) {
     if (access.activateDemo(asset)) {
       open.value = false
       ElMessage.success(asset.kind === 'extension'
-        ? '已添加到「我的」和资产库侧栏，刷新后恢复默认。'
-        : '已添加到「我的」和工作区，刷新后恢复默认列表。')
+        ? '已添加到「我可用的」和资源库侧栏，刷新后恢复默认。'
+        : '已添加到「我可用的」和工作区，刷新后恢复默认列表。')
     }
     return
   }
@@ -52,25 +57,30 @@ function start(asset: DiscoverableAsset) {
 </script>
 
 <template>
-  <div v-if="assets.length" class="page-body asset-grid">
+  <div v-if="assets.length || $slots.default" class="page-body asset-grid list-scroll">
+    <slot />
     <AssetCard v-for="entry in assets" :key="entry.asset.id" :type="entry.asset.type" :name="entry.asset.name"
       :icon="entry.asset.kind === 'extension' ? capabilityExtensionIcons.get(entry.asset.id) : undefined"
-      :description="entry.asset.description" :status="entry.status" :detail="assetDetailLocation(entry.asset, route.query)">
+      :description="entry.asset.description" :status="entry.status" :detail="assetDetailLocation(entry.asset, route.query, entry.preview)"
+      :model-category="entry.asset.modelCategory"
+      :detail-label="applyFromDetails ? undefined : '查看详情'" :link-label="entry.asset.type === '工具' ? '查看说明' : undefined">
       <template #notice>
         <p v-if="!entry.listed" class="availability-note">该资产当前未开放申请。</p>
         <p v-if="entry.note" class="review-note"><strong>未通过原因</strong> {{ entry.note }}</p>
       </template>
-      <template v-if="entry.canApply || entry.destination" #action>
-        <RouterLink v-if="entry.destination" class="asset-card-action" :to="entry.destination" :aria-label="`打开${entry.asset.name}`">打开</RouterLink>
+      <template v-if="(entry.canApply && !applyFromDetails) || entry.destination" #action>
+        <RouterLink v-if="entry.destination" class="asset-card-action" :to="entry.destination" :aria-label="`打开${entry.asset.name}`">{{ entry.asset.kind === 'workbench' ? '打开工作台' : '打开' }}</RouterLink>
         <button v-else-if="entry.canApply" type="button" class="asset-card-action" :aria-label="`申请使用 ${entry.asset.name}`" @click="start(entry.asset)">
           {{ entry.status === '未通过' ? '重新申请' : '申请使用' }}
         </button>
       </template>
     </AssetCard>
   </div>
-  <el-empty v-else class="asset-empty" :description="search.trim() ? '没有符合搜索条件的资产' : '暂无开放申请的资产'" :image-size="80">
-    <el-button v-if="search.trim()" @click="emit('clearSearch')">清除搜索</el-button>
-  </el-empty>
+  <slot v-else name="empty">
+    <el-empty class="asset-empty" :description="search.trim() ? '没有符合搜索条件的资产' : '暂无开放申请的资产'" :image-size="80">
+      <el-button v-if="search.trim()" @click="emit('clearSearch')">清除搜索</el-button>
+    </el-empty>
+  </slot>
 
   <AssetRequestDialog v-model="open" :asset="selected" />
 </template>

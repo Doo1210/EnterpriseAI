@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import FilterTabs from '@/components/FilterTabs.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import { recordWorkbenchOperation } from '@/workbenchUsage'
 import { computed, ref, watch } from 'vue'
@@ -293,8 +294,10 @@ function downloadCsv() {
       <form v-if="stage === 'search'" id="tender-query-form" class="page-toolbar page-tab-toolbar tender-query" @submit.prevent="runQuery">
         <div class="page-toolbar-filters">
           <label class="tender-keyword">关键词<input v-model="query.keyword" class="filter-field" placeholder="项目名称、单位或编号" /></label>
-          <label>机会类型<select v-model="query.type" class="filter-field"><option value="">全部类型</option><option>招标公告</option><option>拟建项目</option></select></label>
-          <label>地区<select v-model="query.region" class="filter-field"><option value="">全部地区</option><option v-for="region in regions" :key="region">{{ region }}</option></select></label>
+          <FilterTabs v-model="query.type" label="机会类型"
+            :options="[{ value: '', label: '全部类型' }, ...['招标公告', '拟建项目'].map(value => ({ value, label: value }))]" />
+          <FilterTabs v-model="query.region" label="地区"
+            :options="[{ value: '', label: '全部地区' }, ...regions.map(value => ({ value, label: value }))]" />
           <label>发布起始日期<input v-model="query.from" class="filter-field" type="date" /></label>
           <label>发布结束日期<input v-model="query.to" class="filter-field" type="date" /></label>
         </div>
@@ -470,8 +473,8 @@ function downloadCsv() {
 .tender-query .page-toolbar-filters { flex: 1 1 min(634px, 100%); align-items: end; }
 .tender-rules { display: flex; flex-wrap: wrap; align-items: end; gap: 9px; }
 .tender-rules > button { margin-inline-start: auto; }
-.tender-query label, .tender-rules label, .tender-review label { display: grid; flex: 1 0 110px; gap: 5px; color: var(--muted); font-size: 12px; }
-.tender-query label { flex: 0 1 110px; min-width: 0; }
+.tender-query .page-toolbar-filters > label, .tender-rules label, .tender-review label { display: grid; flex: 1 0 110px; gap: 5px; color: var(--muted); font-size: 12px; }
+.tender-query .page-toolbar-filters > label { flex: 0 1 110px; min-width: 0; }
 .tender-query .tender-keyword { flex-basis: 170px; }
 .tender-query .filter-field { width: 100%; }
 .tender-query input[type="date"] { padding-inline: 8px; }

@@ -2,7 +2,7 @@
 import PageHeader from '@/components/PageHeader.vue'
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
-import { ArrowLeft, ArrowRight, ListChecks } from 'lucide-vue-next'
+import { ArrowRight, ListChecks } from 'lucide-vue-next'
 import { taskOverviewLocation } from '@/employeeTaskRoutes'
 import { autonomousTaskStatusLabels, useEmployeeAutonomousTasks } from '@/stores/employeeAutonomousTasks'
 import { usePlatformStore } from '@/stores/platform'
@@ -18,6 +18,12 @@ const directorySearch = computed(() => typeof route.query.q === 'string' ? route
 const directoryLink = computed(() => ({ name: 'employee-directory', query: { q: directorySearch.value } }))
 const fromOverview = computed(() => route.query.from === 'overview')
 const overviewLink = computed(() => taskOverviewLocation(route.query))
+const taskParent = computed(() => {
+  if (fromOverview.value) return { label: '任务总览', to: overviewLink.value }
+  return employee.value && hasTaskSelection.value
+    ? { label: '自主任务', to: taskLink() }
+    : { label: '员工目录', to: directoryLink.value }
+})
 const ownerName = computed(() => platform.users.find(user => user.id === selectedTask.value?.ownerId)?.name)
 
 function taskLink(id?: string) {
@@ -37,18 +43,8 @@ function formatDate(value: string) {
 </script>
 
 <template>
-  <section class="page page-surface page-with-control-inset autonomous-page" :aria-label="selectedTask?.title ?? '自主任务'">
-    <PageHeader :title="selectedTask?.title ?? '自主任务'">
-      <template #back>
-        <nav class="autonomous-navigation" aria-label="页面位置">
-          <RouterLink :to="fromOverview ? overviewLink : directoryLink" class="back-link"><ArrowLeft :size="15" aria-hidden="true" /> {{ fromOverview ? '任务总览' : '员工目录' }}</RouterLink>
-          <template v-if="!fromOverview && employee && hasTaskSelection">
-            <span aria-hidden="true">/</span>
-            <RouterLink :to="taskLink()" class="back-link">自主任务</RouterLink>
-          </template>
-        </nav>
-      </template>
-    </PageHeader>
+  <section class="page page-surface page-with-control-inset autonomous-page" :class="{ 'list-page': !hasTaskSelection }" :aria-label="selectedTask?.title ?? '自主任务'">
+    <PageHeader :title="selectedTask?.title ?? (hasTaskSelection ? '任务详情' : '自主任务')" :parent="taskParent" />
 
     <el-empty v-if="!employee" description="当前账号无法查看这位员工的自主任务" :image-size="88" />
 
@@ -81,11 +77,10 @@ function formatDate(value: string) {
         </div>
       </template>
       <el-empty v-else description="当前账号无法查看这项自主任务" :image-size="88">
-        <RouterLink :to="fromOverview ? overviewLink : taskLink()" class="back-link">{{ fromOverview ? '返回任务总览' : '返回自主任务' }}</RouterLink>
       </el-empty>
     </template>
 
-    <ul v-else-if="tasks.length" class="page-body task-list" aria-label="自主任务记录">
+    <ul v-else-if="tasks.length" class="page-body task-list list-scroll" aria-label="自主任务记录">
       <li v-for="task in tasks" :key="task.id">
         <RouterLink :to="taskLink(task.id)" class="panel task-card" :aria-labelledby="`autonomous-task-${task.id}`">
           <div class="task-card-heading">
@@ -109,9 +104,6 @@ function formatDate(value: string) {
 </template>
 
 <style scoped>
-.autonomous-navigation { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; }
-.back-link { display: inline-flex; align-items: center; gap: 6px; color: var(--accent); }
-.back-link:hover { text-decoration: underline; }
 .task-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 275px), 1fr)); gap: 12px; margin: 0; list-style: none; }
 .task-card { display: flex; flex-direction: column; height: 100%; min-width: 0; gap: 12px; padding: 15px; }
 .task-card:hover { border-color: #a8baf1; }

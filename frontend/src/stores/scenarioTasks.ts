@@ -152,7 +152,7 @@ export const useScenarioTaskStore = defineStore('scenario-tasks', () => {
     if (!activeUser(userId)) return false
     if (scenarioId === 'et-review') return workspaces.canAccess(etWorkspaceId, userId)
     const workbench = platform.workbenches.find(item => item.id === scenarioDefinitions[scenarioId].workbenchId)
-    return !!workbench && workbench.allowedUserIds.includes(userId)
+    return !!workbench && platform.capabilityMemberIds(workbench.id, workbench.allowedUserIds).includes(userId)
   }
 
   function validObject({ scenarioId, objectId, objectVersion }: ScenarioTaskInput) {

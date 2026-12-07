@@ -10,12 +10,19 @@ export interface CapabilityNode {
   connectionMissing?: boolean
 }
 
-export function capabilityNodes(state: Pick<PlatformState, 'assistants' | 'employees' | 'workbenches' | 'resources'>): CapabilityNode[] {
+export function capabilityNodes(state: Pick<PlatformState, 'assistants' | 'employees' | 'workbenches' | 'resources'> & Partial<Pick<PlatformState, 'organizationConnections'>>): CapabilityNode[] {
   return [
-    ...state.assistants.filter(item => item.scope === 'organization').map(item => ({ ...activeConfiguration(item), enabled: item.enabled !== false, dependencies: activeConfiguration(item).resourceIds })),
+    ...state.assistants.filter(item => item.scope === 'organization').map(assistant => {
+      const configuration = activeConfiguration(assistant)
+      return { ...configuration, enabled: true, dependencies: configuration.resourceIds }
+    }),
     ...state.employees.map(item => ({ ...activeConfiguration(item), enabled: item.status === 'published', dependencies: activeConfiguration(item).resourceIds })),
     ...state.workbenches.map(item => ({ ...item, versionSnapshots: undefined, enabled: item.status === 'active', dependencies: item.dependencyIds ?? [] })),
-    ...state.resources.filter(item => item.scope === 'organization').map(item => ({ ...item, enabled: item.status === '可用', dependencies: item.versionSnapshots?.[activeCapabilityVersion(item) ?? '']?.resourceIds ?? item.dependencyIds ?? [] })),
+    ...(state.organizationConnections ?? []).filter(item => item.type !== '模型').map(item => ({ ...item, versionSnapshots: undefined, connectionId: item.id, enabled: item.status === '正常', dependencies: [] as string[] })),
+    ...state.resources.map(item => ({ ...item,
+      ...(['技能', '模型', '工具'].includes(item.type) ? { versionSnapshots: undefined } : {}),
+      enabled: item.status === '可用', dependencies: !['技能', '模型', '工具'].includes(item.type)
+        ? item.versionSnapshots?.[activeCapabilityVersion(item) ?? '']?.resourceIds ?? item.dependencyIds ?? [] : item.dependencyIds ?? [] })),
   ].map(item => ({ id: item.id, name: item.versionSnapshots?.[activeCapabilityVersion(item) ?? '']?.name ?? item.name, enabled: item.enabled, dependencies: item.dependencies,
     connectionId: capabilityConnectionId(item), connectionMissing: item.connectionId === null && 'type' in item && ['模型', 'MCP'].includes(String(item.type)) }))
 }

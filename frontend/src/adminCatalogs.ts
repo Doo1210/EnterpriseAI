@@ -1,7 +1,19 @@
-import type { AdminCapability } from '@/stores/organizationAdmin'
+import type { AdminCapability, AdminConnection } from '@/stores/organizationAdmin'
 import { resourceTypes } from '@/resourceNavigation'
+import { resourceModules } from '@/resourceGovernance'
 
 export const adminScenarioRunsVisible = false
+export const adminRunsVisible = false
+
+export const adminEnabledStatusOptions = [
+  { value: '', label: '全部' },
+  { value: '已启用', label: '已启用' },
+  { value: '已停用', label: '已停用' },
+] as const
+
+export function adminEnabledStatus(enabled: boolean) {
+  return enabled ? '已启用' : '已停用'
+}
 
 interface AdminCatalog {
   title: string
@@ -17,6 +29,9 @@ export const adminCatalogs = {
     title: '助理',
     types: ['组织助理'],
   },
+  'admin-skills': { title: '技能', types: ['技能'] },
+  'admin-models': { title: '模型', types: ['模型'] },
+  'admin-tools': { title: resourceModules['admin-tools'], types: ['工具'] },
   'admin-employees': {
     title: 'AI 员工',
     types: ['AI 员工'],
@@ -31,6 +46,9 @@ export type AdminCatalogName = keyof typeof adminCatalogs
 
 export function catalogForType(type: unknown): AdminCatalogName {
   if (type === '工作台') return 'admin-workbenches'
+  if (type === '技能') return 'admin-skills'
+  if (type === '模型') return 'admin-models'
+  if (type === '工具') return 'admin-tools'
   if (type === '组织助理') return 'admin-assistants'
   if (type === 'AI 员工' || type === '数字员工') return 'admin-employees'
   return 'admin-resources'
@@ -38,4 +56,16 @@ export function catalogForType(type: unknown): AdminCatalogName {
 
 export function adminCapabilityLink(item: Pick<AdminCapability, 'type' | 'id'>) {
   return { name: catalogForType(item.type), params: { id: item.id } }
+}
+
+export function adminConnectionLocation(connection: Pick<AdminConnection, 'type' | 'id'>) {
+  return connection.type === '模型'
+    ? { name: 'admin-models', params: { id: '' }, query: { modelConnection: connection.id } }
+    : { name: 'admin-connectors', params: { id: connection.id } }
+}
+
+export function resourceLifecycle(item: Pick<AdminCapability, 'enabled' | 'version' | 'availableVersions'>) {
+  if (!item.availableVersions.length) return '待发布'
+  if (item.enabled) return '已启用'
+  return item.version ? '已停用' : '待启用'
 }

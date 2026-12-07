@@ -20,7 +20,7 @@ export function withDraftFirst(ids: string[], draftId?: string) {
   return draftId && ids.includes(draftId) ? [draftId, ...ids.filter(id => id !== draftId)] : ids
 }
 
-export function reconcileManualOrder(chatsByActivity: readonly Conversation[], saved: readonly string[] = []) {
+export function reconcileConversationOrder(chatsByActivity: readonly Conversation[], saved: readonly string[] = []) {
   const missing = new Map(chatsByActivity.map(chat => [chat.id, chat]))
   const kept = saved.filter(id => missing.delete(id))
   const active: string[] = []
@@ -31,7 +31,7 @@ export function reconcileManualOrder(chatsByActivity: readonly Conversation[], s
 
 export type InsertSide = 'before' | 'after'
 
-export function moveConversationInOrder(
+export function moveInOrder(
   completeOrder: readonly string[], visibleOrder: readonly string[], source: string, target: string, side: InsertSide,
 ) {
   if (source === target) return

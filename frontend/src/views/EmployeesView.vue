@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ArrowLeft, ArrowRight, ChevronDown, ClipboardList, MessageSquare, Plus } from 'lucide-vue-next'
+import { ArrowRight, ChevronDown, ClipboardList, MessageSquare, Plus } from 'lucide-vue-next'
+import DetailBreadcrumbs from '@/components/DetailBreadcrumbs.vue'
 import { ElDrawer, ElMessage, ElRadioButton, ElRadioGroup } from 'element-plus'
 import EmployeeWorkCards from '@/components/EmployeeWorkCards.vue'
 import { employeeExamples } from '@/components/employeeExamples'
@@ -203,15 +204,10 @@ watch([() => selectedThread.value?.id, () => selectedThread.value?.messages.leng
     <template v-if="employee">
       <header class="page-controls page-toolbar page-tab-toolbar employee-profile" aria-label="员工资料">
         <div class="employee-identity">
-          <RouterLink :to="directoryLink" class="icon-button profile-back" aria-label="返回员工目录" title="返回员工目录">
-            <ArrowLeft :size="16" aria-hidden="true" />
-          </RouterLink>
           <span class="employee-avatar" :style="{ background: employee.color }" aria-hidden="true">{{ employee.name.slice(0, 1) }}</span>
           <div class="employee-name">
-            <div class="employee-title">
-              <strong :title="employee.name">{{ employee.name }}</strong>
-              <span class="employee-role" :title="employee.role">{{ employee.role }}</span>
-            </div>
+            <DetailBreadcrumbs :parent="{ label: '员工目录', to: directoryLink }" :title="employee.name" heading="h1" />
+            <span class="employee-role" :title="employee.role">{{ employee.role }}</span>
           </div>
         </div>
         <div class="page-toolbar-controls profile-actions">
@@ -352,27 +348,23 @@ watch([() => selectedThread.value?.id, () => selectedThread.value?.messages.leng
         </form>
       </el-dialog>
     </template>
-    <el-empty v-else description="无法联系此员工">
-      <RouterLink :to="directoryLink" class="text-link">
-        <ArrowLeft :size="15" aria-hidden="true" /> 返回员工目录
-      </RouterLink>
-    </el-empty>
+    <template v-else>
+      <DetailBreadcrumbs class="employee-path" :parent="{ label: '员工目录', to: directoryLink }" title="员工详情" heading="h1" />
+      <el-empty description="无法联系此员工" />
+    </template>
   </section>
 </template>
 
 <style scoped>
 .employee-page { display: flex; flex-direction: column; height: 100%; min-height: max(100%, 396px); container-type: inline-size; }
+.employee-path { flex: none; padding: 6px var(--page-control-inline, 12px) 0; }
 .text-link { display: inline-flex; align-items: center; gap: 5px; width: fit-content; color: var(--accent); font-size: 13px; }
 .text-link:hover { text-decoration: underline; }
 .employee-profile { flex: none; }
 .employee-identity { display: flex; align-items: center; flex: 1 1 160px; min-width: 0; gap: 9px; }
-.profile-back { flex: 0 0 30px; width: 30px; height: 30px; }
 .employee-avatar { display: grid; flex: 0 0 34px; height: 34px; place-items: center; color: #fff; border-radius: 8px; font-size: 15px; font-weight: 700; }
 .employee-name { flex: 1; min-width: 0; }
-.employee-title { display: flex; align-items: baseline; gap: 7px; }
-.employee-title strong { font-size: 14px; line-height: 1.4; }
-.employee-role { color: var(--muted); font-size: 11px; }
-.employee-title strong, .employee-role { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.employee-role { display: block; color: var(--muted); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .work-card-actions .el-button { margin: 0; }
 .profile-actions .el-button { padding-inline: 9px; font-size: 12px; }
 .profile-actions .work-drawer-trigger { display: none; }

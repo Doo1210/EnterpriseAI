@@ -2,19 +2,22 @@
 import { computed, nextTick, ref, useId, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import {
-  Archive, ArchiveRestore, ArchiveX, ArrowDown, ArrowUp, Bot, Check, ChevronDown, ChevronsUpDown, Clock,
-  Ellipsis, FolderOpen, GripVertical, List, MessagesSquare, Search, SlidersHorizontal, X,
+  Archive, ArchiveRestore, ArchiveX, Bot, Check, ChevronDown, ChevronsUpDown, CircleAlert, Clock,
+  Ellipsis, FolderOpen, List, MessagesSquare, Pencil, Search, SlidersHorizontal, X,
 } from 'lucide-vue-next'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import SidebarRecentSection from '@/components/SidebarRecentSection.vue'
-import { moveConversationInOrder, reconcileManualOrder, withDraftFirst, type InsertSide } from '@/conversationOrder'
+import { moveInOrder, reconcileConversationOrder, withDraftFirst, type InsertSide } from '@/conversationOrder'
+import { usePersonalAutomationsStore } from '@/stores/personalAutomations'
 import { usePlatformStore, type Conversation } from '@/stores/platform'
-import type { WorkspaceDirectoryDisplay } from '@/workspaceDirectory'
+import { workspaceDirectoryKey, type WorkspaceDirectoryDisplay } from '@/workspaceDirectory'
 
 const props = defineProps<{ compact: boolean }>()
 const emit = defineEmits<{ navigate: [] }>()
 const store = usePlatformStore()
 const route = useRoute()
+const automations = usePersonalAutomationsStore()
+const scheduledConversationIds = computed(() => new Set(automations.tasks.filter(task => task.status === 'active' && task.target !== 'new_each' && task.sessionId).map(task => task.sessionId)))
 
 const groupOptions = [
   { value: 'directory', label: '工作目录', icon: FolderOpen },
@@ -22,8 +25,8 @@ const groupOptions = [
   { value: 'flat', label: '单列表', icon: List },
 ] as const
 const sortOptions = [
-  { value: 'manual', label: '手动排序', icon: ChevronsUpDown },
   { value: 'recent', label: '最近更新', icon: Clock },
+  { value: 'manual', label: '手动排序', icon: ChevronsUpDown },
 ] as const
 const archiveOptions = [
   { value: 'hide', label: '隐藏已归档', icon: ArchiveX },
@@ -34,35 +37,52 @@ type Preferences = {
   groupBy: (typeof groupOptions)[number]['value']
   sortBy: (typeof sortOptions)[number]['value']
   archiveFilter: (typeof archiveOptions)[number]['value']
-  manualOrders: Record<string, string[]>
+  conversationOrders: Record<string, string[]>
+  lastUserMessages?: Record<string, string>
+  groupOrders: Partial<Record<GroupedView, string[]>>
   collapsedGroups: string[]
 }
+type GroupedView = Exclude<Preferences['groupBy'], 'flat'>
 type Setting = Preferences['groupBy'] | Preferences['sortBy'] | Preferences['archiveFilter']
+const ungroupedIds = { directory: 'directory:directory-unavailable', assistant: 'assistant:assistant-unavailable' }
 
-const storageKey = `ai-worker-conversation-list:${store.currentUser.id}`
+const memberId = store.currentUser.id
+const storageKey = `ai-worker-conversation-list:${memberId}`
 const defaults: Preferences = {
-  groupBy: 'directory', sortBy: 'recent', archiveFilter: 'hide', manualOrders: {},
-  collapsedGroups: [],
+  groupBy: 'directory', sortBy: 'recent', archiveFilter: 'hide', conversationOrders: {},
+  groupOrders: {}, collapsedGroups: [],
+}
+
+function storedIds(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter(id => typeof id === 'string') : []
 }
 
 function loadPreferences(): Preferences {
   try {
-    const saved = JSON.parse(localStorage.getItem(storageKey) ?? 'null') as (Partial<Preferences> & { manualOrder?: string[] }) | null
+    const saved = JSON.parse(localStorage.getItem(storageKey) ?? 'null') as (Partial<Preferences> & {
+      manualOrders?: Record<string, string[]>
+      manualOrder?: string[]
+    }) | null
     const sortBy = sortOptions.find(option => option.value === saved?.sortBy)?.value ?? defaults.sortBy
-    const manualOrders = sortBy === 'manual' ? Object.fromEntries(
-      Object.entries(saved?.manualOrders ?? {})
+    const previousOrders = saved?.conversationOrders ?? saved?.manualOrders
+    const conversationOrders = Object.fromEntries(
+      Object.entries(previousOrders ?? {})
         .filter(([, ids]) => Array.isArray(ids))
-        .map(([key, ids]) => [key, ids.filter(id => typeof id === 'string')] as const),
-    ) : {}
-    if (sortBy === 'manual' && !saved?.manualOrders && Array.isArray(saved?.manualOrder)) {
-      manualOrders.legacy = saved.manualOrder.filter(id => typeof id === 'string')
+        .map(([key, ids]) => [key, storedIds(ids)] as const),
+    )
+    if (!previousOrders && Array.isArray(saved?.manualOrder)) {
+      conversationOrders.legacy = storedIds(saved.manualOrder)
     }
+    const lastUserMessages = saved?.lastUserMessages && typeof saved.lastUserMessages === 'object'
+      ? Object.fromEntries(Object.entries(saved.lastUserMessages).filter(([, id]) => typeof id === 'string')) : undefined
     return {
       groupBy: groupOptions.find(option => option.value === saved?.groupBy)?.value ?? defaults.groupBy,
       sortBy,
       archiveFilter: archiveOptions.find(option => option.value === saved?.archiveFilter)?.value ?? defaults.archiveFilter,
-      manualOrders,
-      collapsedGroups: Array.isArray(saved?.collapsedGroups) ? saved.collapsedGroups.filter(id => typeof id === 'string') : [],
+      conversationOrders,
+      lastUserMessages,
+      groupOrders: { directory: storedIds(saved?.groupOrders?.directory), assistant: storedIds(saved?.groupOrders?.assistant) },
+      collapsedGroups: storedIds(saved?.collapsedGroups),
     }
   } catch {
     return defaults
@@ -89,11 +109,7 @@ function pickSetting(value: Setting) {
   const group = groupOptions.find(option => option.value === value)
   if (group) return updatePreferences({ groupBy: group.value })
   const sort = sortOptions.find(option => option.value === value)
-  if (sort) {
-    if (sort.value === preferences.value.sortBy) return
-    const manualOrders = sort.value === 'manual' ? orders.value : {}
-    return updatePreferences({ sortBy: sort.value, manualOrders })
-  }
+  if (sort) return updatePreferences({ sortBy: sort.value })
   const filter = archiveOptions.find(option => option.value === value)
   if (filter) updatePreferences({ archiveFilter: filter.value })
 }
@@ -149,18 +165,22 @@ function findMatch(chat: Conversation, directory: WorkspaceDirectoryDisplay | un
   }
 }
 
-type HistoryGroup = { id: string; label?: string; path?: string; rows: { chat: Conversation; match?: string }[] }
+type HistoryRow = { chat: Conversation; bindingStatus: string; match?: string }
+type HistoryGroup = { id: string; label?: string; path?: string; rows: HistoryRow[] }
 type HistoryScope = { id: string; label?: string; path?: string; members: Conversation[] }
 
 const history = computed(() => {
   const byDirectory = new Map<string, HistoryScope>()
   const byAssistant = new Map<string, HistoryScope>()
-  const directoryLabels = new Map<string, WorkspaceDirectoryDisplay | undefined>()
-  const metadata = new Map<string, { chat: Conversation; directory?: WorkspaceDirectoryDisplay; assistant?: string }>()
-  const assistants = new Map(store.visibleAssistants.map(assistant => [assistant.id, assistant.name]))
+  const currentDirectories = new Map<string, WorkspaceDirectoryDisplay | undefined>()
+  const currentAssistants = new Map(store.visibleAssistants.map(assistant => [assistant.id, assistant.name]))
+  const historicalDirectories = new Map<string, WorkspaceDirectoryDisplay>()
+  const historicalAssistants = new Map<string, string>()
+  const unavailableAssistants = new Map<string, boolean>()
+  const metadata = new Map<string, HistoryRow & { directory?: WorkspaceDirectoryDisplay; assistant?: string }>()
   const chats = store.personalConversations
 
-  function add(scopes: Map<string, HistoryScope>, id: string, label: string, chat: Conversation, path?: string) {
+  function add(scopes: Map<string, HistoryScope>, id: string, chat: Conversation, label?: string, path?: string) {
     let scope = scopes.get(id)
     if (!scope) {
       scope = { id, label, path, members: [] }
@@ -170,16 +190,34 @@ const history = computed(() => {
   }
 
   for (const chat of chats) {
-    const directoryId = JSON.stringify([chat.directory?.spaceId, chat.directory?.folderId])
-    if (!directoryLabels.has(directoryId)) {
+    const directoryId = workspaceDirectoryKey(chat.directory ?? {})
+    if (chat.directoryLabel?.label && !historicalDirectories.has(directoryId)) historicalDirectories.set(directoryId, chat.directoryLabel)
+    const assistantName = chat.assistantLabel || chat.assistantConfiguration?.assistantName
+    if (assistantName && !historicalAssistants.has(chat.assistantId)) historicalAssistants.set(chat.assistantId, assistantName)
+  }
+
+  for (const chat of chats) {
+    const directoryId = workspaceDirectoryKey(chat.directory ?? {})
+    if (!currentDirectories.has(directoryId)) {
       const resolved = store.resolveConversationDirectory(chat.directory)
-      directoryLabels.set(directoryId, resolved && { label: resolved.label, path: resolved.path })
+      currentDirectories.set(directoryId, resolved && { label: resolved.label, path: resolved.path })
     }
-    const directory = directoryLabels.get(directoryId)
-    const assistant = assistants.get(chat.assistantId)
-    metadata.set(chat.id, { chat, directory, assistant })
-    add(byDirectory, `directory:${directory ? directoryId : 'directory-unavailable'}`, directory?.label ?? '工作目录不可用', chat, directory?.path)
-    add(byAssistant, `assistant:${assistant ? chat.assistantId : 'assistant-unavailable'}`, assistant ?? '助理不可用', chat)
+    if (!unavailableAssistants.has(chat.assistantId)) {
+      unavailableAssistants.set(chat.assistantId, !!store.conversationAssistantIssue(chat.assistantId))
+    }
+    const currentDirectory = currentDirectories.get(directoryId)
+    const currentAssistant = currentAssistants.get(chat.assistantId)
+    const directory = currentDirectory ?? historicalDirectories.get(directoryId)
+    const assistant = currentAssistant ?? historicalAssistants.get(chat.assistantId)
+    const bindingStatus = [!currentDirectory ? '工作目录不可用' : '',
+      unavailableAssistants.get(chat.assistantId) ? '助理不可用' : ''].filter(Boolean).join('、')
+    metadata.set(chat.id, {
+      chat, bindingStatus,
+      directory: currentDirectory ?? chat.directoryLabel ?? directory,
+      assistant: currentAssistant || chat.assistantLabel || chat.assistantConfiguration?.assistantName || assistant,
+    })
+    add(byDirectory, directory ? `directory:${directoryId}` : ungroupedIds.directory, chat, directory?.label, directory?.path)
+    add(byAssistant, assistant ? `assistant:${chat.assistantId}` : ungroupedIds.assistant, chat, assistant)
   }
 
   const sortGroups = (scopes: Map<string, HistoryScope>) => [...scopes.values()]
@@ -190,45 +228,85 @@ const history = computed(() => {
   return { metadata, scopes }
 })
 
+const groupOrder = computed(() => {
+  const { groupBy, groupOrders } = preferences.value
+  if (groupBy === 'flat' || searchTerm.value) return
+  const scopes = new Map(history.value.scopes[groupBy].map(scope => [scope.id, scope]))
+  const ungroupedId = ungroupedIds[groupBy]
+  const ungrouped = scopes.get(ungroupedId)
+  scopes.delete(ungroupedId)
+  const saved = (groupOrders[groupBy] ?? []).filter(id => id !== ungroupedId)
+  const complete = [...new Set([...saved, ...scopes.keys()])]
+  const orderedScopes = complete.flatMap(id => scopes.get(id) ?? [])
+  if (ungrouped) orderedScopes.push(ungrouped)
+  return { view: groupBy, complete, scopes: orderedScopes }
+})
+
 const currentDraftId = computed(() => {
   const id = route.params.id
   if (typeof id === 'string' && route.path.startsWith('/work/chat/') && history.value.metadata.get(id)?.chat.messages.length === 0) return id
 })
 
 const orders = computed<Record<string, string[]>>(() => {
-  const { sortBy, manualOrders } = preferences.value
+  const { conversationOrders } = preferences.value
   return Object.fromEntries(Object.values(history.value.scopes).flat().map(scope => {
-    const ids = sortBy === 'recent' ? scope.members.map(chat => chat.id)
-      : reconcileManualOrder(scope.members, manualOrders[scope.id] ?? manualOrders.legacy)
+    const saved = conversationOrders[scope.id] ?? conversationOrders.legacy
+    const ids = saved ? reconcileConversationOrder(scope.members, saved) : scope.members.map(chat => chat.id)
     return [scope.id, withDraftFirst(ids, currentDraftId.value)] as const
   }))
 })
 
-watch([currentDraftId, () => preferences.value.sortBy], ([id, sortBy]) => {
-  if (!id || sortBy !== 'manual') return
+watch(currentDraftId, id => {
+  if (!id || store.currentUser.id !== memberId) return
   // Keep the selected draft at the top after its first message lands.
-  const changed = Object.entries(orders.value)
-    .some(([groupId, ids]) => ids[0] === id && preferences.value.manualOrders[groupId]?.[0] !== id)
-  if (changed) updatePreferences({ manualOrders: orders.value })
+  updatePreferences({ conversationOrders: { ...preferences.value.conversationOrders, ...orders.value } })
+}, { flush: 'sync', immediate: true })
+
+const latestUserMessages = computed(() => Object.fromEntries(store.personalConversations.flatMap(chat => {
+  for (let index = chat.messages.length - 1; index >= 0; index--) {
+    const message = chat.messages[index]!
+    if (message.role === 'user') return [[chat.id, message.id] as const]
+  }
+  return []
+})))
+
+watch(latestUserMessages, messages => {
+  if (store.currentUser.id !== memberId) return
+  const { conversationOrders, lastUserMessages, sortBy } = preferences.value
+  const messageIds = Object.keys(messages)
+  const changedIds = messageIds.filter(id => lastUserMessages?.[id] !== messages[id])
+  if (lastUserMessages && !changedIds.length && Object.keys(lastUserMessages).length === messageIds.length) return
+
+  const nextOrders = { ...conversationOrders, ...orders.value }
+  if (lastUserMessages && sortBy === 'recent' && changedIds.length) {
+    const updated = new Set(changedIds)
+    for (const scope of Object.values(history.value.scopes).flat()) {
+      const promoted = scope.members.filter(chat => updated.has(chat.id) && !chat.archived).map(chat => chat.id)
+      if (!promoted.length) continue
+      const promotedIds = new Set(promoted)
+      nextOrders[scope.id] = [...promoted, ...nextOrders[scope.id]!.filter(id => !promotedIds.has(id))]
+    }
+  }
+  updatePreferences({ conversationOrders: nextOrders, lastUserMessages: messages })
 }, { flush: 'sync', immediate: true })
 
 const groups = computed<HistoryGroup[]>(() => {
-  const { groupBy, archiveFilter } = preferences.value
+  const { archiveFilter } = preferences.value
   const term = searchTerm.value
   const { metadata, scopes } = history.value
   const result: HistoryGroup[] = []
-  for (const scope of scopes[term ? 'flat' : groupBy]) {
+  for (const scope of groupOrder.value?.scopes ?? scopes.flat) {
     const ids = term ? scope.members.map(chat => chat.id) : orders.value[scope.id] ?? []
     const rows: HistoryGroup['rows'] = []
     for (const id of ids) {
       const entry = metadata.get(id)
       if (!entry) continue
-      const { chat, assistant, directory } = entry
+      const { chat, assistant, directory, bindingStatus } = entry
       if (!chat.messages.length && (term || chat.id !== currentDraftId.value)) continue
       if (archiveFilter !== 'all' && !!chat.archived !== (archiveFilter === 'archived')) continue
       const match = term ? findMatch(chat, directory, assistant ?? '', term) : undefined
       if (term && match === undefined) continue
-      rows.push({ chat, match })
+      rows.push({ chat, match, bindingStatus })
     }
     if (rows.length) result.push({ id: scope.id, label: scope.label, path: scope.path, rows })
   }
@@ -241,39 +319,50 @@ const activeGroup = computed(() => groups.value.find(group => group.label && gro
 )))
 
 const canReorder = (chat: Conversation) => !searchTerm.value && !chat.archived && chat.messages.length > 0
-const dragged = ref<{ groupId: string; chatId: string }>()
-const dropTarget = ref<{ chatId: string; side: InsertSide }>()
+type DragOrder = { scope: string; complete: readonly string[]; visible: readonly string[] }
+const dragged = ref<{ scope: string; id: string }>()
+const dropTarget = ref<{ id: string; side: InsertSide }>()
 
-function move(group: HistoryGroup, chat: Conversation, targetId: string, side: InsertSide) {
-  const completeOrder = orders.value[group.id]
-  if (!canReorder(chat) || !completeOrder) return
-  const visibleOrder = group.rows.map(row => row.chat.id)
-  const next = moveConversationInOrder(completeOrder, visibleOrder, chat.id, targetId, targetId === currentDraftId.value ? 'after' : side)
-  if (next) updatePreferences({ sortBy: 'manual', manualOrders: { ...preferences.value.manualOrders, ...orders.value, [group.id]: next } })
+const groupDragOrder = computed<DragOrder | undefined>(() => {
+  const order = groupOrder.value
+  const namedGroups = groups.value.filter(group => group.label)
+  if (order && namedGroups.length > 1) {
+    return { scope: order.view, complete: order.complete, visible: namedGroups.map(group => group.id) }
+  }
+})
+
+function conversationDragOrder(group: HistoryGroup): DragOrder {
+  return { scope: group.id, complete: orders.value[group.id] ?? [], visible: group.rows.map(row => row.chat.id) }
 }
 
-function startDrag(event: DragEvent, group: HistoryGroup, chat: Conversation) {
-  if (!canReorder(chat) || !event.dataTransfer) return event.preventDefault()
-  event.dataTransfer.setData('text/plain', chat.id)
+function saveConversationOrder(groupId: string, next: string[]) {
+  updatePreferences({ conversationOrders: { ...preferences.value.conversationOrders, ...orders.value, [groupId]: next } })
+}
+
+function startDrag(event: DragEvent, scope: string | undefined, id: string) {
+  if (!scope || !event.dataTransfer) return event.preventDefault()
+  event.dataTransfer.clearData()
+  event.dataTransfer.setData('text/plain', id)
   event.dataTransfer.effectAllowed = 'move'
-  dragged.value = { groupId: group.id, chatId: chat.id }
+  dragged.value = { scope, id }
 }
 
-function dragPlacement(event: DragEvent, group: HistoryGroup, chatId: string): InsertSide | undefined {
+function dragPlacement(event: DragEvent, order: DragOrder, targetId: string) {
   const source = dragged.value
-  if (!source || source.groupId !== group.id || source.chatId === chatId || !(event.currentTarget instanceof HTMLElement)) return
+  if (!source || source.scope !== order.scope || !(event.currentTarget instanceof HTMLElement)) return
   const rect = event.currentTarget.getBoundingClientRect()
-  const side = chatId === currentDraftId.value || event.clientY >= rect.top + rect.height / 2 ? 'after' : 'before'
-  const visible = group.rows.map(row => row.chat.id)
-  if (!moveConversationInOrder(orders.value[group.id] ?? [], visible, source.chatId, chatId, side)) return
+  const side: InsertSide = targetId === currentDraftId.value || event.clientY >= rect.top + rect.height / 2 ? 'after' : 'before'
+  const next = moveInOrder(order.complete, order.visible, source.id, targetId, side)
+  if (!next) return
   event.preventDefault()
   if (event.dataTransfer) event.dataTransfer.dropEffect = 'move'
-  return side
+  return { side, next }
 }
 
-function dragOver(event: DragEvent, group: HistoryGroup, chatId: string) {
-  const side = dragPlacement(event, group, chatId)
-  dropTarget.value = side ? { chatId, side } : undefined
+function dragOver(event: DragEvent, order: DragOrder | undefined, targetId: string) {
+  if (!order || dragged.value?.scope !== order.scope) return
+  const placement = dragPlacement(event, order, targetId)
+  dropTarget.value = placement && { id: targetId, side: placement.side }
 }
 
 function endDrag() {
@@ -281,33 +370,51 @@ function endDrag() {
   dropTarget.value = undefined
 }
 
-function leaveDrop(event: DragEvent, chatId: string) {
+function leaveDrop(event: DragEvent, targetId: string) {
   const { currentTarget, relatedTarget } = event
   if (currentTarget instanceof Node && relatedTarget instanceof Node && currentTarget.contains(relatedTarget)) return
-  if (dropTarget.value?.chatId === chatId) dropTarget.value = undefined
+  if (dropTarget.value?.id === targetId) dropTarget.value = undefined
 }
 
 function dropConversation(event: DragEvent, group: HistoryGroup, chatId: string) {
-  const side = dragPlacement(event, group, chatId)
-  const chat = group.rows.find(row => row.chat.id === dragged.value?.chatId)?.chat
-  if (side && chat) move(group, chat, chatId, side)
+  if (dragged.value?.scope !== group.id) return
+  const placement = dragPlacement(event, conversationDragOrder(group), chatId)
+  const source = group.rows.find(row => row.chat.id === dragged.value?.id)?.chat
+  if (placement && source && canReorder(source)) saveConversationOrder(group.id, placement.next)
   endDrag()
 }
 
-function rowAction(command: 'archive' | 'up' | 'down', group: HistoryGroup, index: number) {
-  const chat = group.rows[index]!.chat
-  if (command === 'archive') {
-    const archived = !chat.archived
-    if (!store.setConversationArchived(chat.id, archived)) {
-      ElMessage.warning('会话正在回复，请稍后再试')
-      return
-    }
-    ElMessage.success(archived ? '会话已归档' : '已取消归档')
-  } else {
-    const up = command === 'up'
-    const target = group.rows[index + (up ? -1 : 1)]
-    if (target) move(group, chat, target.chat.id, up ? 'before' : 'after')
+function dropGroup(event: DragEvent, targetId: string) {
+  const order = groupDragOrder.value
+  const view = groupOrder.value?.view
+  if (!order || !view || dragged.value?.scope !== order.scope) return
+  const placement = dragPlacement(event, order, targetId)
+  if (placement) updatePreferences({ groupOrders: { ...preferences.value.groupOrders, [view]: placement.next } })
+  endDrag()
+}
+
+async function renameConversation(chat: Conversation) {
+  const result = await ElMessageBox.prompt('', '重命名会话', {
+    inputValue: chat.title,
+    inputPlaceholder: '输入会话名称',
+    inputValidator: value => value?.trim() ? true : '请输入会话名称',
+    confirmButtonText: '保存',
+    cancelButtonText: '取消',
+  }).catch(() => undefined)
+  const title = result?.value?.trim()
+  if (!title || title === chat.title) return
+  if (store.renameConversation(chat.id, title)) ElMessage.success('会话已重命名')
+  else ElMessage.warning('当前会话无法重命名，请刷新后重试')
+}
+
+function rowAction(command: 'rename' | 'archive', chat: Conversation) {
+  if (command === 'rename') return renameConversation(chat)
+  const archived = !chat.archived
+  if (!store.setConversationArchived(chat.id, archived)) {
+    ElMessage.warning('会话正在回复，请稍后再试')
+    return
   }
+  ElMessage.success(archived ? '会话已归档' : '已取消归档')
 }
 
 function openConversation(event: MouseEvent, close: () => void) {
@@ -359,45 +466,47 @@ function openConversation(event: MouseEvent, close: () => void) {
     </template>
 
     <template #default="{ close, appendTo }">
-      <nav v-if="groups.length" class="history-nav" :aria-label="searchTerm ? '会话搜索结果' : '会话'">
+      <nav v-if="groups.length" class="history-nav" :aria-label="searchTerm ? '会话搜索结果' : '会话'" @dragend="endDrag">
         <div v-for="group in groups" :key="group.id" class="history-group" :class="{ 'has-heading': group.label }"
-          :role="group.label ? 'group' : undefined" :aria-label="group.label">
+          :role="group.label ? 'group' : undefined" :aria-label="group.label"
+          :data-drop-side="dropTarget?.id === group.id ? dropTarget.side : undefined"
+          @dragover="dragOver($event, groupDragOrder, group.id)" @dragleave="leaveDrop($event, group.id)"
+          @drop="dropGroup($event, group.id)">
           <button v-if="group.label" type="button" class="history-group-label" :title="group.path ?? group.label"
             :class="{ 'contains-active': activeGroup === group && collapsedGroups.has(group.id) }"
-            :aria-expanded="!collapsedGroups.has(group.id)" :aria-controls="groupContentId(group)" @click="toggleGroup(group)">
+            :aria-expanded="!collapsedGroups.has(group.id)" :aria-controls="groupContentId(group)"
+            :draggable="!!groupDragOrder" @dragstart="startDrag($event, groupDragOrder?.scope, group.id)" @click="toggleGroup(group)">
             <component :is="preferences.groupBy === 'directory' ? FolderOpen : Bot" class="history-group-icon" aria-hidden="true" />
             <span>{{ group.label }}</span>
             <ChevronDown :size="12" class="history-disclosure" aria-hidden="true" />
           </button>
           <div v-show="!group.label || !collapsedGroups.has(group.id)" :id="group.label ? groupContentId(group) : undefined"
             class="history-group-rows">
-            <div v-for="({ chat, match }, index) in group.rows" :key="chat.id" class="conversation-list-row"
-              :class="{ 'is-archived': chat.archived, 'keeps-drag-handle': preferences.sortBy === 'manual' }"
-              :data-drop-side="dropTarget?.chatId === chat.id ? dropTarget.side : undefined"
-              @dragend="endDrag"
-              @dragover="dragOver($event, group, chat.id)"
+            <div v-for="{ chat, match, bindingStatus } in group.rows" :key="chat.id" class="conversation-list-row"
+              :class="{ 'is-archived': chat.archived }"
+              :data-drop-side="dropTarget?.id === chat.id ? dropTarget.side : undefined"
+              @dragover="dragOver($event, conversationDragOrder(group), chat.id)"
               @dragleave="leaveDrop($event, chat.id)" @drop="dropConversation($event, group, chat.id)">
-              <RouterLink :to="`/work/chat/${chat.id}`" exact-active-class="active" class="history-link" draggable="false"
-                :title="chat.title" @click="openConversation($event, close)">
+              <RouterLink :to="`/work/chat/${chat.id}`" exact-active-class="active" class="history-link" :draggable="canReorder(chat)"
+                :title="bindingStatus ? `${chat.title}\n${bindingStatus}` : chat.title" :aria-description="bindingStatus || undefined" @click="openConversation($event, close)"
+                @dragstart="startDrag($event, canReorder(chat) ? group.id : undefined, chat.id)">
                 <span class="conversation-list-text">
                   <span>{{ chat.title }}</span>
                   <small v-if="match" :title="match">{{ match }}</small>
                 </span>
+                <CircleAlert v-if="bindingStatus" class="history-binding-status" :size="13" aria-hidden="true" />
+                <Clock v-if="!chat.archived && scheduledConversationIds.has(chat.id)" :size="13" aria-label="有关联自动化任务" />
                 <span v-if="chat.archived" class="archived-tag">已归档</span>
-                <span v-if="canReorder(chat)" class="conversation-drag-handle" draggable="true" aria-hidden="true"
-                  @click.stop.prevent @dragstart="startDrag($event, group, chat)"><GripVertical :size="15" /></span>
               </RouterLink>
               <el-dropdown v-if="chat.messages.length" class="conversation-row-menu" trigger="click" placement="bottom-end" :append-to="appendTo"
-                @command="rowAction($event, group, index)">
+                @command="rowAction($event, chat)">
                 <button type="button" class="icon-button list-tool" :aria-label="`更多操作：${chat.title}`" title="更多操作">
                   <Ellipsis :size="15" aria-hidden="true" />
                 </button>
                 <template #dropdown>
                   <el-dropdown-menu>
-                    <el-dropdown-item v-if="canReorder(chat)" command="up"
-                      :disabled="index === 0 || (!!currentDraftId && group.rows[index - 1]?.chat.id === currentDraftId)" :icon="ArrowUp">上移</el-dropdown-item>
-                    <el-dropdown-item v-if="canReorder(chat)" command="down" :disabled="index === group.rows.length - 1" :icon="ArrowDown">下移</el-dropdown-item>
-                    <el-dropdown-item command="archive" :divided="canReorder(chat)" :icon="chat.archived ? ArchiveRestore : Archive">
+                    <el-dropdown-item command="rename" :icon="Pencil">重命名</el-dropdown-item>
+                    <el-dropdown-item command="archive" :icon="chat.archived ? ArchiveRestore : Archive">
                       {{ chat.archived ? '取消归档' : '归档' }}
                     </el-dropdown-item>
                   </el-dropdown-menu>
@@ -414,7 +523,7 @@ function openConversation(event: MouseEvent, close: () => void) {
 
 <style scoped>
 .conversation-list-toolbar, .conversation-list-search { display: flex; align-items: center; gap: 3px; margin: 0 3px 3px 0; }
-.conversation-list-toolbar .sidebar-label { flex: 1; padding: 0 8px; }
+.conversation-list-toolbar .sidebar-label { flex: 1; padding: 0 8px; font-size: 13px; }
 .history-disclosure { flex: none; }
 [aria-expanded="false"] > .history-disclosure { transform: rotate(-90deg); }
 .list-tool { width: 26px; height: 26px; padding: 0; border-radius: 6px; color: var(--muted); }
@@ -422,7 +531,7 @@ function openConversation(event: MouseEvent, close: () => void) {
 .conversation-list-search { padding-inline-start: 7px; border-radius: 6px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); }
 .conversation-list-search:focus-within { box-shadow: inset 0 0 0 1px var(--accent); }
 .conversation-list-search > svg { flex: none; color: var(--muted); }
-.conversation-list-search input { flex: 1; width: 0; border: 0; outline: 0; background: none; color: var(--text); font: inherit; font-size: 13px; }
+.conversation-list-search input { flex: 1; width: 0; border: 0; outline: 0; background: none; color: var(--text); font: inherit; font-size: 14px; }
 .conversation-list-search .list-tool:hover { background: transparent; color: var(--text); }
 .conversation-list-search .list-tool:focus-visible { outline-offset: -3px; }
 .conversation-list-empty { margin-block: 8px; }
@@ -430,14 +539,15 @@ function openConversation(event: MouseEvent, close: () => void) {
   --row-inset: 8px;
   --group-icon-size: 14px;
   --group-icon-gap: 6px;
-  display: grid; gap: 1px; min-width: 0;
+  position: relative; display: grid; gap: 1px; min-width: 0;
 }
 .history-group + .history-group { margin-top: 4px; }
+.history-group.has-heading + .history-group:not(.has-heading) { margin-top: 7px; padding-top: 5px; border-top: 1px solid var(--line); }
 .history-group.has-heading { --title-inset: calc(var(--row-inset) + var(--group-icon-size) + var(--group-icon-gap)); }
 .history-group-label {
   display: flex; align-items: center; min-width: 0; border: 0; border-radius: 6px; background: transparent; text-align: start;
   gap: var(--group-icon-gap); min-height: 24px; padding-block: 3px; padding-inline: var(--row-inset) 10px;
-  color: var(--muted); font-size: 11px; font-weight: 650;
+  color: var(--muted); font-size: 13px; font-weight: 650;
 }
 .history-group-label:hover { background: var(--surface-hover); color: var(--text); }
 .history-group-label:focus-visible { outline-offset: -2px; }
@@ -446,18 +556,17 @@ function openConversation(event: MouseEvent, close: () => void) {
 .history-group-label span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .history-group-rows { display: grid; gap: 1px; min-width: 0; }
 .conversation-list-row { position: relative; min-width: 0; border-radius: var(--radius-surface); }
-.conversation-list-row .history-link { gap: 4px; min-height: 28px; padding-block: 3px; padding-inline: var(--title-inset, var(--row-inset)) 32px; }
-.conversation-drag-handle { display: grid; flex: 0 0 16px; align-self: stretch; place-items: center; cursor: grab; color: var(--muted); }
-.conversation-drag-handle svg { pointer-events: none; }
+.conversation-list-row .history-link { gap: 4px; min-height: 28px; padding-block: 3px; padding-inline: var(--title-inset, var(--row-inset)) 32px; font-size: 14px; }
+.history-group-label[draggable="true"], .conversation-list-row .history-link[draggable="true"] { cursor: grab; }
 .conversation-list-text { display: grid; flex: 1; gap: 2px; }
-.conversation-list-text small { overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-size: 11px; }
+.conversation-list-text small { overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-size: 13px; }
 .conversation-list-row.is-archived .history-link:not(.active) { color: var(--muted); }
-.archived-tag { flex: none; font-size: 10px; color: var(--muted); }
-.conversation-list-row[data-drop-side]::after {
+.archived-tag { flex: none; font-size: 12px; color: var(--muted); }
+.history-group[data-drop-side]::after, .conversation-list-row[data-drop-side]::after {
   position: absolute; inset-inline: 3px; height: 2px; border-radius: 2px; background: var(--accent); content: ''; pointer-events: none;
 }
-.conversation-list-row[data-drop-side="before"]::after { inset-block-start: 0; }
-.conversation-list-row[data-drop-side="after"]::after { inset-block-end: 0; }
+.history-group[data-drop-side="before"]::after, .conversation-list-row[data-drop-side="before"]::after { inset-block-start: 0; }
+.history-group[data-drop-side="after"]::after, .conversation-list-row[data-drop-side="after"]::after { inset-block-end: 0; }
 .conversation-row-menu { position: absolute; inset: 50% 3px auto auto; transform: translateY(-50%); }
 
 .list-setting-group { padding: 3px 4px; }
@@ -468,7 +577,6 @@ function openConversation(event: MouseEvent, close: () => void) {
 .setting-check { margin-inline-start: auto; color: var(--accent); }
 @media (hover: hover) and (pointer: fine) {
   .conversation-row-menu { opacity: 0; }
-  .conversation-list-row:not(.keeps-drag-handle, :hover, :focus-within) .conversation-drag-handle { opacity: 0; }
   .conversation-list-row:is(:hover, :focus-within) .conversation-row-menu,
   .conversation-row-menu:has([aria-expanded="true"]) { opacity: 1; }
 }

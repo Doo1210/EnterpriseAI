@@ -1,11 +1,10 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
-import { ArrowLeft } from 'lucide-vue-next'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { assetRequestStatus, assetUsageGuidance, capabilityExtensionCatalog, capabilityExtensionDirectories, connectorCatalog, isDemoAsset, type DiscoverableAsset } from '@/assetAccess'
-import { knowledgeDirectoryAssets, ownedResourceSections, publicResourceSections, type AssetDetailSection } from '@/assetDetailContent'
-import { assetDetailListLocation, assetDetailLocation, assetTypeIcons, capabilityExtensionIcons, capabilityExtensionLocation, isAssetDiscovery, type AssetDetailKind } from '@/resourceNavigation'
+import { assetRequestStatus, assetUsageGuidance, capabilityExtensionCatalog, capabilityExtensionDirectories, connectorCatalog, type DiscoverableAsset } from '@/assetAccess'
+import { knowledgeDirectoryAssets, ownedResourceSections, publicResourceSections, skillResourceSections, type AssetDetailSection } from '@/assetDetailContent'
+import { assetDetailListLocation, assetDetailLocation, capabilityExtensionLocation, isAssetDiscovery, resourceTypeFromQuery, type AssetDetailKind } from '@/resourceNavigation'
 import { activeCapabilityVersion } from '@/stores/organizationAdminData'
 import { useOrganizationAdminStore } from '@/stores/organizationAdmin'
 import { usePlatformStore, type Assistant } from '@/stores/platform'
@@ -16,17 +15,26 @@ import PageHeader from '@/components/PageHeader.vue'
 import DetailFacts from '@/components/asset-details/DetailFacts.vue'
 import DetailReferences from '@/components/asset-details/DetailReferences.vue'
 import KnowledgeDetail from '@/components/asset-details/KnowledgeDetail.vue'
-import ModelDetail from '@/components/asset-details/ModelDetail.vue'
 import OperationalDetail from '@/components/asset-details/OperationalDetail.vue'
 import SkillDetail from '@/components/asset-details/SkillDetail.vue'
+import ResourcePermissionDialog from '@/components/ResourcePermissionDialog.vue'
+import ConnectorCredentialDialog from '@/components/ConnectorCredentialDialog.vue'
+import ResourceEditorDialog from '@/components/ResourceEditorDialog.vue'
 
 const route = useRoute()
+const router = useRouter()
 const platform = usePlatformStore()
 const organization = useOrganizationAdminStore()
 const access = useAssetAccessStore()
 const kind = computed(() => route.params.kind as AssetDetailKind)
 const id = computed(() => String(route.params.id))
-const discover = computed(() => isAssetDiscovery(route.query))
+const discover = computed(() => route.query.preview !== '0' && (isAssetDiscovery(route.query) || route.query.preview === '1'))
+watch([kind, id], () => {
+  if (kind.value !== 'resource' && kind.value !== 'connector') return
+  const canonicalId = platform.resolveConnectorId(id.value)
+  if (canonicalId && (kind.value !== 'connector' || canonicalId !== id.value)) void router.replace({ name: 'asset-detail',
+    params: { kind: 'connector', id: canonicalId }, query: { ...route.query, type: kind.value === 'resource' ? 'MCP' : route.query.type } })
+}, { immediate: true })
 const member = computed(() => platform.currentUser)
 const localKind = computed(() => kind.value === 'ontology' || kind.value === 'workflow' ? kind.value : undefined)
 const directoryEntry = computed(() => {
@@ -37,7 +45,7 @@ const directoryEntry = computed(() => {
 const resource = computed(() => kind.value === 'resource' && !discover.value ? platform.visibleResources.find(item => item.id === id.value) : undefined)
 const workbench = computed(() => kind.value === 'workbench' && !discover.value ? platform.workbenchNavigationItems.find(item => item.id === id.value) : undefined)
 const connector = computed(() => kind.value === 'connector' && !discover.value && access.hasConnectorAccess(id.value)
-  ? connectorCatalog.find(item => item.id === id.value) : undefined)
+  ? access.connectors.find(item => item.id === id.value) : undefined)
 const extension = computed(() => kind.value === 'extension' && !discover.value && access.hasAccess({ id: id.value, kind: 'extension' }, member.value.id)
   ? capabilityExtensionCatalog.find(item => item.id === id.value) : undefined)
 const listing = computed(() => discover.value ? access.discoveryEntries.find(({ asset }) => asset.id === id.value && asset.kind === kind.value) : undefined)
@@ -48,19 +56,25 @@ const asset = computed<DiscoverableAsset | undefined>(() => {
   return extension.value ?? listing.value?.asset
 })
 const title = computed(() => directoryEntry.value?.name ?? asset.value?.name ?? '资产详情')
-const directory = computed(() => localKind.value === 'ontology' ? '本体' : localKind.value === 'workflow' ? '工作流' : asset.value?.type)
-const backLocation = computed(() => assetDetailListLocation(kind.value, { ...route.query, type: asset.value?.type ?? route.query.type }))
+const directory = computed(() => localKind.value === 'ontology' ? '本体' : localKind.value === 'workflow' ? '工作流' : kind.value === 'connector' && route.query.type === 'MCP' ? 'MCP' : asset.value?.type)
+const directoryNames = { workbench: '工作台', connector: '连接器', extension: '能力扩展' } as const
+const directoryLabel = computed(() => directory.value
+  ?? (kind.value === 'workbench' || kind.value === 'connector' || kind.value === 'extension'
+    ? directoryNames[kind.value] : resourceTypeFromQuery(route.query)))
+const backLocation = computed(() => assetDetailListLocation(kind.value, { ...route.query, type: route.query.type === 'MCP' ? 'MCP' : asset.value?.type ?? route.query.type }))
 const request = computed(() => asset.value && access.latestRequest(asset.value))
-const demo = computed(() => !!asset.value && isDemoAsset(asset.value))
+const demo = computed(() => !!asset.value && access.usesDemoActivation(asset.value))
 const canApply = computed(() => !!listing.value?.listed && !!asset.value && (demo.value ? access.canActivateDemo(asset.value) : access.canRequest(asset.value)))
-const canEdit = computed(() => !!resource.value && resource.value.scope !== 'organization' && resource.value.ownerId === member.value.id)
-const editLocation = computed(() => ({ path: '/work/resources', query: { type: resource.value?.type, q: route.query.q, edit: id.value } }))
+const canEdit = computed(() => !!resource.value && platform.resourceAccess(resource.value.id).canEdit)
+const canCopy = computed(() => !!resource.value && platform.canCopySkill(resource.value.id))
+const permissionsOpen = ref(false)
+const credentialOpen = ref(false)
+const editorOpen = ref(false)
+const canBindCredential = computed(() => !!connector.value && connections.value[0]?.credentialMode === 'member')
 const launch = computed(() => {
-  if (kind.value === 'workbench' && asset.value && platform.openableWorkbenches.some(item => item.id === id.value)) return { name: 'workbench', params: { id: id.value } }
+  if (workbench.value?.canOpen) return { name: 'workbench', params: { id: id.value } }
   if (kind.value === 'extension' && asset.value && access.hasAccess(asset.value, member.value.id)) return capabilityExtensionLocation(id.value)
 })
-const icon = computed(() => capabilityExtensionIcons.get(localKind.value ?? (kind.value === 'extension' ? id.value : ''))
-  ?? (asset.value && assetTypeIcons.get(asset.value.type)))
 const description = computed(() => directoryEntry.value?.description ?? asset.value?.description)
 
 const connections = computed(() => connector.value ? access.connectorConnections(connector.value.id) : [])
@@ -68,7 +82,7 @@ const connectionModes = { member: '成员本人身份', organization: '组织共
 const connectionFacts = computed(() => connections.value.map(item => {
   const name = item.id.startsWith('connection-demo-') || item.id === 'connection-business' ? item.name.replace(/（演示）$/, '') : item.name
   let state: string = item.status
-  if (item.status === '正常' && !organization.canManagePlatform) {
+  if (item.status === '正常') {
     if (item.credentialMode === 'member' && !item.memberCredentialRefs?.[member.value.id]) state = '需配置本人凭据'
     if (item.credentialMode === 'organization' && !item.credentialRef) state = '待管理员配置'
   }
@@ -90,7 +104,8 @@ const references = computed(() => {
     const connectionIds = new Set(connections.value.map(item => item.id))
     return platform.visibleResources.filter(item => item.connectionId && connectionIds.has(item.connectionId)).map(item => ({
       id: item.id, name: item.name, kind: `关联${item.type}`, to: assetDetailLocation({ kind: 'resource', id: item.id, type: item.type }, {}),
-    }))
+    })).concat(platform.myAssistants.filter(item => item.resourceIds.some(id => connectionIds.has(platform.canonicalBindingId(id))))
+      .map(item => assistantReference(item, '引用此连接器的助理')))
   }
   if (workbench.value?.canOpen) {
     const assistant = platform.visibleAssistants.find(item => item.id === workbench.value?.pairedAssistantId)
@@ -99,7 +114,11 @@ const references = computed(() => {
   const itemId = resource.value?.id
   if (!itemId) return []
   return [
-    ...platform.visibleAssistants.filter(item => item.resourceIds.includes(itemId)).map(item => assistantReference(item, '引用此资产的助理')),
+    ...platform.myAssistants.flatMap(item => {
+      if (item.resourceIds.includes(itemId)) return [assistantReference(item, '引用此资产的助理')]
+      if (item.disabledSkillIds?.includes(itemId)) return [assistantReference(item, '已关闭此技能的助理')]
+      return []
+    }),
     ...platform.visibleEmployees.filter(item => item.resourceIds.includes(itemId)).map(item => ({
       id: item.id, name: item.name, kind: '引用此资产的 AI 员工', to: { name: 'employee-contact', params: { id: item.id } },
     })),
@@ -117,22 +136,28 @@ const facts = computed(() => {
   }
   if (resource.value) {
     const item = resource.value
-    const owner = platform.users.find(user => user.id === item.ownerId)?.name ?? '成员'
-    const version = item.scope === 'organization' ? activeCapabilityVersion(item) : undefined
+    const rights = platform.resourceAccess(item.id)
+    const owner = platform.users.find(user => user.id === rights.ownerId)?.name ?? '成员'
+    const personalSource = item.skillImportedFromZip ? 'ZIP 导入' : '个人创建'
+    const version = item.scope === 'organization' && !['技能', '模型', '工具'].includes(item.type) ? activeCapabilityVersion(item) : undefined
     return [
       type,
       { label: '状态', value: item.status },
-      { label: '来源', value: item.scope === 'organization' ? '组织分配' : canEdit.value ? '个人创建' : `${owner}共享` },
-      { label: '我的权限', value: canEdit.value ? '使用与编辑' : '使用与查看' },
+      ...(item.type === '技能' ? [{ label: '归属人', value: owner }, { label: '技能标识', value: item.skillSlug ?? item.id },
+        { label: '授权来源', value: rights.sources.join('、') || '无' }] : []),
+      { label: '来源', value: item.scope === 'organization' ? '组织分配' : canEdit.value ? personalSource : `${owner}共享` },
+      { label: '我的权限', value: canEdit.value ? '使用与编辑' : platform.canCopySkill(item.id) ? '使用与复制' : '使用' },
       ...(version ? [{ label: '生效版本', value: version }] : []),
-      ...(item.connectionId && ['模型', 'MCP'].includes(item.type) ? [{ label: '接入方式', value: item.scope === 'organization' ? '组织连接' : '已配置连接' }] : []),
+      ...(item.connectionId && item.type === 'MCP' ? [{ label: '接入方式', value: item.scope === 'organization' ? '组织连接' : '已配置连接' }] : []),
       ...(item.type === '知识' ? [{ label: '文档数', value: `${sections.value.find(section => section.title === '知识文档')?.entries?.length ?? 0} 份` }] : []),
     ]
   }
   if (workbench.value) {
     return [type, { label: '状态', value: workbench.value.canOpen ? '可用' : '审核中' }]
   }
-  if (connector.value) return [type, { label: '接入类型', value: connector.value.type }, { label: '可见连接', value: `${connections.value.length} 个` }]
+  if (connector.value) return [type, { label: '接入类型', value: connector.value.type }, { label: '实例标识', value: connector.value.id },
+    { label: '本人使用状态', value: platform.connectorAccess(connector.value.id).canBind ? '可用' : platform.connectorAccess(connector.value.id).reason },
+    { label: '授权来源', value: platform.connectorAccess(connector.value.id).sources.join('、') || '无' }]
   return [type, { label: '状态', value: '可用' }, { label: '入口', value: extensionDirectory.value }]
 })
 
@@ -176,22 +201,24 @@ const sections = computed<AssetDetailSection[]>(() => {
   const item = asset.value
   if (!item) return []
   if (discover.value && !listing.value?.listed) return [{ title: '开放情况', description: '当前目录已停止开放申请。可在本页查看已有申请结果。' }]
+  if (resource.value?.type === '技能') return skillResourceSections(resource.value, canEdit.value)
   if (item.kind === 'resource') return discover.value ? publicResourceSections(item) : ownedResourceSections(item)
   if (item.kind === 'workbench') return [
     { title: '可办理事项', steps: workbenchUseCases[item.id] ?? [item.description, '围绕当前业务对象查看材料和处理进展，必要时在工作台内与助理协作。'] },
     ...(workbench.value?.canOpen && workbench.value.records.length ? [{ title: '业务记录', columns: ['名称', '类别', '状态'], rows: workbench.value.records.slice(0, 5).map(record => [record.title, record.category, record.status]) }] : []),
     ...(workbench.value?.canOpen ? [{ title: '开始办理', description: workbenchStart[item.id] ?? assetUsageGuidance.工作台 }] : [
-      { title: '获取与使用', description: demo.value ? '申请后可在当前访问期间直接打开。' : '申请通过后，可从「我的」或工作区侧栏打开。' },
+      { title: '获取与使用', description: demo.value ? '申请后可在当前访问期间直接打开。' : '申请通过后，可从「我可用的」或工作区侧栏打开。' },
     ]),
   ]
   if (item.kind === 'connector') {
-    const category = connectorCatalog.find(entry => entry.id === item.id)?.type
-    const operations = connectorOperations[item.id] ?? (category === '企业消息' ? ['发送获授权的通知', '接收订阅的业务事件'] : category === '业务 API'
-      ? ['读取业务记录或执行校验', '按接口与授权办理业务操作'] : ['读取获授权的业务记录', '查询对象状态及关联信息'])
+    const category = access.connectors.find(entry => entry.id === item.id)?.type
+    const legacyId = connectorCatalog.find(entry => entry.connectionId === item.id)?.id
+    const operations = connectorOperations[legacyId ?? item.id] ?? ['可用操作以组织登记和接口文档为准，连接授权不替代原业务系统权限。']
     return [
       { title: '支持范围', entries: [{ title: '接入类型', text: category ?? '按组织接入配置确定' }, { title: '常用操作', text: operations.join('、') }] },
       ...(!discover.value ? [{ title: '相关连接', ...(connectionFacts.value.length ? { columns: ['连接名称', '状态', '调用身份'], rows: connectionFacts.value } : { description: '当前没有可查看的连接。' }) }] : []),
-      { title: '开通与使用', steps: ['由系统管理员或获授权的运维人员配置组织连接。', '在「系统连接」完成检测和身份配置。', '按本人权限绑定并使用已开放的业务操作。'] },
+      ...(!discover.value && connections.value[0] ? [{ title: '接入地址', description: connections.value[0].endpoint }] : []),
+      { title: '开通与使用', steps: ['由管理员配置连接、完成检测并开放具体实例的使用权。', '需要成员身份时，通过「绑定本人凭据」补齐本人身份。', '在助理配置中绑定已就绪的实例；具体业务操作仍受原系统权限约束。'] },
     ]
   }
   return [
@@ -202,42 +229,60 @@ const sections = computed<AssetDetailSection[]>(() => {
 
 const viewKey = computed(() => `${kind.value}:${id.value}:${discover.value}:${member.value.id}`)
 const applyOpen = ref(false)
-watch(viewKey, () => { applyOpen.value = false })
+watch(viewKey, () => {
+  applyOpen.value = false
+  permissionsOpen.value = false
+  credentialOpen.value = false
+  editorOpen.value = false
+})
+watch([viewKey, () => route.query.edit], ([, edit]) => {
+  if (edit !== '1') return
+  if (canEdit.value) editorOpen.value = true
+  void router.replace({ query: { ...route.query, edit: undefined } })
+}, { immediate: true })
 
 function apply() {
   const item = asset.value
   if (!item || !canApply.value) return
   if (demo.value) {
-    if (access.activateDemo(item)) ElMessage.success('已加入「我的」，现在可以打开。')
+    if (access.activateDemo(item)) {
+      ElMessage.success('已加入「我可用的」，现在可以打开。')
+      if (item.kind === 'workbench') void router.replace({ query: { ...route.query, preview: '0' } })
+    }
     return
   }
   applyOpen.value = true
 }
+function copySkill() {
+  const copy = platform.copySkill(id.value)
+  if (!copy) return void ElMessage.error('复制权已失效或技能不可用，请刷新权限后重试。')
+  ElMessage.success('已创建独立副本，可继续编辑')
+  void router.push({ name: 'asset-detail', params: { kind: 'resource', id: copy.id }, query: { type: '技能', tab: 'mine', edit: '1' } })
+}
+
 </script>
 
 <template>
   <section class="page-surface page-with-control-inset asset-detail-page" :aria-label="title">
-    <div class="asset-detail-breadcrumb">
-      <RouterLink :to="backLocation"><ArrowLeft :size="16" aria-hidden="true" />返回{{ directory ?? '资产库' }}</RouterLink>
-      <span v-if="directory">{{ discover ? '发现' : '我的' }}</span>
-    </div>
-    <PageHeader :title="title">
-      <template v-if="icon" #back><span class="detail-icon" aria-hidden="true"><component :is="icon" :size="22" /></span></template>
-      <template v-if="canApply || launch || canEdit || (connector && organization.canManagePlatform)" #actions>
+    <PageHeader :title="title" :parent="{ label: directoryLabel, to: backLocation }">
+      <template v-if="canApply || launch || canEdit || canCopy || canBindCredential || (connector?.connectionId && organization.canManagePlatform)" #actions>
         <el-button v-if="canApply" type="primary" @click="apply">{{ request?.status === 'rejected' ? '重新申请' : '申请使用' }}</el-button>
         <RouterLink v-if="launch" :to="launch" class="el-button el-button--primary">{{ kind === 'workbench' ? '打开工作台' : '打开目录' }}</RouterLink>
-        <RouterLink v-if="canEdit" :to="editLocation" class="el-button el-button--primary">编辑{{ directory }}</RouterLink>
-        <RouterLink v-if="connector && organization.canManagePlatform" :to="{ name: 'admin-connections', params: { id: connector.connectionId }, query: { type: connector.type } }" class="el-button">查看系统连接</RouterLink>
+        <el-button v-if="canCopy" type="primary" @click="copySkill">复制为我的技能</el-button>
+        <el-button v-if="canBindCredential" type="primary" @click="credentialOpen = true">{{ platform.connectorAccess(id).hasCredential ? '更新本人凭据' : '绑定本人凭据' }}</el-button>
+        <el-button v-if="canEdit && resource?.type === '技能'" @click="permissionsOpen = true">共享</el-button>
+        <el-button v-if="canEdit" type="primary" @click="editorOpen = true">编辑{{ directory }}</el-button>
+        <RouterLink v-if="connector?.connectionId && organization.canManagePlatform" :to="{ name: 'admin-connectors', params: { id: connector.connectionId } }" class="el-button">前往后台配置</RouterLink>
       </template>
     </PageHeader>
 
     <div v-if="asset || directoryEntry" class="page-body asset-detail-content">
       <p v-if="resource && resourceUnavailableReason(resource)" class="asset-detail-message">{{ resourceUnavailableReason(resource) }}</p>
+      <p v-if="connector && platform.connectorAccess(id).reason" class="asset-detail-message">{{ platform.connectorAccess(id).reason }}</p>
       <p v-if="discover && request?.status === 'rejected' && request.note" class="asset-detail-message"><strong>未通过原因</strong> {{ request.note }}</p>
       <div class="asset-detail-layout">
         <div class="asset-detail-main">
           <KnowledgeDetail v-if="directory === '知识'" :key="viewKey" :description="description" :sections="sections" :discover="discover" />
-          <ModelDetail v-else-if="directory === '模型'" :key="viewKey" :description="description" :sections="sections" :discover="discover" />
           <SkillDetail v-else-if="directory === '技能'" :key="viewKey" :title="title" :description="description" :sections="sections" :discover="discover" />
           <OperationalDetail v-else :key="viewKey" :category="directory" :description="description" :sections="sections" :discover="discover" />
         </div>
@@ -250,15 +295,14 @@ function apply() {
     <el-empty v-else description="当前资产不可查看" :image-size="80" />
 
     <AssetRequestDialog v-model="applyOpen" :asset="asset" />
+    <ResourceEditorDialog v-if="resource && canEdit" v-model="editorOpen" :type="resource.type" :resource-id="resource.id" />
+    <ResourcePermissionDialog v-model:open="permissionsOpen" :resource-id="id" via="portal" />
+    <ConnectorCredentialDialog v-model="credentialOpen" :resource-id="id" />
   </section>
 </template>
 
 <style scoped>
 .asset-detail-page { container-name: asset-detail; background: var(--surface); }
-.asset-detail-breadcrumb { display: flex; align-items: center; gap: 14px; padding: 13px var(--page-control-inline) 0; color: var(--muted); font-size: 13px; }
-.asset-detail-breadcrumb a { display: inline-flex; align-items: center; gap: 6px; color: var(--accent); }
-.asset-detail-breadcrumb a:hover { text-decoration: underline; }
-.detail-icon { display: grid; flex: none; width: 39px; height: 39px; place-items: center; border-radius: var(--radius-surface); color: var(--accent); background: var(--soft); }
 .asset-detail-content { display: grid; gap: 14px; padding-bottom: 24px; }
 .asset-detail-layout { display: grid; grid-template-columns: minmax(0, 1fr) clamp(220px, 23cqi, 272px); align-items: start; gap: clamp(14px, 1.8cqi, 24px); }
 .asset-detail-main { min-width: 0; container: asset-detail-main / inline-size; }

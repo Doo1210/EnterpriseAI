@@ -1,6 +1,7 @@
 import type { Resource } from '@/stores/platform'
+import type { ModelCategory } from '@/modelConfiguration'
 
-export type ConnectorType = '业务系统' | '业务 API' | '企业消息'
+export type ConnectorType = '业务系统' | '业务 API' | '企业消息' | 'MCP'
 
 interface ConnectorCatalogEntry {
   id: string
@@ -83,9 +84,9 @@ export const assetUsageGuidance: Record<AssetType, string> = {
   MCP: '在助理配置中选择 MCP 服务，使用所需的工具和数据能力。',
   知识: '在助理配置中绑定知识库，用于查找业务资料并在回答时引用。',
   可调用服务: '在助理配置中选择服务，用于执行服务支持的业务操作。',
-  工作台: '可从资产库的「我的」或工作区侧栏打开，并在同一入口继续处理业务。',
-  连接器: '开通后可在「我的」查看接入方式和当前账号可见的连接状态。',
-  能力扩展: '开通后可从资产库侧栏或「能力扩展 → 我的」打开对应目录。',
+  工作台: '可从资源库的「我可用的」或工作区侧栏打开，并在同一入口继续处理业务。',
+  连接器: '开通后可在「我可用的」查看接入方式和当前账号可见的连接状态。',
+  能力扩展: '可从「能力扩展 → 我可用的」打开已开通的扩展。',
 }
 
 export interface DiscoverableAsset {
@@ -94,13 +95,14 @@ export interface DiscoverableAsset {
   type: AssetType
   name: string
   description: string
+  modelCategory?: ModelCategory
 }
 
 export const capabilityExtensionCatalog = [
-  { id: 'knowledge', kind: 'extension', type: '能力扩展', name: '知识引擎', description: '集中浏览和维护可用的知识库，为助理提供可引用的资料。' },
-  { id: 'ontology', kind: 'extension', type: '能力扩展', name: '本体引擎', directoryName: '本体', description: '用实体、属性与关系组织业务知识，统一对象之间的关联。' },
-  { id: 'workflow', kind: 'extension', type: '能力扩展', name: '工作流', directoryName: '工作流', description: '将资料处理、审核和发布组织成可重复的流程。' },
-] as const satisfies readonly (DiscoverableAsset & { directoryName?: string })[]
+  { id: 'knowledge', kind: 'extension', type: '能力扩展', name: '知识引擎', defaultEnabled: true, description: '集中浏览和维护可用的知识库，为助理提供可引用的资料。' },
+  { id: 'ontology', kind: 'extension', type: '能力扩展', name: '本体引擎', defaultEnabled: false, directoryName: '本体', description: '用实体、属性与关系组织业务知识，统一对象之间的关联。' },
+  { id: 'workflow', kind: 'extension', type: '能力扩展', name: '工作流', defaultEnabled: false, directoryName: '工作流', description: '将资料处理、审核和发布组织成可重复的流程。' },
+] as const satisfies readonly (DiscoverableAsset & { defaultEnabled: boolean; directoryName?: string })[]
 
 export const capabilityExtensionDirectories = capabilityExtensionCatalog.filter(item => 'directoryName' in item)
 

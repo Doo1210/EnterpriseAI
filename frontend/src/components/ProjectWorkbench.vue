@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import FilterTabs from '@/components/FilterTabs.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import { recordWorkbenchOperation } from '@/workbenchUsage'
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
@@ -328,7 +329,8 @@ function saveReview() {
             <h2>任务看板</h2>
             <div class="page-toolbar-filters">
               <label class="filter-search"><Search :size="15" aria-hidden="true" /><input v-model="search" type="search" aria-label="搜索项目任务" placeholder="搜索任务或负责人" /></label>
-              <select v-model="priority" class="filter-field" aria-label="筛选优先级"><option value="">全部优先级</option><option v-for="(label, id) in priorityLabels" :key="id" :value="id">{{ label }}</option></select>
+              <FilterTabs v-model="priority" label="筛选优先级"
+                :options="[{ value: '', label: '全部优先级' }, ...Object.entries(priorityLabels).map(([value, label]) => ({ value: value as Priority, label }))]" />
             </div>
           </div>
           <div class="pm-board">
@@ -351,7 +353,8 @@ function saveReview() {
           <div class="pm-board-toolbar page-toolbar">
             <h2>想法池</h2>
             <div class="page-toolbar-filters">
-              <select v-model="ideaFilter" class="filter-field" aria-label="筛选想法状态"><option value="">全部状态</option><option v-for="(label, id) in ideaStatuses" :key="id" :value="id">{{ label }}</option></select>
+              <FilterTabs v-model="ideaFilter" label="筛选想法状态"
+                :options="[{ value: '', label: '全部状态' }, ...Object.entries(ideaStatuses).map(([value, label]) => ({ value: value as IdeaStatus, label }))]" />
             </div>
           </div>
           <div v-if="filteredIdeas.length" class="pm-ideas">

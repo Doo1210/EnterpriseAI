@@ -2,7 +2,7 @@
 import PageHeader from '@/components/PageHeader.vue'
 import { recordWorkbenchOperation } from '@/workbenchUsage'
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
-import { ArrowLeft, ArrowUpRight, Box, Calculator, ChevronDown, ClipboardList, Download, FolderClosed, LayoutDashboard, Paperclip, Plus, Search, Sparkles, Upload, X } from 'lucide-vue-next'
+import { ArrowUpRight, Box, Calculator, ChevronDown, ClipboardList, Download, FolderClosed, LayoutDashboard, Paperclip, Plus, Search, Sparkles, Upload, X } from 'lucide-vue-next'
 import { ElMessage } from 'element-plus'
 import { makeId } from '@/stores/platform'
 import CostModelPreview from '@/components/CostModelPreview.vue'
@@ -311,7 +311,8 @@ ${current.entries.filter(item => item.kind === 'change').map(item => `${item.tit
     </nav>
 
     <div class="cost-shell">
-      <PageHeader :title="pageTitle">
+      <PageHeader :title="project && section !== 'projects' ? project.name : pageTitle" :parent="project && section !== 'projects'
+        ? { label: '项目列表', action: () => navigate('projects') } : undefined">
         <template #actions>
           <template v-if="project && section !== 'projects'">
             <button type="button" class="cost-ai-button" :aria-expanded="assistantOpen" @click="assistantOpen = !assistantOpen">
@@ -327,17 +328,14 @@ ${current.entries.filter(item => item.kind === 'change').map(item => `${item.tit
         </template>
         <div v-if="project && section !== 'projects'" class="page-toolbar page-tab-toolbar">
           <div class="page-toolbar-filters">
-            <div class="cost-crumbs">
-              <button class="cost-home-link" type="button" @click="navigate('projects')"><ArrowLeft :size="14" aria-hidden="true" /> 返回首页</button>
-              <el-dropdown class="cost-project-select" trigger="click" @command="openProject">
-                <button class="cost-project-button" type="button" aria-label="切换项目"><span>{{ project.name }}</span><ChevronDown :size="14" aria-hidden="true" /></button>
-                <template #dropdown>
-                  <el-dropdown-menu>
-                    <el-dropdown-item v-for="item in projects" :key="item.id" :command="item.id">{{ item.name }}</el-dropdown-item>
-                  </el-dropdown-menu>
-                </template>
-              </el-dropdown>
-            </div>
+            <el-dropdown class="cost-project-select" trigger="click" @command="openProject">
+              <button class="cost-project-button" type="button">切换项目<ChevronDown :size="14" aria-hidden="true" /></button>
+              <template #dropdown>
+                <el-dropdown-menu>
+                  <el-dropdown-item v-for="item in projects" :key="item.id" :command="item.id">{{ item.name }}</el-dropdown-item>
+                </el-dropdown-menu>
+              </template>
+            </el-dropdown>
             <button type="button" class="cost-search-button" aria-label="搜索项目资料" @click="openSearch">
               <Search :size="16" aria-hidden="true" /><span>搜索</span><kbd>⌘ K</kbd>
             </button>

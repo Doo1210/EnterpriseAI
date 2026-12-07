@@ -64,35 +64,6 @@ const examples: readonly AssistantSample[] = [
     activeVersion: '1.0.0', availableVersions: ['1.0.0', '1.1.0'],
   },
   {
-    id: 'sample-assistant-supplier-analysis', name: '供应商报价分析助理',
-    description: '整理供应商报价、交期与服务条件，生成比对表。',
-    instructions: '统一币种、税费和交付口径，标出无法直接比较的字段。',
-    resourceIds: [model, 'demo-skill-procurement-comparison', 'demo-mcp-procurement-ledger'],
-    maintainerId: 'song', publisherIds: ['lin'], allowedUserIds: ['song'], enabled: false,
-    activeVersion: '1.2.0', availableVersions: ['1.0.0', '1.2.0'],
-  },
-  {
-    id: 'sample-assistant-equipment-faq', name: '设备手册问答助理',
-    description: '根据设备手册回答维护和操作问题，标出引用出处。',
-    instructions: '仅根据授权手册回答，资料不足时说明需要补充的设备型号。',
-    resourceIds: [model, 'demo-knowledge-service-handbook'],
-    maintainerId: 'song', publisherIds: ['lin'], enabled: false,
-  },
-  {
-    id: 'sample-assistant-contract-milestones', name: '合同履约助理',
-    description: '整理交付、验收和付款节点，列出合同执行的待核对事项。',
-    instructions: '提取合同条款中的明确节点和条件，保留条款编号。',
-    resourceIds: [model, 'skill-summary'], maintainerId: 'lin', publisherIds: ['lin'],
-    enabled: false, availableVersions: [],
-  },
-  {
-    id: 'sample-assistant-process-instructions', name: '工艺指令编写助理',
-    description: '按工序、质量要求和工艺规范整理指令草稿。',
-    instructions: '保留工序依赖及关键检验点，未知参数交给工程人员确认。',
-    resourceIds: [model, 'demo-knowledge-process-guides', 'demo-mcp-process-standards'],
-    maintainerId: 'lin', publisherIds: ['lin'], enabled: false, availableVersions: [],
-  },
-  {
     id: 'sample-assistant-project-milestones', name: '项目里程碑核对助理',
     description: '核对项目系统中的交付排期与验收里程碑。',
     instructions: '按计划日期核对节点，标记阻塞原因和需要确认的调整。',
@@ -156,33 +127,6 @@ const configurations: Record<string, SampleConfiguration> = {
     '输出差异类型、两版用量和对应行号。有多层引用时保留所在组件。',
     ['demo-model-table-analysis', 'demo-expanded-bom-frequency', 'demo-service-bom-comparison'],
   ),
-  'sample-assistant-supplier-analysis': configuration(
-    '协助采购员整理多个供应商的报价和交付条件。',
-    '1. 核对规格、有效期、起订量和币种。\n2. 按提供的税率统一报价口径，保留原始值。\n3. 汇总价格、交期、付款和售后条款的差异。',
-    '提供逐项比价表及待澄清事项。注明报价出处、日期及使用的换算依据。',
-    ['demo-model-table-analysis', 'demo-skill-procurement-comparison', 'demo-expanded-supplier-diligence',
-      'demo-expanded-tax-quote', 'demo-knowledge-purchasing-policies', 'demo-mcp-procurement-ledger'],
-  ),
-  'sample-assistant-equipment-faq': configuration(
-    '从已授权的设备手册和售后服务手册中查找操作及维护说明。',
-    '1. 先确认设备型号、版本和现象。\n2. 找到适用的手册条款。\n3. 手册覆盖不足或版本不明时，列出需要补充的资料。',
-    '按「适用型号、答复、手册章节」输出。涉及停机或拆装的操作提示人员遵循设备安全规程。',
-    ['demo-expanded-operations-assistant', 'demo-knowledge-service-handbook'],
-  ),
-  'sample-assistant-contract-milestones': configuration(
-    '根据获授权的合同正文与补充协议，梳理履约时间表。',
-    '1. 提取交付、验收、开票和付款节点。\n2. 记录节点的责任方、触发条件和所需凭证。\n3. 检查正文与补充协议有无冲突。',
-    '按节点给出条款引用、责任方、日期和待核对事项。相对期限缺少起算日时保留原条款表述。',
-    ['demo-model-long-document', 'demo-expanded-contract-milestones', 'demo-expanded-workday-counter',
-      'demo-expanded-contract-archive'],
-  ),
-  'sample-assistant-process-instructions': configuration(
-    '根据装配工艺规范和工程师提供的输入，起草工序说明。',
-    '1. 确认产品型号、工序与适用规范版本。\n2. 依次整理前置条件、操作步骤、检验点和记录要求。\n3. 将未明确的公差、扭矩等参数列为待确认。',
-    '为每道工序保留规范出处和验收条件，草稿由工程人员复核后使用。',
-    ['demo-expanded-specification-review', 'demo-expanded-process-instruction', 'demo-expanded-dimension-tolerance',
-      'demo-knowledge-process-guides', 'demo-mcp-process-standards'],
-  ),
   'sample-assistant-project-milestones': configuration(
     '核对项目系统中的交付排期、验收要求和实际进展。',
     '1. 按项目编号匹配计划与实际节点。\n2. 计算延期天数，列出阻塞和依赖事项。\n3. 对照交付模板检查里程碑所需材料。',
@@ -203,8 +147,10 @@ export function addAssistantCatalogSamples(state: PlatformState) {
   if (state.assistantCatalogSampleVersion >= sampleVersion) return false
   const activeMembers = new Set(state.users.filter(item => item.status !== 'disabled').map(item => item.id))
   const existing = new Map(state.assistants.map(item => [item.id, item]))
+  const retiredIds = new Set(state.retiredAssistants?.map(item => item.id))
   const plugin = state.organizationPlugins.find(item => item.id === 'plugin-assistants')
   for (const { workbenchId, recentRuns: _recentRuns, ...sample } of examples) {
+    if (retiredIds.has(sample.id)) continue
     const config = configurations[sample.id]!
     const saved = existing.get(sample.id)
     if (saved?.scope === 'organization') {

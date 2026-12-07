@@ -59,7 +59,7 @@ function taskOverviewRoute(id: string) {
 </script>
 
 <template>
-  <section class="page page-surface page-with-control-inset employee-directory" aria-label="AI 员工目录">
+  <section class="page page-surface page-with-control-inset list-page employee-directory" aria-label="AI 员工目录">
     <PageHeader title="AI 员工目录">
       <div class="page-toolbar page-tab-toolbar">
         <div class="page-toolbar-filters directory-filters">
@@ -69,7 +69,7 @@ function taskOverviewRoute(id: string) {
       </div>
     </PageHeader>
 
-    <div v-if="employees.length" class="page-body employee-grid">
+    <div v-if="employees.length" class="page-body employee-grid list-scroll">
       <article v-for="employee in employees" :key="employee.id" class="panel employee-card">
         <div class="employee-identity">
           <span class="employee-avatar" :style="{ '--employee-color': employee.color }" aria-hidden="true">{{ employee.name.slice(0, 1) }}</span>

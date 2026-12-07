@@ -1,6 +1,7 @@
 import { ref, watch } from 'vue'
 import { defineStore } from 'pinia'
 import { assistantCatalogSampleIds, makeAssistantCatalogRunSamples } from './assistantCatalogSample'
+import { organizationUserSamplePrefix } from './organizationUserSample'
 import type { Assistant } from './platform'
 
 export type RunKind = 'assistant' | 'workbench'
@@ -86,7 +87,7 @@ export const useAdminUsageStore = defineStore('admin-usage', () => {
   function seed(members: { id: string; status?: string }[], assistants: Pick<Assistant, 'id' | 'allowedUserIds' | 'resourceIds'>[], workbenches: { id: string }[], modelIds: string[]) {
     if (version.value >= sampleVersion) return
     const base = Date.now()
-    const activeMembers = members.filter(item => item.status !== 'disabled').slice(0, 8)
+    const activeMembers = members.filter(item => item.status !== 'disabled' && !item.id.startsWith(organizationUserSamplePrefix)).slice(0, 8)
     const baselineAssistants = assistants.filter(item => !assistantCatalogSampleIds.has(item.id))
     const baselineModels = modelIds.slice(0, 4)
     const savedIds = new Set(records.value.map(item => item.id))

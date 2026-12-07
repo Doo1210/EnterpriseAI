@@ -90,7 +90,7 @@ const currentPath = computed(() => currentFile.value?.meta ?? currentFile.value?
 .skill-reader-body { display: grid; max-width: 72ch; margin-inline: auto; gap: 18px; padding: clamp(16px, 3.2cqi, 28px); }
 .skill-reader-body h2 { margin: 0; font-size: 22px; overflow-wrap: anywhere; }
 .skill-reader-body h3 { margin: 0 0 6px; font-size: 15px; }
-.skill-reader-body p, .skill-description { margin: 0; color: var(--text-secondary); line-height: 1.65; overflow-wrap: anywhere; }
+.skill-reader-body p, .skill-description { margin: 0; color: var(--text-secondary); line-height: 1.65; overflow-wrap: anywhere; white-space: pre-wrap; }
 .skill-intro { display: grid; align-content: start; gap: 18px; }
 @container asset-detail-main (max-width: 520px) {
   .skill-package { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); height: clamp(320px, calc(100dvh - 150px), 580px); }

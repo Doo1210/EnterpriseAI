@@ -23,7 +23,7 @@ const myExtensions = computed(() => capabilityExtensionCatalog.filter(item => ac
 
 <template>
   <AssetCatalog v-model:search="search" type="能力扩展" :discover="discover" search-label="搜索能力扩展" :count="myExtensions.length">
-    <div v-if="myExtensions.length" class="page-body asset-grid">
+    <div v-if="myExtensions.length" class="page-body asset-grid list-scroll">
       <AssetCard v-for="item in myExtensions" :key="item.id" type="能力扩展" :name="item.name" :description="item.description"
         :icon="capabilityExtensionIcons.get(item.id)" status="可用" :detail="assetDetailLocation(item, route.query)">
         <template #action>

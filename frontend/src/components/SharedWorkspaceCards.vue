@@ -57,10 +57,12 @@ function formatUpdatedAt(value: string) {
         <div class="card-heading">
           <span class="card-icon"><Folder :size="17" aria-hidden="true" /></span>
           <div class="card-title">
-            <span class="card-name" :id="'shared-space-name-' + card.id" :title="card.name">{{ card.name }}</span>
-            <span class="card-permission" :id="'shared-space-permission-' + card.id" title="我的权限">
-              <span class="visually-hidden">我的权限 </span>{{ card.permission }}
-            </span>
+            <div class="card-title-line">
+              <span class="card-name" :id="'shared-space-name-' + card.id" :title="card.name">{{ card.name }}</span>
+              <span class="workspace-permission-badge" :id="'shared-space-permission-' + card.id" title="我的权限">
+                <span class="visually-hidden">我的权限 </span>{{ card.permission }}
+              </span>
+            </div>
             <span class="card-owner" :id="'shared-space-owner-' + card.id" :title="card.ownerName">
               <span class="visually-hidden">所有人 </span>{{ card.ownerName }}
             </span>
@@ -146,20 +148,24 @@ function formatUpdatedAt(value: string) {
 .card-title {
   display: grid;
   flex: 1;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 2px 8px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
   min-width: 0;
   padding-inline-end: calc(var(--card-menu-size) + 3px);
 }
+.card-title-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
 .card-name {
+  min-width: 0;
   overflow-wrap: anywhere;
   font-size: 15px;
   font-weight: 650;
   line-height: 20px;
 }
 .card-owner {
-  grid-column: 1 / -1;
   display: block;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -168,17 +174,7 @@ function formatUpdatedAt(value: string) {
   font-size: 12px;
   line-height: 16px;
 }
-.card-permission {
-  align-self: start;
-  margin-top: 1px;
-  padding: 2px 7px;
-  border-radius: var(--radius-pill);
-  background: var(--surface-hover);
-  color: var(--text-secondary);
-  font-size: 11px;
-  line-height: 14px;
-  white-space: nowrap;
-}
+.card-title-line > .workspace-permission-badge { margin-top: 1px; }
 .card-stats {
   display: flex;
   align-items: center;

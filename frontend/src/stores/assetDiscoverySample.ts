@@ -2,7 +2,7 @@ import { defaultWorkbenchIds, discoveryConnectorExamples, isAssetDiscoverable, t
 import type { AdminConnection } from './organizationAdminData'
 import type { Resource, Workbench, WorkbenchRecord } from './platform'
 
-export const assetDiscoverySampleVersion = 7
+export const assetDiscoverySampleVersion = 8
 
 export const previousSampleModelNames: ReadonlyMap<string, readonly string[]> = new Map([
   ['model-deepseek', ['DeepSeek 工作模型']],
@@ -320,6 +320,22 @@ export function makeAssetDiscoverySamples(previousVersion = 0) {
     description: '组织分配的多模态模型演示配置。', connectionId: modelConnectionId,
     scope: 'organization', ownerId: 'org', allowedUserIds: [...sampleMembers], status: '可用',
   })
+  if (previousVersion < 8) {
+    const modelExamples = [
+      { id: 'demo-model-image-generation', modelCategory: 'generation', name: '图片生成模型（演示）',
+        description: '根据文本提示生成图片。', allowedUserIds: [...sampleMembers] },
+      { id: 'demo-model-speech-recognition', modelCategory: 'voice', name: '语音转写模型（演示）',
+        description: '将会议录音转写为可编辑文本。', allowedUserIds: [...sampleMembers] },
+      { id: 'demo-model-text-embedding', modelCategory: 'embedding', name: '文本向量模型（演示）',
+        description: '将文档和查询转换为向量，用于知识库的语义检索。', allowedUserIds: [] },
+      { id: 'demo-model-request-classifier', modelCategory: 'decision', name: '工单分类模型（演示）',
+        description: '根据工单内容判断类别，为分派提供参考。', allowedUserIds: [] },
+    ] as const
+    resources.push(...modelExamples.map(example => ({
+      ...example, allowedUserIds: [...example.allowedUserIds], type: '模型' as const, scope: 'organization' as const,
+      ownerId: 'org', status: '可用' as const, connectionId: modelConnectionId, discoverable: false,
+    })))
+  }
   const workbenches: Workbench[] = [
     ...(previousVersion < 1 ? workbenchExamples : []),
     ...(previousVersion < 2 ? additionalWorkbenchExamples : []),
@@ -351,7 +367,6 @@ export function makeAssetDiscoverySamples(previousVersion = 0) {
 const pendingRequestExamples = [
   ['zhou', 'resource', 'demo-model-long-document', '汇总客户合同与技术附件，逐项标出需要业务确认的条款。'],
   ['song', 'resource', 'demo-skill-incident-summary', '按产品、工单类型和处理进度整理本周售后问题。'],
-  ['zhou', 'resource', 'demo-tool-file-name-check', '核对待交付文档的命名、版本和目录结构。'],
   ['song', 'resource', 'demo-mcp-process-standards', '查询返修工单涉及的装配标准和当前有效版本。'],
   ['zhou', 'resource', 'demo-knowledge-project-templates', '准备项目阶段验收清单和交付复盘模板。'],
   ['song', 'workbench', 'workbench-eid', '协助定位客户反馈的舱室设备和关联电气布置。'],
@@ -366,7 +381,7 @@ export function makePendingAssetRequests(
     let asset: AssetAccessRequest['asset']
     if (kind === 'resource') {
       const item = resources.find(item => item.id === id)
-      if (!item || item.scope !== 'organization' || item.status !== '可用'
+      if (!item || item.type === '工具' || item.scope !== 'organization' || item.status !== '可用'
         || !isAssetDiscoverable(item) || item.allowedUserIds.includes(memberId)
         || (item.connectionId && !connections.some(connection => connection.id === item.connectionId && connection.status === '正常'))) return []
       asset = { id, kind, type: item.type, name: item.name }

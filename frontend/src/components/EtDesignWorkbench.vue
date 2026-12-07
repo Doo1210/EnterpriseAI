@@ -11,7 +11,7 @@ import { useEtDrawingReviewStore } from '@/stores/etDrawingReview'
 import { etWorkspaceId } from '@/stores/sharedWorkspaces'
 import { etReviewId, etReviewTitle, useScenarioTaskStore } from '@/stores/scenarioTasks'
 import { useWorkbenchAssistant } from '@/workbenchAssistant'
-import { workspaceName } from '@/workspaceDirectory'
+import { personalFilesName, workspaceName } from '@/workspaceDirectory'
 import WorkbenchAssistantSelect from '@/components/WorkbenchAssistantSelect.vue'
 import ConversationFileTree from './ConversationFileTree.vue'
 import EtDrawingCanvas from './EtDrawingCanvas.vue'
@@ -541,11 +541,11 @@ async function askDrawing(text = question.value) {
       append-to-body
       destroy-on-close
     >
-      <p class="workspace-picker-hint">从「我的文件」打开 ASCII DXF 图纸。</p>
+      <p class="workspace-picker-hint">从「{{ personalFilesName }}」打开 ASCII DXF 图纸。</p>
       <ConversationFileTree
         class="workspace-picker-files"
         :file-filter="file => isDxf(file.name)"
-        empty-text="我的文件暂无 DXF 图纸。可先上传到「我的文件」，或在工作台直接上传本地文件。"
+        :empty-text="`${personalFilesName}暂无 DXF 图纸。可先上传到「${personalFilesName}」，或在工作台直接上传本地文件。`"
         hide-heading
         @open-file="openWorkspaceFile"
       />

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { EtReviewFinding } from './etReviewDrawing'
 
-defineProps<{ findings: EtReviewFinding[] }>()
+defineProps<{ findings: EtReviewFinding[]; locateLabel?: string }>()
 const emit = defineEmits<{ locate: [indices: number[]] }>()
 </script>
 
@@ -10,7 +10,8 @@ const emit = defineEmits<{ locate: [indices: number[]] }>()
     <li v-for="finding in findings" :key="finding.layer">
       <div class="finding-heading">
         <strong>{{ finding.layer }}</strong>
-        <button type="button" :aria-label="`定位已确认依据：${finding.layer}`" @click="emit('locate', finding.entityIndices)">定位依据</button>
+        <button type="button" :aria-label="locateLabel ? `${locateLabel} ${finding.layer}` : `定位已确认依据：${finding.layer}`"
+          @click="emit('locate', finding.entityIndices)">{{ locateLabel ?? '定位依据' }}</button>
       </div>
       <small>{{ finding.evidence }}</small>
       <p>{{ finding.conclusion }}</p>

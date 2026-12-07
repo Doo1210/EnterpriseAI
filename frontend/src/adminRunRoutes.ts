@@ -8,6 +8,15 @@ export const adminRunMenus = {
 
 export const runKinds = ['assistant', 'workbench'] as const
 
+const adminRunRoutes = new Set<string>([
+  'admin-overview', 'admin-activity', 'admin-usage', 'admin-scenario-runs',
+  adminRunMenus.assistant.route, adminRunMenus.workbench.route,
+])
+
+export function isAdminRunRoute(name: string) {
+  return adminRunRoutes.has(name)
+}
+
 export function adminRunLocation(kind: RunKind, query: LocationQueryRaw = {}) {
   return { name: adminRunMenus[kind].route, query }
 }

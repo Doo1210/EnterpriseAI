@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { adminDetailLocation } from '@/adminDetailDialog'
 import { computed, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElTree } from 'element-plus'
@@ -40,7 +41,7 @@ const leaderOptions = computed(() => organization.visibleMembers.filter(member =
   member.departmentId === editingId.value && member.status !== 'disabled'))
 
 function membersLink(id: string, memberId = '') {
-  return { name: 'admin-members', params: { id: memberId }, query: { department: id } }
+  return adminDetailLocation('admin-members', memberId, { department: id })
 }
 
 function selectDepartment(item: OrganizationDepartment) {

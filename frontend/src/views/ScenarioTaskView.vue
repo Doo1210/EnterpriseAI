@@ -2,7 +2,7 @@
 import PageHeader from '@/components/PageHeader.vue'
 import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { ArrowLeft, ArrowUpRight, CheckCircle2, FileText } from 'lucide-vue-next'
+import { ArrowUpRight, CheckCircle2, FileText } from 'lucide-vue-next'
 import { ElMessage } from 'element-plus'
 import { employeeRunsLocation, taskOverviewLocation } from '@/employeeTaskRoutes'
 import {
@@ -73,10 +73,8 @@ function retry() {
 
 <template>
   <section class="page page-surface page-with-control-inset scenario-task-page" :aria-label="task?.title ?? '任务详情'">
-    <PageHeader :title="task?.title ?? '任务详情'">
-      <template #back>
-        <RouterLink :to="listLink" class="scenario-link"><ArrowLeft :size="15" aria-hidden="true" />{{ listLabel }}</RouterLink>
-      </template>
+    <PageHeader :title="task?.title ?? '任务详情'"
+      :parent="{ label: listLabel, to: listLink }">
       <template v-if="threadLink || objectLink" #actions>
         <RouterLink v-if="threadLink" :to="threadLink" class="el-button">查看原沟通</RouterLink>
         <RouterLink v-if="objectLink" :to="objectLink" class="el-button">打开业务记录 <ArrowUpRight :size="15" aria-hidden="true" /></RouterLink>

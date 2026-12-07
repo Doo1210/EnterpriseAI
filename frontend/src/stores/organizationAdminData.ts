@@ -1,6 +1,7 @@
+import type { ResourceGovernanceFields } from '@/resourceGovernance'
 import { AO_WORKBENCH_ID, CODING_WORKBENCH_ID, EID_WORKBENCH_ID } from './workbenchScenarios'
 
-export interface OrganizationCapabilityFields {
+export interface OrganizationCapabilityFields extends ResourceGovernanceFields {
   discoverable?: boolean
   maintainerId?: string
   publisherIds?: string[]
@@ -46,7 +47,8 @@ export function activeConfiguration<T extends ConfigurableCapability & { id: str
   return snapshot ? { ...item, ...snapshot } : item
 }
 
-export interface AdminConnection {
+export interface AdminConnection extends ResourceGovernanceFields {
+  discoverable?: boolean
   id: string
   name: string
   type: '模型' | 'MCP' | '业务 API' | '业务系统' | '企业消息'
@@ -89,6 +91,18 @@ export interface OrganizationDepartment {
   leaderId?: string
 }
 
+export function buildDepartmentTree(departments: OrganizationDepartment[]) {
+  type Node = OrganizationDepartment & { children: Node[] }
+  const nodes = new Map<string, Node>(departments.map(department => [department.id, { ...department, children: [] }]))
+  const roots: Node[] = []
+  for (const node of nodes.values()) {
+    const parent = node.parentId ? nodes.get(node.parentId) : undefined
+    if (parent) parent.children.push(node)
+    else roots.push(node)
+  }
+  return roots
+}
+
 export const organizationRoleLabels = {
   admin: '系统管理员',
   'department-admin': '组织管理员',
@@ -106,8 +120,17 @@ export interface AdminChange {
   before: string
   after: string
   targetId?: string
-  targetType?: 'member' | 'role' | 'capability' | 'connection' | 'plugin' | 'department'
+  targetType?: 'member' | 'role' | 'capability' | 'connection' | 'plugin' | 'department' | 'group'
   relatedIds?: string[]
+}
+
+export interface OrganizationGroup {
+  id: string
+  name: string
+  description: string
+  enabled: boolean
+  memberIds: string[]
+  capabilityIds: string[]
 }
 
 const defaultConnections: Record<string, string> = {

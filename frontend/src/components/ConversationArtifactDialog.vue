@@ -3,10 +3,10 @@ import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { usePlatformStore, type Message } from '@/stores/platform'
-import { fileCenterName, workspaceFolderPath, type ResolvedWorkspaceDirectory } from '@/workspaceDirectory'
+import { workspaceFolderPath, workspaceName, type ResolvedWorkspaceDirectory } from '@/workspaceDirectory'
 import ConversationMarkdown from './ConversationMarkdown.vue'
 
-const props = defineProps<{ conversationId: string; message?: Message; directory?: ResolvedWorkspaceDirectory }>()
+const props = defineProps<{ conversationId: string; message?: Message; directory?: ResolvedWorkspaceDirectory; canSave: boolean }>()
 const open = defineModel<boolean>({ required: true })
 const platform = usePlatformStore()
 const router = useRouter()
@@ -42,7 +42,7 @@ watch([open, () => props.message, () => platform.currentUser.id], ([visible, mes
 })
 
 function save() {
-  if (!props.directory?.canWrite || !props.message || !name.value.trim() || !content.value.trim()) return
+  if (!props.canSave || !props.message || !name.value.trim() || !content.value.trim()) return
   const id = platform.saveMessageFile(props.conversationId, props.message.id, {
     name: name.value.trim(),
     content: content.value,
@@ -76,30 +76,30 @@ function openWorkspace() {
         </ul>
       </div>
       <el-form-item label="文件名" :error="error">
-        <el-input v-model="name" aria-label="产物文件名" maxlength="120" :readonly="!directory?.canWrite" @input="error = ''" />
+        <el-input v-model="name" aria-label="产物文件名" maxlength="120" :readonly="!canSave" @input="error = ''" />
       </el-form-item>
       <div class="artifact-editor">
-        <div v-if="directory?.canWrite" class="editor-switch" role="group" aria-label="文档模式">
+        <div v-if="canSave" class="editor-switch" role="group" aria-label="文档模式">
           <button type="button" :aria-pressed="preview" @click="preview = true">预览</button>
           <button type="button" :aria-pressed="!preview" @click="preview = false">编辑</button>
         </div>
-        <ConversationMarkdown v-if="preview || !directory?.canWrite" class="artifact-preview" aria-label="文档预览" :text="content" />
+        <ConversationMarkdown v-if="preview || !canSave" class="artifact-preview" aria-label="文档预览" :text="content" />
         <el-input v-else v-model="content" type="textarea" resize="vertical" :rows="10" maxlength="240000"
           aria-label="文档内容" @input="error = ''" />
       </div>
-      <el-form-item v-if="directory?.canWrite" label="保存位置">
+      <el-form-item v-if="canSave && directory" label="保存位置">
         <el-select v-model="folderId" aria-label="保存位置" placeholder="选择保存目录" :empty-values="[null, undefined]" @change="error = ''">
           <el-option :label="directory.label" :title="directory.path" :value="directory.folderId ?? ''" />
           <el-option v-for="folder in folders" :key="folder.id" :value="folder.id" :label="folder.name" :title="folder.path" />
         </el-select>
       </el-form-item>
-      <p v-else class="muted">{{ directory ? '当前工作目录仅可查看。' : '当前工作目录不可用。' }}</p>
+      <p v-else class="muted">{{ directory ? '当前会话或工作目录仅可查看。' : '当前工作目录不可用。' }}</p>
     </el-form>
     <template #footer>
       <div class="artifact-actions">
-        <el-button v-if="saved" text type="primary" @click="openWorkspace">在{{ fileCenterName }}查看</el-button>
+        <el-button v-if="saved" text type="primary" @click="openWorkspace">在{{ workspaceName }}查看</el-button>
         <el-button @click="open = false">关闭</el-button>
-        <el-button v-if="directory?.canWrite" type="primary" :disabled="!name.trim() || !content.trim()" @click="save">{{ saved ? '保存修改' : '保存文件' }}</el-button>
+        <el-button v-if="canSave" type="primary" :disabled="!name.trim() || !content.trim()" @click="save">{{ saved ? '保存修改' : '保存文件' }}</el-button>
       </div>
     </template>
   </el-dialog>

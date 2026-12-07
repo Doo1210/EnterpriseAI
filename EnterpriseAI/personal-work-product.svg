@@ -68,6 +68,6 @@
 
     <rect x="648" y="522" width="556" height="72" rx="10" fill="#294861"/>
     <text x="668" y="550" class="module-title">文件中心</text>
-    <text x="668" y="578" class="module-summary">在「我的文件」和「共享空间」按权限引用资料、保存产物</text>
+    <text x="668" y="578" class="module-summary">在「我的云盘」和「共享空间」按权限引用资料、保存产物</text>
   </g>
 </svg>

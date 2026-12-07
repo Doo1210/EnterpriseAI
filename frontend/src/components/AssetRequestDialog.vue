@@ -20,7 +20,7 @@ function submit() {
   }
   open.value = false
   ElMessage.success(asset.kind === 'workbench'
-    ? '申请已提交，可在「我的」和工作区查看审核状态。'
+    ? '申请已提交，可在「我可用的」和工作区查看审核状态。'
     : '申请已提交，等待管理员审核。')
 }
 </script>

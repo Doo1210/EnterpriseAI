@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import FilterTabs from '@/components/FilterTabs.vue'
 import { computed } from 'vue'
 import { useRoute, useRouter, type RouteLocationRaw } from 'vue-router'
 import { ElDrawer } from 'element-plus'
@@ -204,22 +205,18 @@ function personName(userId?: string) {
         </nav>
         <el-input :model-value="activeFilters.q" :prefix-icon="Search" placeholder="搜索任务、员工或编号"
           aria-label="搜索运行任务" clearable @update:model-value="updateFilter('q', $event)" />
-        <el-select :model-value="activeFilters.employee" popper-class="filter-options" placeholder="全部员工" aria-label="筛选 AI 员工"
-          clearable @update:model-value="updateFilter('employee', $event)">
-          <el-option v-for="employee in employees" :key="employee.id" :label="employee.name" :value="employee.id" />
-        </el-select>
-        <el-select :model-value="activeFilters.origin" popper-class="filter-options" placeholder="全部来源" aria-label="筛选任务来源"
-          clearable @update:model-value="updateFilter('origin', $event)">
-          <el-option v-for="origin in origins" :key="origin" :label="origin" :value="origin" />
-        </el-select>
-        <el-select :model-value="activeFilters.status" popper-class="filter-options" placeholder="全部状态" aria-label="筛选任务状态"
-          clearable @update:model-value="updateFilter('status', $event)">
-          <el-option v-for="status in statusOptions" :key="status" :label="statusLabels[status]" :value="status" />
-        </el-select>
-        <el-select :model-value="activeFilters.period" popper-class="filter-options" placeholder="全部时间" aria-label="筛选更新时间"
-          clearable @update:model-value="updateFilter('period', $event)">
-          <el-option v-for="(period, id) in periods" :key="id" :label="period.label" :value="id" />
-        </el-select>
+        <FilterTabs :model-value="activeFilters.employee ?? ''" label="筛选 AI 员工"
+          :options="[{ value: '', label: '全部员工' }, ...employees.map(item => ({ value: item.id, label: item.name }))]"
+          @update:model-value="updateFilter('employee', $event)" />
+        <FilterTabs :model-value="activeFilters.origin ?? ''" label="筛选任务来源"
+          :options="[{ value: '', label: '全部来源' }, ...origins.map(value => ({ value, label: value }))]"
+          @update:model-value="updateFilter('origin', $event)" />
+        <FilterTabs :model-value="activeFilters.status ?? ''" label="筛选任务状态"
+          :options="[{ value: '', label: '全部状态' }, ...statusOptions.map(value => ({ value, label: statusLabels[value] }))]"
+          @update:model-value="updateFilter('status', $event)" />
+        <FilterTabs :model-value="activeFilters.period ?? ''" label="筛选更新时间"
+          :options="[{ value: '', label: '全部时间' }, ...Object.entries(periods).map(([value, period]) => ({ value, label: period.label }))]"
+          @update:model-value="updateFilter('period', $event)" />
       </div>
       <div class="page-toolbar-controls">
         <span class="run-count muted" aria-live="polite">{{ visibleRuns.length }} 项任务</span>
@@ -320,7 +317,6 @@ function personName(userId?: string) {
 .run-count { font-size: 12px; white-space: nowrap; }
 .run-filters { flex: 1 1 300px; }
 .run-filters .el-input { width: 190px; min-width: 0; max-width: 100%; }
-.run-filters .el-select { width: 104px; min-width: 0; max-width: 100%; }
 .run-list, .run-history { margin: 0; padding: 0; list-style: none; }
 .run-columns {
   display: grid; grid-template-columns: minmax(130px, 1.45fr) minmax(76px, .75fr) 65px 70px minmax(105px, 1fr) 15px;
@@ -375,6 +371,5 @@ function personName(userId?: string) {
 @container (max-width: 440px) {
   .run-filters { flex-basis: 100%; }
   .run-filters .el-input { flex: 1 1 110px; }
-  .run-filters .el-select { flex-basis: calc(50% - 4px); width: 0; max-width: none; }
 }
 </style>

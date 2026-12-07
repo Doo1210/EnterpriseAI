@@ -1,9 +1,11 @@
 <script setup lang="ts">
+import FilterTabs from '@/components/FilterTabs.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElDrawer, ElPagination } from 'element-plus'
-import { ArrowLeft, Search } from 'lucide-vue-next'
+import { Search } from 'lucide-vue-next'
+import DetailBreadcrumbs from '@/components/DetailBreadcrumbs.vue'
 import { adminRunKind, adminRunMenus } from '@/adminRunRoutes'
 import { useAdminRuntimeStore } from '@/stores/adminRuntime'
 import { useOrganizationAdminStore } from '@/stores/organizationAdmin'
@@ -70,7 +72,10 @@ const currentConnections = computed(() => {
 })
 const source = computed(() => /^\/admin\/(usage|overview)(?:\?|$)/.test(value('returnTo')) ? value('returnTo') : '')
 const returnTo = computed(() => source.value || '/admin/overview')
-const returnLabel = computed(() => returnTo.value.startsWith('/admin/usage') ? '返回用量与费用' : '返回运行总览')
+const runParent = computed(() => ({
+  label: returnTo.value.startsWith('/admin/usage') ? '用量与费用' : '运行总览',
+  to: returnTo.value,
+}))
 const detailReturn = computed(() => route.fullPath)
 const open = computed({ get: () => !!value('record'), set: visible => { if (!visible) update('record', '') } })
 const selectedState = computed(() => selected.value ? meteringState(selected.value) : undefined)
@@ -106,51 +111,48 @@ const usageLink = computed(() => {
 </script>
 
 <template>
-  <section class="page page-surface page-with-control-inset" :aria-label="title">
-    <PageHeader :title="title">
-      <template #back>
-        <RouterLink class="run-back" :to="returnTo"><ArrowLeft :size="15" aria-hidden="true" />{{ returnLabel }}</RouterLink>
-      </template>
+  <section class="page page-surface page-with-control-inset list-page" :aria-label="title">
+    <PageHeader :title="title" :parent="runParent">
       <div class="page-tab-toolbar admin-filter-grid">
         <el-input :model-value="value('q')" :prefix-icon="Search" placeholder="搜索编号、成员或操作" aria-label="搜索运行记录" clearable @update:model-value="update('q', $event)" />
-        <el-select :model-value="period" aria-label="运行时间" @update:model-value="update('period', $event)">
-          <el-option v-for="item in usagePeriods" :key="item.value" :label="item.label" :value="item.value" />
-        </el-select>
-        <el-select :model-value="value('target')" :placeholder="'全部' + targetLabel" :aria-label="targetLabel + '筛选'" filterable clearable @update:model-value="update('target', $event ?? '')">
-          <el-option v-for="item in targets" :key="item.id" :label="item.name" :value="item.id" />
-        </el-select>
-        <el-select v-if="workbench" :model-value="value('operation')" placeholder="全部操作类型" aria-label="操作类型" clearable @update:model-value="update('operation', $event ?? '')">
-          <el-option label="工作台访问" value="access" /><el-option label="关键操作" value="operation" />
-        </el-select>
-        <el-select :model-value="value('status')" placeholder="全部执行状态" aria-label="执行状态" clearable @update:model-value="update('status', $event ?? '')">
-          <el-option v-for="item in statuses" :key="item" :label="item" :value="item" />
-        </el-select>
+        <FilterTabs :model-value="period" label="运行时间"
+          :options="usagePeriods"
+          @update:model-value="update('period', $event)" />
+        <FilterTabs :model-value="value('target')" :label="targetLabel + '筛选'"
+          :options="[{ value: '', label: '全部' + targetLabel }, ...targets.map(item => ({ value: item.id, label: item.name }))]"
+          @update:model-value="update('target', $event)" />
+        <FilterTabs v-if="workbench" :model-value="value('operation')" label="操作类型"
+          :options="[{ value: '', label: '全部操作类型' }, { value: 'access', label: '工作台访问' }, { value: 'operation', label: '关键操作' }]"
+          @update:model-value="update('operation', $event)" />
+        <FilterTabs :model-value="value('status')" label="执行状态"
+          :options="[{ value: '', label: '全部执行状态' }, ...statuses.map(value => ({ value, label: value }))]"
+          @update:model-value="update('status', $event)" />
         <el-button :aria-expanded="advancedOpen" @click="advancedOpen = !advancedOpen">{{ advancedOpen ? '收起筛选' : '更多筛选' }}</el-button>
         <el-button @click="clearFilters">重置筛选</el-button>
         <div v-show="advancedOpen" class="admin-filter-advanced">
-          <el-select :model-value="value('department')" placeholder="全部部门" aria-label="运行部门" clearable @update:model-value="update('department', $event ?? '')">
-            <el-option v-for="item in admin.departments" :key="item.id" :label="item.name" :value="item.id" />
-          </el-select>
-          <el-select :model-value="value('member')" placeholder="全部发起成员" aria-label="发起成员筛选" filterable clearable @update:model-value="update('member', $event ?? '')">
-            <el-option v-for="item in platform.users" :key="item.id" :label="item.name" :value="item.id" />
-          </el-select>
-          <el-select :model-value="value('model')" placeholder="全部模型" aria-label="运行模型" clearable @update:model-value="update('model', $event ?? '')">
-            <el-option v-for="item in models" :key="item.id" :label="item.name" :value="item.id" />
-          </el-select>
-          <el-select :model-value="selectedMetering" placeholder="全部计量状态" aria-label="计量状态" clearable @update:model-value="update('metering', $event ?? '')">
-            <el-option v-for="item in meteringOptions" :key="item.id" :label="item.label" :value="item.id" />
-          </el-select>
+          <FilterTabs :model-value="value('department')" label="运行部门"
+            :options="[{ value: '', label: '全部部门' }, ...admin.departments.map(item => ({ value: item.id, label: item.name }))]"
+            @update:model-value="update('department', $event)" />
+          <FilterTabs :model-value="value('member')" label="发起成员筛选"
+            :options="[{ value: '', label: '全部发起成员' }, ...platform.users.map(item => ({ value: item.id, label: item.name }))]"
+            @update:model-value="update('member', $event)" />
+          <FilterTabs :model-value="value('model')" label="运行模型"
+            :options="[{ value: '', label: '全部模型' }, ...models.map(item => ({ value: item.id, label: item.name }))]"
+            @update:model-value="update('model', $event)" />
+          <FilterTabs :model-value="selectedMetering" label="计量状态"
+            :options="[{ value: '', label: '全部计量状态' }, ...meteringOptions.map(item => ({ value: item.id, label: item.label }))]"
+            @update:model-value="update('metering', $event)" />
         </div>
       </div>
     </PageHeader>
 
-    <div class="page-body">
+    <div class="page-body list-column">
       <div class="admin-result-summary" aria-live="polite">
         <span>共 {{ totals.count }} 条{{ workbench ? '活动' : '请求' }}</span>
         <template v-if="workbench"><span>访问 {{ totals.accesses }} 次</span><span>关键操作 {{ totals.operations }} 次</span></template>
         <span>{{ totals.members }} 位发起成员</span><span>失败 {{ totals.failed }} 次</span>
       </div>
-      <div v-if="rows.length" class="admin-table-wrap">
+      <div v-if="rows.length" class="admin-table-wrap list-scroll">
         <table class="admin-data-table run-table" :aria-label="title + '列表'">
           <thead><tr><th scope="col">{{ workbench ? '操作时间' : '请求时间' }}</th><th scope="col">{{ targetLabel }}</th><th v-if="workbench" scope="col">操作</th><th scope="col">发起成员</th><th v-if="!workbench" scope="col">模型</th><th scope="col">执行结果</th></tr></thead>
           <tbody>
@@ -170,8 +172,11 @@ const usageLink = computed(() => {
     </div>
 
     <ElDrawer v-model="open" :title="title + '详情'" size="min(600px, 100vw)" append-to-body destroy-on-close>
+      <template #header="{ titleId }">
+        <DetailBreadcrumbs :parent="{ label: title, action: () => { open = false } }"
+          :title="selected ? runtime.capabilityName(selected.targetId) : '记录详情'" :title-id="titleId" heading="h2" />
+      </template>
       <template v-if="selected">
-        <h2 class="run-detail-title">{{ runtime.capabilityName(selected.targetId) }}</h2>
         <dl class="admin-facts">
           <div><dt>记录编号</dt><dd>{{ selected.id }}</dd></div>
           <div><dt>{{ workbench ? '操作时间' : '请求时间' }}</dt><dd>{{ formatter.format(selected.at) }}</dd></div>
@@ -185,7 +190,7 @@ const usageLink = computed(() => {
         <dl class="admin-facts">
           <div><dt>计量状态</dt><dd>{{ selectedState && meteringLabels[selectedState] }}</dd></div>
           <div v-if="selected.modelId"><dt>{{ selectedMeasured ? '调用模型' : '记录关联模型' }}</dt><dd>
-            <RouterLink v-if="selectedModel" class="run-link" :to="{ ...adminCapabilityLink(selectedModel), query: { returnTo: detailReturn } }">{{ selectedModel.name }}</RouterLink>
+            <RouterLink v-if="selectedModel && admin.canViewCapabilities" class="run-link" :to="{ ...adminCapabilityLink(selectedModel), query: { returnTo: detailReturn } }">{{ selectedModel.name }}</RouterLink>
             <span v-else>{{ runtime.capabilityName(selected.modelId) }}</span>
           </dd></div>
           <template v-if="selectedMeasured">
@@ -211,8 +216,8 @@ const usageLink = computed(() => {
           </div>
         </dl>
         <div class="admin-actions">
-          <RouterLink class="el-button run-source-link" :to="returnTo"><ArrowLeft :size="15" aria-hidden="true" />{{ returnLabel }}</RouterLink>
-          <RouterLink v-if="capability" class="el-button" :to="{ ...adminCapabilityLink(capability), query: { tab: 'dependencies', returnTo: detailReturn } }">查看{{ targetLabel }}详情</RouterLink>
+          <RouterLink class="el-button" :to="runParent.to">查看{{ runParent.label }}</RouterLink>
+          <RouterLink v-if="capability && admin.canViewCapabilities" class="el-button" :to="{ ...adminCapabilityLink(capability), query: { tab: 'dependencies', returnTo: detailReturn } }">查看{{ targetLabel }}详情</RouterLink>
           <RouterLink v-if="usageLink" class="el-button" :to="usageLink">查看对应范围用量</RouterLink>
         </div>
       </template>
@@ -223,8 +228,6 @@ const usageLink = computed(() => {
 
 <style scoped>
 .run-table { min-width: 660px; }
-.run-link, .run-back { color: var(--accent); }
-.run-link:hover, .run-back:hover { text-decoration: underline; }
-.run-back { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; }
-.run-detail-title { margin: 8px 0 12px; font-size: 20px; overflow-wrap: anywhere; }
+.run-link { color: var(--accent); }
+.run-link:hover { text-decoration: underline; }
 </style>

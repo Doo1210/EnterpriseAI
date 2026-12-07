@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import FilterTabs from '@/components/FilterTabs.vue'
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { ArrowDownLeft, ArrowUp, AtSign, BookOpen, Check, ChevronRight, Copy, FileText, History, MessageCircle, Plus, RefreshCw, Search, Sparkles } from 'lucide-vue-next'
 import { ElMessage } from 'element-plus'
@@ -239,7 +240,8 @@ async function copyAnswer(id: string, text: string, checks: string[]) {
           <div class="ao-chat-compose-actions">
             <label class="ao-chat-select"><Sparkles :size="14" aria-hidden="true" /><select v-model="mode" aria-label="问答模式"><option v-for="(label, id) in aoKnowledgeModes" :key="id" :value="id">{{ label }}</option></select></label>
             <button class="ao-icon ao-chat-context" type="button" aria-label="带入当前 AO" :aria-pressed="withAo" :title="withAo ? '移除当前 AO' : '带入当前 AO'" @click="withAo = !withAo"><AtSign :size="17" aria-hidden="true" /></button>
-            <label class="ao-chat-select"><BookOpen :size="14" aria-hidden="true" /><select v-model="scope" aria-label="知识库范围"><option value="">全部资料</option><option v-for="kind in sourceKinds" :key="kind" :value="kind">{{ kind }}</option></select></label>
+            <FilterTabs v-model="scope" label="知识库范围"
+              :options="[{ value: '', label: '全部资料' }, ...sourceKinds.map(value => ({ value, label: value }))]" />
             <ComposerModelSelect v-model="composerModelId" :assistant="assistant" />
             <button class="ao-chat-send" type="submit" :disabled="!question.trim()" aria-label="发送" title="发送"><ArrowUp :size="18" aria-hidden="true" /></button>
           </div>

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { ElMessage } from 'element-plus'
+import FilterTabs from '@/components/FilterTabs.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import { assetRequestStatus, type AssetAccessRequest } from '@/assetAccess'
 import { useAssetAccessStore } from '@/stores/assetAccess'
@@ -8,8 +9,8 @@ import { usePlatformStore } from '@/stores/platform'
 
 const access = useAssetAccessStore()
 const platform = usePlatformStore()
-const tabs = [{ id: 'pending', title: '待审核' }, { id: 'reviewed', title: '已处理' }] as const
-const tab = ref<(typeof tabs)[number]['id']>('pending')
+const tabs = [{ value: 'pending', label: '待审核' }, { value: 'reviewed', label: '已处理' }] as const
+const tab = ref<(typeof tabs)[number]['value']>('pending')
 const entries = computed(() => access.reviewQueue.filter(item => (item.status === 'pending') === (tab.value === 'pending')))
 const people = computed(() => new Map(platform.users.map(user => [user.id, user])))
 const formatter = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Asia/Shanghai' })
@@ -37,14 +38,14 @@ function submit() {
 </script>
 
 <template>
-  <section class="page-surface page-with-control-inset" aria-label="资产申请">
+  <section class="page-surface page-with-control-inset list-page" aria-label="资产申请">
     <PageHeader title="资产申请">
-      <nav class="page-tabs" aria-label="申请状态">
-        <button v-for="item in tabs" :key="item.id" class="page-tab" type="button" :aria-pressed="tab === item.id" @click="tab = item.id">{{ item.title }}</button>
-      </nav>
+      <div class="page-toolbar page-tab-toolbar admin-list-toolbar">
+        <FilterTabs v-model="tab" label="申请状态" :options="tabs" />
+      </div>
     </PageHeader>
 
-    <div v-if="entries.length" class="page-body request-list">
+    <div v-if="entries.length" class="page-body request-list list-scroll">
       <article v-for="request in entries" :key="request.id" class="panel request-card">
         <div class="request-heading">
           <div>
@@ -61,8 +62,9 @@ function submit() {
           <template v-if="request.note"><dt>审核说明</dt><dd>{{ request.note }}</dd></template>
         </dl>
         <div v-if="request.status === 'pending'" class="request-actions">
+          <span v-if="request.asset.type === '工具'" class="muted">工具使用权统一在「资源 → 工具」分配。</span>
           <el-button :aria-label="`拒绝 ${request.asset.name}`" @click="start(request, 'rejected')">拒绝</el-button>
-          <el-button type="primary" :aria-label="`通过 ${request.asset.name}`" @click="start(request, 'approved')">通过</el-button>
+          <el-button v-if="request.asset.type !== '工具'" type="primary" :aria-label="`通过 ${request.asset.name}`" @click="start(request, 'approved')">通过</el-button>
         </div>
       </article>
     </div>
@@ -93,6 +95,7 @@ function submit() {
 .request-details { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 12px; margin: 12px 0 0; font-size: 13px; }
 .request-details dt { color: var(--muted); }
 .request-details dd { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
-.request-actions { display: flex; justify-content: flex-end; border-top: 1px solid var(--line); margin-top: 12px; padding-top: 10px; }
+.request-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; border-top: 1px solid var(--line); margin-top: 12px; padding-top: 10px; }
+.request-actions .el-button { margin: 0; }
 .request-summary { margin-bottom: 12px; }
 </style>

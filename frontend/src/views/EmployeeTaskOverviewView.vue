@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import FilterTabs from '@/components/FilterTabs.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import { computed, reactive, watch } from 'vue'
 import { useRoute, useRouter, type LocationQuery, type RouteLocationRaw } from 'vue-router'
@@ -174,7 +175,7 @@ const dateFormat = new Intl.DateTimeFormat('zh-CN', { month: 'short', day: 'nume
 </script>
 
 <template>
-  <section class="page page-surface page-with-control-inset task-overview" aria-label="任务总览">
+  <section class="page page-surface page-with-control-inset list-page task-overview" aria-label="任务总览">
     <PageHeader title="任务总览">
       <EmployeeTaskViewTabs />
       <div class="page-toolbar page-tab-toolbar">
@@ -183,18 +184,15 @@ const dateFormat = new Intl.DateTimeFormat('zh-CN', { month: 'short', day: 'nume
             <Search :size="16" aria-hidden="true" />
             <input :value="filters.q" type="search" aria-label="搜索任务" placeholder="搜索任务名称、专家姓名或岗位" @input="updateFilter('q', ($event.target as HTMLInputElement).value)" />
           </label>
-          <select class="filter-field" :value="filters.source" aria-label="任务来源" @change="updateFilter('source', ($event.target as HTMLSelectElement).value)">
-            <option value="">全部来源</option>
-            <option v-for="(label, source) in sourceLabels" :key="source" :value="source">{{ label }}</option>
-          </select>
-          <select class="filter-field" :value="filters.status" aria-label="任务状态" @change="updateFilter('status', ($event.target as HTMLSelectElement).value)">
-            <option value="">全部状态</option>
-            <option v-for="(label, status) in statusLabels" :key="status" :value="status">{{ label }}</option>
-          </select>
-          <select class="filter-field" :value="filters.period" aria-label="更新时间" @change="updateFilter('period', ($event.target as HTMLSelectElement).value)">
-            <option value="">全部时间</option>
-            <option v-for="(period, id) in periodOptions" :key="id" :value="id">{{ period.label }}</option>
-          </select>
+          <FilterTabs :model-value="filters.source" label="任务来源"
+            :options="[{ value: '', label: '全部来源' }, ...Object.entries(sourceLabels).map(([value, label]) => ({ value, label }))]"
+            @update:model-value="updateFilter('source', $event)" />
+          <FilterTabs :model-value="filters.status" label="任务状态"
+            :options="[{ value: '', label: '全部状态' }, ...Object.entries(statusLabels).map(([value, label]) => ({ value, label }))]"
+            @update:model-value="updateFilter('status', $event)" />
+          <FilterTabs :model-value="filters.period" label="更新时间"
+            :options="[{ value: '', label: '全部时间' }, ...Object.entries(periodOptions).map(([value, period]) => ({ value, label: period.label }))]"
+            @update:model-value="updateFilter('period', $event)" />
         </div>
         <div v-if="hasTaskFilters" class="page-toolbar-controls">
           <button class="reset-filters" type="button" @click="resetTaskFilters">清除任务筛选</button>
@@ -202,7 +200,7 @@ const dateFormat = new Intl.DateTimeFormat('zh-CN', { month: 'short', day: 'nume
       </div>
     </PageHeader>
 
-    <div class="page-body overview-layout">
+    <div class="page-body overview-layout list-split">
       <EmployeeTaskEmployeeList
         :employees="overviewEmployees"
         :selected-id="filters.employee"
@@ -211,13 +209,13 @@ const dateFormat = new Intl.DateTimeFormat('zh-CN', { month: 'short', day: 'nume
         @select="updateFilter('employee', $event)"
       />
 
-      <section class="overview-results" aria-labelledby="task-scope-heading">
+      <section class="overview-results list-column" aria-labelledby="task-scope-heading">
         <header class="overview-scope">
           <h2 id="task-scope-heading">{{ selectedEmployee?.name ?? (unavailableEmployee ? '员工不可用' : '全部员工的任务') }}</h2>
           <span class="muted" aria-live="polite">{{ filteredTasks.length }} 项任务</span>
         </header>
-        <div v-if="filteredTasks.length" class="panel task-list" :class="{ 'is-scoped': selectedEmployee }">
-          <div class="task-list-heading task-columns" aria-hidden="true">
+        <div v-if="filteredTasks.length" class="panel task-list list-scroll" :class="{ 'is-scoped': selectedEmployee }">
+          <div class="task-list-heading task-columns list-head" aria-hidden="true">
             <span>任务</span><span v-if="!selectedEmployee">AI 员工</span><span>来源</span><span>状态</span><span>最近进展</span>
           </div>
           <ul aria-label="任务记录">
@@ -281,7 +279,7 @@ const dateFormat = new Intl.DateTimeFormat('zh-CN', { month: 'short', day: 'nume
 .row-arrow { flex-shrink: 0; color: var(--muted); }
 
 @container (max-width: 820px) {
-  .overview-layout { grid-template-columns: minmax(0, 1fr); }
+  .overview-layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
 }
 
 @container (max-width: 660px) {
@@ -297,6 +295,5 @@ const dateFormat = new Intl.DateTimeFormat('zh-CN', { month: 'short', day: 'nume
 @container (max-width: 400px) {
   .overview-filters { flex-basis: 100%; }
   .search-field { flex: 1 0 100%; }
-  .overview-filters select { flex: 1 1 68px; }
 }
 </style>

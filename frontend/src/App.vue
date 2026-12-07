@@ -2,15 +2,15 @@
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
-  ArrowLeft, Bot, Boxes, Calculator, Check, ChevronDown, ChevronLeft, ChevronRight, ClipboardList, Clock, CodeXml,
-  FileSearch, FolderOpen, History, LayoutDashboard, LayoutGrid, LibraryBig, ListChecks, Menu,
+  ArrowLeft, Bot, Boxes, Calculator, Check, ChevronDown, ChevronLeft, ChevronRight, ClipboardList, Clock, CodeXml, Cpu,
+  FileSearch, FolderOpen, History, LayoutGrid, LibraryBig, ListChecks, Menu, Network,
   Package, PanelsTopLeft, PenTool, Plug, Plus, Puzzle, Settings2, ShieldCheck, Ship, Sparkles, UsersRound, X,
 } from 'lucide-vue-next'
 import EmployeesSidebar from '@/components/EmployeesSidebar.vue'
 import EmployeeRecentContacts from '@/components/EmployeeRecentContacts.vue'
 import ConversationHistory from '@/components/ConversationHistory.vue'
 import { adminCatalogs } from '@/adminCatalogs'
-import { adminRunMenus } from '@/adminRunRoutes'
+import { resourceModules } from '@/resourceGovernance'
 import { capabilityExtensionDirectories } from '@/assetAccess'
 import { assetNavigationItems, capabilityExtensionIcons, capabilityExtensionLocation, resourceLibraryLocation, resourceTypeFromQuery } from '@/resourceNavigation'
 import { useAssetAccessStore } from '@/stores/assetAccess'
@@ -39,7 +39,7 @@ const sidebarAction = computed(() => isCompact.value ? '展开导航栏' : '收�
 const portalTabs = [
   { id: 'work', name: '工作区', home: '/work/chat', icon: PanelsTopLeft },
   { id: 'employees', name: 'AI 员工', home: '/employees', icon: UsersRound },
-  { id: 'resources', name: '资产库', home: '/work/resources', icon: LibraryBig },
+  { id: 'resources', name: '资源库', home: '/work/resources', icon: LibraryBig },
 ] as const
 type PortalTab = (typeof portalTabs)[number]['id']
 const lastPortalPage = reactive<Record<PortalTab, string>>({
@@ -48,24 +48,25 @@ const lastPortalPage = reactive<Record<PortalTab, string>>({
   resources: portalTabs[2].home,
 })
 const adminNavigation = [
-  { id: 'overview', name: '运行监管', items: [
-    { name: '运行总览', path: '/admin/overview', icon: LayoutDashboard, route: 'admin-overview' },
-    { name: '用量与费用', path: '/admin/usage', icon: Calculator, route: 'admin-usage' },
-    { name: 'AI 员工运行', path: '/admin/runs', icon: Bot, route: 'admin-scenario-runs' },
-  ] },
-  { id: 'capabilities', name: '能力与资源', items: [
-    { name: adminCatalogs['admin-workbenches'].title, path: '/admin/workbenches', icon: LayoutGrid, route: 'admin-workbenches' },
+  { id: 'resources', name: '资源', items: [
+    { name: '模型', path: '/admin/models', icon: Cpu, route: 'admin-models' },
     { name: adminCatalogs['admin-assistants'].title, path: '/admin/assistants', icon: Sparkles, route: 'admin-assistants' },
-    { name: adminCatalogs['admin-resources'].title, path: '/admin/resources', icon: Boxes, route: 'admin-resources' },
-    { name: '资产申请', path: '/admin/asset-requests', icon: ClipboardList, route: 'admin-asset-requests' },
+    { name: '技能', path: '/admin/skills', icon: Puzzle, route: 'admin-skills' },
+    { name: resourceModules['admin-tools'], path: '/admin/tools', icon: Boxes, route: 'admin-tools' },
   ] },
-  { id: 'organization', name: '组织管理', items: [
-    { name: '组织与成员', path: '/admin/members', icon: UsersRound, route: 'admin-members' },
+  { id: 'portal', name: '门户功能', items: [
+    { name: '插件管理', path: '/admin/plugins', icon: Package, route: 'admin-plugins' },
+    { name: adminCatalogs['admin-workbenches'].title, path: '/admin/workbenches', icon: LayoutGrid, route: 'admin-workbenches' },
+    { name: '连接器', path: '/admin/connectors', icon: Plug, route: 'admin-connectors' },
+    { name: '能力扩展', path: '/admin/extensions', icon: Puzzle, route: 'admin-extensions' },
+  ] },
+  { id: 'organization', name: '组织与用户', items: [
+    { name: '用户管理', path: '/admin/members', icon: UsersRound, route: 'admin-members' },
     { name: '角色与权限', path: '/admin/roles', icon: ShieldCheck, route: 'admin-roles' },
+    { name: '用户分组', path: '/admin/groups', icon: Network, route: 'admin-groups' },
   ] },
-  { id: 'system', name: '平台管理', items: [
-    { name: '插件接入', path: '/admin/plugins', icon: Package, route: 'admin-plugins' },
-    { name: '系统连接', path: '/admin/connections', icon: Plug, route: 'admin-connections' },
+  { id: 'system', name: '平台事务', items: [
+    { name: '资产申请', path: '/admin/asset-requests', icon: ClipboardList, route: 'admin-asset-requests' },
     { name: '变更记录', path: '/admin/changes', icon: History, route: 'admin-changes' },
   ] },
 ] as const
@@ -99,7 +100,7 @@ const isWorkspace = computed(() => route.path === workspacePath)
 const workItems = computed(() => [
   { name: '我的助理', to: '/work/assistants', icon: Bot, active: route.path.startsWith('/work/assistants') },
   { name: workspaceName, to: isWorkspace.value ? route.fullPath : workspacePath, icon: FolderOpen, active: isWorkspace.value },
-  { name: '自动化任务', to: '/work/automations', icon: Clock, active: route.name === 'personal-automations' },
+  { name: '自动化任务', to: '/work/automations', icon: Clock, active: route.name === 'personal-automations' || route.name === 'personal-automation-detail' },
 ])
 
 const workbenchIcons: Record<string, typeof LayoutGrid> = {
@@ -116,7 +117,6 @@ const workbenchIcons: Record<string, typeof LayoutGrid> = {
 
 function isAdminItemActive(path: string) {
   return route.path === path || route.path.startsWith(`${path}/`)
-    || (path === '/admin/overview' && (route.name === adminRunMenus.assistant.route || route.name === adminRunMenus.workbench.route))
 }
 
 function updateViewport(event: MediaQueryListEvent) {
@@ -210,7 +210,7 @@ function switchAccount(id: string) {
       <div class="sidebar-scroll">
         <nav v-if="isAdmin" class="admin-navigation" aria-label="管理后台导航">
           <div v-for="group in adminGroups" :key="group.id" class="admin-nav-group" role="group" :aria-labelledby="'admin-nav-' + group.id">
-            <h2 :id="'admin-nav-' + group.id" class="admin-nav-heading">{{ group.name }}</h2>
+            <h2 :id="'admin-nav-' + group.id" class="sidebar-label">{{ group.name }}</h2>
             <div class="sidebar-nav">
               <RouterLink v-for="item in group.items" :key="item.path" :to="item.path" class="side-link"
                 :class="{ active: isAdminItemActive(item.path) }"
@@ -221,7 +221,7 @@ function switchAccount(id: string) {
             </div>
           </div>
         </nav>
-        <nav v-else-if="portalTab === 'resources'" class="sidebar-nav" aria-label="资产库">
+        <nav v-else-if="portalTab === 'resources'" class="sidebar-nav" aria-label="资源库">
           <RouterLink
             v-for="item in assetNavigationItems" :key="item.label"
             :to="resourceLibraryLocation(inResourceCatalog ? route.query : {}, item.type)"
@@ -309,7 +309,7 @@ function switchAccount(id: string) {
     </div>
 
     <main ref="main" class="shell-main">
-      <RouterView v-slot="{ Component }"><component :is="Component" :key="store.currentUser.id" /></RouterView>
+      <RouterView v-slot="{ Component }"><component :is="Component" :key="store.currentUser.id + (Object.hasOwn(resourceModules, String(route.name)) ? String(route.name) : '')" /></RouterView>
     </main>
   </div>
 </template>

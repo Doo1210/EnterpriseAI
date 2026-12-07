@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, nextTick, ref } from 'vue'
-import { ArrowLeft, BookOpen, ChevronRight, FileText, Search } from 'lucide-vue-next'
+import { BookOpen, ChevronRight, FileText, Search } from 'lucide-vue-next'
 import type { AssetDetailSection } from '@/assetDetailContent'
+import DetailBreadcrumbs from '@/components/DetailBreadcrumbs.vue'
 import DetailBlock from './DetailBlock.vue'
 
 const props = defineProps<{ description?: string; sections: AssetDetailSection[]; discover: boolean }>()
@@ -11,7 +12,7 @@ const category = ref('')
 const selectedTitle = ref('')
 const reading = ref(false)
 const documentList = ref<HTMLElement>()
-const backButton = ref<HTMLButtonElement>()
+const readerNav = ref<HTMLElement>()
 const documents = computed(() => (props.sections.find(section => section.title === '知识文档')?.entries ?? []).map(document => {
   const [group = '文档', version] = (document.meta || '文档').split(' · ')
   return { ...document, group, version }
@@ -31,7 +32,8 @@ async function openDocument(title: string) {
   selectedTitle.value = title
   reading.value = true
   await nextTick()
-  if (backButton.value?.getClientRects().length) backButton.value.focus()
+  const directoryButton = readerNav.value?.querySelector('button')
+  if (!documentList.value?.getClientRects().length) directoryButton?.focus()
 }
 
 async function backToDocuments() {
@@ -86,11 +88,10 @@ async function backToDocuments() {
       </aside>
 
       <article class="knowledge-reader" aria-label="文档阅读">
-        <button ref="backButton" type="button" class="knowledge-back" @click="backToDocuments"><ArrowLeft :size="15" aria-hidden="true" />返回文档列表</button>
         <div v-if="selected" :key="selected.title" class="knowledge-reader-content">
-          <header>
+          <header ref="readerNav">
+            <DetailBreadcrumbs :parent="{ label: '文档目录', action: backToDocuments }" :title="selected.title" heading="h2" />
             <p>{{ [selected.group, selected.version].filter(Boolean).join(' · ') }}</p>
-            <h2>{{ selected.title }}</h2>
           </header>
           <p class="knowledge-lead">{{ selected.text }}</p>
           <section v-for="part in selected.paragraphs" :key="part.heading">
@@ -133,14 +134,12 @@ async function backToDocuments() {
 .knowledge-reader { min-width: 0; padding: clamp(16px, 4cqi, 40px); background: var(--surface); }
 .knowledge-reader-content { max-width: 720px; margin: 0 auto; }
 .knowledge-reader-content header { padding-bottom: 19px; border-bottom: 1px solid var(--line); }
-.knowledge-reader-content header p, .knowledge-reader-content h2, .knowledge-reader-content h3 { margin: 0; }
-.knowledge-reader-content header p { margin-bottom: 8px; color: var(--muted); font-size: 13px; }
-.knowledge-reader-content h2 { font-size: clamp(22px, 2.6cqi, 30px); line-height: 1.25; overflow-wrap: anywhere; }
+.knowledge-reader-content header p, .knowledge-reader-content h3 { margin: 0; }
+.knowledge-reader-content header p { color: var(--muted); font-size: 13px; }
 .knowledge-reader-content h3 { margin-bottom: 7px; font-size: 16px; }
 .knowledge-reader-content section, .knowledge-lead { margin: 22px 0 0; }
 .knowledge-reader-content section p, .knowledge-lead, .knowledge-description { margin-bottom: 0; color: var(--text-secondary); line-height: 1.75; overflow-wrap: anywhere; }
 .knowledge-empty { padding: 12px; color: var(--muted); }
-.knowledge-back { display: none; }
 .knowledge-info { display: grid; align-content: start; gap: 17px; }
 .knowledge-description { margin-top: 0; }
 .knowledge-preview-topics { overflow: clip; border: 1px solid var(--line); border-radius: var(--radius-surface); }
@@ -156,6 +155,5 @@ async function backToDocuments() {
   .knowledge-library { min-height: 310px; }
   .knowledge-catalog { border-inline-end: 0; }
   .knowledge-library[data-reading='true'] .knowledge-catalog, .knowledge-library[data-reading='false'] .knowledge-reader { display: none; }
-  .knowledge-back { display: inline-flex; align-items: center; gap: 6px; margin-bottom: 16px; padding: 0; border: 0; background: none; color: var(--accent); font-size: 13px; }
 }
 </style>
