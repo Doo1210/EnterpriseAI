@@ -129,10 +129,6 @@ export function isDemoWorkbench(asset: Pick<DiscoverableAsset, 'kind' | 'id'>) {
   return asset.kind === 'workbench' && demoWorkbenchIds.has(asset.id)
 }
 
-export function isDemoAsset(asset: Pick<DiscoverableAsset, 'kind' | 'id'>) {
-  return asset.kind === 'extension' || isDemoWorkbench(asset)
-}
-
 const sampleDiscoverableAssets = new Set([
   'model-deepseek', 'skill-summary', 'tool-sheet', 'mcp-files', 'knowledge-design',
   ...defaultWorkbenchIds, ...demoWorkbenchIds,

@@ -13,7 +13,7 @@ export interface OrganizationRole {
 
 export const managementPermissions = [
   { id: 'runs', name: '查看运行监管', description: '查看运行总览、运行记录、用量费用及相关变更。' },
-  { id: 'catalog', name: '查看资源和门户功能', description: '查阅工作台、连接器、能力扩展、助理、技能、模型和工具。' },
+  { id: 'catalog', name: '资源和门户功能', description: '查阅目录，并分配模型、助理、技能和工具的适用权限。' },
   { id: 'members', name: '管理委派部门', description: '管理指定部门的普通成员、分配使用权和审核资产申请。' },
   { id: 'platform', name: '管理插件与接入', description: '配置插件、模型连接和连接器，办理版本、启停和检测。' },
 ] as const
@@ -43,6 +43,12 @@ export interface RoleAssignment {
   roleId: string
   capabilityIds: string[]
   version: number
+}
+
+export function managementRoleFor(member: { id: string; role: OrganizationRole['systemRole'] }, roles: OrganizationRole[], assignments: RoleAssignment[]) {
+  return roles.find(role => role.kind === 'management' && role.systemRole === member.role
+    && assignments.some(assignment => assignment.memberId === member.id && assignment.roleId === role.id))
+    ?? roles.find(role => role.builtin && role.systemRole === member.role)
 }
 
 export function makeOrganizationRoles(): OrganizationRole[] {

@@ -6,6 +6,7 @@ import { Plus, Search, Setting, Share, User, View } from '@element-plus/icons-vu
 import { ElMessage, ElTooltip } from 'element-plus'
 import AssistantIconPicker from '@/components/AssistantIconPicker.vue'
 import AssistantIdField from '@/components/AssistantIdField.vue'
+import ResourcePermissionDialog from '@/components/ResourcePermissionDialog.vue'
 import { assistantIcon, defaultAssistantIcon } from '@/assistantIcons'
 import { makeId, usePlatformStore, type Assistant } from '@/stores/platform'
 
@@ -25,19 +26,24 @@ const search = computed({
 const keyword = computed(() => search.value.trim().toLocaleLowerCase())
 const showPersonalAssistants = computed(() => scope.value === 'all' || scope.value === 'own')
 const showSharedAssistants = computed(() => scope.value === 'all' || scope.value === 'shared')
+const createdAssistants = computed(() => platform.myAssistants.filter(item => item.scope !== 'organization'))
 const assistantCards = computed(() => {
   const assistants = [
-    ...(showPersonalAssistants.value ? platform.myAssistants : []),
-    ...(showSharedAssistants.value ? platform.sharedAssistants : []),
+    ...(showPersonalAssistants.value ? createdAssistants.value : []),
+    ...(showSharedAssistants.value ? [...new Map([...platform.visibleAssistants.filter(item => item.id !== platform.generalAssistant.id),
+      ...platform.editableAssistants].filter(item => !createdAssistants.value.includes(item)).map(item => [item.id, item])).values()] : []),
   ].filter(assistant => matchesSearch(assistant.name, assistant.description))
   const cards = assistants.map(assistant => {
-    const isOwn = platform.assistantOwner(assistant) === platform.currentUser.id
+    const isOwn = assistant.scope !== 'organization' && platform.assistantOwner(assistant) === platform.currentUser.id
+    const canConfigure = platform.canEditResourceConfiguration(assistant.id)
     return {
       id: assistant.id,
       name: assistant.name,
       description: assistant.description,
-      sourceLabel: isOwn ? '' : sharedSource(assistant),
-      canConfigure: isOwn,
+      sourceLabel: isOwn ? '' : [sharedSource(assistant), canConfigure ? '可编辑' : ''].filter(Boolean).join(' · '),
+      canConfigure: isOwn && canConfigure,
+      canShare: isOwn && platform.canDistributeEditors(assistant.id, 'portal'),
+      canChat: platform.visibleAssistants.includes(assistant),
       icon: assistantIcon(assistant.icon) ?? (isOwn ? User : Share),
     }
   })
@@ -45,7 +51,7 @@ const assistantCards = computed(() => {
   if (showPersonalAssistants.value && matchesSearch(builtIn.name, builtIn.description)) {
     cards.unshift({
       id: builtIn.id, name: builtIn.name, description: builtIn.description,
-      sourceLabel: '内置', canConfigure: false, icon: assistantIcon(builtIn.icon) ?? User,
+      sourceLabel: '内置', canConfigure: false, canShare: false, canChat: true, icon: assistantIcon(builtIn.icon) ?? User,
     })
   }
   return cards
@@ -55,7 +61,18 @@ const name = ref('')
 const description = ref('')
 const assistantId = ref('')
 const iconChoice = ref<string>(defaultAssistantIcon)
-watch(() => platform.currentUser.id, () => { creating.value = false })
+const permissionId = ref('')
+const permissionOpen = ref(false)
+watch(() => platform.currentUser.id, () => {
+  creating.value = false
+  permissionOpen.value = false
+  permissionId.value = ''
+})
+watch(() => route.query.sharing, id => {
+  if (typeof id !== 'string') return
+  if (platform.canDistributeEditors(id, 'portal')) openPermissions(id)
+  void router.replace({ name: 'personal-assistants', query: { ...route.query, sharing: undefined } })
+}, { immediate: true })
 
 function matchesSearch(title: string, intro: string) {
   return title.toLocaleLowerCase().includes(keyword.value) || intro.toLocaleLowerCase().includes(keyword.value)
@@ -65,10 +82,15 @@ function selectScope(value: typeof scopes[number]['id']) {
   void router.push({ name: 'personal-assistants', query: { ...route.query, scope: value === 'all' ? undefined : value } })
 }
 
-function configurationLocation(id: string, section?: 'instructions') {
+function configurationLocation(id: string, section?: 'instructions', view = false) {
   return {
-    name: 'personal-assistant-configuration', params: { id }, query: { scope: route.query.scope, q: route.query.q, section },
+    name: 'personal-assistant-configuration', params: { id }, query: { scope: route.query.scope, q: route.query.q, section, view: view ? '1' : undefined },
   }
+}
+
+function openPermissions(id: string) {
+  permissionId.value = id
+  permissionOpen.value = true
 }
 
 function openCreate() {
@@ -136,7 +158,7 @@ function sharedSource(assistant: Assistant) {
           </div>
           <div class="assistant-card-details">
             <h2 :title="card.name">
-              <RouterLink v-if="!card.canConfigure" class="assistant-card-link" :to="conversationLocation(card.id)">{{ card.name }}</RouterLink>
+              <RouterLink v-if="!card.canConfigure" class="assistant-card-link" :to="card.canChat ? conversationLocation(card.id) : configurationLocation(card.id, undefined, true)">{{ card.name }}</RouterLink>
               <template v-else>{{ card.name }}</template>
             </h2>
             <p v-if="card.description" class="description" :title="card.description">{{ card.description }}</p>
@@ -144,13 +166,19 @@ function sharedSource(assistant: Assistant) {
         </div>
         <div class="assistant-card-footer">
           <div class="card-actions">
-            <RouterLink class="el-button el-button--primary" :to="conversationLocation(card.id)" :aria-label="`对话：${card.name}`">对话</RouterLink>
+            <RouterLink v-if="card.canChat" class="el-button el-button--primary" :to="conversationLocation(card.id)" :aria-label="`对话：${card.name}`">对话</RouterLink>
             <ElTooltip :content="card.canConfigure ? '配置助理' : '查看配置'"
               placement="top" :show-after="300" :enterable="false">
-              <RouterLink :to="configurationLocation(card.id)" class="assistant-config-action"
+              <RouterLink :to="configurationLocation(card.id, undefined, !card.canConfigure)" class="assistant-config-action"
                 :aria-label="`${card.canConfigure ? '配置助理' : '查看配置'}：${card.name}`">
                 <el-icon aria-hidden="true"><component :is="card.canConfigure ? Setting : View" /></el-icon>
               </RouterLink>
+            </ElTooltip>
+            <ElTooltip v-if="card.canShare" content="权限分配" placement="top" :show-after="300" :enterable="false">
+              <button type="button" class="assistant-config-action assistant-permission-action"
+                :aria-label="`权限分配：${card.name}`" @click="openPermissions(card.id)">
+                <el-icon aria-hidden="true"><Share /></el-icon>
+              </button>
             </ElTooltip>
           </div>
         </div>
@@ -158,6 +186,7 @@ function sharedSource(assistant: Assistant) {
     </div>
     <p v-else class="empty">{{ keyword ? '没有符合搜索条件的助理' : '暂无共享给你的助理。' }}</p>
 
+    <ResourcePermissionDialog v-if="permissionId" v-model:open="permissionOpen" :resource-id="permissionId" via="portal" />
     <el-dialog v-model="creating" title="新建助理" width="min(540px, calc(100vw - 28px))" align-center destroy-on-close :close-on-click-modal="false">
       <el-form id="new-assistant-form" class="assistant-create-form" label-position="top" @submit.prevent="createAssistant">
         <div class="assistant-create-identity">
@@ -207,13 +236,14 @@ function sharedSource(assistant: Assistant) {
 .assistant-card-link:focus-visible::after { outline: 2px solid var(--accent); outline-offset: 2px; }
 .description { display: -webkit-box; margin: 0; overflow: hidden; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; color: var(--text-secondary); font-size: 13px; line-height: 1.5; }
 .assistant-card-footer { padding: 6px 14px; border-top: 1px solid var(--line); }
-.card-actions { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+.card-actions { display: grid; grid-template-columns: minmax(0, 1fr) repeat(2, auto); gap: 8px; }
 .card-actions > .el-button { position: relative; z-index: 1; height: 34px; margin: 0; border-radius: var(--radius-surface); }
 .assistant-config-action {
   position: relative; z-index: 1; grid-column: 2;
   display: grid; place-items: center; width: 36px; height: 34px; border-radius: 50%; color: var(--text-secondary); font-size: 20px;
 }
 .assistant-config-action:is(:hover, :focus-visible) { background: var(--surface-hover); color: var(--text); }
+.assistant-permission-action { grid-column: 3; grid-row: 1; padding: 0; border: 0; background: transparent; }
 .assistant-card:is(:hover, :focus-within) { border-color: var(--line-strong); }
 @media (hover: hover) and (pointer: fine) {
   .assistant-card:not(:hover, :focus-within) .assistant-card-footer { border-top-color: transparent; }

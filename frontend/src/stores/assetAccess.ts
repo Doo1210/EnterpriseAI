@@ -1,6 +1,6 @@
 import { computed, reactive } from 'vue'
 import { defineStore } from 'pinia'
-import { capabilityExtensionCatalog, isAssetDiscoverable, isDemoAsset, isDemoWorkbench, type AssetAccessRequest, type DiscoverableAsset } from '@/assetAccess'
+import { capabilityExtensionCatalog, isAssetDiscoverable, isDemoWorkbench, type AssetAccessRequest, type DiscoverableAsset } from '@/assetAccess'
 import { makeId, nowIso, usePlatformStore } from './platform'
 import { useOrganizationAdminStore } from './organizationAdmin'
 import { capabilityNodes, dependencyIssues } from '@/adminDependencies'
@@ -81,10 +81,11 @@ export const useAssetAccessStore = defineStore('asset-access', () => {
     if (canonical.kind === 'connector') return platform.connectorAccess(canonical.id, memberId).hasUsePermission
     if (canonical.kind === 'resource') return platform.resourceAccess(canonical.id, memberId).hasUsePermission
     if (canonical.kind === 'workbench') return capabilities.value.get(canonical.id)?.memberIds.includes(memberId) ?? false
+    if (platform.sharingTarget(canonical.id)?.kind !== 'extension') return false
     const member = platform.users.find(user => user.id === memberId)
     return !!member && member.status !== 'disabled'
-      && (capabilityExtensionCatalog.some(item => item.id === canonical.id && item.defaultEnabled)
-        || demoExtensionsByMember.get(memberId)?.has(canonical.id) === true)
+      && (platform.matchingAssignments(canonical.id, memberId).length > 0
+        || (usesDemoActivation(canonical) && demoExtensionsByMember.get(memberId)?.has(canonical.id) === true))
   }
 
   function latestRequest(asset: AssetReference) {
@@ -92,12 +93,15 @@ export const useAssetAccessStore = defineStore('asset-access', () => {
   }
 
   function usesDemoActivation(asset: AssetReference) {
-    return isDemoAsset(asset) && (asset.kind !== 'workbench'
-      || platform.workbenches.find(item => item.id === asset.id)?.grants === undefined)
+    if (asset.kind === 'extension') {
+      const target = platform.sharingTarget(asset.id)
+      return target?.kind === 'extension' && target.item.grants === undefined
+    }
+    return isDemoWorkbench(asset) && platform.workbenches.find(item => item.id === asset.id)?.grants === undefined
   }
 
   function canRequest(asset: AssetReference) {
-    return !usesDemoActivation(asset) && listedAssets.value.has(keyFor(asset)) && platform.currentUser.status !== 'disabled'
+    return asset.kind !== 'extension' && !usesDemoActivation(asset) && listedAssets.value.has(keyFor(asset)) && platform.currentUser.status !== 'disabled'
       && !hasAccess(asset, platform.currentUser.id) && latestRequest(asset)?.status !== 'pending'
   }
 

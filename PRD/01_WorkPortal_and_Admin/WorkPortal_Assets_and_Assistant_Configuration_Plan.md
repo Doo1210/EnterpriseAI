@@ -49,7 +49,7 @@
 
 ## 一、依据与已确认约束
 
-- [用户与资源管理设计](../../design/User_and_Resource_Management_Design.md)定义唯一归属、权限层级、共享依赖、模型与凭据保护、保存及会话规则。
+- [用户与资源管理](../../design/User_and_Resource_Management.md)集中记录资源归属、共享依赖、模型与凭据保护及会话规则，后续授权范围见[权限矩阵](../../design/User_and_Resource_Management.md#权限矩阵)。
 - [一期资源分配设计](../../docs/07_User_Management_and_Resource_Sharing.md)和[管理后台 PRD](Admin_PRD.md#资源管理)记录现行后台资源对象及分配行为。
 - [工作门户 PRD](WorkPortal_PRD.md#我的助理)记录门户导航、我的助理、资产卡片和申请流程。现行规则已替换其中冲突的旧候选描述。
 - 现行后台沿用四组导航。资源目录采用卡片，常用操作直达，其他操作放在「更多」，分配权限采用居中弹窗。

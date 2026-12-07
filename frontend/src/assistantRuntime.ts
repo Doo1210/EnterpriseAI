@@ -34,6 +34,7 @@ export interface AssistantShareOptions {
   allowUnavailable?: boolean
   expectedGrants?: string
   expectedPreview?: string
+  editors?: { memberIds: string[]; expectedMemberIds: string[] }
 }
 
 // A reproducible prototype context marker, not a security hash.

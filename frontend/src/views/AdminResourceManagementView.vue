@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import FilterTabs from '@/components/FilterTabs.vue'
-import ModelCategorySelect from '@/components/ModelCategoryFilter.vue'
 import ModelCategoryTag from '@/components/ModelCategoryTag.vue'
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -9,7 +8,6 @@ import {
 } from 'element-plus'
 import { Plus, Search, Sparkles } from 'lucide-vue-next'
 import AdminResourceCard from '@/components/AdminResourceCard.vue'
-import AdminResourceUserLayout from '@/components/AdminResourceUserLayout.vue'
 import AdminModelConnectionDialog from '@/components/AdminModelConnectionDialog.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import ResourcePermissionDialog from '@/components/ResourcePermissionDialog.vue'
@@ -18,8 +16,8 @@ import SkillImportDialog from '@/components/SkillImportDialog.vue'
 import AdminCapabilitiesView from '@/views/AdminCapabilitiesView.vue'
 import { connectionCredentialLabel } from '@/adminDependencies'
 import { adminEnabledStatus, adminEnabledStatusOptions } from '@/adminCatalogs'
-import { isPortalModel, modelCategories, modelCategoryOf, modelCategoryOptions, modelMatchesCategory, type ModelCategory, type ModelCategoryFilter } from '@/modelConfiguration'
-import { assetTypeIcons, resourceLibraryLocation } from '@/resourceNavigation'
+import { isPortalModel, modelCategories, modelCategoryOf, modelCategoryOptions, modelMatchesCategory, type ModelCategory } from '@/modelConfiguration'
+import { assetTypeIcons } from '@/resourceNavigation'
 import { resourceModules, type ResourceModule } from '@/resourceGovernance'
 import { useOrganizationAdminStore } from '@/stores/organizationAdmin'
 import { capabilityConnectionId, type AdminConnection } from '@/stores/organizationAdminData'
@@ -27,7 +25,6 @@ import { usePlatformStore } from '@/stores/platform'
 import { useResourceManagementStore } from '@/stores/resourceManagement'
 import { isAssetDiscoverable } from '@/assetAccess'
 import { toolPresentation } from '@/toolPresentation'
-import { resourceUserScopes, toolUserScopes, useResourceUserView } from '@/useResourceUserView'
 
 const props = defineProps<{ module: ResourceModule }>()
 const platform = usePlatformStore()
@@ -43,19 +40,16 @@ const cardIcon = computed(() => {
 const mode = computed(() => props.module.slice('admin-'.length))
 const canOperate = computed(() => admin.isAdmin)
 const canEditConnectors = computed(() => mode.value === 'connectors' && admin.canManagePlatform)
-const legacy = computed(() => !canOperate.value && ['workbenches', 'assistants'].includes(mode.value))
+const legacy = computed(() => !canOperate.value && mode.value === 'workbenches')
 const managedOwnership = computed(() => mode.value === 'assistants' || mode.value === 'skills')
-const supportsUserView = computed(() => managedOwnership.value || mode.value === 'models' || mode.value === 'tools')
-const userScopeOptions = computed(() => mode.value === 'tools' ? toolUserScopes : resourceUserScopes)
-const {
-  available: userViewAvailable, active: userViewActive, selectedMember, scope: userScope,
-  selectMember, toggle: toggleUserView, close: closeUserView, matches: matchesUserResource,
-} = useResourceUserView(supportsUserView, userScopeOptions)
-const modelCategory = ref<ModelCategoryFilter>('chat')
-const query = ref('')
+const ownershipTabs = [{ label: '企业资源', value: 'organization' }, { label: '成员资源', value: 'personal' }] as const
+const ownership = ref<'organization' | 'personal'>(route.query.ownership === 'personal' ? 'personal' : 'organization')
+const hasEnabledStatus = computed(() => mode.value === 'workbenches' || mode.value === 'connectors')
+const modelCategory = ref<ModelCategory>('chat')
+const query = ref(managedOwnership.value && typeof route.query.q === 'string' ? route.query.q : '')
 const statusFilter = ref('')
-const page = ref(1)
 const pageSize = 12
+const page = ref(1)
 
 interface Row {
   id: string
@@ -66,7 +60,7 @@ interface Row {
   status?: string
   enabled: boolean
   ownerId?: string
-  allowedUserIds?: readonly string[]
+  scope?: 'organization' | 'personal' | 'shared'
   detail?: string
   connection?: AdminConnection
 }
@@ -100,14 +94,16 @@ const owner = (id?: string) => platform.users.find(user => user.id === id)
 const filtered = computed(() => rows.value.filter(row => {
   const term = query.value.trim().toLowerCase()
   const user = owner(row.ownerId)
-  const relation = row.personalModel ? 'owned' : mode.value === 'models' || mode.value === 'tools' ? 'granted' : 'both'
-  return (!term || [row.name, row.description, user?.name, row.connection?.endpoint, mode.value === 'tools' ? row.id : undefined].some(value => value?.toLowerCase().includes(term)))
-    && (!statusFilter.value || adminEnabledStatus(row.enabled) === statusFilter.value)
+  return (!managedOwnership.value || (row.scope === 'organization') === (ownership.value === 'organization'))
+    && (!term || [row.name, row.description, user?.name, row.connection?.endpoint, mode.value === 'tools' ? row.id : undefined].some(value => value?.toLowerCase().includes(term)))
+    && (!hasEnabledStatus.value || !statusFilter.value || adminEnabledStatus(row.enabled) === statusFilter.value)
     && (mode.value !== 'models' || modelMatchesCategory(row, modelCategory.value))
-    && matchesUserResource(row, relation)
 }))
 
 const visible = computed(() => filtered.value.slice((page.value - 1) * pageSize, page.value * pageSize))
+if (managedOwnership.value) {
+  page.value = Math.min(Math.max(1, Number.parseInt(String(route.query.page), 10) || 1), Math.max(1, Math.ceil(filtered.value.length / pageSize)))
+}
 const selectedIds = ref<string[]>([])
 const selection = computed(() => visible.value.filter(row => selectedIds.value.includes(row.id)))
 const permissionId = ref('')
@@ -121,6 +117,8 @@ const summaryBindings = computed(() => summaryAssistant.value?.resourceIds.map(i
   return resource ? resource.type + ' · ' + resource.name : connection ? '连接器 · ' + connection.name : '失效引用'
 }) ?? [])
 const instructionPreview = computed(() => {
+  if (summaryAssistant.value && summaryAssistant.value.scope !== 'organization') return ''
+  if (summarySkill.value && summarySkill.value.scope !== 'organization') return ''
   const text = (summaryAssistant.value?.instructions ?? summarySkill.value?.skillInstructions ?? '').trim()
   return text.length > 120 ? text.slice(0, 120) + '…' : text
 })
@@ -132,9 +130,12 @@ const skillImportOpen = ref(false)
 const bundle = ref('')
 const overwrite = ref(true)
 const bundleError = ref('')
+const bundleScope = ref<'organization' | 'personal'>('organization')
+const initialEditor = ref('')
+const activeMembers = computed(() => platform.users.filter(user => user.status !== 'disabled'))
 const bundlePlan = computed(() => {
   if (!bundle.value.trim()) return []
-  try { return management.previewPackage(bundle.value) } catch { return [] }
+  try { return management.previewPackage(bundle.value, bundleScope.value) } catch { return [] }
 })
 const example = JSON.stringify({
   resources: [
@@ -156,13 +157,13 @@ const form = ref(fresh())
 const modelConnections = computed(() => platform.organizationConnections.filter(item => item.type === '模型'))
 const modelConnectionOpen = ref(false)
 const modelConnectionId = ref('')
-const bulk = computed(() => managedOwnership.value && canOperate.value)
+const bulk = computed(() => canOperate.value && (mode.value === 'skills' || (mode.value === 'assistants' && ownership.value === 'personal')))
 
 watch(() => props.module, () => {
   query.value = ''
   statusFilter.value = ''
   modelCategory.value = 'chat'
-  closeUserView()
+  ownership.value = 'organization'
   permissionOpen.value = false
   summary.value = undefined
   editor.value = undefined
@@ -170,23 +171,25 @@ watch(() => props.module, () => {
   bundleOpen.value = false
   transferIds.value = []
 })
-watch([query, statusFilter, modelCategory, selectedMember, userScope, () => props.module], () => {
+watch(() => platform.currentUser.id, () => { permissionOpen.value = false })
+watch([query, statusFilter, modelCategory, ownership, () => props.module], () => {
   page.value = 1
   selectedIds.value = []
 })
 watch(page, () => { selectedIds.value = [] })
 watch(() => filtered.value.length, count => { page.value = Math.min(page.value, Math.max(1, Math.ceil(count / pageSize))) })
 watch(() => [route.params.id, route.query.tab, props.module], () => {
-  if ((!canOperate.value && !canEditConnectors.value) || typeof route.params.id !== 'string') return
+  if ((!canOperate.value && !admin.canViewCapabilities && !canEditConnectors.value) || typeof route.params.id !== 'string') return
   const id = route.params.id
   const row = rows.value.find(item => item.id === id)
   if (!row) return
+  if (managedOwnership.value) ownership.value = row.scope === 'organization' ? 'organization' : 'personal'
   if (mode.value === 'models') {
     modelCategory.value = modelCategoryOf(row)
     if (row.personalModel) return
   }
   if (route.query.tab === 'configuration' && mode.value === 'workbenches') openEditor('workbench', row)
-  else if (canOperate.value && (route.query.tab === 'sharing' || route.query.tab === 'members')) openPermissions(row)
+  else if (platform.canDistributeResource(row.id) && (route.query.tab === 'sharing' || route.query.tab === 'members')) openPermissions(row)
   else summary.value = row
 }, { immediate: true })
 watch(() => route.query.connection, value => {
@@ -227,14 +230,35 @@ function scopeLabel(id: string) {
 }
 
 function openPermissions(row: Row) {
-  if (mode.value === 'models' && (row.personalModel || !isPortalModel(row))) return
+  if (!platform.canDistributeResource(row.id)) return
   permissionId.value = row.id
   permissionOpen.value = true
 }
 
-function portalEdit(row: Row) {
-  return mode.value === 'assistants' ? { name: 'personal-assistant-configuration', params: { id: row.id }, query: { scope: 'own' } }
-    : resourceLibraryLocation({ edit: row.id }, '技能')
+function permissionLabel(row: Row) {
+  return managedOwnership.value ? '权限分配'
+    : mode.value === 'models' && (row.personalModel || !isPortalModel(row)) ? '查看权限' : '分配权限'
+}
+
+function resourceDirectoryQuery() {
+  return { ownership: ownership.value, q: query.value || undefined, page: page.value > 1 ? page.value : undefined }
+}
+
+function assistantConfiguration(row: Row) {
+  return { name: 'admin-assistant-configuration', params: { id: row.id }, query: resourceDirectoryQuery() }
+}
+
+function skillConfiguration(row: Row) {
+  return { name: 'admin-skill-configuration', params: { id: row.id }, query: resourceDirectoryQuery() }
+}
+
+function managedResourceDetail(row: Row) {
+  return mode.value === 'assistants' ? assistantConfiguration(row)
+    : { name: 'admin-skill-detail', params: { id: row.id }, query: resourceDirectoryQuery() }
+}
+
+function assistantConversation(row: Row) {
+  return { path: '/work/chat', query: { assistant: row.id } }
 }
 
 function openTransfer(ids: string[]) {
@@ -254,7 +278,9 @@ function transfer() {
 
 function openBundle() {
   bundle.value = ''
-  overwrite.value = true
+  bundleScope.value = ownership.value
+  initialEditor.value = ''
+  overwrite.value = false
   bundleError.value = ''
   bundleOpen.value = true
 }
@@ -275,11 +301,10 @@ async function loadBundle(event: Event) {
 
 function importBundle() {
   try {
-    const count = management.importPackage(bundle.value, overwrite.value)
+    const count = management.importPackage(bundle.value, overwrite.value, bundleScope.value, initialEditor.value || undefined)
     ElMessage.success(`已导入 ${count} 项资源`)
     bundleOpen.value = false
-    if (count) void router.push(mode.value === 'skills' ? resourceLibraryLocation({}, '技能')
-      : { name: 'personal-assistants', query: { scope: 'own' } })
+    if (count) { ownership.value = bundleScope.value; query.value = ''; page.value = 1 }
   } catch (error) {
     bundleError.value = error instanceof SyntaxError ? '请输入有效的 JSON 资源包。' : (error as Error).message
   }
@@ -287,7 +312,7 @@ function importBundle() {
 
 function openEditor(kind: NonNullable<typeof editor.value>, row?: Row) {
   form.value = fresh()
-  if (kind === 'model') form.value.modelCategory = row ? modelCategoryOf(row) : modelCategory.value === 'all' ? 'chat' : modelCategory.value
+  if (kind === 'model') form.value.modelCategory = row ? modelCategoryOf(row) : modelCategory.value
   editingId.value = row?.id
   editorError.value = ''
   if (row) {
@@ -352,12 +377,12 @@ function toggle(items: Row[], enabled: boolean) {
   else ElMessage.success(enabled ? '已启用' : '已停用')
 }
 
-async function remove(items: Row[]) {
+async function remove(row: Row) {
   try {
-    await ElMessageBox.confirm(`确认删除 ${items.length === 1 ? '「' + items[0]!.name + '」' : items.length + ' 项资源'}？关联授权将同时移除。`,
+    await ElMessageBox.confirm(`确认删除「${row.name}」？关联授权将同时移除。`,
       '删除资源', { type: 'warning', confirmButtonText: '删除', cancelButtonText: '取消' })
   } catch { return }
-  if (management.remove(items.map(item => item.id))) {
+  if (management.remove(row.id)) {
     selectedIds.value = []
     ElMessage.success('已删除')
   }
@@ -398,34 +423,33 @@ function modelUsageLabel(id: string) {
         <el-button v-if="mode === 'models' && admin.canManagePlatform" @click="openModelConnection()">模型连接</el-button>
         <el-button v-if="canOperate && mode === 'models'" type="primary" :icon="Plus" @click="openEditor('model')">接入公共模型</el-button>
       </template>
-    </PageHeader>
-    <AdminResourceUserLayout :available="userViewAvailable" :active="userViewActive" :selected-member="selectedMember"
-      @toggle="toggleUserView" @select-member="selectMember">
-      <template #filters>
-        <FilterTabs v-if="selectedMember" v-model="userScope" label="用户资源范围" :options="userScopeOptions" />
-        <FilterTabs v-if="mode === 'workbenches' || mode === 'connectors'" v-model="statusFilter" label="状态"
+      <div class="page-toolbar page-tab-toolbar admin-list-toolbar">
+        <FilterTabs v-if="managedOwnership" :model-value="ownership" :options="ownershipTabs" label="资源归属"
+          @update:model-value="ownership = $event === 'organization' ? 'organization' : 'personal'" />
+        <FilterTabs v-if="hasEnabledStatus" v-model="statusFilter" label="状态"
           :options="adminEnabledStatusOptions" />
+        <FilterTabs v-if="mode === 'models'" v-model="modelCategory" label="模型类型" :options="modelCategoryOptions" />
         <el-input v-model="query" class="filter-field admin-list-search" :prefix-icon="Search" :aria-label="`搜索${title}`"
           :placeholder="mode === 'tools' ? '搜索工具名称或标识' : `搜索${title}`" clearable />
-        <ModelCategorySelect v-if="mode === 'models'" v-model="modelCategory" />
-        <span v-if="selectedMember" class="admin-list-count" role="status">{{ filtered.length }} 项</span>
-        <span v-else-if="mode === 'tools'" class="admin-list-count" role="status">{{ filtered.length }} 项工具</span>
-      </template>
+        <span v-if="mode === 'tools'" class="admin-list-count" role="status">{{ filtered.length }} 项工具</span>
+      </div>
+    </PageHeader>
+    <div class="page-body list-column">
       <div class="resource-management list-column">
         <div v-if="bulk && selection.length" class="resource-management-selection">
           <strong>已选 {{ selection.length }} 项</strong>
-          <el-button @click="openTransfer(selection.map(item => item.id))">批量变更归属人</el-button>
+          <el-button v-if="ownership === 'personal'" @click="openTransfer(selection.map(item => item.id))">批量变更归属人</el-button>
           <el-dropdown v-if="mode !== 'assistants'" trigger="click" @command="toggle(selection, $event === 'enable')">
             <el-button>批量启停</el-button>
             <template #dropdown><el-dropdown-menu><el-dropdown-item command="enable">启用</el-dropdown-item><el-dropdown-item command="disable">停用</el-dropdown-item></el-dropdown-menu></template>
           </el-dropdown>
-          <el-button type="danger" link @click="remove(selection)">批量删除</el-button>
         </div>
 
         <div v-if="visible.length" class="admin-resource-grid list-scroll" :aria-label="`${title}目录`">
           <AdminResourceCard v-for="row in visible" :key="row.id" :name="row.name" :icon="mode === 'tools' ? toolPresentation(row.id).icon : cardIcon" :compact="mode === 'tools'"
-            :status="supportsUserView && mode !== 'tools' && row.status === '可用' ? undefined : row.status"
+            :status="row.status === '可用' ? undefined : row.status"
             :description="mode !== 'connectors' && !row.personalModel ? row.description : undefined"
+            :detail="managedOwnership ? managedResourceDetail(row) : undefined" :open-on-card="managedOwnership"
             :data-selected="bulk && selectedIds.includes(row.id)">
             <template v-if="mode === 'workbenches' || mode === 'connectors' || mode === 'models'" #subtitle>
               <small v-if="mode === 'workbenches'" class="muted">{{ row.detail }}</small>
@@ -439,8 +463,9 @@ function modelUsageLabel(id: string) {
 
             <dl class="resource-card-facts">
               <div v-if="managedOwnership || row.personalModel">
-                <dt>{{ row.personalModel ? '接入人' : '归属人' }}</dt>
-                <dd>{{ owner(row.ownerId)?.name ?? '—' }}<span v-if="owner(row.ownerId)?.department" class="muted"> · {{ owner(row.ownerId)?.department }}</span></dd>
+                <dt>{{ row.personalModel ? '接入人' : '归属' }}</dt>
+                <dd v-if="row.scope === 'organization'">企业组织</dd>
+                <dd v-else>{{ owner(row.ownerId)?.name ?? '—' }}<span v-if="owner(row.ownerId)?.department" class="muted"> · {{ owner(row.ownerId)?.department }}</span></dd>
               </div>
               <template v-if="mode === 'connectors' && row.connection">
                 <div><dt>目标地址</dt><dd>{{ row.connection.endpoint }}</dd></div>
@@ -456,25 +481,35 @@ function modelUsageLabel(id: string) {
               <div v-if="mode === 'tools'"><dt>风险</dt><dd :class="{ 'tool-risk': row.detail === '高敏' }">{{ row.detail }}</dd></div>
             </dl>
 
-            <template v-if="(canOperate || canEditConnectors) && !row.personalModel" #actions>
-              <el-button v-if="mode === 'workbenches'" link type="primary" @click="openEditor('workbench', row)">配置与升级</el-button>
-              <el-button v-else-if="managedOwnership" link type="primary" @click="summary = row">查看配置摘要</el-button>
-              <el-button v-else-if="mode === 'connectors'" link type="primary" :disabled="!row.enabled" @click="test(row)">测试连接</el-button>
-              <el-button v-else-if="mode === 'models'" link type="primary" @click="openEditor('model', row)">编辑</el-button>
-              <el-button v-if="canOperate && (mode !== 'models' || isPortalModel(row))" link type="primary" @click="openPermissions(row)">分配权限</el-button>
+            <template #actions>
+              <template v-if="managedOwnership">
+                <el-button v-if="platform.canDistributeResource(row.id)" link type="primary" :aria-label="`权限分配：${row.name}`" @click="openPermissions(row)">权限分配</el-button>
+                <RouterLink v-if="row.scope === 'organization' && platform.canEditResourceConfiguration(row.id)"
+                  :to="mode === 'skills' ? skillConfiguration(row) : assistantConfiguration(row)"
+                  class="el-button el-button--primary is-link" :aria-label="`${mode === 'skills' ? '编辑' : '配置'}：${row.name}`">{{ mode === 'skills' ? '编辑' : '配置' }}</RouterLink>
+                <RouterLink v-else :to="managedResourceDetail(row)" class="el-button el-button--primary is-link"
+                  :aria-label="`查看：${row.name}`">查看</RouterLink>
+                <RouterLink v-if="mode === 'assistants' && platform.visibleAssistants.some(item => item.id === row.id)" :to="assistantConversation(row)"
+                  class="el-button el-button--primary is-link" :aria-label="`在工作门户对话：${row.name}`">在工作门户对话</RouterLink>
+              </template>
+              <template v-else-if="canOperate || canEditConnectors || platform.canDistributeResource(row.id)">
+                <el-button v-if="mode === 'workbenches' && canOperate" link type="primary" @click="openEditor('workbench', row)">配置与升级</el-button>
+                <el-button v-else-if="mode === 'connectors'" link type="primary" :disabled="!row.enabled" @click="test(row)">测试连接</el-button>
+                <el-button v-else-if="mode === 'models' && !row.personalModel && canOperate" link type="primary" @click="openEditor('model', row)">编辑</el-button>
+                <el-button v-if="platform.canDistributeResource(row.id)" link type="primary" @click="openPermissions(row)">{{ permissionLabel(row) }}</el-button>
+              </template>
             </template>
             <template v-if="canOperate || canEditConnectors" #more>
               <el-dropdown-item v-if="canOperate && !row.personalModel && mode !== 'tools' && (mode !== 'models' || isPortalModel(row))" @click="platform.setAssetDiscoverable(row.id, !discoveryOpen(row.id))">
                 {{ discoveryOpen(row.id) ? '停止开放申请' : '开放申请' }}
               </el-dropdown-item>
               <el-dropdown-item v-if="mode === 'connectors'" @click="openEditor('connector', row)">编辑</el-dropdown-item>
-              <el-dropdown-item v-if="managedOwnership && row.ownerId === platform.currentUser.id" @click="router.push(portalEdit(row))">去门户编辑</el-dropdown-item>
-              <el-dropdown-item v-else-if="managedOwnership" @click="openTransfer([row.id])">变更归属人</el-dropdown-item>
+              <el-dropdown-item v-if="managedOwnership && row.scope !== 'organization'" @click="openTransfer([row.id])">变更归属人</el-dropdown-item>
               <el-dropdown-item v-if="canEditConnectors" @click="toggleConnector(row)">{{ row.enabled ? '停用' : '启用' }}</el-dropdown-item>
               <el-dropdown-item v-else-if="row.personalModel" @click="toggle([row], !row.enabled)">{{ row.enabled ? '强制停用' : '恢复' }}</el-dropdown-item>
               <el-dropdown-item v-else-if="mode !== 'assistants'" @click="toggle([row], !row.enabled)">{{ row.enabled ? '停用' : '启用' }}</el-dropdown-item>
               <el-dropdown-item v-if="canOperate && (managedOwnership || mode === 'connectors' || row.personalModel)" divided class="resource-card-danger"
-                @click="remove([row])">删除</el-dropdown-item>
+                @click="remove(row)">删除</el-dropdown-item>
             </template>
           </AdminResourceCard>
         </div>
@@ -482,7 +517,7 @@ function modelUsageLabel(id: string) {
         <el-pagination v-if="filtered.length > pageSize" v-model:current-page="page" :page-size="pageSize" :total="filtered.length"
           :pager-count="5" layout="total, prev, pager, next" class="resource-management-pages" />
       </div>
-    </AdminResourceUserLayout>
+    </div>
 
     <ToolPermissionDialog v-if="mode === 'tools'" :open="permissionOpen" :resource-id="permissionId"
       @update:open="value => { permissionOpen = value; if (!value) clearDetail() }" />
@@ -493,7 +528,7 @@ function modelUsageLabel(id: string) {
       <template v-if="summary">
         <el-descriptions :column="1" border>
           <el-descriptions-item v-if="summary.status" label="状态">{{ summary.status }}</el-descriptions-item>
-          <el-descriptions-item v-if="summary.ownerId" label="归属人">{{ owner(summary.ownerId)?.name ?? '—' }}</el-descriptions-item>
+          <el-descriptions-item v-if="summary.ownerId" label="归属">{{ summary.scope === 'organization' ? '企业组织' : owner(summary.ownerId)?.name ?? '—' }}</el-descriptions-item>
           <el-descriptions-item v-if="mode === 'models'" label="模型类型">{{ modelCategories[modelCategoryOf(summary)].label }}</el-descriptions-item>
           <el-descriptions-item label="用途">{{ summary.description || '—' }}</el-descriptions-item>
           <el-descriptions-item v-if="mode !== 'models' || isPortalModel(summary)" label="使用范围">{{ scopeLabel(summary.id) }}</el-descriptions-item>
@@ -503,11 +538,16 @@ function modelUsageLabel(id: string) {
           <el-descriptions-item v-if="instructionPreview" label="指令摘要">{{ instructionPreview }}</el-descriptions-item>
           <el-descriptions-item v-if="summary.connection" label="连接">{{ summary.connection.name }} · {{ summary.connection.status }}</el-descriptions-item>
         </el-descriptions>
-        <div v-if="canOperate || canEditConnectors" class="resource-editor-actions">
-          <el-button v-if="canOperate && (mode !== 'models' || isPortalModel(summary))" type="primary" @click="openPermissions(summary)">分配权限</el-button>
-          <el-button v-if="managedOwnership && summary.ownerId !== platform.currentUser.id" @click="openTransfer([summary.id])">变更归属人</el-button>
-          <RouterLink v-else-if="managedOwnership" :to="portalEdit(summary)" class="el-button">去门户编辑 ↗</RouterLink>
-          <el-button v-if="mode === 'workbenches'" @click="openEditor('workbench', summary)">配置与升级</el-button>
+        <div v-if="canOperate || canEditConnectors || platform.canDistributeResource(summary.id)" class="resource-editor-actions">
+          <el-button v-if="platform.canDistributeResource(summary.id)" type="primary" @click="openPermissions(summary)">{{ permissionLabel(summary) }}</el-button>
+          <el-button v-if="canOperate && managedOwnership && summary.scope !== 'organization' && summary.ownerId !== platform.currentUser.id" @click="openTransfer([summary.id])">变更归属人</el-button>
+          <RouterLink v-if="mode === 'assistants' && summary.scope === 'organization' && platform.canEditResourceConfiguration(summary.id)"
+            :to="assistantConfiguration(summary)" class="el-button">配置</RouterLink>
+          <RouterLink v-if="mode === 'assistants' && platform.visibleAssistants.some(item => item.id === summary?.id)"
+            :to="assistantConversation(summary)" class="el-button">在工作门户对话</RouterLink>
+          <RouterLink v-if="mode === 'skills' && summary.scope === 'organization' && platform.canEditResourceConfiguration(summary.id)"
+            :to="skillConfiguration(summary)" class="el-button">编辑</RouterLink>
+          <el-button v-if="mode === 'workbenches' && canOperate" @click="openEditor('workbench', summary)">配置与升级</el-button>
           <el-button v-if="canEditConnectors" @click="openEditor('connector', summary)">编辑连接器</el-button>
         </div>
       </template>
@@ -522,24 +562,38 @@ function modelUsageLabel(id: string) {
           </el-select>
         </el-form-item>
         <el-checkbox v-model="retain">为原归属人保留使用权</el-checkbox>
-        <p class="muted">移交后仅新归属人可编辑。资源标识和已有授权继续有效。</p>
+        <p class="muted">移交后由新归属人管理授权。资源标识和已有授权继续有效。</p>
         <p class="muted">原归属人的个人模型不会随助理移交，将按使用者本人的默认模型回退。技能和连接器仍需检查新归属人的授权与身份。</p>
       </el-form>
       <template #footer><el-button @click="transferIds = []">取消</el-button><el-button type="primary" @click="transfer">确认移交</el-button></template>
     </el-dialog>
 
     <el-dialog v-model="bundleOpen" title="导入多资源包" width="min(620px, 94vw)" destroy-on-close>
+      <el-form label-position="top">
+        <el-form-item label="导入归属">
+          <el-radio-group v-model="bundleScope" @change="bundleError = ''">
+            <el-radio-button value="organization">企业组织</el-radio-button>
+            <el-radio-button value="personal">个人成员</el-radio-button>
+          </el-radio-group>
+        </el-form-item>
+        <el-form-item v-if="bundleScope === 'organization' && (!bundlePlan.length || bundlePlan.some(item => !item.existing))" label="初始编辑者" required>
+          <el-select v-model="initialEditor" filterable aria-label="初始编辑者" placeholder="选择启用成员">
+            <el-option v-for="user in activeMembers" :key="user.id" :value="user.id" :label="user.name + ' · ' + user.department" />
+          </el-select>
+        </el-form-item>
+      </el-form>
       <div class="resource-editor-actions">
         <label class="el-button resource-file-button">选择 JSON 文件<input type="file" accept=".json,application/json" @change="loadBundle" /></label>
         <el-button text type="primary" @click="bundle = example; bundleError = ''">填入示例</el-button>
       </div>
       <el-input v-model="bundle" type="textarea" :rows="9" aria-label="资源包内容" placeholder="也可粘贴 JSON 资源包内容" @input="bundleError = ''" />
-      <el-checkbox v-model="overwrite">覆盖更新归属本人且同标识的资源配置，保留既有授权</el-checkbox>
+      <el-checkbox v-model="overwrite">覆盖同归属、同标识且有编辑权的资源配置</el-checkbox>
       <p v-if="bundlePlan.length" class="muted" aria-live="polite">{{ bundlePlan.length }} 项资源 · {{ bundlePlan.filter(item => item.existing).length }} 项标识已存在</p>
       <p v-if="bundleError" class="resource-form-error" role="alert">{{ bundleError }}</p>
-      <template #footer><el-button @click="bundleOpen = false">取消</el-button><el-button type="primary" :disabled="!bundle.trim()" @click="importBundle">导入并前往工作门户</el-button></template>
+      <template #footer><el-button @click="bundleOpen = false">取消</el-button><el-button type="primary" :disabled="!bundle.trim()" @click="importBundle">确认导入</el-button></template>
     </el-dialog>
-    <SkillImportDialog v-if="canOperate && mode === 'skills'" v-model="skillImportOpen" via="admin" />
+    <SkillImportDialog v-if="canOperate && mode === 'skills'" v-model="skillImportOpen" via="admin" :initial-scope="ownership"
+      @imported="scope => { ownership = scope; query = ''; page = 1 }" />
 
     <el-dialog :model-value="!!editor" :title="editorTitle" width="min(550px, 94vw)" destroy-on-close
       @update:model-value="(value: boolean) => { if (!value) { editor = undefined; form.credentialValue = ''; clearDetail() } }">

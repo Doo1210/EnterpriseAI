@@ -17,10 +17,8 @@ import AdminObjectChanges from '@/components/AdminObjectChanges.vue'
 import AdminAssistantConfiguration from '@/components/AdminAssistantConfiguration.vue'
 import AdminCapabilityGroupAccess from '@/components/AdminCapabilityGroupAccess.vue'
 import AdminResourceDirectory from '@/components/AdminResourceDirectory.vue'
-import AdminResourceUserLayout from '@/components/AdminResourceUserLayout.vue'
 import OrganizationResourceCreateDialog from '@/components/OrganizationResourceCreateDialog.vue'
 import { useUnsavedChanges } from '@/useUnsavedChanges'
-import { resourceUserScopes, useResourceUserView } from '@/useResourceUserView'
 import { usePlatformStore } from '@/stores/platform'
 
 const route = useRoute()
@@ -55,23 +53,20 @@ const activationOpen = ref(false)
 const resourceCreateOpen = ref(false)
 
 const catalogName = computed(() => route.name as AdminCatalogName)
-const {
-  available: userViewAvailable, active: userViewActive, selectedMember, scope: userScope,
-  selectMember, toggle: toggleUserView, matches: matchesUserResource,
-} = useResourceUserView(computed(() => catalogName.value === 'admin-assistants'))
-const isResourceCatalog = computed(() => catalogName.value === 'admin-resources')
 const catalog = computed(() => adminCatalogs[catalogName.value] ?? adminCatalogs['admin-workbenches'])
+const isWorkbenchCatalog = computed(() => catalogName.value === 'admin-workbenches')
+const isResourceCatalog = computed(() => catalogName.value === 'admin-resources')
 const typeOptions = computed<readonly AdminCapability['type'][]>(() => catalog.value.types)
 const typeFilter = computed(() => typeOptions.value.find(type => type === route.query.type)
   ?? (catalogName.value === 'admin-resources' ? '' : typeOptions.value[0]))
 const resourceCreateType = computed(() => adminCatalogs['admin-resources'].types.find(type => type === typeFilter.value))
-const statusOptions = computed(() => catalogName.value === 'admin-workbenches' ? adminEnabledStatusOptions : [
+const statusOptions = computed(() => isWorkbenchCatalog.value ? adminEnabledStatusOptions : [
   { value: '', label: '全部状态' },
   ...['已启用', '已停用', ...(isResourceCatalog.value ? ['待发布', '待启用'] : typeFilter.value === '工作台' ? [] : ['待发布']), '接入未就绪']
     .map(value => ({ value, label: value })),
 ])
 const statusFilter = computed({
-  get: () => catalogName.value !== 'admin-workbenches' || statusOptions.value.some(option => option.value === requestedStatus.value)
+  get: () => !isWorkbenchCatalog.value || statusOptions.value.some(option => option.value === requestedStatus.value)
     ? requestedStatus.value : '',
   set: (value: string) => { requestedStatus.value = value },
 })
@@ -224,10 +219,6 @@ const filtered = computed(() => {
   return organization.capabilities.filter(item => {
     if (!typeOptions.value.includes(item.type) || !canViewItem(item)) return false
     if (typeFilter.value && item.type !== typeFilter.value) return false
-    if (selectedMember.value) {
-      const assistant = platform.assistants.find(assistant => assistant.id === item.id)
-      if (!matchesUserResource({ id: item.id, ownerId: assistant && platform.assistantOwner(assistant), allowedUserIds: assistant?.allowedUserIds })) return false
-    }
     if (item.type !== '组织助理' && statusFilter.value) {
       if (statusFilter.value === '接入未就绪' ? !hasConnectionIssue(item) : displayStatus(item) !== statusFilter.value) return false
     }
@@ -336,17 +327,14 @@ function saveActivation() {
               {{ type }}
             </button>
           </div>
-        </PageHeader>
-        <AdminResourceUserLayout :available="userViewAvailable" :active="userViewActive" :selected-member="selectedMember"
-          @toggle="toggleUserView" @select-member="selectMember">
-          <template #filters>
-            <FilterTabs v-if="selectedMember" v-model="userScope" label="用户资源范围" :options="resourceUserScopes" />
+          <div class="page-toolbar page-tab-toolbar admin-list-toolbar">
             <FilterTabs v-if="typeFilter !== '组织助理'" v-model="statusFilter" label="状态筛选"
               :options="statusOptions" />
             <el-input v-model="search" class="filter-field admin-list-search" :prefix-icon="Search"
               :placeholder="canBrowseCatalog ? '搜索名称、说明或负责人' : '搜索名称或说明'" :aria-label="`搜索${catalog.title}`" clearable />
-            <span v-if="selectedMember" class="admin-list-count" role="status">{{ filtered.length }} 项</span>
-          </template>
+          </div>
+        </PageHeader>
+        <div class="page-body list-column">
           <AdminResourceDirectory v-if="isResourceCatalog" :resources="filtered" />
           <div v-else class="resource-capability-results list-column">
             <ul v-if="filtered.length" class="capability-grid list-scroll">
@@ -381,7 +369,7 @@ function saveActivation() {
             </ul>
             <el-empty v-else description="没有符合条件的记录" :image-size="84" />
           </div>
-        </AdminResourceUserLayout>
+        </div>
         <OrganizationResourceCreateDialog v-if="isResourceCatalog && isAdmin" v-model="resourceCreateOpen" :default-type="resourceCreateType" @saved="showResourceDraft" />
       </section>
     </template>

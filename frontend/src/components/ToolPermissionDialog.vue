@@ -5,6 +5,7 @@ import type { GrantSubject, ResourceGrant } from '@/resourceGovernance'
 import { usePlatformStore } from '@/stores/platform'
 import { useUnsavedChanges } from '@/useUnsavedChanges'
 import AssetDialog from './AssetDialog.vue'
+import AdminResourceGrantSummary from './AdminResourceGrantSummary.vue'
 
 const props = defineProps<{ resourceId: string }>()
 const open = defineModel<boolean>('open', { required: true })
@@ -60,6 +61,7 @@ function save() {
 
 <template>
   <AssetDialog v-model="open" type="工具" title="分配权限" :context="tool?.name" :before-close="beforeClose" compact>
+    <AdminResourceGrantSummary v-if="open && tool" :resource-id="resourceId" />
     <fieldset v-if="tool" class="tool-permission-options">
       <legend>授予工具使用权</legend>
       <el-input v-model="search" clearable aria-label="搜索授权对象" placeholder="搜索部门、用户分组或个人" />

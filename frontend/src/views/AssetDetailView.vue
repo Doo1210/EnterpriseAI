@@ -26,11 +26,13 @@ const router = useRouter()
 const platform = usePlatformStore()
 const organization = useOrganizationAdminStore()
 const access = useAssetAccessStore()
-const kind = computed(() => route.params.kind as AssetDetailKind)
+const adminSkillDetail = computed(() => route.name === 'admin-skill-detail')
+const kind = computed<AssetDetailKind>(() => adminSkillDetail.value ? 'resource' : route.params.kind as AssetDetailKind)
 const id = computed(() => String(route.params.id))
-const discover = computed(() => route.query.preview !== '0' && (isAssetDiscovery(route.query) || route.query.preview === '1'))
+const discover = computed(() => !adminSkillDetail.value && route.query.preview !== '0'
+  && (isAssetDiscovery(route.query) || route.query.preview === '1'))
 watch([kind, id], () => {
-  if (kind.value !== 'resource' && kind.value !== 'connector') return
+  if (adminSkillDetail.value || (kind.value !== 'resource' && kind.value !== 'connector')) return
   const canonicalId = platform.resolveConnectorId(id.value)
   if (canonicalId && (kind.value !== 'connector' || canonicalId !== id.value)) void router.replace({ name: 'asset-detail',
     params: { kind: 'connector', id: canonicalId }, query: { ...route.query, type: kind.value === 'resource' ? 'MCP' : route.query.type } })
@@ -42,7 +44,11 @@ const directoryEntry = computed(() => {
   if (!category || !access.hasAccess({ id: category, kind: 'extension' }, member.value.id)) return
   return knowledgeDirectoryAssets[category].find(item => item.id === id.value && !!item.discover === discover.value)
 })
-const resource = computed(() => kind.value === 'resource' && !discover.value ? platform.visibleResources.find(item => item.id === id.value) : undefined)
+const resource = computed(() => {
+  if (adminSkillDetail.value) return organization.canVisitAdmin('admin-skills')
+    ? platform.resources.find(item => item.id === id.value && item.type === '技能') : undefined
+  return kind.value === 'resource' && !discover.value ? platform.catalogResources.find(item => item.id === id.value) : undefined
+})
 const workbench = computed(() => kind.value === 'workbench' && !discover.value ? platform.workbenchNavigationItems.find(item => item.id === id.value) : undefined)
 const connector = computed(() => kind.value === 'connector' && !discover.value && access.hasConnectorAccess(id.value)
   ? access.connectors.find(item => item.id === id.value) : undefined)
@@ -58,15 +64,23 @@ const asset = computed<DiscoverableAsset | undefined>(() => {
 const title = computed(() => directoryEntry.value?.name ?? asset.value?.name ?? '资产详情')
 const directory = computed(() => localKind.value === 'ontology' ? '本体' : localKind.value === 'workflow' ? '工作流' : kind.value === 'connector' && route.query.type === 'MCP' ? 'MCP' : asset.value?.type)
 const directoryNames = { workbench: '工作台', connector: '连接器', extension: '能力扩展' } as const
-const directoryLabel = computed(() => directory.value
+const directoryLabel = computed(() => adminSkillDetail.value ? '技能' : directory.value
   ?? (kind.value === 'workbench' || kind.value === 'connector' || kind.value === 'extension'
     ? directoryNames[kind.value] : resourceTypeFromQuery(route.query)))
-const backLocation = computed(() => assetDetailListLocation(kind.value, { ...route.query, type: route.query.type === 'MCP' ? 'MCP' : asset.value?.type ?? route.query.type }))
+const backLocation = computed(() => adminSkillDetail.value
+  ? { name: 'admin-skills', query: { ownership: route.query.ownership ?? (resource.value?.scope === 'organization' ? 'organization' : 'personal'),
+    q: route.query.q, page: route.query.page } }
+  : assetDetailListLocation(kind.value, { ...route.query, type: route.query.type === 'MCP' ? 'MCP' : asset.value?.type ?? route.query.type }))
 const request = computed(() => asset.value && access.latestRequest(asset.value))
 const demo = computed(() => !!asset.value && access.usesDemoActivation(asset.value))
 const canApply = computed(() => !!listing.value?.listed && !!asset.value && (demo.value ? access.canActivateDemo(asset.value) : access.canRequest(asset.value)))
-const canEdit = computed(() => !!resource.value && platform.resourceAccess(resource.value.id).canEdit)
-const canCopy = computed(() => !!resource.value && platform.canCopySkill(resource.value.id))
+const canReadOriginal = computed(() => !!resource.value && platform.resourceAccess(resource.value.id).canEdit)
+const canEdit = computed(() => canReadOriginal.value && (!adminSkillDetail.value || resource.value?.scope === 'organization'))
+const organizationSkillEditor = computed(() => resource.value?.type === '技能' && resource.value.scope === 'organization' && canEdit.value
+  ? { name: 'admin-skill-configuration', params: { id: resource.value.id },
+    query: { ...route.query, edit: undefined, from: adminSkillDetail.value ? 'detail' : 'portal' } }
+  : undefined)
+const canCopy = computed(() => !adminSkillDetail.value && !!resource.value && platform.canCopySkill(resource.value.id))
 const permissionsOpen = ref(false)
 const credentialOpen = ref(false)
 const editorOpen = ref(false)
@@ -130,14 +144,15 @@ const facts = computed(() => {
   if (!asset.value) return []
   const type = { label: '类型', value: asset.value.type }
   if (discover.value) {
-    const status = launch.value || (asset.value.kind !== 'extension' && access.hasAccess(asset.value, member.value.id)) ? '已获得'
+    if (asset.value.kind === 'extension') return [type, { label: '开通状态', value: launch.value ? '可用' : canApply.value ? '可申请' : '由管理员分配' }]
+    const status = launch.value || access.hasAccess(asset.value, member.value.id) ? '已获得'
       : request.value ? assetRequestStatus[request.value.status] : canApply.value ? '可申请' : '暂未开放'
     return [type, { label: '申请状态', value: status }]
   }
   if (resource.value) {
     const item = resource.value
     const rights = platform.resourceAccess(item.id)
-    const owner = platform.users.find(user => user.id === rights.ownerId)?.name ?? '成员'
+    const owner = item.scope === 'organization' ? '企业组织' : platform.users.find(user => user.id === rights.ownerId)?.name ?? '成员'
     const personalSource = item.skillImportedFromZip ? 'ZIP 导入' : '个人创建'
     const version = item.scope === 'organization' && !['技能', '模型', '工具'].includes(item.type) ? activeCapabilityVersion(item) : undefined
     return [
@@ -146,7 +161,7 @@ const facts = computed(() => {
       ...(item.type === '技能' ? [{ label: '归属人', value: owner }, { label: '技能标识', value: item.skillSlug ?? item.id },
         { label: '授权来源', value: rights.sources.join('、') || '无' }] : []),
       { label: '来源', value: item.scope === 'organization' ? '组织分配' : canEdit.value ? personalSource : `${owner}共享` },
-      { label: '我的权限', value: canEdit.value ? '使用与编辑' : platform.canCopySkill(item.id) ? '使用与复制' : '使用' },
+      { label: '我的权限', value: [rights.hasUsePermission ? '使用' : '', rights.canEdit ? '编辑' : '', rights.canCopy ? '复制' : ''].filter(Boolean).join('、') || '查阅目录' },
       ...(version ? [{ label: '生效版本', value: version }] : []),
       ...(item.connectionId && item.type === 'MCP' ? [{ label: '接入方式', value: item.scope === 'organization' ? '组织连接' : '已配置连接' }] : []),
       ...(item.type === '知识' ? [{ label: '文档数', value: `${sections.value.find(section => section.title === '知识文档')?.entries?.length ?? 0} 份` }] : []),
@@ -201,7 +216,7 @@ const sections = computed<AssetDetailSection[]>(() => {
   const item = asset.value
   if (!item) return []
   if (discover.value && !listing.value?.listed) return [{ title: '开放情况', description: '当前目录已停止开放申请。可在本页查看已有申请结果。' }]
-  if (resource.value?.type === '技能') return skillResourceSections(resource.value, canEdit.value)
+  if (resource.value?.type === '技能') return skillResourceSections(resource.value, canReadOriginal.value)
   if (item.kind === 'resource') return discover.value ? publicResourceSections(item) : ownedResourceSections(item)
   if (item.kind === 'workbench') return [
     { title: '可办理事项', steps: workbenchUseCases[item.id] ?? [item.description, '围绕当前业务对象查看材料和处理进展，必要时在工作台内与助理协作。'] },
@@ -221,13 +236,16 @@ const sections = computed<AssetDetailSection[]>(() => {
       { title: '开通与使用', steps: ['由管理员配置连接、完成检测并开放具体实例的使用权。', '需要成员身份时，通过「绑定本人凭据」补齐本人身份。', '在助理配置中绑定已就绪的实例；具体业务操作仍受原系统权限约束。'] },
     ]
   }
+  const extensionAccess = !demo.value ? '由管理员分配使用权，业务内容继续按现有资源权限查阅。'
+    : item.id === 'knowledge' ? '知识目录默认开放，内容按组织和个人授权显示。'
+      : '从发现页开通后在当前访问期间可用。刷新后可再次开通。'
   return [
     { title: '提供的能力', steps: extensionUseCases[item.id] ?? [] },
-    { title: discover.value ? '开通条件' : '入口与权限', entries: [{ title: '目录入口', text: extensionDirectory.value }, { title: '使用范围', text: item.id === 'knowledge' ? '知识目录默认开放，内容按组织和个人授权显示。' : '从发现页开通后在当前访问期间可用。刷新后可再次开通。' }] },
+    { title: discover.value ? '开通条件' : '入口与权限', entries: [{ title: '目录入口', text: extensionDirectory.value }, { title: '使用范围', text: extensionAccess }] },
   ]
 })
 
-const viewKey = computed(() => `${kind.value}:${id.value}:${discover.value}:${member.value.id}`)
+const viewKey = computed(() => `${adminSkillDetail.value}:${kind.value}:${id.value}:${discover.value}:${member.value.id}`)
 const applyOpen = ref(false)
 watch(viewKey, () => {
   applyOpen.value = false
@@ -236,7 +254,11 @@ watch(viewKey, () => {
   editorOpen.value = false
 })
 watch([viewKey, () => route.query.edit], ([, edit]) => {
-  if (edit !== '1') return
+  if (adminSkillDetail.value || edit !== '1') return
+  if (organizationSkillEditor.value) {
+    void router.replace(organizationSkillEditor.value)
+    return
+  }
   if (canEdit.value) editorOpen.value = true
   void router.replace({ query: { ...route.query, edit: undefined } })
 }, { immediate: true })
@@ -270,8 +292,9 @@ function copySkill() {
         <RouterLink v-if="launch" :to="launch" class="el-button el-button--primary">{{ kind === 'workbench' ? '打开工作台' : '打开目录' }}</RouterLink>
         <el-button v-if="canCopy" type="primary" @click="copySkill">复制为我的技能</el-button>
         <el-button v-if="canBindCredential" type="primary" @click="credentialOpen = true">{{ platform.connectorAccess(id).hasCredential ? '更新本人凭据' : '绑定本人凭据' }}</el-button>
-        <el-button v-if="canEdit && resource?.type === '技能'" @click="permissionsOpen = true">共享</el-button>
-        <el-button v-if="canEdit" type="primary" @click="editorOpen = true">编辑{{ directory }}</el-button>
+        <el-button v-if="!adminSkillDetail && resource?.type === '技能' && platform.canDistributeEditors(resource.id, 'portal')" @click="permissionsOpen = true">权限分配</el-button>
+        <RouterLink v-if="organizationSkillEditor" :to="organizationSkillEditor" class="el-button el-button--primary">维护配置</RouterLink>
+        <el-button v-else-if="canEdit" type="primary" @click="editorOpen = true">{{ resource?.type === '技能' && !platform.resourceAccess(resource.id).isOwner ? '维护配置' : `编辑${directory}` }}</el-button>
         <RouterLink v-if="connector?.connectionId && organization.canManagePlatform" :to="{ name: 'admin-connectors', params: { id: connector.connectionId } }" class="el-button">前往后台配置</RouterLink>
       </template>
     </PageHeader>
@@ -295,7 +318,7 @@ function copySkill() {
     <el-empty v-else description="当前资产不可查看" :image-size="80" />
 
     <AssetRequestDialog v-model="applyOpen" :asset="asset" />
-    <ResourceEditorDialog v-if="resource && canEdit" v-model="editorOpen" :type="resource.type" :resource-id="resource.id" />
+    <ResourceEditorDialog v-if="resource && canEdit && !organizationSkillEditor" v-model="editorOpen" :type="resource.type" :resource-id="resource.id" />
     <ResourcePermissionDialog v-model:open="permissionsOpen" :resource-id="id" via="portal" />
     <ConnectorCredentialDialog v-model="credentialOpen" :resource-id="id" />
   </section>

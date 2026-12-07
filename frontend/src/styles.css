@@ -26,6 +26,7 @@
   --radius-pill: 999px;
   --sidebar-width: 200px;
   --filter-height: 32px;
+  --filter-tab-font-size: 13px;
   --filter-radius: var(--radius-surface);
   --filter-text: var(--text-secondary);
   --filter-placeholder: var(--muted);
@@ -353,7 +354,7 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
 .page-segment {
   position: relative; display: inline-flex; flex: 0 0 auto; align-items: center; justify-content: center; gap: 5px;
   min-height: 30px; padding: 4px 12px; border: 1px solid transparent; border-radius: 9px;
-  background: transparent; color: var(--muted); cursor: pointer; font-size: 13px; line-height: 1.4; white-space: nowrap;
+  background: transparent; color: var(--muted); cursor: pointer; font-size: var(--filter-tab-font-size); line-height: 1.4; white-space: nowrap;
 }
 .page-segment > input[type="radio"] {
   position: absolute; width: 1px; height: 1px; margin: 0; opacity: 0;

@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import type { LucideIcon } from 'lucide-vue-next'
+import { Bot, type LucideIcon } from 'lucide-vue-next'
 import type { RouteLocationRaw } from 'vue-router'
 import type { AssetType } from '@/assetAccess'
 import type { ModelCategory } from '@/modelConfiguration'
 import { assetTypeIcons } from '@/resourceNavigation'
 import ModelCategoryTag from './ModelCategoryTag.vue'
 
-defineProps<{ type: AssetType; name: string; description?: string; status?: string; metadata?: string; icon?: LucideIcon; detail?: RouteLocationRaw; detailLabel?: string; linkLabel?: string; modelCategory?: ModelCategory }>()
+defineProps<{ type: AssetType | '助理'; name: string; description?: string; status?: string; metadata?: string; icon?: LucideIcon; detail?: RouteLocationRaw; detailLabel?: string; linkLabel?: string; modelCategory?: ModelCategory }>()
 
 const statusTones: Record<string, string> = {
   可用: 'positive', 已获得: 'positive', 已添加: 'positive',
@@ -17,7 +17,7 @@ const statusTones: Record<string, string> = {
 <template>
   <article class="asset-card">
     <div class="asset-card-top">
-      <span class="asset-card-icon" aria-hidden="true"><component :is="icon ?? assetTypeIcons.get(type)" :size="22" :stroke-width="1.7" /></span>
+      <span class="asset-card-icon" aria-hidden="true"><component :is="icon ?? (type === '助理' ? Bot : assetTypeIcons.get(type))" :size="22" :stroke-width="1.7" /></span>
       <div v-if="type === '模型' || status" class="asset-card-labels">
         <ModelCategoryTag v-if="type === '模型'" :model-category="modelCategory" />
         <span v-if="status" class="asset-card-status" :data-tone="statusTones[status] ?? 'neutral'">{{ status }}</span>

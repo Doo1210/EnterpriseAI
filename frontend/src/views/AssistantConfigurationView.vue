@@ -3,26 +3,26 @@ import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { Search } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox, ElOption, ElSelect } from 'element-plus'
-import { FileText, IdCard, Sparkles, Users, Wrench } from 'lucide-vue-next'
+import { FileText, IdCard, Sparkles, Wrench } from 'lucide-vue-next'
 import AssistantIconPicker from '@/components/AssistantIconPicker.vue'
 import AssistantIdField from '@/components/AssistantIdField.vue'
 import AssistantSkillSettings from '@/components/AssistantSkillSettings.vue'
 import AssistantToolSettings from '@/components/AssistantToolSettings.vue'
 import FilterTabs from '@/components/FilterTabs.vue'
-import ResourcePermissionDialog from '@/components/ResourcePermissionDialog.vue'
 import PageHeader from '@/components/PageHeader.vue'
+import { useOrganizationAdminStore } from '@/stores/organizationAdmin'
 import { assistantPromptLimit, assistantPromptParts, containsPromptPartHeading, readAssistantPrompt, writeAssistantPrompt, type AssistantPromptPart } from '@/assistantPrompt'
 import { resourceUnavailableReason } from '@/resourceAvailability'
 import { isConversationModel } from '@/modelConfiguration'
 import { usePlatformStore, type Assistant, type AssistantDraft, type Resource } from '@/stores/platform'
 import { useUnsavedChanges } from '@/useUnsavedChanges'
+import { readConfigurationDraft, saveConfigurationDraft } from '@/resourceConfigurationDraft'
 
 const sections = [
   { id: 'information', label: '基本信息', icon: IdCard, description: '设置助理的展示资料和默认模型。' },
   { id: 'instructions', label: '系统提示词', icon: FileText, description: '定义助理负责什么、怎么工作、遵守哪些规范。' },
   { id: 'skills', label: '技能', icon: Sparkles, description: '管理助理引用的技能，保存后在新会话生效。' },
   { id: 'tools', label: '工具', icon: Wrench },
-  { id: 'sharing', label: '共享设置', icon: Users },
 ] as const
 type Section = (typeof sections)[number]['id']
 const platform = usePlatformStore()
@@ -33,18 +33,49 @@ const sectionDescription = computed(() => {
   const item = sections.find(item => item.id === section.value)
   return item && 'description' in item ? item.description : ''
 })
-const listLocation = computed(() => ({ name: 'personal-assistants', query: { scope: route.query.scope, q: route.query.q } }))
-const assistant = computed(() => platform.myAssistants.find(item => item.id === route.params.id))
-const sharedAssistant = computed(() => platform.sharedAssistants.find(item => item.id === route.params.id))
-const builtInAssistant = computed(() => route.params.id === platform.generalAssistant.id ? platform.generalAssistant : undefined)
-const shownAssistant = computed(() => assistant.value ?? sharedAssistant.value ?? builtInAssistant.value)
-const visibleSections = computed(() => sections.filter(item => item.id !== 'sharing' || assistant.value))
+const admin = useOrganizationAdminStore()
+const inAdmin = computed(() => route.name === 'admin-assistant-configuration')
+const backToAdmin = computed(() => inAdmin.value && route.query.from !== 'portal' && admin.canVisitAdmin('admin-assistants'))
+const catalogAssistant = computed(() => backToAdmin.value ? platform.assistants.find(item => item.id === route.params.id) : undefined)
+const listLocation = computed(() => backToAdmin.value
+  ? { name: 'admin-assistants', query: { ownership: route.query.ownership ?? (catalogAssistant.value?.scope === 'organization' ? 'organization' : 'personal'),
+    q: route.query.q, page: route.query.page } }
+  : { name: 'personal-assistants', query: { scope: route.query.scope, q: route.query.q } })
+const editable = computed(() => platform.editableAssistants.find(item => item.id === route.params.id))
+const assistant = computed(() => {
+  const item = editable.value
+  if (!item || (inAdmin.value ? item.scope !== 'organization' : item.scope === 'organization' || route.query.view === '1')) return
+  return item
+})
+const usable = computed(() => platform.visibleAssistants.find(item => item.id === route.params.id))
+const sharedAssistant = computed(() => !inAdmin.value && !assistant.value && usable.value?.id !== platform.generalAssistant.id ? usable.value : undefined)
+const builtInAssistant = computed(() => !inAdmin.value && route.params.id === platform.generalAssistant.id ? platform.generalAssistant : undefined)
+const catalogSummary = computed<Assistant | undefined>(() => {
+  const item = catalogAssistant.value
+  if (!item || editable.value || usable.value) return
+  return { id: item.id, userId: item.userId, scope: item.scope, name: item.name, description: item.description, icon: item.icon,
+    instructions: '', resourceIds: [] }
+})
+const shownAssistant = computed(() => {
+  if (!inAdmin.value) return assistant.value ?? sharedAssistant.value ?? editable.value ?? builtInAssistant.value
+  return assistant.value ?? (catalogAssistant.value ? editable.value ?? usable.value ?? catalogSummary.value : undefined)
+})
+const visibleSections = computed(() => catalogSummary.value ? sections.slice(0, 1) : sections)
+const maintenanceLocation = computed(() => {
+  const item = editable.value
+  if (inAdmin.value || assistant.value || !item) return
+  const query = { scope: route.query.scope, q: route.query.q }
+  return item.scope === 'organization'
+    ? { name: 'admin-assistant-configuration', params: { id: item.id }, query: { ...query, from: 'portal' } }
+    : { name: 'personal-assistant-configuration', params: { id: item.id }, query }
+})
 const hadOwnership = ref(false)
-const permissionsOpen = ref(false)
 const draft = ref<AssistantDraft>(copyDraft())
 const shownDraft = computed(() => assistant.value ? draft.value : copyDraft(shownAssistant.value))
 const savedDraft = ref('')
 const savedRevision = ref('')
+const draftKey = computed(() => assistant.value && `ai-worker-draft:assistant:${platform.currentUser.id}:${assistant.value.id}`)
+const draftStored = ref(false)
 const nameError = ref('')
 const promptPart = ref<AssistantPromptPart>('responsibility')
 const promptDraft = ref(readAssistantPrompt(''))
@@ -60,12 +91,8 @@ const promptError = computed(() => {
   return ''
 })
 const dirty = computed(() => !!assistant.value && (promptChanged.value || JSON.stringify(draft.value) !== savedDraft.value))
-const { confirmDiscard } = useUnsavedChanges(dirty)
+useUnsavedChanges(dirty, draftStored)
 const configurationConflict = computed(() => !!assistant.value && platform.assistantConfigurationRevision(assistant.value) !== savedRevision.value)
-const sharedMembers = computed(() => assistant.value ? platform.capabilityMemberIds(assistant.value.id, assistant.value.allowedUserIds)
-  .filter(id => id !== platform.currentUser.id) : [])
-const sharingAssignments = computed(() => assistant.value ? platform.resourceAssignments(assistant.value.id)
-  .map(grant => ({ key: grant.subject + ':' + grant.id, ...platform.resourceAssignmentSubject(grant) })) : [])
 const resourcesById = computed(() => new Map(platform.assistantBindableResources.map(resource => [resource.id, resource])))
 const knownTypes = ref<Record<string, Resource['type']>>({})
 const attachedIds = computed(() => [...new Set([...shownDraft.value.resourceIds, ...(shownDraft.value.disabledSkillIds ?? [])])])
@@ -121,16 +148,28 @@ const filteredPickerOptions = computed(() => {
 const selectedIds = computed(() => pickerSelection.value.filter(id =>
   pickerOptions.value.some(option => option.resource.id === id && option.selectable)))
 
-watch([assistant, shownAssistant], ([item]) => {
+watch([() => route.params.id, () => platform.currentUser.id, () => !!assistant.value, () => !!catalogSummary.value, inAdmin], () => {
+  const item = assistant.value
   if (item) hadOwnership.value = true
   const requested = route.query.section === '技能' ? 'skills' : route.query.section === '工具' ? 'tools' : route.query.section
   section.value = visibleSections.value.find(item => item.id === requested)?.id ?? 'information'
   promptPart.value = 'responsibility'
   picker.value = undefined
-  permissionsOpen.value = false
   loadDraft(item)
 }, { immediate: true })
 watch(() => draft.value.name, () => { nameError.value = '' })
+watch([draft, promptText], () => {
+  const key = draftKey.value
+  if (!key) return
+  if (dirty.value) {
+    draftStored.value = saveConfigurationDraft(key, {
+      revision: savedRevision.value, fields: { ...draft.value, instructions: promptText.value },
+    })
+  } else if (draftStored.value && !configurationConflict.value) {
+    saveConfigurationDraft(key)
+    draftStored.value = false
+  }
+}, { deep: true })
 
 function copyDraft(item?: Assistant): AssistantDraft {
   const model = platform.assistantModelConfiguration(item)
@@ -145,23 +184,46 @@ function resourceType(id: string) {
   return platform.resolveConnectorId(id) ? '连接器' as const : platform.resources.find(resource => resource.id === id)?.type
 }
 
-function loadDraft(item?: Assistant) {
+function loadDraft(item?: Assistant, restore = true) {
   draft.value = copyDraft(item)
+  savedDraft.value = JSON.stringify(draft.value)
+  savedRevision.value = item ? platform.assistantConfigurationRevision(item) : ''
+  const stored = restore && draftKey.value ? readConfigurationDraft<AssistantDraft>(draftKey.value) : undefined
+  draftStored.value = !!stored
+  if (stored) {
+    draft.value = stored.fields
+    savedRevision.value = stored.revision
+  }
   knownTypes.value = Object.fromEntries(attachedIds.value.flatMap(id => {
     const type = resourceType(id)
     return type ? [[id, type]] : []
   }))
-  savedDraft.value = JSON.stringify(draft.value)
   promptDraft.value = readAssistantPrompt(draft.value.instructions)
   initialPrompt.value = JSON.stringify(promptDraft.value)
-  savedRevision.value = item ? platform.assistantConfigurationRevision(item) : ''
   nameError.value = ''
 }
 async function reloadConfiguration() {
-  if (!assistant.value || !(await confirmDiscard())) return
+  if (!assistant.value) return
+  try {
+    await ElMessageBox.confirm('读取最新配置会清除当前草稿。', '重新读取配置', {
+      type: 'warning', confirmButtonText: '清除草稿并读取', cancelButtonText: '保留草稿',
+    })
+  } catch { return }
   const currentSection = section.value
-  loadDraft(assistant.value)
+  if (draftKey.value) saveConfigurationDraft(draftKey.value)
+  loadDraft(assistant.value, false)
   section.value = currentSection
+}
+
+const reviewingLatest = ref(false)
+function keepDraftOnLatest() {
+  if (!assistant.value) return
+  savedDraft.value = JSON.stringify(copyDraft(assistant.value))
+  savedRevision.value = platform.assistantConfigurationRevision(assistant.value)
+  if (draftKey.value) draftStored.value = saveConfigurationDraft(draftKey.value, {
+    revision: savedRevision.value, fields: { ...draft.value, instructions: promptText.value },
+  })
+  reviewingLatest.value = false
 }
 function replaceBinding(id: string, replacementId?: string) {
   const wasDisabled = draft.value.disabledSkillIds?.includes(id)
@@ -244,37 +306,27 @@ function save() {
   const saved = platform.savePersonalAssistant({ ...draft.value, instructions: promptText.value }, id, savedRevision.value)
   if (!saved) { ElMessage.error('保存失败：请检查最新归属、模型选择和新增资源的授权与可用状态。'); return false }
   const currentSection = section.value
-  loadDraft(saved)
+  if (draftKey.value) saveConfigurationDraft(draftKey.value)
+  loadDraft(saved, false)
   section.value = currentSection
   ElMessage.success('助理配置已保存，使用权限保持独立')
   return true
-}
-async function openPermissions() {
-  if (!assistant.value) return
-  if (dirty.value) {
-    try {
-      await ElMessageBox.confirm('当前有未保存的配置。可先保存，也可按已保存的配置分配权限。', '配置与权限分别保存', {
-        confirmButtonText: '保存配置并继续', cancelButtonText: '按已保存配置分配', distinguishCancelAndClose: true,
-      })
-      if (!save()) return
-    } catch (action) { if (action !== 'cancel') return }
-  }
-  permissionsOpen.value = true
 }
 </script>
 
 <template>
   <section class="page-surface page-with-control-inset assistant-configuration-page" :aria-label="assistant ? '配置助理' : '查看助理配置'">
     <PageHeader class="assistant-config-header" :title="shownAssistant?.name ?? '配置助理'"
-      :parent="{ label: '我的助理', to: listLocation }">
+      :parent="{ label: backToAdmin ? '助理' : '我的助理', to: listLocation }">
       <template v-if="shownAssistant" #actions>
         <template v-if="assistant">
-          <span class="save-status muted" :class="{ dirty }" aria-live="polite">{{ dirty ? '有未保存的修改' : '已保存' }}</span>
-          <el-button type="primary" native-type="submit" form="assistant-config-form" :disabled="!dirty || configurationConflict">保存配置</el-button>
+          <span class="save-status muted" :class="{ dirty }" aria-live="polite">{{ dirty ? draftStored ? '个人草稿' : '草稿仅保留在当前页面' : '已生效' }}</span>
+          <el-button type="primary" native-type="submit" form="assistant-config-form" :disabled="!dirty || configurationConflict">保存并生效</el-button>
         </template>
         <template v-else>
-          <span class="save-status muted">只读配置</span>
-          <RouterLink :to="{ path: '/work/chat', query: { assistant: shownAssistant.id } }" class="el-button el-button--primary">对话</RouterLink>
+          <span class="save-status muted">{{ catalogSummary ? '配置摘要' : '只读配置' }}</span>
+          <RouterLink v-if="maintenanceLocation" :to="maintenanceLocation" class="el-button">维护配置</RouterLink>
+          <RouterLink v-if="usable" :to="{ path: '/work/chat', query: { assistant: shownAssistant.id } }" class="el-button el-button--primary">对话</RouterLink>
         </template>
       </template>
     </PageHeader>
@@ -298,6 +350,7 @@ async function openPermissions() {
         </div>
         <div v-if="configurationConflict" class="configuration-conflict" role="status">
           <p>助理配置已被其他操作更新，当前草稿仍保留。请重新读取后编辑，避免覆盖最新配置。</p>
+          <el-button size="small" @click="reviewingLatest = true">核对最新配置</el-button>
           <el-button size="small" @click="reloadConfiguration">重新读取配置</el-button>
         </div>
         <div v-if="section === 'information'" class="profile-fields">
@@ -316,10 +369,13 @@ async function openPermissions() {
                     :placeholder="assistant ? '说明这个助理能帮你完成什么工作' : '暂无描述'" @update:model-value="draft.description = $event" />
                 </el-form-item>
                 <el-form-item label="助理 ID"><AssistantIdField :id="shownAssistant.id" /></el-form-item>
+                <el-form-item v-if="backToAdmin" label="归属">
+                  {{ shownAssistant.scope === 'organization' ? '企业组织' : platform.users.find(user => user.id === shownAssistant?.userId)?.name ?? '—' }}
+                </el-form-item>
               </div>
             </div>
           </section>
-          <section class="panel assistant-manage-card model-settings">
+          <section v-if="!catalogSummary" class="panel assistant-manage-card model-settings">
             <h3>默认模型</h3>
             <template v-if="sharedAssistant">
               <p class="muted">助理默认模型 · {{ sharedDefaultModelName }}</p>
@@ -357,20 +413,6 @@ async function openPermissions() {
         <AssistantSkillSettings v-else-if="section === 'skills'" :skills="installedSkills" :read-only="!assistant" @add="openPicker()"
           @toggle="toggleSkill" @replace="openPicker" @remove="replaceBinding" />
         <AssistantToolSettings v-else-if="section === 'tools'" :enabled-ids="shownDraft.resourceIds" :read-only="!assistant" @toggle="toggleTool" />
-        <section v-else-if="section === 'sharing' && assistant" class="panel assistant-manage-card">
-          <div class="sharing-summary">
-            <p class="sharing-total" aria-live="polite">{{ sharingAssignments.length }} 项授权对象，覆盖 {{ sharedMembers.length }} 位其他成员。</p>
-            <el-button type="primary" size="small" @click="openPermissions">分配权限</el-button>
-          </div>
-          <ul v-if="sharingAssignments.length" class="sharing-assignments" aria-label="助理授权对象">
-            <li v-for="item in sharingAssignments" :key="item.key" class="binding-row">
-              <div class="binding-info"><strong>{{ item.name }}</strong><span class="binding-meta">{{ item.detail }}</span></div>
-              <span class="binding-meta">使用权</span>
-            </li>
-          </ul>
-          <p v-else class="binding-empty">{{ sharedMembers.length ? '已有授权来自历史角色，可在分配权限中查看。' : '尚未共享此助理。' }}</p>
-          <p class="sharing-note">权限单独保存并立即生效。共享时检查接收者的模型和资源条件，运行时按接收者本人的权限校验。</p>
-        </section>
         <div v-if="assistant && unknownBindings.length" class="unavailable-bindings">
           <p class="sharing-note">有 {{ unknownBindings.length }} 项已删除或无法识别的历史引用。</p>
           <el-button v-for="id in unknownBindings" :key="id" link @click="replaceBinding(id)">移除失效引用</el-button>
@@ -378,7 +420,15 @@ async function openPermissions() {
       </el-form>
     </div>
     <div v-else class="page-body"><el-empty :description="hadOwnership ? '助理归属或权限已变更' : '该助理不存在或当前账号无权查看配置'" :image-size="84" /></div>
-    <ResourcePermissionDialog v-if="assistant" v-model:open="permissionsOpen" :resource-id="assistant.id" via="portal" />
+    <el-dialog v-if="assistant && configurationConflict" v-model="reviewingLatest" title="核对最新助理配置" width="min(660px, 94vw)" append-to-body>
+      <p>{{ assistant.name }} · {{ assistant.description || '暂无描述' }}</p>
+      <pre class="prompt-preview">{{ assistant.instructions }}</pre>
+      <p class="muted">绑定资源：{{ assistant.resourceIds.join('、') || '无' }}</p>
+      <template #footer>
+        <el-button @click="reviewingLatest = false">返回草稿</el-button>
+        <el-button type="primary" @click="keepDraftOnLatest">已核对，继续编辑草稿</el-button>
+      </template>
+    </el-dialog>
     <el-dialog :model-value="!!picker" :title="pickerTitle" width="min(540px, calc(100vw - 26px))"
       append-to-body align-center :close-on-click-modal="false" @update:model-value="(open: boolean) => { if (!open) picker = undefined }">
       <div v-if="picker" class="assistant-asset-picker">
@@ -449,7 +499,6 @@ async function openPermissions() {
 .prompt-footer { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 12px; }
 .prompt-footer .sharing-note, .prompt-error { margin: 0; }
 .prompt-error { font-size: 12px; }
-.sharing-assignments { margin: 0; padding: 0; list-style: none; }
 .binding-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 16px; padding: 10px 0; }
 .binding-row + .binding-row { border-top: 1px solid var(--line); }
 .binding-info { display: grid; flex: 1 1 160px; gap: 3px; min-width: 0; line-height: 1.5; overflow-wrap: anywhere; }
@@ -461,9 +510,6 @@ async function openPermissions() {
 .model-option { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
 .model-option small { font-size: 11px; color: var(--muted); }
 .binding-warning { color: var(--el-color-warning-dark-2); }
-.sharing-summary { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
-.sharing-total { margin: 0; color: var(--muted); font-size: 13px; }
-.sharing-assignments { border-block: 1px solid var(--line); }
 .assistant-asset-picker { display: grid; gap: 12px; }
 .assistant-asset-picker :deep(.page-segments) { justify-self: start; max-width: 100%; }
 .asset-picker-options { display: grid; gap: 6px; max-height: min(48vh, 340px); overflow: auto; }

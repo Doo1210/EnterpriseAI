@@ -74,7 +74,11 @@ const adminHome = computed(() => organization.adminHome)
 const lastUse = ref(lastPortalPage.work)
 const lastAdmin = ref<string>(adminHome.value)
 const isAdmin = computed(() => route.path.startsWith('/admin'))
-const showSidebar = computed(() => true)
+const showSidebar = computed(() => {
+  if (route.name === 'admin-assistant-configuration') return organization.canVisitAdmin('admin-assistants')
+  if (route.name === 'admin-skill-configuration') return organization.canVisitAdmin('admin-skills')
+  return true
+})
 const portalTab = computed<PortalTab>(() => {
   if (route.path === '/employees' || route.path.startsWith('/employees/')) return 'employees'
   if (route.path === '/work/resources' || route.path.startsWith('/work/resources/')) return 'resources'
@@ -150,14 +154,15 @@ watch(() => route.fullPath, async (path, previous) => {
   }
 }, { immediate: true })
 
-function switchAccount(id: string) {
+async function switchAccount(id: string) {
   mobileMenu.value = false
   if (id === store.currentUser.id) return
-  store.setCurrentUser(id)
+  const home = portalTabs[0].home
+  if (route.fullPath !== home && await router.replace(home)) return
   for (const tab of portalTabs) lastPortalPage[tab.id] = tab.home
+  store.setCurrentUser(id)
   lastUse.value = lastPortalPage.work
   lastAdmin.value = adminHome.value
-  void router.replace(lastPortalPage.work)
 }
 </script>
 

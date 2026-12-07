@@ -2,8 +2,10 @@
 import type { LucideIcon } from 'lucide-vue-next'
 import type { AssetType } from '@/assetAccess'
 import { assetTypeIcons } from '@/resourceNavigation'
+import { computed } from 'vue'
+import { ElDialog } from 'element-plus'
 
-defineProps<{
+const props = defineProps<{
   type: AssetType
   title: string
   context?: string
@@ -11,16 +13,20 @@ defineProps<{
   facts?: { label: string; value: string }[]
   icon?: LucideIcon
   compact?: boolean
+  inline?: boolean
   beforeClose?: (done: () => void) => void
 }>()
 const open = defineModel<boolean>({ required: true })
+const dialogProps = computed(() => props.inline ? { class: 'asset-editor-inline' } : {
+  modelValue: open.value, title: props.title, class: ['asset-dialog', { 'asset-dialog-compact': props.compact }],
+  width: props.compact ? 'min(480px, calc(100vw - 24px))' : 'min(620px, calc(100vw - 24px))',
+  appendToBody: true, alignCenter: true, beforeClose: props.beforeClose, closeOnClickModal: !props.beforeClose,
+})
 </script>
 
 <template>
-  <el-dialog v-model="open" :title="title" class="asset-dialog" :class="{ 'asset-dialog-compact': compact }"
-    :width="compact ? 'min(480px, calc(100vw - 24px))' : 'min(620px, calc(100vw - 24px))'"
-    append-to-body align-center :before-close="beforeClose" :close-on-click-modal="!beforeClose">
-    <template #header="{ titleId }">
+  <component :is="inline ? 'section' : ElDialog" v-bind="dialogProps" @update:model-value="open = $event">
+    <template v-if="!inline" #header="{ titleId }">
       <div class="asset-dialog-heading">
         <span v-if="!compact" class="asset-dialog-icon" aria-hidden="true"><component :is="icon ?? assetTypeIcons.get(type)" :size="22" :stroke-width="1.7" /></span>
         <div class="asset-dialog-heading-text">
@@ -39,8 +45,9 @@ const open = defineModel<boolean>({ required: true })
       </dl>
       <slot />
     </div>
-    <template v-if="$slots.footer" #footer><slot name="footer" /></template>
-  </el-dialog>
+    <div v-if="inline && $slots.footer" class="asset-editor-inline-footer"><slot name="footer" /></div>
+    <template v-if="!inline && $slots.footer" #footer><slot name="footer" /></template>
+  </component>
 </template>
 
 <style>
@@ -63,6 +70,10 @@ const open = defineModel<boolean>({ required: true })
 .asset-dialog-section { display: grid; gap: 8px; padding-top: 13px; border-top: 1px solid var(--line); }
 .asset-dialog-section h3 { margin: 0; font-size: 14px; font-weight: 650; }
 .asset-dialog-section > p { margin: 0; color: var(--text-secondary); line-height: 1.6; overflow-wrap: anywhere; }
+.asset-editor-inline { max-width: 820px; border: 1px solid var(--line); border-radius: var(--radius-surface); background: var(--surface); }
+.asset-editor-inline > .asset-dialog-content { max-height: none; overflow: visible; }
+.asset-editor-inline-footer { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; padding: 14px 24px; border-top: 1px solid var(--line); }
+.asset-editor-inline-footer .el-button { margin: 0; }
 .asset-dialog-compact .el-dialog__header { padding: 16px 50px 12px 18px; border-bottom: 0; }
 .asset-dialog-compact .asset-dialog-heading h2 { font-size: 19px; }
 .asset-dialog-compact .asset-dialog-content { gap: 12px; padding: 0 18px 16px; }

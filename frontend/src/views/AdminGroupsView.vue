@@ -22,10 +22,11 @@ const platform = usePlatformStore()
 const resourceKinds = {
   workbench: ['工作台', 'admin-workbenches'], connector: ['连接器', 'admin-connectors'], assistant: ['助理', 'admin-assistants'],
   skill: ['技能', 'admin-skills'], model: ['模型', 'admin-models'], tool: [resourceModules['admin-tools'], 'admin-tools'],
+  extension: ['能力扩展', 'admin-extensions'],
 } as const
-const resourceLink = (item: ReturnType<typeof management.grantsForGroup>[number]) => ({
-  name: resourceKinds[item.kind][1], params: { id: item.id },
-})
+const resourceLink = (item: ReturnType<typeof management.grantsForGroup>[number]) => item.kind === 'extension'
+  ? { name: resourceKinds.extension[1], query: { q: item.name } }
+  : { name: resourceKinds[item.kind][1], params: { id: item.id } }
 const route = useRoute()
 const router = useRouter()
 const { field } = useAdminListQuery()

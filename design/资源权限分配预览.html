@@ -1,0 +1,826 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>资源权限分配预览</title>
+<style>
+:root {
+  color-scheme: light;
+  --ink:#202635; --muted:#606a7f; --line:#e1e6ef; --panel:#fff; --canvas:#f5f7fb;
+  --accent:#2e55e9; --soft:#eef2ff; --header:#f6f8fc; --orange:#81500b; --orange-bg:#fff6e7;
+  font:14px/1.55 'Instrument Sans Variable','PingFang SC','Microsoft YaHei',system-ui,sans-serif;
+  color:var(--ink); background:var(--canvas);
+}
+* { box-sizing:border-box }
+[hidden] { display:none !important }
+body { margin:0; min-width:320px }
+h1,h2,h3,p,ul { margin:0 }
+button,input,select { font:inherit; color:inherit }
+button { cursor:pointer }
+button:disabled { cursor:default; opacity:.52 }
+:focus-visible { outline:2px solid var(--accent); outline-offset:2px }
+a { color:var(--accent); text-underline-offset:3px }
+.muted { color:var(--muted) }
+.small { font-size:12px }
+.shell { display:grid; grid-template:54px minmax(0,1fr) / 196px minmax(0,1fr); height:100dvh }
+.topbar,.rail,.editor,.resource-card { background:var(--panel) }
+.topbar { grid-column:1/-1; display:flex; align-items:center; justify-content:space-between; gap:8px; padding:0 22px; border-bottom:1px solid var(--line) }
+.brand { display:flex; align-items:center; gap:9px; font-weight:700 }
+.brand-mark { display:grid; place-items:center; width:28px; height:28px; border-radius:8px; background:var(--accent); color:white; font-size:13px }
+.rail { padding:16px 10px; overflow:auto; border-right:1px solid var(--line) }
+.rail-title { padding:0 10px 8px; color:var(--muted); font-size:12px }
+.rail button { display:flex; align-items:center; gap:9px; width:100%; min-height:40px; margin-bottom:3px; padding:5px 10px; border:0; border-radius:8px; background:transparent; text-align:left; white-space:nowrap }
+.rail button:hover { background:var(--canvas) }
+.rail button[aria-current="true"] { background:var(--soft); color:#2548c7; font-weight:650 }
+main { display:flex; flex-direction:column; min-width:0; min-height:0; padding:20px clamp(12px,2.2vw,30px) }
+#page-host { display:flex; flex-direction:column; flex:1; min-height:0 }
+.directory { overflow:auto }
+.directory h1 { margin-bottom:13px; font-size:20px }
+.resource-card { width:min(100%,440px); padding:17px; border:1px solid var(--line); border-radius:12px }
+.resource-card h2 { margin-bottom:4px }
+.resource-card .button { margin-top:15px }
+dialog { width:min(910px,calc(100% - 24px)); max-height:calc(100dvh - 24px); padding:0; border:1px solid var(--line); border-radius:14px; color:inherit; background:var(--panel); box-shadow:0 18px 75px #192e563d }
+dialog::backdrop { background:#14213b66 }
+#modal-host { overflow:hidden }
+#modal-host .editor { max-height:calc(100dvh - 26px); border:0; border-radius:0 }
+#review { width:min(660px,calc(100% - 24px)); overflow:hidden }
+.editor { display:flex; flex:1; flex-direction:column; min-width:0; min-height:0; width:min(1240px,100%); margin-inline:auto; overflow:hidden; border:1px solid var(--line); border-radius:12px }
+.editor-header,.review-header { flex:none; padding:16px 20px 12px }
+.header-line { display:flex; align-items:start; justify-content:space-between; flex-wrap:wrap; gap:8px 14px }
+h1 { font-size:20px; font-weight:700; line-height:1.35 }
+h2 { font-size:16px; font-weight:650 }
+h3 { font-size:14px; font-weight:650 }
+h1 .parent,.path-separator { color:#6c7587; font-weight:600 }
+.resource-meta { margin-top:5px; color:var(--muted); font-size:13px }
+.header-actions,.controls,.footer-actions,.form-actions { display:flex; flex-wrap:wrap; align-items:center; gap:7px }
+.header-actions { margin-inline-start:auto }
+.button { min-height:34px; padding:4px 13px; border:1px solid var(--line); border-radius:999px; background:#fff; font-size:13px; font-weight:560; white-space:nowrap }
+.button:not(:disabled):hover { background:var(--canvas) }
+.primary { color:white; border-color:var(--accent); background:var(--accent) }
+.primary:not(:disabled):hover { background:#2448ce }
+.link-button { min-height:31px; padding:4px 7px; border:0; border-radius:6px; color:#284abf; background:transparent; white-space:nowrap; font-size:13px }
+.link-button:hover { background:var(--soft) }
+.link-button.danger { color:#9a362c }
+.link-button.danger:hover { background:#fff0ee }
+.field { min-height:34px; min-width:0; max-width:100%; padding:4px 9px; border:1px solid #cbd3e2; border-radius:7px; background:#fff }
+input.field::placeholder { color:#667187 }
+#scenario { max-width:100%; font-size:13px }
+.notice { margin:0 20px 10px; padding:8px 11px; border:1px solid #dde5fb; border-radius:7px; background:var(--soft); color:#364773; font-size:13px }
+.notice.warning { border-color:#f2e0bf; background:var(--orange-bg); color:var(--orange) }
+.page-tabs { display:flex; flex:none; gap:18px; padding:0 20px; border-bottom:1px solid var(--line) }
+.page-tabs button { min-height:39px; padding:4px 1px; border:0; border-bottom:2px solid transparent; background:transparent; color:var(--muted); font-weight:600 }
+.page-tabs button[aria-pressed="true"] { border-color:var(--accent); color:var(--accent) }
+.controls { flex:none; justify-content:space-between; padding:12px 20px 9px }
+.controls .field { width:min(100%,240px) }
+.controls.member-controls { justify-content:flex-start }
+.table-scroll { flex:0 1 auto; margin:0 20px; min-height:0; overflow:auto; overscroll-behavior-y:contain; border:1px solid var(--line); border-radius:9px }
+table { width:100%; table-layout:fixed; border-collapse:separate; border-spacing:0; font-size:13px }
+thead { position:sticky; z-index:1; top:0; background:var(--header); color:var(--muted) }
+th,td { padding:9px 11px; vertical-align:middle; text-align:start; overflow-wrap:anywhere }
+th { font-weight:600; font-size:12px }
+td { border-top:1px solid var(--line) }
+.action-col { width:136px }
+.level-col { width:23% }
+.source-col { width:23% }
+td:last-child,th:last-child { text-align:end }
+.table-scroll:focus-visible { outline-offset:-2px }
+.subject { display:flex; align-items:center; gap:8px }
+.subject-mark { display:grid; flex:none; place-items:center; width:30px; height:30px; border-radius:8px; color:#3756b9; background:var(--soft); font-size:12px; font-weight:700 }
+.subject-mark[data-kind="group"] { color:#6e4aa4; background:#f3edfa }
+.subject-mark[data-kind="person"] { color:#24675a; background:#e9f5f0 }
+td .muted,td strong { display:block }
+.tag { display:inline-block; margin:1px 4px 1px 0; padding:1px 7px; border-radius:6px; color:#334d99; background:#eef2ff; font-size:12px; white-space:nowrap }
+.tag.edit { color:#67459d; background:#f3ecfb }
+.tag.neutral { color:#4f596d; background:#eef1f6 }
+.pending { display:block; margin-top:3px; color:#385bc0; font-size:12px }
+tr[data-state="removed"] { background:#fff9f0 }
+tr[data-state="removed"] .pending { color:var(--orange) }
+tr .empty { text-align:center; color:var(--muted); padding:20px 8px }
+.footer { display:flex; flex:none; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:7px; padding:13px 20px; border-top:1px solid var(--line) }
+.editor .footer { margin-top:auto }
+.footer output { color:var(--muted); font-size:12px }
+.footer-actions { margin-inline-start:auto }
+.member-card { flex:0 1 auto; min-height:0; margin:0 20px 12px; padding:13px; overflow:auto; border:1px solid var(--line); border-radius:9px; background:var(--header) }
+.member-card h3 { margin-bottom:4px }
+.source-list,.review-list { padding:0; list-style:none }
+.source-list li,.review-list li { padding:8px 0; border-top:1px solid var(--line) }
+.source-list li:first-child,.review-list li:first-child { border-top:0 }
+#grant-form { display:flex; flex:0 1 auto; flex-direction:column; min-height:0; margin:0 20px 10px; padding:10px 12px; overflow:auto; border:1px solid #d5def7; border-radius:9px; background:#fbfcff }
+#grant-form > * { flex:none }
+.form-title { margin-bottom:7px }
+#picker { margin-top:9px }
+.picker-tabs { display:grid; grid-template-columns:1fr 1fr; gap:2px; max-width:330px; margin-bottom:7px; padding:3px; border-radius:8px; background:#eef1f5 }
+.picker-tabs button { min-height:29px; border:1px solid transparent; border-radius:6px; background:transparent; font-size:13px }
+.picker-tabs button[aria-pressed="true"] { border-color:var(--line); background:#fff; font-weight:650 }
+#target-search { width:min(100%,330px) }
+.picker-results { max-height:min(174px,24dvh); margin:7px 0; padding:3px 7px; overflow:auto; border:1px solid var(--line); border-radius:7px; background:#fff }
+.picker-results ul { padding:0; list-style:none }
+.picker-results ul ul { margin-inline-start:11px; padding-inline-start:8px; border-inline-start:1px solid var(--line) }
+.pick-row { display:flex; align-items:center; min-height:30px; border-radius:5px }
+.pick-row:has(input:checked) { background:var(--soft) }
+.pick-row label { display:flex; align-items:center; gap:6px; flex:1; min-height:30px; overflow-wrap:anywhere; font-size:13px }
+.pick-row label .muted { margin-inline-start:auto; padding-inline:4px; white-space:nowrap }
+.pick-row input { accent-color:var(--accent) }
+.branch { display:grid; flex:none; place-items:center; width:24px; min-height:25px; padding:0; border:0; border-radius:4px; background:transparent }
+.branch:hover { background:var(--header) }
+#selection { font-size:12px; color:var(--muted); overflow-wrap:anywhere }
+#selection button { border:0; background:var(--soft); color:#314b9e; margin:1px 3px 1px 0; border-radius:5px; padding:3px 6px }
+.assignment-fields { display:flex; flex-wrap:wrap; align-items:center; gap:7px 11px }
+.assignment-fields label,.quota-fields label { display:inline-flex; flex-wrap:wrap; align-items:center; gap:6px }
+.quota-fields { display:flex; flex-wrap:wrap; gap:6px }
+#amount { width:125px }
+#form-hint { margin-top:5px }
+.form-actions { margin-top:8px; justify-content:flex-end }
+.review-shell { display:flex; flex-direction:column; max-height:calc(100dvh - 26px) }
+.review-body { min-height:0; overflow:auto; padding:0 20px 10px }
+.review-list { margin-top:8px }
+.review-list small { display:block; margin-top:2px; color:var(--muted) }
+.dependency { margin-top:10px; padding:9px 11px; border-radius:7px; background:var(--orange-bg); color:var(--orange) }
+.dependency label { display:block; margin-top:6px }
+@media (max-width:760px) {
+  .shell { grid-template:48px auto minmax(0,1fr) / minmax(0,1fr) }
+  .topbar { padding-inline:12px }
+  .rail { display:flex; gap:4px; padding:6px 10px; border-right:0; border-bottom:1px solid var(--line) }
+  .rail-title,.rail .subject-mark { display:none }
+  .rail button { flex:none; width:auto; min-height:33px; margin:0; padding:3px 9px }
+  main { padding:9px 8px }
+  .editor-header,.review-header,.footer,.controls,.page-tabs,.review-body { padding-inline:12px }
+  .header-actions { width:100%; gap:5px }
+  .header-actions .button { padding-inline:8px }
+  #scenario { flex:1; width:0 }
+  .notice,.table-scroll,.member-card,#grant-form { margin-inline:12px }
+  .action-col { width:62px }
+  .source-col { display:none }
+  .level-col { width:30% }
+  .source-mobile { display:block }
+  th,td { padding:7px 6px }
+  .subject-mark { width:24px; height:24px }
+  .link-button { min-height:28px; padding:2px 4px }
+  h1 { font-size:18px }
+  .page-tabs button { min-height:34px }
+  .controls .field { flex:1; width:0 }
+}
+@media (min-width:761px) { .source-mobile { display:none !important } }
+</style>
+</head>
+<body>
+<div class="shell">
+  <header class="topbar">
+    <span class="brand"><span class="brand-mark" aria-hidden="true">AI</span>企业 AI 应用中台</span>
+    <a class="small" href="User_and_Resource_Management.md">授权规则</a>
+  </header>
+  <nav class="rail" id="resource-nav" aria-label="预览资源"><p class="rail-title">权限分配预览</p></nav>
+  <main>
+    <section id="directory" class="directory" hidden>
+      <h1 id="directory-title"></h1>
+      <article class="resource-card">
+        <h2 id="card-name"></h2>
+        <p class="muted" id="card-detail"></p>
+        <button class="button primary" id="open-editor" type="button">分配权限</button>
+      </article>
+    </section>
+    <div id="page-host"></div>
+  </main>
+</div>
+
+<dialog id="modal-host" aria-labelledby="resource-title"></dialog>
+
+<section class="editor" id="editor" aria-labelledby="resource-title" hidden>
+  <header class="editor-header">
+    <div class="header-line">
+      <div>
+        <h1 id="resource-title"></h1>
+        <p class="resource-meta" id="resource-meta"></p>
+      </div>
+      <div class="header-actions">
+        <select class="field" id="scenario" aria-label="演示场景"></select>
+        <button class="button" id="switch-layout" type="button"></button>
+        <button class="button" id="close-editor" type="button"></button>
+      </div>
+    </div>
+  </header>
+  <p class="notice" id="resource-note" hidden></p>
+  <nav class="page-tabs" id="view-tabs" aria-label="权限视图">
+    <button type="button" id="records-tab" aria-pressed="true">授权记录</button>
+    <button type="button" id="members-tab" aria-pressed="false">成员有效权限</button>
+  </nav>
+  <div class="controls" id="record-controls">
+    <input class="field" id="grant-search" type="search" aria-label="搜索授权记录" placeholder="搜索授权对象">
+    <button class="button primary" id="add-grant" type="button">＋ 添加授权</button>
+  </div>
+
+  <form id="grant-form" aria-labelledby="form-title" hidden>
+    <h2 class="form-title" id="form-title">添加授权</h2>
+    <div class="assignment-fields">
+      <label>权限 <select id="permission" class="field"></select></label>
+      <div class="quota-fields" id="quota" hidden>
+        <label>限额 <select class="field" id="period"><option value="none">不限额</option><option value="day">每日</option><option value="month">每月</option></select></label>
+        <label id="amount-field">Token <input id="amount" class="field" type="number" step="1" min="1" max="1000000000" inputmode="numeric"></label>
+      </div>
+    </div>
+    <p class="muted small" id="form-hint" hidden></p>
+    <div id="picker">
+      <div class="picker-tabs" role="group" aria-label="授权对象类型">
+        <button id="org-tab" type="button" aria-pressed="true">组织树</button>
+        <button id="group-tab" type="button" aria-pressed="false">用户分组</button>
+      </div>
+      <input class="field" id="target-search" type="search" aria-label="搜索部门或成员" placeholder="搜索部门或成员">
+      <div class="picker-results" id="target-options" tabindex="0" aria-label="匹配的授权对象"></div>
+      <div id="selection" aria-live="polite"></div>
+    </div>
+    <div class="form-actions">
+      <button class="button" id="cancel-grant" type="button">取消</button>
+      <button class="button primary" id="apply-grant" type="submit">加入待保存变更</button>
+    </div>
+  </form>
+
+  <div class="table-scroll" id="record-list" tabindex="0" aria-label="授权记录列表">
+    <table>
+      <thead><tr><th scope="col">授权对象</th><th scope="col" class="level-col">权限 / 附加条件</th><th scope="col" class="source-col">来源</th><th scope="col" class="action-col">操作</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </div>
+  <div class="controls member-controls" id="member-controls" hidden>
+    <label for="member">选择成员</label>
+    <select class="field" id="member"></select>
+  </div>
+  <div class="member-card" id="member-detail" tabindex="0" hidden></div>
+  <footer class="footer">
+    <output id="status" role="status"></output>
+    <div class="footer-actions">
+      <button class="button" id="reset" type="button" hidden>放弃修改</button>
+      <button class="button primary" id="review-button" type="button" disabled>核对并保存</button>
+    </div>
+  </footer>
+</section>
+
+<dialog id="review" aria-labelledby="review-title">
+  <div class="review-shell">
+    <header class="review-header"><h2 id="review-title">核对权限变更</h2></header>
+    <div class="review-body">
+      <p id="review-summary"></p>
+      <ul class="review-list" id="review-changes"></ul>
+      <div class="dependency" id="review-dependency" hidden></div>
+    </div>
+    <footer class="footer">
+      <div class="footer-actions">
+        <button class="button" id="return-draft" type="button">继续编辑</button>
+        <button class="button primary" id="save" type="button">确认保存</button>
+      </div>
+    </footer>
+  </div>
+</dialog>
+<script>
+const people = [
+  { id:'zhang', name:'张晨', parent:'platform' }, { id:'li', name:'李可', parent:'research' },
+  { id:'wei', name:'魏宁', parent:'delivery' }, { id:'wang', name:'王珂', parent:'delivery' },
+  { id:'chen', name:'陈希', parent:'service' }, { id:'lin', name:'林嘉', parent:'service' },
+].map(person => ({ ...person, kind:'person', members:[person.id] }));
+const departments = [
+  { id:'research', name:'研发部', members:['zhang','li'] },
+  { id:'platform', name:'平台研发组', parent:'research', members:['zhang'] },
+  { id:'delivery', name:'项目交付部', members:['wei','wang'] },
+  { id:'service', name:'客户服务部', members:['chen','lin'] },
+].map(department => ({ ...department, kind:'department' }));
+const groups = [
+  { id:'project', name:'项目交付组', members:['zhang','wei','wang'] },
+  { id:'quality', name:'质量复核组', members:['li','chen'] },
+  { id:'train', name:'入职带教组', members:['wei','lin'], disabled:true },
+].map(group => ({ ...group, kind:'group' }));
+const everyone = { id:'all', name:'全员', kind:'all', members:people.map(person => person.id) };
+const targets = new Map([...departments,...people,...groups,everyone].map(item => [item.id,item]));
+const kindNames = { department:'部门', person:'个人', group:'用户分组', all:'历史授权' };
+const kindIcons = { department:'部', person:'人', group:'组', all:'全' };
+const labels = { use:'使用权', copy:'复制权', edit:'编辑权', read:'只读', write:'读写' };
+const permissionHelp = {
+  copy:'复制权包含使用权，可生成独立技能副本。',
+  edit:'编辑权允许维护同一原件。此候选按指定个人分配，使用和复制权限分别核对。',
+  read:'可查看、搜索和引用库内内容。',
+  write:'包含只读，可维护库内文档和文件夹。',
+};
+const resources = [
+  { id:'assistant', label:'助理', icon:'助', layout:'page', variants:[
+    { title:'组织助理 · 管理后台', name:'项目交付助理', owner:'企业组织', rights:['use','edit'], initialEditor:'li' },
+    { title:'个人助理 · 管理后台', name:'报告助理', owner:'李可', rights:['use'], initialEditor:'zhang' },
+    { title:'个人助理 · 归属者', name:'报告助理', owner:'李可', rights:['use','edit'], initialEditor:'zhang', portal:true },
+  ] },
+  { id:'skill', label:'技能', icon:'技', layout:'page', variants:[
+    { title:'组织技能 · 管理后台', name:'交付报告生成', owner:'企业组织', rights:['use','copy','edit'], initialEditor:'li' },
+    { title:'个人技能 · 管理后台', name:'会议纪要整理', owner:'李可', rights:['use','copy'], initialEditor:'zhang' },
+    { title:'个人技能 · 归属者', name:'会议纪要整理', owner:'李可', rights:['use','copy','edit'], initialEditor:'zhang', portal:true },
+  ] },
+  { id:'model', label:'模型', icon:'模', layout:'page', variants:[
+    { title:'公共对话模型', name:'Qwen3.8-27B', owner:'企业组织', rights:['use'], quota:true,
+      note:'同周期取最高限额。跨周期任一有效来源可承担请求即可调用。不限额来源优先。' },
+    { title:'公共生成模型', name:'创意图像生成', owner:'企业组织', rights:['use'] },
+    { title:'个人接入模型', name:'个人对话模型', owner:'李可', rights:[], note:'仅接入人可使用。管理员可在模型目录办理合规监管。' },
+    { title:'向量 / 决策模型', name:'文档向量模型', owner:'企业组织', rights:[], note:'使用范围由接入的业务模块管理。' },
+  ] },
+  { id:'tool', label:'工具', icon:'工', layout:'modal', variants:[
+    { title:'平台内置工具', name:'文件检索', owner:'平台内置', rights:['use'] },
+    { title:'含历史全员授权', name:'网页读取', owner:'平台内置', rights:['use'], legacy:true },
+  ] },
+  { id:'workbench', label:'工作台', icon:'台', layout:'modal', variants:[
+    { title:'组织工作台', name:'ET 设计工作台', owner:'企业组织', rights:['use'],
+      note:'获权成员可打开工作台。具体业务操作按配套助理、工作目录和业务对象权限校验。' },
+  ] },
+  { id:'connector', label:'连接器 / MCP', icon:'连', layout:'modal', variants:[
+    { title:'连接正常', name:'项目文档 MCP', owner:'企业组织', rights:['use'],
+      note:'权限按连接实例生效。调用仍需通过身份、凭据和原系统权限校验。' },
+    { title:'连接待检测', name:'项目文档 MCP', owner:'企业组织', rights:['use'], blocked:true,
+      note:'连接尚未通过检测。可查阅或撤回已有授权，新增授权须在检测通过后办理。' },
+  ] },
+  { id:'knowledge', label:'知识库', icon:'知', layout:'page', variants:[
+    { title:'组织知识库 · 方案候选', name:'产品交付知识库', owner:'企业组织', rights:['read','write'],
+      note:'库级权限覆盖库内文档和文件夹。库设置、授权和整库删除由库负责人办理。' },
+  ] },
+  { id:'extension', label:'能力扩展', icon:'扩', layout:'modal', variants:[
+    { title:'后台只读目录', name:'知识引擎', owner:'平台提供', rights:[],
+      note:'后台可查阅默认状态。成员在工作门户按现有规则开通能力扩展。' },
+  ] },
+];
+const $ = id => document.getElementById(id);
+function element(tag, value, className) {
+  const el = document.createElement(tag);
+  if (value !== undefined) el.textContent = value;
+  if (className) el.className = className;
+  return el;
+}
+function button(text, action, className = 'link-button', accessibleName) {
+  const el = element('button',text,className);
+  el.type = 'button';
+  if (accessibleName) el.setAttribute('aria-label',accessibleName);
+  el.onclick = action;
+  return el;
+}
+const modal = $('modal-host');
+const review = $('review');
+const chosen = new Set();
+const skillAccess = new Map();
+const savedByScenario = new Map();
+let resource = resources[0];
+let variantIndex = 0;
+let config = resource.variants[variantIndex];
+let saved = [];
+let draft = [];
+let layout = resource.layout;
+let tab = 'records';
+let targetTab = 'org';
+let changeFrom;
+let expanded = new Set();
+
+const grantKey = row => row.subject + ':' + (row.permission === 'edit' ? 'edit' : 'access');
+const lookup = (rows,key) => rows.find(row => grantKey(row) === key);
+const same = (a,b) => JSON.stringify(a) === JSON.stringify(b);
+const dirty = () => !same(draft,saved);
+const scenarioKey = () => resource.id + ':' + config.name;
+const currentSource = () => config.portal ? '归属人分配' : '后台分配';
+const inferredSource = row => row.source || currentSource();
+const isManageable = row => config.rights.includes(row.permission);
+
+function initial() {
+  if (!config.rights.length) return [];
+  const knowledge = resource.id === 'knowledge';
+  return [
+    { subject:'research', permission:knowledge ? 'read' : 'use', ...(config.quota ? { period:'month', amount:300000 } : {}), source:'后台分配' },
+    { subject:'project', permission:knowledge ? 'write' : resource.id === 'skill' ? 'copy' : 'use', ...(config.quota ? { period:'day', amount:18000 } : {}), source:'后台分配' },
+    ...(config.initialEditor ? [{ subject:config.initialEditor, permission:'edit', source:config.owner === '企业组织' ? '组织分配' : '归属人分配' }] : []),
+    ...(config.legacy ? [{ subject:'all', permission:'use', source:'历史全员授权' }] : []),
+  ];
+}
+function matching(person, rows) {
+  return rows.filter(row => targets.get(row.subject).members.includes(person));
+}
+function effective(person, rows) {
+  const grants = matching(person,rows);
+  const rights = new Set(grants.map(row => row.permission));
+  if (rights.has('copy')) rights.delete('use');
+  if (rights.has('write')) rights.delete('read');
+  return grants.length ? [...rights].sort().map(key => labels[key]).join('、') : '无权限';
+}
+function quotaText(grant) {
+  if (!grant.amount) return '不限额';
+  return (grant.period === 'day' ? '每日' : '每月') + ' ' + grant.amount.toLocaleString('zh-CN') + ' Token';
+}
+function effectiveLabel(person, rows) {
+  const rights = effective(person,rows);
+  if (!config.quota || rights === '无权限') return rights;
+  const sources = matching(person,rows);
+  const limits = ['day','month'].map(period => {
+    const amount = Math.max(0,...sources.filter(row => row.period === period).map(row => row.amount || 0));
+    return amount ? quotaText({ period,amount }) : '';
+  }).filter(Boolean);
+  return rights + ' · ' + (sources.some(row => !row.amount) ? '不限额' : limits.join(' / '));
+}
+const coverage = rows => people.filter(person => matching(person.id,rows).length).length;
+const permissionTag = permission => element('span',labels[permission],'tag' + (permission === 'edit' ? ' edit' : ['use','read'].includes(permission) ? ' neutral' : ''));
+
+function statusText(old,next) {
+  if (!old) return '待新增';
+  if (!next) return '待撤回';
+  return same(old,next) ? '' : '待修改';
+}
+function grantRow(old,next) {
+  const grant = next || old;
+  const subject = targets.get(grant.subject);
+  const pending = statusText(old,next);
+  const row = element('tr');
+  if (!next) row.dataset.state = 'removed';
+  const subjectCell = element('td');
+  const identity = element('div',undefined,'subject');
+  const icon = element('span',kindIcons[subject.kind],'subject-mark');
+  icon.dataset.kind = subject.kind;
+  icon.setAttribute('aria-hidden','true');
+  const name = element('div');
+  name.append(element('strong',subject.name),element('small',kindNames[subject.kind] + (subject.kind === 'person' ? '' : ' · ' + subject.members.length + ' 人'),'muted small'));
+  name.append(element('small',inferredSource(grant),'muted small source-mobile'));
+  identity.append(icon,name);
+  subjectCell.append(identity);
+  const level = element('td');
+  level.append(permissionTag(grant.permission));
+  if (config.quota) level.append(element('small',quotaText(grant),'muted small'));
+  if (pending) level.append(element('span',pending,'pending'));
+  const source = element('td',inferredSource(grant),'source-col');
+  const actions = element('td');
+  if (!next) {
+    actions.append(button('恢复',() => applyRows([old]),'link-button','恢复 ' + subject.name));
+  } else if (isManageable(grant)) {
+    if (!config.blocked && subject.kind !== 'all' && (config.quota || (config.rights.includes('copy') && grant.permission !== 'edit') || config.rights.includes('write'))) {
+      actions.append(button('调整',() => beginForm(grant),'link-button','调整 ' + subject.name));
+    }
+    actions.append(button(old ? '撤回' : '移除',() => {
+      draft = draft.filter(item => grantKey(item) !== grantKey(grant));
+      closeForm();
+      render();
+    },'link-button danger',(old ? '撤回 ' : '移除 ') + subject.name));
+  } else if (grant.permission === 'edit') {
+    actions.append(element('small','归属者办理','muted small'));
+  }
+  row.append(subjectCell,level,source,actions);
+  return row;
+}
+
+function render() {
+  const text = $('grant-search').value.trim().toLocaleLowerCase();
+  const ids = [...new Set([...saved,...draft].map(grantKey))];
+  const rows = ids.map(key => [lookup(saved,key),lookup(draft,key)])
+    .filter(([old,next]) => targets.get((next || old).subject).name.toLocaleLowerCase().includes(text))
+    .map(([old,next]) => grantRow(old,next));
+  if (!rows.length) {
+    const row = element('tr');
+    const empty = element('td',text ? '没有符合条件的授权记录' : '暂无授权记录','empty');
+    empty.colSpan = 4;
+    row.append(empty);
+    rows.push(row);
+  }
+  $('rows').replaceChildren(...rows);
+  $('status').textContent = config.rights.length
+    ? draft.length + ' 条授权 · ' + (dirty() ? '保存后覆盖 ' : '覆盖 ') + coverage(draft) + ' 人'
+    : '只读查看';
+  $('reset').hidden = !dirty();
+  $('review-button').hidden = !config.rights.length;
+  $('review-button').disabled = !dirty();
+  renderMember();
+}
+
+function renderMember() {
+  const id = $('member').value;
+  const panel = $('member-detail');
+  const holder = config.owner === people.find(person => person.id === id)?.name;
+  panel.replaceChildren(element('h3',!config.rights.length && holder ? '接入人自用' : effectiveLabel(id,saved)));
+  const sources = matching(id,saved);
+  if (!sources.length) {
+    if (config.rights.length) panel.append(element('p','暂无匹配的已保存授权记录','muted'));
+    return;
+  }
+  const list = element('ul',undefined,'source-list');
+  for (const grant of sources) {
+    const item = element('li');
+    const subject = targets.get(grant.subject);
+    item.append(element('strong',subject.name),element('span',' · ' + inferredSource(grant),'muted'),element('span',' '),permissionTag(grant.permission));
+    if (config.quota) item.append(element('span',quotaText(grant),'muted small'));
+    list.append(item);
+  }
+  panel.append(list);
+}
+
+function setTab(value) {
+  tab = value;
+  const isRecords = tab === 'records';
+  $('records-tab').setAttribute('aria-pressed',String(isRecords));
+  $('members-tab').setAttribute('aria-pressed',String(!isRecords));
+  $('record-controls').hidden = $('record-list').hidden = !isRecords;
+  $('member-controls').hidden = $('member-detail').hidden = isRecords;
+  closeForm();
+}
+
+const staffList = (id, keepDepartments) => [...(keepDepartments ? departments.filter(item => item.parent === id) : []),...people.filter(item => item.parent === id)];
+function drawOption(subject,query) {
+  const ownMatch = subject.name.toLocaleLowerCase().includes(query);
+  const children = subject.kind === 'department'
+    ? staffList(subject.id,true).map(child => drawOption(child,ownMatch ? '' : query)).filter(Boolean)
+    : [];
+  if (!ownMatch && !children.length) return;
+  const li = element('li');
+  const row = element('div',undefined,'pick-row');
+  if (children.length) {
+    const branch = button('',() => {
+      const open = items.hidden;
+      if (open) expanded.add(subject.id);
+      else expanded.delete(subject.id);
+      drawBranch(open);
+    },'branch');
+    const items = element('ul');
+    items.id = 'branch-' + subject.id;
+    items.append(...children);
+    const drawBranch = open => {
+      items.hidden = !open;
+      branch.textContent = open ? '⌄' : '›';
+      branch.setAttribute('aria-expanded',String(open));
+      branch.setAttribute('aria-controls',items.id);
+      branch.setAttribute('aria-label',(open ? '收起 ' : '展开 ') + subject.name);
+    };
+    drawBranch(Boolean($('target-search').value.trim()) || expanded.has(subject.id));
+    row.append(branch);
+    li.append(row,items);
+  } else li.append(row);
+  const permission = $('permission').value;
+  const key = grantKey({ subject:subject.id,permission });
+  const alreadySaved = lookup(saved,key);
+  const alreadyDraft = lookup(draft,key);
+  const editingRestricted = permission === 'edit' && subject.kind !== 'person';
+  const input = element('input');
+  input.type = 'checkbox';
+  input.id = 'target-' + subject.id;
+  input.setAttribute('aria-label',subject.name);
+  input.checked = chosen.has(subject.id);
+  input.disabled = Boolean(alreadyDraft || alreadySaved || subject.disabled || editingRestricted);
+  input.onchange = () => {
+    if (input.checked) chosen.add(subject.id);
+    else chosen.delete(subject.id);
+    renderSelection();
+  };
+  const detail = subject.disabled ? '已停用' : alreadyDraft ? '已有授权' : alreadySaved ? '待撤回' : editingRestricted ? '仅个人可选' : subject.kind === 'person' ? '成员' : subject.members.length + ' 人';
+  const label = element('label');
+  label.append(input,element('span',subject.name),element('small',detail,'muted'));
+  row.append(label);
+  return li;
+}
+function renderTargets() {
+  const organization = targetTab === 'org';
+  const field = $('target-search');
+  field.placeholder = organization ? '搜索部门或成员' : '搜索用户分组';
+  field.setAttribute('aria-label',field.placeholder);
+  const query = field.value.trim().toLocaleLowerCase();
+  const options = organization ? departments.filter(department => !department.parent) : groups;
+  const list = element('ul');
+  list.append(...options.map(subject => drawOption(subject,query)).filter(Boolean));
+  $('target-options').replaceChildren(list.children.length ? list : element('p','没有匹配的授权对象','muted small'));
+}
+function renderSelection() {
+  const selection = $('selection');
+  selection.replaceChildren();
+  if (!chosen.size) {
+    selection.append('选择一个或多个对象');
+  } else for (const id of chosen) {
+    selection.append(button(targets.get(id).name + ' ×',() => {
+      chosen.delete(id);
+      const checkbox = $('target-' + id);
+      if (checkbox) checkbox.checked = false;
+      renderSelection();
+      $('target-search').focus();
+    },'', '移除已选 ' + targets.get(id).name));
+  }
+  $('apply-grant').disabled = !changeFrom && !chosen.size;
+}
+function setTargetTab(value) {
+  targetTab = value;
+  $('org-tab').setAttribute('aria-pressed',String(value === 'org'));
+  $('group-tab').setAttribute('aria-pressed',String(value === 'groups'));
+  $('target-search').value = '';
+  renderTargets();
+}
+function updateFields() {
+  const permission = $('permission').value;
+  for (const id of chosen) {
+    const subject = targets.get(id);
+    const key = grantKey({ subject:id,permission });
+    if (lookup(draft,key) || lookup(saved,key) || (permission === 'edit' && subject.kind !== 'person')) chosen.delete(id);
+  }
+  if (!changeFrom) {
+    renderTargets();
+    renderSelection();
+  }
+  const limited = config.quota && $('period').value !== 'none';
+  $('quota').hidden = !config.quota;
+  $('amount-field').hidden = !limited;
+  $('amount').disabled = !limited;
+  $('amount').required = limited;
+  const hint = permissionHelp[permission] || '';
+  $('form-hint').textContent = hint;
+  $('form-hint').hidden = !hint;
+}
+function beginForm(grant) {
+  changeFrom = grant;
+  chosen.clear();
+  expanded = new Set(['research','platform']);
+  $('grant-form').hidden = false;
+  $('record-list').hidden = true;
+  $('picker').hidden = !!grant;
+  $('form-title').textContent = grant ? '调整 ' + targets.get(grant.subject).name : '添加授权';
+  $('permission').replaceChildren(...config.rights
+    .filter(right => !grant || (grant.permission === 'edit' ? right === 'edit' : right !== 'edit'))
+    .map(right => new Option(labels[right],right)));
+  $('permission').value = grant?.permission || config.rights[0];
+  $('period').value = grant?.period || 'none';
+  $('amount').value = grant?.amount || '';
+  $('apply-grant').textContent = grant ? '保留修改' : '加入待保存变更';
+  $('add-grant').disabled = true;
+  setTargetTab('org');
+  renderSelection();
+  updateFields();
+  (grant ? $('permission') : $('target-search')).focus();
+}
+function closeForm() {
+  $('grant-form').hidden = true;
+  $('record-list').hidden = tab !== 'records';
+  $('add-grant').disabled = !!config.blocked;
+  changeFrom = undefined;
+}
+function applyRows(grants) {
+  const changes = new Map(grants.map(grant => [grantKey(grant),grant]));
+  draft = [...new Map([...saved,...draft,...grants].map(row => {
+    const key = grantKey(row);
+    return [key,changes.get(key) || lookup(draft,key)];
+  })).values()].filter(Boolean);
+  closeForm();
+  render();
+}
+
+function openReview() {
+  const changed = people.filter(person => !same(matching(person.id,saved),matching(person.id,draft)));
+  $('review-summary').textContent = '获权成员 ' + coverage(saved) + ' → ' + coverage(draft) + ' 人 · 涉及 ' + changed.length + ' 人';
+  $('review-changes').replaceChildren(...changed.map(person => {
+    const line = element('li');
+    line.append(element('strong',person.name));
+    const before = effectiveLabel(person.id,saved);
+    const after = effectiveLabel(person.id,draft);
+    line.append(element('p',before === after ? after + '（有效权限维持）' : before + ' → ' + after));
+    const remain = matching(person.id,draft).map(grant => targets.get(grant.subject).name + ' · ' + labels[grant.permission]);
+    if (remain.length) line.append(element('small','保存后来源：' + remain.join('、')));
+    return line;
+  }));
+  const dependency = $('review-dependency');
+  dependency.replaceChildren();
+  dependency.hidden = true;
+  $('save').disabled = false;
+  if (resource.id === 'assistant') {
+    const uses = (person,rows) => matching(person.id,rows).some(grant => grant.permission === 'use');
+    const linked = skillAccess.get(scenarioKey()) || new Set();
+    const incoming = changed.filter(person => uses(person,draft) && !uses(person,saved) && !linked.has(person.id));
+    const retained = changed.filter(person => !uses(person,draft) && uses(person,saved) && linked.has(person.id));
+    if (incoming.length && config.portal) {
+      const toggle = element('input');
+      toggle.type = 'checkbox';
+      toggle.id = 'sync-skill';
+      const label = element('label');
+      label.append(toggle,' 同步授予「报告排版技能」独立使用权');
+      dependency.append(element('strong','助理依赖检查'),element('p',incoming.map(person => person.name).join('、') + '缺少必需技能使用权。'),label);
+      $('save').disabled = true;
+      toggle.onchange = () => { $('save').disabled = !toggle.checked; };
+    } else if (incoming.length) {
+      dependency.append(element('p','助理依赖核对通过。本次演示中新增成员可用对应模型与技能。'));
+    }
+    if (retained.length) dependency.append(element('p','撤回后，' + retained.map(person => person.name).join('、') + '仍保留「报告排版技能」的独立使用权。'));
+    dependency.hidden = !dependency.children.length;
+  }
+  review.showModal();
+}
+
+function showEditor(newLayout) {
+  const isModal = newLayout === 'modal';
+  if (modal.open && !isModal) modal.close();
+  layout = newLayout;
+  $('editor').hidden = false;
+  $('directory').hidden = !isModal;
+  $('page-host').hidden = isModal;
+  (isModal ? modal : $('page-host')).append($('editor'));
+  $('switch-layout').textContent = isModal ? '预览独立页' : '预览弹窗';
+  $('close-editor').textContent = isModal ? '关闭' : '返回目录';
+  if (isModal && !modal.open) modal.showModal();
+}
+function allowClose() {
+  return !dirty() || confirm('放弃当前场景未保存的权限修改？');
+}
+function closeEditor() {
+  if (!allowClose()) return;
+  draft = [...saved];
+  closeForm();
+  render();
+  if (modal.open) modal.close();
+  $('editor').hidden = true;
+  $('directory').hidden = false;
+  $('page-host').hidden = true;
+  $('open-editor').focus();
+}
+function loadScene(open = true) {
+  config = resource.variants[variantIndex];
+  saved = savedByScenario.get(scenarioKey()) || initial();
+  draft = [...saved];
+  $('scenario').replaceChildren(...resource.variants.map((variant,index) => new Option(variant.title,index)));
+  $('scenario').value = variantIndex;
+  $('scenario').hidden = resource.variants.length === 1;
+  const parent = element('span',resource.label,'parent');
+  const arrow = element('span',' › ','path-separator');
+  $('resource-title').replaceChildren(parent,arrow,document.createTextNode(config.name));
+  const rightText = config.rights.length ? (config.portal ? '共享设置' : '分配权限') : '查看权限';
+  const ownerText = config.owner === '平台内置' ? config.owner : config.owner + '所有';
+  $('resource-meta').textContent = rightText + ' · ' + ownerText + (resource.id === 'knowledge' ? ' · 知识库候选' : '');
+  $('resource-note').hidden = !config.note;
+  $('resource-note').textContent = config.note || '';
+  $('resource-note').classList.toggle('warning',!!config.blocked);
+  $('directory-title').textContent = resource.label;
+  $('card-name').textContent = config.name;
+  $('card-detail').textContent = ownerText + ' · ' + config.title;
+  $('open-editor').textContent = rightText;
+  $('add-grant').hidden = !config.rights.length;
+  $('grant-search').value = '';
+  for (const item of $('resource-nav').querySelectorAll('button')) item.setAttribute('aria-current',String(item.dataset.resource === resource.id));
+  setTab(config.rights.length ? 'records' : 'members');
+  $('view-tabs').hidden = !config.rights.length;
+  if (!config.rights.length) $('member-controls').hidden = $('member-detail').hidden = true;
+  render();
+  if (open) showEditor(layout);
+}
+
+$('member').replaceChildren(...people.map(person => new Option(person.name,person.id)));
+for (const item of resources) {
+  const entry = button('',() => {
+    if (!allowClose()) return;
+    resource = item;
+    variantIndex = 0;
+    layout = resource.layout;
+    loadScene();
+  },'');
+  const mark = element('span',item.icon,'subject-mark');
+  mark.setAttribute('aria-hidden','true');
+  entry.dataset.resource = item.id;
+  entry.append(mark,element('span',item.label));
+  $('resource-nav').append(entry);
+}
+$('scenario').onchange = () => {
+  if (!allowClose()) {
+    $('scenario').value = variantIndex;
+    return;
+  }
+  variantIndex = Number($('scenario').value);
+  loadScene();
+};
+$('open-editor').onclick = () => showEditor(layout);
+$('switch-layout').onclick = () => showEditor(layout === 'modal' ? 'page' : 'modal');
+$('close-editor').onclick = closeEditor;
+modal.addEventListener('cancel',event => { event.preventDefault(); closeEditor(); });
+$('records-tab').onclick = () => setTab('records');
+$('members-tab').onclick = () => setTab('members');
+$('member').onchange = renderMember;
+$('grant-search').oninput = render;
+$('add-grant').onclick = () => beginForm();
+$('cancel-grant').onclick = () => { closeForm(); $('add-grant').focus(); };
+$('target-search').oninput = renderTargets;
+$('target-search').onkeydown = event => { if (event.key === 'Enter') event.preventDefault(); };
+$('org-tab').onclick = () => setTargetTab('org');
+$('group-tab').onclick = () => setTargetTab('groups');
+$('permission').onchange = updateFields;
+$('period').onchange = updateFields;
+$('grant-form').onsubmit = event => {
+  event.preventDefault();
+  const permission = $('permission').value;
+  const period = $('period').value;
+  const subjects = changeFrom ? [changeFrom.subject] : [...chosen];
+  const conditions = config.quota && period !== 'none' ? { period,amount:Number($('amount').value) } : {};
+  applyRows(subjects.map(subject => ({ subject,permission,...conditions,source:changeFrom?.source || currentSource() })));
+  $('review-button').focus();
+};
+$('reset').onclick = () => { draft = [...saved]; closeForm(); render(); };
+$('review-button').onclick = openReview;
+$('return-draft').onclick = () => review.close();
+$('save').onclick = () => {
+  if ($('sync-skill')?.checked) {
+    const linked = skillAccess.get(scenarioKey()) || new Set();
+    for (const person of people) {
+      const hasUse = rows => matching(person.id,rows).some(row => row.permission === 'use');
+      if (hasUse(draft) && !hasUse(saved)) linked.add(person.id);
+    }
+    skillAccess.set(scenarioKey(),linked);
+  }
+  saved = [...draft];
+  savedByScenario.set(scenarioKey(),saved);
+  review.close();
+  render();
+  $('status').textContent = '权限已保存 · 覆盖 ' + coverage(saved) + ' 人';
+};
+loadScene();
+</script>
+</body>
+</html>

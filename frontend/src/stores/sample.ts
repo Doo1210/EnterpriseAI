@@ -142,6 +142,7 @@ export function makeSampleState(): PlatformState {
     organizationRoles: makeOrganizationRoles(),
     organizationRoleAssignments: [],
     organizationDirectGrants: {},
+    organizationExtensionGrants: {},
     organizationGroups: [],
     organizationDepartments: makeSampleOrganizationDepartments(),
     organizationDepartmentSampleVersion,

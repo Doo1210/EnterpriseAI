@@ -5,7 +5,7 @@ import { useAdminUsageStore, filterUsage } from './adminUsage'
 import { isAdminRunRoute } from '@/adminRunRoutes'
 import { computed } from 'vue'
 import { defineStore } from 'pinia'
-import { managementPermissions, permissionsForRole, permissionsForSystemRole, roleRequiresDepartmentScope, type ManagementPermission, type OrganizationRole } from './organizationRoles'
+import { managementPermissions, managementRoleFor as resolveManagementRole, permissionsForRole, permissionsForSystemRole, roleRequiresDepartmentScope, type ManagementPermission, type OrganizationRole } from './organizationRoles'
 import { makeId, nowIso, usePlatformStore, type Assistant, type Employee, type Resource, type User, type Workbench } from './platform'
 import { isAssetDiscoverable } from '@/assetAccess'
 import { planDepartmentImport, planUserImport, type OrganizationImportKind, type OrganizationImportPlan } from '@/organizationImport'
@@ -195,9 +195,7 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
   }
 
   function managementRoleFor(member: User) {
-    return roles.value.find(role => role.kind === 'management' && role.systemRole === member.role
-      && platform.organizationRoleAssignments.some(item => item.memberId === member.id && item.roleId === role.id))
-      ?? roles.value.find(role => role.builtin && role.systemRole === member.role)
+    return resolveManagementRole(member, roles.value, platform.organizationRoleAssignments)
   }
 
   function hasManagementPermission(member: User, permission: ManagementPermission) {
@@ -406,6 +404,7 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
   }
 
   function canAssignCapability(id: string) {
+    if (platform.sharingTarget(id)?.kind === 'assistant') return platform.canDistributeResource(id)
     return isAdmin.value || (managedDepartmentIds.value.size > 0 && !!platform.currentUser.assignableCapabilityIds?.includes(id))
   }
 
@@ -521,7 +520,7 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
     const target = findTarget(id)
     if (!target || !canEditCapabilityMembers(id)) return false
     const previous = platform.users.filter(member => directCapabilityIds(member.id).includes(target.item.id)).map(member => member.id)
-    const editable = platform.users.filter(canManageMember)
+    const editable = target.kind === 'assistant' ? platform.users : platform.users.filter(canManageMember)
     const editableIds = new Set(editable.map(member => member.id))
     if (memberIds.some(memberId => !editableIds.has(memberId))) return false
     const added = memberIds.filter(memberId => !previous.includes(memberId))
@@ -1033,7 +1032,8 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
     if (canVisitAdmin('admin-changes')) return '/admin/changes'
     return '/work/chat'
   })
-  function canVisitAdmin(name: string) {
+  function canVisitAdmin(name: string): boolean {
+    if (name === 'admin-member-resources') return canViewCapabilities.value && canVisitAdmin('admin-members')
     if (name === 'admin-connections') return false
     if (isAdminRunRoute(name)) return adminRunsVisible && canViewRuns.value
       && (name !== 'admin-scenario-runs' || adminScenarioRunsVisible)
@@ -1043,10 +1043,9 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
     if (name === 'admin-extensions') return canViewCapabilities.value
     if (name === 'admin-plugins') return canManagePlatform.value
     if (name === 'admin-changes') return canViewRuns.value || canManagePlatform.value
-    if (name === 'admin-workbenches' || name === 'admin-assistants') {
-      const kind = name === 'admin-workbenches' ? 'workbench' : 'assistant'
-      return canViewCapabilities.value || targets.value.some(target => target.kind === kind && canAssignCapability(target.item.id))
-    }
+    if (name === 'admin-assistants') return canViewCapabilities.value
+    if (name === 'admin-workbenches') return canViewCapabilities.value
+      || targets.value.some(target => target.kind === 'workbench' && canAssignCapability(target.item.id))
     if (Object.hasOwn(adminCatalogs, name)) return canViewCapabilities.value
     if (['admin-members', 'admin-departments'].includes(name)) return managedDepartmentIds.value.size > 0
     return false

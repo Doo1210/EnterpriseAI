@@ -24,10 +24,13 @@ export function makeRouter(pinia: Pinia) {
       { path: '/work/assistants', name: 'personal-assistants', component: () => import('@/views/AssistantsView.vue') },
       { path: '/work/assistants/manage', redirect: { name: 'personal-assistants', query: {} } },
       { path: '/work/assistants/:id/configuration', name: 'personal-assistant-configuration', component: () => import('@/views/AssistantConfigurationView.vue') },
+      { path: '/admin/assistants/:id/configuration', name: 'admin-assistant-configuration', component: () => import('@/views/AssistantConfigurationView.vue') },
+      { path: '/admin/skills/:id/detail', name: 'admin-skill-detail', component: () => import('@/views/AssetDetailView.vue') },
+      { path: '/admin/skills/:id/configuration', name: 'admin-skill-configuration', component: () => import('@/views/SkillConfigurationView.vue') },
       { path: '/work/workspace', component: () => import('@/views/WorkspaceView.vue') },
       { path: '/work/automations', name: 'personal-automations', component: () => import('@/views/PersonalAutomationsView.vue') },
       { path: '/work/automations/:id', name: 'personal-automation-detail', component: () => import('@/views/PersonalAutomationsView.vue') },
-      { path: '/work/resources', component: () => import('@/views/ResourcesView.vue') },
+      { path: '/work/resources', name: 'asset-resources', component: () => import('@/views/ResourcesView.vue') },
       { path: '/work/resources/workbenches', name: 'asset-workbenches', component: () => import('@/views/AssetDirectoryView.vue'), props: { directory: 'workbench' } },
       { path: '/work/resources/connectors', name: 'asset-connectors', component: () => import('@/views/AssetDirectoryView.vue'), props: { directory: 'connector' } },
       { path: '/work/resources/extensions', name: 'asset-extensions', component: () => import('@/views/AssetExtensionsView.vue') },
@@ -52,6 +55,7 @@ export function makeRouter(pinia: Pinia) {
       { path: '/admin/usage', name: 'admin-usage', component: () => import('@/views/AdminUsageView.vue') },
       { path: '/admin/overview', name: 'admin-overview', component: () => import('@/views/AdminOverviewView.vue') },
       { path: '/admin/members', name: 'admin-members', component: () => import('@/views/AdminMembersView.vue') },
+      { path: '/admin/members/:id/resources', name: 'admin-member-resources', component: () => import('@/views/AdminMemberResourcesView.vue') },
       { path: '/admin/members/:id', redirect: to => adminDetailLocation('admin-members', String(to.params.id), to.query) },
       { path: '/admin/departments', name: 'admin-departments', redirect: to => ({ name: 'admin-members', query: to.query }) },
       { path: '/admin/roles', name: 'admin-roles', component: () => import('@/views/AdminRolesView.vue') },
@@ -99,12 +103,16 @@ export function makeRouter(pinia: Pinia) {
     }
 
     const store = usePlatformStore(pinia)
+    let extensionId: string | undefined
     if (to.name === 'asset-detail' && to.params.kind === 'resource' && typeof to.params.id === 'string') {
       const id = to.params.id
       const type = store.resources.find(resource => resource.id === id)?.type ?? to.query.type
       if (type === '模型' || type === '工具') return { ...resourceInfoLocation(type, id, to.query), replace: true }
+      if (type === '知识') extensionId = 'knowledge'
     }
-    if (to.name === 'asset-knowledge-extension' && !useAssetAccessStore(pinia).hasAccess({ id: String(to.params.id), kind: 'extension' }, store.currentUser.id)) {
+    if (to.name === 'asset-resources' && to.query.type === '知识') extensionId = 'knowledge'
+    if (to.name === 'asset-knowledge-extension') extensionId = String(to.params.id)
+    if (extensionId && !useAssetAccessStore(pinia).hasAccess({ id: extensionId, kind: 'extension' }, store.currentUser.id)) {
       return { name: 'asset-extensions', query: { tab: 'discover' }, replace: true }
     }
     if (to.name === 'personal-assistants' && 'configure' in to.query) {
@@ -121,6 +129,36 @@ export function makeRouter(pinia: Pinia) {
     }
     const organization = useOrganizationAdminStore(pinia)
     const admin = store.currentUser.role === 'admin'
+    if (to.name === 'personal-assistant-configuration') {
+      const id = String(to.params.id)
+      const { section, ...query } = to.query
+      if (section === 'sharing') {
+        return { name: 'personal-assistants', query: { scope: query.scope, q: query.q, sharing: id }, replace: true }
+      }
+      if (query.view !== '1' && store.assistants.some(item => item.id === id && item.scope === 'organization')
+        && store.canEditResourceConfiguration(id)) {
+        return { name: 'admin-assistant-configuration', params: { id }, query: { section, scope: query.scope, q: query.q, from: 'portal' }, replace: true }
+      }
+    }
+    if (to.name === 'admin-assistant-configuration') {
+      const id = String(to.params.id)
+      const item = store.assistants.find(assistant => assistant.id === id)
+      if (item?.scope === 'organization' && store.canEditResourceConfiguration(id)) return true
+      if (to.query.from !== 'portal' && organization.canVisitAdmin('admin-assistants')) {
+        return item ? true : { name: 'admin-assistants', replace: true }
+      }
+      return { name: 'personal-assistants', replace: true }
+    }
+    if (to.name === 'admin-skill-detail') {
+      if (!organization.canVisitAdmin('admin-skills')) return { path: organization.adminHome, replace: true }
+      return store.resources.some(item => item.id === to.params.id && item.type === '技能')
+        ? true : { name: 'admin-skills', replace: true }
+    }
+    if (to.name === 'admin-skill-configuration') {
+      const id = String(to.params.id)
+      return store.resources.some(item => item.id === id && item.type === '技能' && item.scope === 'organization')
+        && store.canEditResourceConfiguration(id) ? true : { path: '/work/resources', query: { type: '技能' }, replace: true }
+    }
     if (to.path === '/work/workspace' && to.query.scope !== 'shared') {
       const { folder, file, ...other } = to.query
       if (folder !== undefined && !store.myFolders.some(item => item.id === folder)) {
@@ -131,6 +169,9 @@ export function makeRouter(pinia: Pinia) {
       }
     }
     if (to.path.startsWith('/admin')) {
+      if (to.name === 'admin-member-resources' && !organization.canVisitAdmin('admin-member-resources')) {
+        return { path: organization.adminHome, replace: true }
+      }
       if ((to.name === 'admin-legacy' && !to.params.section)
         || (isAdminRunRoute(String(to.name)) && !organization.canVisitAdmin(String(to.name)))) {
         return { path: organization.adminHome, replace: true }

@@ -18,15 +18,16 @@ const selected = ref<DiscoverableAsset>()
 const open = ref(false)
 const applyFromDetails = computed(() => ['模型', '技能', '工具', '工作台', '连接器', 'MCP'].includes(props.type))
 const assets = computed(() => props.entries.map(({ asset, listed }) => {
+  if (asset.kind === 'extension') {
+    const available = access.hasAccess(asset, platform.currentUser.id)
+    const canApply = access.canActivateDemo(asset)
+    const destination = available ? capabilityExtensionLocation(asset.id) : undefined
+    return { asset, listed, canApply, status: available ? '可用' : canApply ? '' : '由管理员分配', note: '', destination, preview: true }
+  }
   const canOpenWorkbench = asset.kind === 'workbench' && platform.workbenchNavigationItems.some(item => item.id === asset.id && item.canOpen)
   const workbenchDestination = canOpenWorkbench ? { name: 'workbench', params: { id: asset.id } } : undefined
   if (access.usesDemoActivation(asset)) {
     const canApply = access.canActivateDemo(asset)
-    if (asset.kind === 'extension') {
-      const available = access.hasAccess(asset, platform.currentUser.id)
-      const destination = available ? capabilityExtensionLocation(asset.id) : undefined
-      return { asset, listed, canApply, status: available ? '可用' : '', note: '', destination, preview: true }
-    }
     return { asset, listed, canApply, status: canApply ? '可申请' : '已添加', note: '', destination: workbenchDestination, preview: !canOpenWorkbench }
   }
   const obtained = access.hasAccess(asset, platform.currentUser.id)

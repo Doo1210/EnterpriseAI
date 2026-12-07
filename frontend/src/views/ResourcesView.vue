@@ -11,6 +11,7 @@ import AssetDirectoryView from './AssetDirectoryView.vue'
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Collection, Plus, Upload } from '@element-plus/icons-vue'
+import { ElMessage } from 'element-plus'
 import { ShieldAlert } from 'lucide-vue-next'
 import { assetCatalogTab, assetDetailLocation, resourceLibraryLocation, resourceTypeFromQuery } from '@/resourceNavigation'
 import { usePlatformStore, type Resource } from '@/stores/platform'
@@ -53,11 +54,11 @@ const permissionsOpen = ref(false)
 const permissionResourceId = ref('')
 const visible = computed(() => {
   const term = search.value.trim().toLowerCase()
-  return platform.visibleResources.filter(resource => {
+  return platform.catalogResources.filter(resource => {
     if (resource.type !== typeFilter.value || !`${resource.name} ${resource.description} ${resource.skillSlug ?? ''}`.toLowerCase().includes(term)) return false
     if (resource.type === '模型' && !modelMatchesCategory(resource, modelCategory.value)) return false
     if (tab.value !== 'mine' && tab.value !== 'shared') return true
-    return platform.resourceAccess(resource.id).isOwner === (tab.value === 'mine')
+    return (resource.scope !== 'organization' && platform.resourceAccess(resource.id).isOwner) === (tab.value === 'mine')
   })
 })
 const emptyMessage = computed(() => formatTypeLabel(search.value.trim() ? '没有符合搜索条件的'
@@ -70,9 +71,13 @@ watch([typeFilter, tab, modelCategory, () => platform.currentUser.id], () => {
 })
 watch(() => route.query.edit, edit => {
   if (typeof edit !== 'string' || discover.value) return
-  const item = platform.visibleResources.find(resource => resource.id === edit && resource.type === typeFilter.value)
-  if (item && isOwnResource(item)) open(item)
-  void router.replace(resourceLibraryLocation(route.query, typeFilter.value))
+  const item = platform.catalogResources.find(resource => resource.id === edit && resource.type === typeFilter.value)
+  if (item?.type === '技能' && item.scope === 'organization' && platform.canEditResourceConfiguration(item.id)) {
+    void router.replace({ name: 'admin-skill-configuration', params: { id: item.id }, query: { ...route.query, edit: undefined, from: 'portal' } })
+  } else {
+    if (item && isOwnResource(item)) open(item)
+    void router.replace(resourceLibraryLocation(route.query, typeFilter.value))
+  }
 }, { immediate: true })
 
 function formatTypeLabel(prefix: string, type: Resource['type'], suffix = '') {
@@ -85,9 +90,10 @@ function isOwnResource(resource: Resource) {
 
 function source(resource: Resource) {
   if (resource.type === '技能') {
+    if (resource.scope === 'organization') return '组织分配'
     const rights = platform.resourceAccess(resource.id)
     const owner = platform.users.find(user => user.id === rights.ownerId)?.name ?? '原归属人'
-    return rights.isOwner ? `归属人 · ${owner}` : `${owner} · ${rights.canCopy ? '使用与复制' : '使用权'}`
+    return rights.isOwner ? `归属人 · ${owner}` : `${owner}共享`
   }
   if (resource.scope === 'personal') return '个人创建'
   if (resource.scope === 'organization') return '组织分配'
@@ -124,6 +130,17 @@ function share(resource: Resource) {
   permissionsOpen.value = true
 }
 
+function ownsSkill(resource: Resource) {
+  return resource.scope !== 'organization' && platform.resourceAccess(resource.id).isOwner
+}
+
+function copySkill(resource: Resource) {
+  const copy = platform.copySkill(resource.id)
+  if (!copy) return void ElMessage.error('复制权已失效或技能不可用，请核对当前权限。')
+  ElMessage.success('已创建独立副本，可继续编辑')
+  void router.push({ name: 'asset-detail', params: { kind: 'resource', id: copy.id }, query: { type: '技能', tab: 'mine', edit: '1' } })
+}
+
 </script>
 
 <template>
@@ -141,7 +158,8 @@ function share(resource: Resource) {
         :model-category="resource.modelCategory"
         :description="resource.description || '暂无用途说明'" :status="isConversationModel(resource) && resource.status === '可用' && !platform.modelQuota(resource.id).allowed ? '额度不足'
           : resource.type === '工具' && resource.status !== '可用' ? '暂不可用' : resource.status"
-        :metadata="resource.type === '工具' ? undefined : source(resource)" :icon="resource.type === '工具' ? toolPresentation(resource.id).icon : undefined"
+        :metadata="resource.type === '工具' ? undefined : [source(resource), resource.type === '技能' && isOwnResource(resource) ? '可编辑' : ''].filter(Boolean).join(' · ')"
+        :icon="resource.type === '工具' ? toolPresentation(resource.id).icon : undefined"
         :detail="assetDetailLocation({ kind: 'resource', id: resource.id, type: resource.type }, route.query)"
         :detail-label="['知识', '可调用服务'].includes(resource.type) ? '查看详情' : undefined"
         :link-label="resource.type === '工具' ? '查看工具说明' : infoType ? '查看' : undefined">
@@ -156,9 +174,17 @@ function share(resource: Resource) {
           <p v-else-if="resource.type === '工具'" class="tool-risk"><ShieldAlert :size="13" aria-hidden="true" />高敏</p>
           <p v-else class="skill-access">{{ platform.resourceAccess(resource.id).sources.join(' · ') }}</p>
         </template>
-        <template v-if="!infoType && isOwnResource(resource)" #action>
+        <template v-if="resource.type === '技能'" #action>
+          <template v-if="ownsSkill(resource)">
+            <button type="button" class="asset-card-action" :aria-label="`编辑技能 ${resource.name}`" @click="open(resource)">编辑</button>
+            <button v-if="platform.canDistributeEditors(resource.id, 'portal')" type="button" class="asset-card-action" :aria-label="`权限分配 ${resource.name}`" @click="share(resource)">权限分配</button>
+          </template>
+          <RouterLink v-else class="asset-card-action" :aria-label="`查看技能 ${resource.name}`"
+            :to="assetDetailLocation({ kind: 'resource', id: resource.id, type: '技能' }, route.query)">查看</RouterLink>
+          <button v-if="platform.canCopySkill(resource.id)" type="button" class="asset-card-action" :aria-label="`复制技能 ${resource.name}`" @click="copySkill(resource)">复制</button>
+        </template>
+        <template v-else-if="!infoType && isOwnResource(resource)" #action>
           <button type="button" class="asset-card-action" :aria-label="`${formatTypeLabel('编辑', resource.type)} ${resource.name}`" @click="open(resource)">编辑</button>
-          <button v-if="resource.type === '技能' && isOwnResource(resource)" type="button" class="asset-card-action" :aria-label="`共享技能 ${resource.name}`" @click="share(resource)">共享</button>
         </template>
       </AssetCard>
     </template>

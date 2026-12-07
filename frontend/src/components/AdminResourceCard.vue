@@ -10,12 +10,13 @@ const props = defineProps<{
   status?: string
   description?: string
   detail?: RouteLocationRaw
+  openOnCard?: boolean
   compact?: boolean
 }>()
 
 const tone = computed(() => {
-  if (['已启用', '可用', '正常'].includes(props.status ?? '')) return 'success'
-  if (['已停用', '停用'].includes(props.status ?? '')) return 'info'
+  if (['已启用', '默认启用', '可用', '正常'].includes(props.status ?? '')) return 'success'
+  if (['已停用', '默认停用', '停用'].includes(props.status ?? '')) return 'info'
   return 'warning'
 })
 const moreMenu = useTemplateRef<DropdownInstance>('moreMenu')
@@ -28,7 +29,7 @@ function closeMore() {
 </script>
 
 <template>
-  <article class="admin-resource-card" :class="{ 'resource-card-compact': compact }" :aria-label="name">
+  <article class="admin-resource-card" :class="{ 'resource-card-compact': compact, 'resource-card-link': detail && openOnCard }" :aria-label="name">
     <header class="resource-card-heading">
       <span v-if="icon" class="resource-card-icon" aria-hidden="true"><component :is="icon" :size="20" /></span>
       <div class="resource-card-identity">
@@ -67,6 +68,12 @@ function closeMore() {
 }
 .admin-resource-card:focus-within,
 .admin-resource-card[data-selected='true'] { border-color: var(--accent); }
+.resource-card-link { position: relative; }
+.resource-card-link:has(.resource-card-identity a:hover) { border-color: var(--accent); }
+.resource-card-link .resource-card-identity a::after { position: absolute; inset: 0; border-radius: var(--admin-card-radius); content: ''; }
+.resource-card-link .resource-card-controls,
+.resource-card-link .resource-card-primary-actions,
+.resource-card-link .resource-card-more { position: relative; z-index: 1; }
 .admin-resource-card[data-selected='true'] { background: var(--admin-panel-tint); }
 .resource-card-heading { display: flex; align-items: flex-start; gap: 9px; }
 .resource-card-icon {

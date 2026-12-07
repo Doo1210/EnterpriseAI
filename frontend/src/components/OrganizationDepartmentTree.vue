@@ -1,41 +1,15 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
 import { ElMessage, ElTree } from 'element-plus'
-import { Building2, FolderTree, Pencil, Plus, Search, UserRound, UsersRound } from 'lucide-vue-next'
+import { Building2, FolderTree, Pencil, Plus, Search, UsersRound } from 'lucide-vue-next'
 import { useOrganizationAdminStore } from '@/stores/organizationAdmin'
 import { buildDepartmentTree, type OrganizationDepartment } from '@/stores/organizationAdminData'
 
-const props = defineProps<{ selectedId?: string; includeMembers?: boolean; selectedMemberId?: string }>()
-const emit = defineEmits<{ select: [id: string]; selectMember: [id: string] }>()
+const props = defineProps<{ selectedId?: string }>()
+const emit = defineEmits<{ select: [id: string] }>()
 const keyword = ref('')
 const organization = useOrganizationAdminStore()
-type DepartmentNode = ReturnType<typeof buildDepartmentTree>[number]
-interface TreeNode {
-  id: string
-  key: string
-  name: string
-  parentId?: string
-  member?: boolean
-  children?: TreeNode[]
-}
-const tree = computed(() => {
-  const departments = buildDepartmentTree(organization.visibleDepartments)
-  const membersByDepartment = new Map<string, TreeNode[]>()
-  if (props.includeMembers) {
-    const departmentIds = new Set(organization.visibleDepartments.map(item => item.id))
-    for (const user of organization.visibleMembers) {
-      const departmentId = user.departmentId && departmentIds.has(user.departmentId) ? user.departmentId : ''
-      const members = membersByDepartment.get(departmentId) ?? []
-      members.push({ id: user.id, key: `member:${user.id}`, name: user.name, member: true })
-      membersByDepartment.set(departmentId, members)
-    }
-  }
-  function toTreeNode(department: DepartmentNode): TreeNode {
-    return { id: department.id, key: `department:${department.id}`, name: department.name, parentId: department.parentId,
-      children: [...department.children.map(toTreeNode), ...(membersByDepartment.get(department.id) ?? [])] }
-  }
-  return [...departments.map(toTreeNode), ...(membersByDepartment.get('') ?? [])]
-})
+const tree = computed(() => buildDepartmentTree(organization.visibleDepartments))
 const counts = computed(() => {
   const result = new Map<string, number>()
   for (const member of organization.visibleMembers) if (member.departmentId) result.set(member.departmentId, (result.get(member.departmentId) ?? 0) + 1)
@@ -59,12 +33,6 @@ const parentOptions = computed(() => organization.departments.filter(department 
 const leaderOptions = computed(() => organization.visibleMembers.filter(member =>
   member.departmentId === editingId.value && member.status !== 'disabled'))
 
-function selectNode(item: TreeNode) {
-  if (item.member) emit('selectMember', item.id)
-  else if (props.includeMembers) treeRef.value?.setCurrentKey(currentKey.value, false)
-  else emit('select', item.id)
-}
-
 function edit(department?: OrganizationDepartment) {
   editingId.value = department?.id ?? ''
   Object.assign(draft, { name: department?.name ?? '', parentId: department ? department.parentId ?? '' : selected.value?.id ?? '', leaderId: department?.leaderId ?? '' })
@@ -85,27 +53,25 @@ function save() {
 }
 
 const treeRef = ref<InstanceType<typeof ElTree>>()
-const currentKey = computed(() => props.includeMembers && props.selectedMemberId ? `member:${props.selectedMemberId}`
-  : props.selectedId ? `department:${props.selectedId}` : null)
+const currentKey = computed(() => props.selectedId || null)
 watch([treeRef, keyword, tree], ([instance, value]) => instance?.filter(value), { flush: 'post' })
 watch([treeRef, currentKey], ([instance, key]) => instance?.setCurrentKey(key))
 </script>
 <template>
-  <aside class="organization-tree-panel" :aria-label="includeMembers ? '用户目录' : '部门目录'">
-    <header v-if="!includeMembers" class="tree-heading"><h2>组织架构</h2><div v-if="organization.isAdmin"><el-button text :icon="Plus" aria-label="新增部门" title="新增部门" @click="edit()" /><el-button text :icon="Pencil" aria-label="编辑当前部门" title="编辑当前部门" :disabled="!selected" @click="edit(selected)" /></div></header>
-    <el-input v-model="keyword" class="filter-field" :prefix-icon="Search" :aria-label="includeMembers ? '搜索部门或用户' : '搜索部门'" :placeholder="includeMembers ? '搜索部门或用户' : '搜索部门'" clearable />
-    <button type="button" class="all-members" :class="{ selected: !currentKey }" :aria-pressed="!currentKey"
-      @click="includeMembers ? emit('selectMember', '') : emit('select', '')">
+  <aside class="organization-tree-panel" aria-label="部门目录">
+    <header class="tree-heading"><h2>组织架构</h2><div v-if="organization.isAdmin"><el-button text :icon="Plus" aria-label="新增部门" title="新增部门" @click="edit()" /><el-button text :icon="Pencil" aria-label="编辑当前部门" title="编辑当前部门" :disabled="!selected" @click="edit(selected)" /></div></header>
+    <el-input v-model="keyword" class="filter-field" :prefix-icon="Search" aria-label="搜索部门" placeholder="搜索部门" clearable />
+    <button type="button" class="all-members" :class="{ selected: !currentKey }" :aria-pressed="!currentKey" @click="emit('select', '')">
       <UsersRound :size="16" /><span>全部用户</span><small>{{ organization.visibleMembers.length }}</small>
     </button>
     <div class="tree-scroll">
-      <el-tree :data="tree" node-key="key" :props="{ label: 'name' }" :current-node-key="currentKey ?? undefined" :default-expanded-keys="tree.map(node => node.key)" :indent="16"
-        :filter-node-method="(value, data) => String(data.name).toLocaleLowerCase().includes(value.trim().toLocaleLowerCase())" highlight-current :expand-on-click-node="includeMembers" @node-click="selectNode" ref="treeRef">
-        <template #default="{ data }"><span class="department-node"><component :is="data.member ? UserRound : data.parentId ? FolderTree : Building2" :size="14" /><span :title="data.name">{{ data.name }}</span><small v-if="!data.member && counts.has(data.id)">{{ counts.get(data.id) }}</small></span></template>
+      <el-tree :data="tree" node-key="id" :props="{ label: 'name' }" :current-node-key="currentKey ?? undefined" :default-expanded-keys="tree.map(node => node.id)" :indent="16"
+        :filter-node-method="(value, data) => String(data.name).toLocaleLowerCase().includes(value.trim().toLocaleLowerCase())" highlight-current :expand-on-click-node="false" @node-click="node => emit('select', node.id)" ref="treeRef">
+        <template #default="{ data }"><span class="department-node"><component :is="data.parentId ? FolderTree : Building2" :size="14" /><span :title="data.name">{{ data.name }}</span><small v-if="counts.has(data.id)">{{ counts.get(data.id) }}</small></span></template>
       </el-tree>
     </div>
-    <p v-if="selected && !includeMembers" class="tree-footnote">上级 · {{ parent?.name ?? '—' }}<br />负责人 · {{ leader?.name ?? '未指定' }}</p>
-    <el-dialog v-if="!includeMembers" v-model="editing" :title="editingId ? '编辑部门' : '新建部门'" width="min(440px, calc(100vw - 32px))" append-to-body>
+    <p v-if="selected" class="tree-footnote">上级 · {{ parent?.name ?? '—' }}<br />负责人 · {{ leader?.name ?? '未指定' }}</p>
+    <el-dialog v-model="editing" :title="editingId ? '编辑部门' : '新建部门'" width="min(440px, calc(100vw - 32px))" append-to-body>
       <el-form label-position="top" @submit.prevent="save">
         <el-form-item label="部门名称" required><el-input v-model="draft.name" aria-label="部门名称" maxlength="50" /></el-form-item>
         <el-form-item label="上级部门">

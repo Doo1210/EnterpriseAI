@@ -32,6 +32,7 @@ const detailMember = computed(() => organization.visibleMembers.find(member => m
 const detailTab = ref('profile')
 const transferOpen = ref(false)
 const canEditMember = computed(() => !!detailMember.value && organization.canManageMember(detailMember.value))
+const canViewMemberResources = computed(() => organization.canVisitAdmin('admin-member-resources'))
 const detailGrants = computed(() => organization.capabilities.filter(capability => capability.memberIds.includes(detailMember.value?.id ?? '')))
 const responsibilities = computed(() => {
   const memberId = detailMember.value?.id
@@ -87,10 +88,6 @@ function openImport(kind: OrganizationImportKind) {
 }
 
 function memberReady(item: AdminCapability) { return item.ready && !!detailMember.value && !organization.capabilityIssues(item.id, detailMember.value.id).length }
-
-function accessCount(id: string) {
-  return organization.capabilities.filter(item => item.memberIds.includes(id)).length
-}
 
 function setDepartment(id: string) {
   department.value = id
@@ -198,7 +195,7 @@ function setDepartment(id: string) {
     </PageHeader>
     <div class="page-body organization-members-layout list-split" :class="{ 'tree-collapsed': treeCollapsed }">
       <OrganizationDepartmentTree v-show="!treeCollapsed" id="user-department-tree" :selected-id="department" @select="setDepartment" />
-      <section class="organization-members-content list-column" :class="{ 'with-groups': organization.isAdmin }" aria-label="用户列表">
+      <section class="organization-members-content list-column" :class="{ 'with-groups': organization.isAdmin, 'with-resource-link': canViewMemberResources }" aria-label="用户列表">
         <div class="member-list-heading">
           <div class="member-list-context">
             <el-button class="department-toggle" :icon="treeCollapsed ? PanelLeftOpen : PanelLeftClose" aria-controls="user-department-tree"
@@ -210,7 +207,7 @@ function setDepartment(id: string) {
         </div>
         <div class="member-table list-scroll">
           <div class="member-row member-head list-head">
-            <span>用户</span><span class="member-department">部门</span><span class="member-role">角色</span><span v-if="organization.isAdmin" class="member-groups">用户分组</span><span class="member-state">状态</span><span class="member-count">使用授权</span><span>操作</span>
+            <span>用户</span><span class="member-department">部门</span><span class="member-role">角色</span><span v-if="organization.isAdmin" class="member-groups">用户分组</span><span class="member-state">状态</span><span>操作</span>
           </div>
           <div v-for="member in pageMembers" :key="member.id" class="member-row">
             <div class="member-identity">
@@ -226,10 +223,11 @@ function setDepartment(id: string) {
             <span class="member-role member-role-names">{{ organization.memberRoles(member.id).map(item => item.name).join('、') }}</span>
             <span v-if="organization.isAdmin" class="member-groups member-role-names" :title="groupsByMember.get(member.id)?.join('、')">{{ groupsByMember.get(member.id)?.join('、') || '—' }}</span>
             <span class="member-state"><el-tag size="small" effect="plain" :type="member.status === 'disabled' ? 'info' : 'success'">{{ member.status === 'disabled' ? '已停用' : '已启用' }}</el-tag></span>
-            <span class="member-count">{{ accessCount(member.id) }} 项</span>
-            <div class="organization-list-actions">
+            <div class="organization-list-actions member-actions">
               <el-button link type="primary" :aria-label="'查看' + member.name" @click="showDetail(member.id)">查看</el-button>
               <el-button v-if="organization.canManageMember(member)" link type="primary" :aria-label="'编辑' + member.name" @click="editProfile(member)">编辑</el-button>
+              <RouterLink v-if="canViewMemberResources" class="el-button is-link el-button--primary"
+                :to="{ name: 'admin-member-resources', params: { id: member.id }, query: route.query }" :aria-label="`查看用户资源：${member.name}`">查看用户资源</RouterLink>
             </div>
           </div>
         </div>
@@ -259,8 +257,9 @@ function setDepartment(id: string) {
 .member-profile dt { color: var(--muted); font-size: 12px; margin-bottom: 6px; }
 .member-profile dd { margin: 0; font-weight: 600; }
 .page-tab small { color: var(--muted); font-size: 12px; }
-.member-row { display: grid; grid-template-columns: minmax(110px, 1.35fr) minmax(80px, 1fr) minmax(75px, .85fr) 60px 62px 92px; gap: 10px; align-items: center; min-height: 54px; padding: 8px 14px; border-top: 1px solid var(--admin-stroke); font-size: 13px; }
-.with-groups .member-row { grid-template-columns: minmax(110px, 1.35fr) minmax(80px, 1fr) minmax(75px, .85fr) minmax(90px, 1fr) 60px 62px 92px; }
+.with-resource-link { --member-actions-width: 192px; }
+.member-row { display: grid; grid-template-columns: minmax(110px, 1.35fr) minmax(80px, 1fr) minmax(75px, .85fr) 60px var(--member-actions-width, 92px); gap: 10px; align-items: center; min-height: 54px; padding: 8px 14px; border-top: 1px solid var(--admin-stroke); font-size: 13px; }
+.with-groups .member-row { grid-template-columns: minmax(110px, 1.35fr) minmax(80px, 1fr) minmax(75px, .85fr) minmax(90px, 1fr) 60px var(--member-actions-width, 92px); }
 .member-head > span:last-child { text-align: right; }
 .member-row > span { min-width: 0; overflow-wrap: anywhere; }
 .member-head { min-height: 38px; border-top: 0; background: var(--admin-header-surface); color: var(--muted); font-size: 12px; font-weight: 600; }
@@ -272,7 +271,7 @@ function setDepartment(id: string) {
 .member-identity small, .member-detail-row small { display: block; margin-top: 4px; color: var(--muted); font-size: 12px; }
 .member-identity .member-compact { display: none; }
 .member-avatar { display: grid; place-items: center; flex: 0 0 32px; height: 32px; border: 1px solid #dce6fe; border-radius: 9px; background: var(--soft); color: var(--accent); font-weight: 650; }
-.member-count { font-variant-numeric: tabular-nums; }
+.member-actions { flex-wrap: wrap; }
 .member-detail-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 13px 16px; border-bottom: 1px solid var(--line); }
 .member-detail-row > div { min-width: 0; overflow-wrap: anywhere; }
 .member-detail-row a:hover { color: var(--accent); }
@@ -282,12 +281,13 @@ function setDepartment(id: string) {
   .organization-members-layout :deep(.tree-scroll) { max-height: min(13dvh, 120px); }
 }
 @container (max-width: 700px) {
-  .member-row, .with-groups .member-row { grid-template-columns: minmax(0, 1fr) 60px 92px; gap: 8px; padding-inline: 10px; }
-  .member-department, .member-role, .member-groups, .member-count { display: none; }
+  .member-row, .with-groups .member-row { grid-template-columns: minmax(0, 1fr) 60px var(--member-actions-width, 92px); gap: 8px; padding-inline: 10px; }
+  .member-department, .member-role, .member-groups { display: none; }
   .member-identity .member-compact { display: block; }
 }
 @container (max-width: 410px) {
-  .member-row, .with-groups .member-row { grid-template-columns: minmax(0, 1fr) 92px; }
+  .with-resource-link .member-row { --member-actions-width: 144px; }
+  .member-row, .with-groups .member-row { grid-template-columns: minmax(0, 1fr) var(--member-actions-width, 92px); }
   .member-state { display: none; }
 }
 </style>

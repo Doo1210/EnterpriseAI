@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { createPinia, setActivePinia } from 'pinia'
-import { computed, nextTick } from 'vue'
+import { nextTick } from 'vue'
 import { capabilityExtensionCatalog, demoWorkbenchIds } from '@/assetAccess'
 import { useResourceManagementStore } from '@/stores/resourceManagement'
 import { usePlatformStore } from '@/stores/platform'
@@ -20,7 +20,6 @@ import { addResourceCatalogSamples } from '@/stores/resourceCatalogSample'
 import { makeSampleState } from '@/stores/sample'
 import { AO_WORKBENCH_ID } from '@/stores/workbenchScenarios'
 import { TENDER_WORKBENCH_ID } from '@/stores/tenderSample'
-import { toolUserScopes, useResourceUserView } from '@/useResourceUserView'
 
 const storage = new Map<string, string>()
 Object.defineProperty(globalThis, 'localStorage', { value: { getItem: (key: string) => storage.get(key) ?? null, setItem: (key: string, value: string) => storage.set(key, value) } })
@@ -32,43 +31,9 @@ const overview = useAdminOverviewStore()
 const modelConnection = 'connection-model-deepseek'
 const get = (id: string) => admin.capabilities.find(item => item.id === id)!
 
+assert(admin.canVisitAdmin('admin-member-resources'))
 assert(platform.organizationDepartments.every(department => platform.users
   .filter(user => user.departmentId === department.id && user.status !== 'disabled').length >= 2))
-
-const resourceUserView = useResourceUserView(computed(() => true))
-assert(resourceUserView.available.value && !resourceUserView.active.value)
-const unassigned = { id: 'unassigned-model' }
-assert(resourceUserView.matches(unassigned, 'granted'))
-resourceUserView.toggle()
-assert(resourceUserView.active.value && !resourceUserView.selectedMember.value && resourceUserView.matches(unassigned, 'granted'))
-resourceUserView.selectMember('zhou')
-const sharedAssistant = platform.assistants.find(item => item.id === 'assistant-shared-handover')!
-const ownedAssistant = platform.assistants.find(item => item.id === 'assistant-customer-writing')!
-const shared = { ...sharedAssistant, ownerId: platform.assistantOwner(sharedAssistant) }
-const owned = { ...ownedAssistant, ownerId: platform.assistantOwner(ownedAssistant) }
-const sharedSkill = platform.resources.find(item => item.id === 'skill-summary')!
-const publicModel = platform.resources.find(item => item.id === 'model-deepseek')!
-const personalModel = platform.resources.find(item => item.id === 'demo-mine-personal-model-zhou')!
-assert(resourceUserView.matches(owned) && resourceUserView.matches(shared) && resourceUserView.matches(sharedSkill))
-assert(resourceUserView.matches(personalModel, 'owned') && resourceUserView.matches(publicModel, 'granted'))
-assert(!resourceUserView.matches(unassigned, 'granted'))
-resourceUserView.scope.value = 'owned'
-assert(resourceUserView.matches(owned) && !resourceUserView.matches(shared) && !resourceUserView.matches(sharedSkill))
-assert(resourceUserView.matches(personalModel, 'owned') && !resourceUserView.matches(publicModel, 'granted'))
-resourceUserView.scope.value = 'granted'
-assert(!resourceUserView.matches(owned) && resourceUserView.matches(shared) && resourceUserView.matches(sharedSkill))
-assert(!resourceUserView.matches(personalModel, 'owned') && resourceUserView.matches(publicModel, 'granted'))
-resourceUserView.selectMember('lin')
-assert.equal(resourceUserView.scope.value, 'granted')
-assert(resourceUserView.matches(owned) && !resourceUserView.matches(shared), 'A member change must retain the selected relationship')
-resourceUserView.selectMember('')
-assert(resourceUserView.active.value && !resourceUserView.selectedMember.value && resourceUserView.matches(unassigned, 'granted'))
-assert.equal(resourceUserView.scope.value, 'all', 'Returning to all users must clear the resource relationship filter')
-resourceUserView.selectMember('zhou')
-resourceUserView.scope.value = 'owned'
-resourceUserView.toggle()
-assert(!resourceUserView.active.value && !resourceUserView.selectedMember.value && resourceUserView.matches(unassigned, 'granted'))
-assert.equal(resourceUserView.scope.value, 'all')
 
 const financeOwner = 'sample-user-finance-1'
 const financeRecipient = 'sample-user-finance-2'
@@ -76,20 +41,11 @@ const financeAssistant = platform.assistants.find(item => item.id === 'sample-ca
 const financeSkill = platform.resources.find(item => item.id === 'sample-catalog-skill-finance-reconciliation')!
 const financePersonalModel = platform.resources.find(item => item.id === 'sample-catalog-personal-model-finance-reconciliation')!
 const financePublicModel = platform.resources.find(item => item.id === 'sample-catalog-model-finance-analysis')!
-const financeAssistantRelation = { ...financeAssistant, ownerId: platform.assistantOwner(financeAssistant) }
-resourceUserView.toggle()
-resourceUserView.selectMember(financeOwner)
-resourceUserView.scope.value = 'owned'
-assert(resourceUserView.matches(financeAssistantRelation) && resourceUserView.matches(financeSkill))
-assert(resourceUserView.matches(financePersonalModel, 'owned') && !resourceUserView.matches(financePublicModel, 'granted'))
-resourceUserView.selectMember(financeRecipient)
-resourceUserView.scope.value = 'granted'
-assert(resourceUserView.matches(financeAssistantRelation) && resourceUserView.matches(financeSkill))
-assert(resourceUserView.matches(financePublicModel, 'granted') && !resourceUserView.matches(financePersonalModel, 'owned'))
+assert(platform.capabilityMemberIds(financeAssistant.id, financeAssistant.allowedUserIds).includes(financeRecipient))
+assert(platform.resourceAccess(financeSkill.id, financeRecipient).hasUsePermission)
 assert(platform.resourceAccess(financePublicModel.id, financeRecipient).hasUsePermission)
 assert(!platform.resourceAccess(financePersonalModel.id, financeRecipient).hasUsePermission)
 assert(!platform.resourceAccess(financePublicModel.id, 'zhou').hasUsePermission)
-resourceUserView.toggle()
 
 const demoAssistants = platform.assistants.filter(item => item.id.startsWith('sample-catalog-assistant-'))
 const demoSkills = platform.resources.filter(item => item.id.startsWith('sample-catalog-skill-') && item.status === '可用')
@@ -259,6 +215,8 @@ assert(!admin.canVisitAdmin('admin-activity') && !admin.canVisitAdmin('admin-rol
 assert(runKinds.every(kind => !admin.canVisitAdmin(adminRunMenus[kind].route)))
 assert(admin.canVisitAdmin('admin-assistants') && admin.canVisitAdmin('admin-workbenches'))
 assert(admin.canVisitAdmin('admin-extensions'))
+assert(!platform.saveResourceAssignments('ontology', [{ subject: 'member', id: 'zhou', permission: 'use' }], 'admin'))
+assert(!admin.canVisitAdmin('admin-member-resources'), 'Catalog access alone does not allow viewing members’ resources')
 assert(!admin.testConnection(modelConnection) && !admin.setCapabilityEnabled('assistant-org-documents', false))
 assert(!admin.saveRole({ name: 'unauthorized', description: '', kind: 'business', capabilityIds: [] }))
 platform.setCurrentUser('lin')
@@ -297,14 +255,14 @@ assert.equal(song.name, '宋予安', 'An invalid role scope must leave the profi
 assert(updateUserRole(admin, platform, 'song', restrictedRoleId, { managementDepartmentIds: ['department-service'], assignableCapabilityIds: ['assistant-org-documents'] }))
 platform.setCurrentUser('song')
 assert(admin.canVisitAdmin('admin-members') && admin.canVisitAdmin('admin-asset-requests'))
+assert(admin.canVisitAdmin('admin-member-resources'))
 assert.equal(admin.adminHome, '/admin/members')
-const delegatedResourceUserView = useResourceUserView(computed(() => true))
-delegatedResourceUserView.toggle()
-delegatedResourceUserView.selectMember('zhou')
-assert.equal(delegatedResourceUserView.selectedMember.value?.id, 'zhou')
-delegatedResourceUserView.selectMember('lin')
-assert.equal(delegatedResourceUserView.selectedMember.value?.id, 'zhou', 'A delegated admin must stay within visible members')
+assert(admin.visibleMembers.some(member => member.id === 'zhou') && !admin.visibleMembers.some(member => member.id === 'lin'))
 assert(!admin.canManageMember(platform.users.find(member => member.id === 'zhou')!), 'Delegation must not grant management over another privileged account')
+platform.setCurrentUser('lin')
+assert(admin.saveRole({ ...restrictedRole, managementPermissions: ['members'] }, restrictedRoleId))
+platform.setCurrentUser('song')
+assert(admin.canVisitAdmin('admin-members') && !admin.canVisitAdmin('admin-member-resources'), 'Member delegation alone does not grant resource catalog access')
 platform.setCurrentUser('lin')
 assert(updateUserRole(admin, platform, 'song', 'role-member'))
 assert.deepEqual(song.managementDepartmentIds, [])
@@ -725,6 +683,7 @@ for (const extension of [ontology, workflow]) {
 assert.equal(backfilledResources.assetAccessRequests.length, requestsBeforeExtensionActivation)
 assert.deepEqual(useOrganizationAdminStore().directCapabilityIds('song'), grantsBeforeExtensionActivation)
 backfilledResources.setCurrentUser('lin')
+assert(extensionAccess.hasAccess(knowledgeEngine, 'lin') && !extensionAccess.hasAccess(ontology, 'lin'))
 assert(!extensionAccess.reviewQueue.some(request => request.asset.kind === 'extension'))
 assert(extensionAccess.reviewRequest('legacy-workflow-request', 'approved', ''))
 assert(!extensionAccess.hasAccess(ontology, 'lin'))
@@ -910,24 +869,20 @@ assert(!groupedAdmin.canVisitAdmin('admin-groups'))
 assert(!groupedAdmin.setCapabilityGroups(TENDER_WORKBENCH_ID, []))
 assert.equal(groupedAdmin.saveGroup({ ...groupDraft, enabled: false }, groupId), undefined)
 assert(!updateUserRole(groupedAdmin, groupedPlatform, 'song', 'role-admin'), 'Delegated administrators cannot change a user’s backend role')
-assert(groupedAdmin.canVisitAdmin('admin-assistants') && !groupedAdmin.canVisitAdmin('admin-workbenches'))
-assert(groupedAdmin.canEditCapabilityMembers(groupAssistant) && !groupedAdmin.canViewCapabilities)
+assert(!groupedAdmin.canVisitAdmin('admin-assistants') && !groupedAdmin.canVisitAdmin('admin-workbenches'))
+assert(!groupedAdmin.canEditCapabilityMembers(groupAssistant) && !groupedAdmin.canViewCapabilities)
 assert(!groupedAdmin.setCapabilityMembers(TENDER_WORKBENCH_ID, ['song']), 'Delegated grant edits require the capability to be in scope')
-assert(!groupedAdmin.setCapabilityMembers(groupAssistant, ['song', 'lin']), 'Delegated grant edits must reject users outside the editable scope')
-assert(!groupedAdmin.directCapabilityIds('song').includes(groupAssistant), 'Invalid scoped grant edits must leave all members unchanged')
-assert(groupedAdmin.setCapabilityMembers(groupAssistant, ['song']))
-assert(groupedAdmin.directCapabilityIds('song').includes(groupAssistant))
-assert(groupedAdmin.setCapabilityMembers(groupAssistant, []))
+assert(!groupedAdmin.setCapabilityMembers(groupAssistant, ['song']), 'Department delegation alone does not authorize resource grants')
 assert(!groupedAdmin.directCapabilityIds('song').includes(groupAssistant))
-assert(groupedAdmin.directCapabilityIds('zhou').includes(groupAssistant), 'Scoped replacement must preserve other users’ direct grants')
-assert(groupedAdmin.setCapabilityMembers(groupAssistant, ['song']))
+assert(groupedAdmin.directCapabilityIds('zhou').includes(groupAssistant), 'Rejected edits preserve existing grants')
 groupedPlatform.setCurrentUser('lin')
+assert(groupedAdmin.setCapabilityMembers(groupAssistant, ['zhou', 'song']))
 assert(groupedAdmin.saveGroup({ ...groupDraft, enabled: false }, groupId))
 groupedPlatform.setCurrentUser('song')
 assert(!useAssetAccessStore().hasAccess(tenderWorkbench, 'song'))
 assert(!groupedPlatform.workbenchNavigationItems.some(item => item.id === TENDER_WORKBENCH_ID))
 assert(!groupedPlatform.openableWorkbenches.some(item => item.id === TENDER_WORKBENCH_ID))
-assert(groupedPlatform.sharedAssistants.some(item => item.id === groupAssistant), 'The delegated direct grant must remain effective')
+assert(groupedPlatform.sharedAssistants.some(item => item.id === groupAssistant), 'Direct grants survive a group being disabled')
 groupedPlatform.setCurrentUser('zhou')
 assert(groupedPlatform.workbenchNavigationItems.some(item => item.id === TENDER_WORKBENCH_ID && item.canOpen))
 groupedPlatform.setCurrentUser('lin')
@@ -1127,20 +1082,14 @@ assert(governancePlatform.workbenchNavigationItems.some(item => item.id === inst
 assert(governancePlatform.visibleResources.some(item => item.id === 'tool-file-read'))
 assert(!governancePlatform.visibleResources.some(item => item.id === 'tool-external-network'))
 governancePlatform.setCurrentUser('lin')
+assert(governance.toggle(installed.id, false) && governance.toggle(demoConnection.id, false))
+assert(governancePlatform.capabilityMemberIds(installed.id, installed.allowedUserIds).includes('song'))
+assert(governancePlatform.connectorAccess(demoConnection.id, 'song').hasUsePermission)
+assert(governance.toggle(installed.id, true) && governance.toggle(demoConnection.id, true))
+assert(governanceAdmin.testConnection(demoConnection.id))
 const networkTool = { id: 'tool-external-network', kind: 'resource' } as const
 const memberToolGrant = { subject: 'member', id: 'song', permission: 'use' } as const
 const readTool = 'tool-file-read'
-const toolUserView = useResourceUserView(computed(() => true), computed(() => toolUserScopes))
-toolUserView.toggle()
-toolUserView.selectMember('song')
-assert.equal(toolUserView.scope.value, 'granted')
-assert(toolUserView.matches({ id: readTool }, 'granted') && !toolUserView.matches(networkTool, 'granted'))
-toolUserView.scope.value = 'ungranted'
-assert(!toolUserView.matches({ id: readTool }, 'granted') && toolUserView.matches(networkTool, 'granted'))
-toolUserView.selectMember('')
-assert(!toolUserView.selectedMember.value && toolUserView.matches(networkTool, 'granted'))
-assert.equal(toolUserView.scope.value, 'granted')
-toolUserView.selectMember('song')
 assert(!governancePlatform.setAssetDiscoverable(networkTool.id, true))
 assert(!accessUnderGovernance.canRequest(networkTool))
 assert(!accessUnderGovernance.submitRequest(networkTool, '旧入口不得提交工具申请'))
@@ -1153,7 +1102,6 @@ const toolGroup = governanceAdmin.saveGroup({ name: '工具试点组', descripti
 assert(toolGroup)
 const groupToolGrant = { id: toolGroup, subject: 'group', permission: 'use' } as const
 assert(governancePlatform.saveResourceAssignments(networkTool.id, [memberToolGrant, inherited, groupToolGrant], 'admin'))
-assert(toolUserView.matches(networkTool, 'granted'))
 assert.deepEqual(governancePlatform.resourceAccess(networkTool.id, 'song').sources, [
   '直接分配', `部门 · ${governancePlatform.organizationDepartments.find(item => item.id === parent)!.name}`, '分组 · 工具试点组',
 ])
@@ -1168,15 +1116,11 @@ assert(governancePlatform.saveResourceAssignments(networkTool.id, [memberToolGra
 assert(governance.toggle(networkTool.id, false))
 assert(governancePlatform.resourceAccess(networkTool.id, 'song').hasUsePermission)
 assert(!governancePlatform.resourceAccess(networkTool.id, 'song').canUse)
-assert(toolUserView.matches(networkTool, 'granted'), 'A globally disabled tool remains granted to the user')
 assert(governance.toggle(networkTool.id, true))
 assert(governancePlatform.resourceAccess(networkTool.id, 'song').canUse)
 assert(governancePlatform.resourceAssignments(readTool).some(grant => grant.subject === 'everyone'))
 assert(governancePlatform.saveResourceAssignments(readTool, [], 'admin'))
 assert(!governancePlatform.resourceAccess(readTool, 'song').hasUsePermission)
-assert(!toolUserView.matches({ id: readTool }, 'granted'))
-toolUserView.scope.value = 'ungranted'
-assert(toolUserView.matches({ id: readTool }, 'granted'))
 assert(!governancePlatform.saveResourceAssignments(readTool, [{ subject: 'everyone', id: '*', permission: 'use' }], 'admin'))
 const legacyTool = governancePlatform.resources.find(item => item.type === '工具' && item.ownerId === 'lin')!
 assert(governancePlatform.resourceAssignments(legacyTool.id).some(grant => grant.subject === 'member' && grant.id === 'lin'))
@@ -1315,6 +1259,48 @@ assert(!restoredSkills.resourceAccess(legacySkill.id, 'zhou').hasUsePermission)
 assert(!restoredSkills.resourceAccess(discoverySkill.id, 'song').hasUsePermission)
 assert.equal(restoredSkills.resources.find(item => item.id === independentSkill.id)?.skillInstructions, '副本独立正文')
 assert.equal(restoredSkills.resources.find(item => item.id === independentSkill.id)?.ownerId, 'zhou')
+
+const managedExtensionAccess = useAssetAccessStore()
+const extensionAdmin = useOrganizationAdminStore()
+restoredSkills.setCurrentUser('song')
+assert(managedExtensionAccess.activateDemo(ontology))
+restoredSkills.setCurrentUser('lin')
+const extensionGroupDraft = { name: '能力扩展试用组', description: '', enabled: true, memberIds: ['song'] }
+const extensionGroup = extensionAdmin.saveGroup(extensionGroupDraft)!
+assert(extensionGroup)
+const extensionGrants = [
+  { subject: 'member', id: financeRecipient, permission: 'use' },
+  { subject: 'department', id: 'department-customer', permission: 'use' },
+  { subject: 'group', id: extensionGroup, permission: 'use' },
+] as const
+assert(!restoredSkills.saveResourceAssignments(ontology.id, [...extensionGrants], 'portal'))
+assert(!restoredSkills.saveResourceAssignments(ontology.id, [{ ...extensionGrants[0], permission: 'copy' }], 'admin'))
+assert(restoredSkills.saveResourceAssignments(ontology.id, [...extensionGrants], 'admin'))
+assert(managedExtensionAccess.hasAccess(ontology, 'song'))
+assert(managedExtensionAccess.hasAccess(ontology, 'zhou'), 'Department grants cover subordinate departments')
+assert.deepEqual(restoredSkills.capabilityGrantSources(ontology.id, 'song'), ['部门 · 市场与客户中心', '分组 · 能力扩展试用组'])
+assert(!managedExtensionAccess.hasAccess(ontology, financeOwner))
+assert(useResourceManagementStore().grantsForGroup(extensionGroup).some(item => item.id === ontology.id))
+assert(extensionAdmin.saveGroup({ ...extensionGroupDraft, enabled: false }, extensionGroup))
+assert(managedExtensionAccess.hasAccess(ontology, 'song'), 'A valid department grant survives group suspension')
+assert(restoredSkills.saveResourceAssignments(ontology.id, [extensionGrants[0]], 'admin'))
+assert(!restoredSkills.saveResourceAssignments(ontology.id, [...extensionGrants], 'admin', { expectedGrants: JSON.stringify(extensionGrants) }))
+assert(!managedExtensionAccess.hasAccess(ontology, 'song'), 'Revoked access cannot fall back to the previous demo activation')
+restoredSkills.setCurrentUser('song')
+assert(!managedExtensionAccess.activateDemo(ontology) && !managedExtensionAccess.submitRequest(ontology, '使用本体引擎'))
+restoredSkills.setCurrentUser('lin')
+assert.deepEqual(restoredSkills.resourceAssignments(knowledgeEngine.id), [{ subject: 'everyone', id: '*', permission: 'use' }])
+assert(restoredSkills.saveResourceAssignments(knowledgeEngine.id, [], 'admin'))
+assert(!managedExtensionAccess.hasAccess(knowledgeEngine, 'song'))
+assert(restoredSkills.organizationChanges.some(item => item.targetId === ontology.id && item.action === '更新资源使用权限'))
+await nextTick()
+setActivePinia(createPinia())
+const persistedExtensionAccess = useAssetAccessStore()
+assert(persistedExtensionAccess.hasAccess(ontology, financeRecipient))
+assert(!persistedExtensionAccess.hasAccess(ontology, 'song'))
+assert(!persistedExtensionAccess.hasAccess(knowledgeEngine, 'song'))
+assert(persistedExtensionAccess.canActivateDemo(workflow), 'Unconfigured extensions retain their demo fallback')
+
 console.log('Admin regression checks passed, including portal phases 1–2: access sources, skill creation, usage-only projection, complete independent copies, stale forms, ownership transfer, revocation, disablement, real approval grants and reload persistence.')
 await import('./portal-assets-regression')
 await import('./assistant-sharing-runtime-regression')
