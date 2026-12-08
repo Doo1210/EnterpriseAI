@@ -1,11 +1,21 @@
 import { computed } from 'vue'
 import { defineStore } from 'pinia'
-import { readResourcePackage } from '@/resourceGovernance'
-import { modelCategoryOf, validModelCategory, type ModelCategory } from '@/modelConfiguration'
+import { readResourcePackage, validResourceEndpoint } from '@/resourceGovernance'
+import {
+  defaultModelCapabilities, modelCapabilitiesRequiredMessage, modelCategoryOf, modelConnectionIssue, modelIdentifierIssue, validModelCapabilities, validModelCategory,
+  validModelProtocol, validModelProvider, type ModelCapability, type ModelCategory, type ModelProtocol, type ModelProviderSelection,
+} from '@/modelConfiguration'
 import { useAdminUsageStore } from './adminUsage'
 import { useOrganizationAdminStore } from './organizationAdmin'
-import type { AdminChange, AdminConnection } from './organizationAdminData'
+import { capabilityConnectionId, type AdminChange, type AdminConnection } from './organizationAdminData'
 import { makeId, nowIso, usePlatformStore, type Assistant, type Resource } from './platform'
+
+type PublicModelFields = { name: string; description: string; connectionId: string; modelCategory?: ModelCategory
+  modelIdentifier?: string; modelCapabilities?: ModelCapability[]; tested?: boolean }
+
+export type PublicModelAccessFields = PublicModelFields & {
+  modelIdentifier: string; modelProvider: ModelProviderSelection; modelProtocol: ModelProtocol; endpoint: string; credentialValue: string
+}
 
 export const useResourceManagementStore = defineStore('resource-management', () => {
   const platform = usePlatformStore()
@@ -120,7 +130,7 @@ export const useResourceManagementStore = defineStore('resource-management', () 
         target.item.statusBeforeSuspension ??= target.item.status
         target.item.status = '停用'
       }
-    } else target.item.status = enabled ? '可用' : '停用'
+    } else target.item.status = enabled ? target.kind === 'model' && target.item.modelChecked === false ? '未连接' : '可用' : '停用'
     log(target.item, enabled ? '启用资源' : '停用资源', enabled ? '已停用' : '已启用', enabled ? '已启用' : '已停用')
     return true
   }
@@ -129,7 +139,8 @@ export const useResourceManagementStore = defineStore('resource-management', () 
     if (!allowed()) return false
     const target = platform.sharingTarget(id)
     if (!target || target.kind === 'tool' || target.kind === 'workbench' || target.kind === 'extension') return false
-    platform.assistants = platform.assistants.filter(item => item.id !== id)
+    if (target.kind === 'assistant') return platform.removeAssistant(id, 'admin')
+    if (target.kind === 'skill') return platform.deleteSkill(id, 'admin')
     platform.resources = platform.resources.filter(item => item.id !== id)
     platform.organizationConnections = platform.organizationConnections.filter(item => item.id !== id)
     for (const group of platform.organizationGroups) group.capabilityIds = group.capabilityIds.filter(value => value !== id)
@@ -140,26 +151,135 @@ export const useResourceManagementStore = defineStore('resource-management', () 
     return true
   }
 
-  function savePublicModel(fields: { name: string; description: string; connectionId: string; modelCategory?: ModelCategory }, id?: string) {
+  function createTool(fields: Pick<Resource, 'name' | 'description' | 'risk'>) {
+    if (!allowed()) return false
+    const name = fields.name.trim()
+    const description = fields.description.trim()
+    const risk = fields.risk ?? '常规'
+    if (!name || name.length > 60 || description.length > 400 || (risk !== '常规' && risk !== '高敏')
+      || tools.value.some(item => item.name.trim().toLowerCase() === name.toLowerCase())) return false
+
+    const tool: Resource = {
+      id: makeId('tool'), name, description, risk, type: '工具', scope: 'organization', ownerId: 'org',
+      status: '停用', allowedUserIds: [], grants: [],
+    }
+    platform.resources.push(tool)
+    log(tool, '添加工具', '无', '停用')
+    return true
+  }
+
+  function modelConnection(id: string) {
+    return platform.organizationConnections.find(item => item.id === id && item.type === '模型')
+  }
+
+  function hasConnectionCredential(connection: AdminConnection) {
+    return connection.credentialMode === 'organization' ? !!connection.credentialRef
+      : connection.credentialMode !== 'member' || !!connection.memberCredentialRefs?.[platform.currentUser.id]
+  }
+
+  function publicModelTestIssue(fields: { modelIdentifier: string; connectionId: string; modelCapabilities: readonly ModelCapability[] }) {
+    if (!allowed()) return '当前账号无权测试公共模型。'
+    const identifierIssue = modelIdentifierIssue(fields.modelIdentifier)
+    if (identifierIssue) return identifierIssue
+    if (!validModelCapabilities(fields.modelCapabilities)) return modelCapabilitiesRequiredMessage
+    const connection = modelConnection(fields.connectionId)
+    if (!connection) return '请选择模型连接。'
+    if (connection.status !== '正常') return '请先在模型连接中测试并保存可用的连接。'
+    return modelConnectionIssue(connection.endpoint, connection.modelProtocol ?? 'openai-chat', hasConnectionCredential(connection))
+  }
+
+  function unchangedModelConnection(fields: PublicModelAccessFields, connection: AdminConnection) {
+    return !fields.credentialValue.trim() && fields.endpoint.trim() === connection.endpoint
+      && fields.modelProvider === (connection.modelProvider ?? 'openai-compatible')
+      && fields.modelProtocol === (connection.modelProtocol ?? 'openai-chat')
+  }
+
+  function canUpdateModelConnection(connection: AdminConnection, id?: string) {
+    return !!id && !models.value.some(item => item.id !== id && capabilityConnectionId(item) === connection.id)
+  }
+
+  function publicModelAccessIssue(fields: PublicModelAccessFields, id?: string, testing = false) {
+    if (!allowed() || !admin.canManagePlatform) return '当前账号无权接入公共模型。'
+    if (!validModelProvider(fields.modelProvider)) return '请选择提供商。'
+    const identifierIssue = modelIdentifierIssue(fields.modelIdentifier)
+    if (identifierIssue) return identifierIssue
+    if (!validModelCapabilities(fields.modelCapabilities ?? [])) return modelCapabilitiesRequiredMessage
+    if (!validResourceEndpoint(fields.endpoint.trim())) return '请输入完整的 HTTP 或 HTTPS API 地址。'
+    if (!validModelProtocol(fields.modelProtocol)) return '请选择 API 协议。'
+    if (!testing) return ''
+    const connection = modelConnection(fields.connectionId)
+    const retaining = connection && (unchangedModelConnection(fields, connection) || canUpdateModelConnection(connection, id))
+    if (retaining && connection.status === '已停用') return '该模型的接入配置已停用。'
+    return modelConnectionIssue(fields.endpoint, fields.modelProtocol,
+      !!(fields.credentialValue.trim() || (retaining && hasConnectionCredential(connection))))
+  }
+
+  function saveModelConnection(fields: PublicModelAccessFields, connection?: AdminConnection, id?: string) {
+    if (!validModelProvider(fields.modelProvider)) return
+    if (connection && unchangedModelConnection(fields, connection)) {
+      if (fields.tested && connection.status !== '正常') admin.testConnection(connection.id)
+      return connection.id
+    }
+    const current = connection && canUpdateModelConnection(connection, id) ? connection : undefined
+    const baseName = `${fields.name.trim()} API`
+    const existingNames = new Set(platform.organizationConnections.map(item => item.name.toLocaleLowerCase()))
+    let name = baseName
+    for (let suffix = 2; !current && existingNames.has(name.toLocaleLowerCase()); suffix++) name = `${baseName} ${suffix}`
+    const saved = admin.saveConnectionRecord({ name: current?.name ?? name, type: '模型', endpoint: fields.endpoint,
+      modelProvider: fields.modelProvider, modelProtocol: fields.modelProtocol,
+      credentialMode: fields.credentialValue.trim() ? 'organization' : current?.credentialMode ?? 'organization',
+      credentialValue: fields.credentialValue }, current?.id)
+    if (!saved) return
+    if (fields.tested) admin.testConnection(saved.id)
+    return saved.id
+  }
+
+  function savePublicModel(fields: PublicModelFields, id?: string) {
+    return !!persistPublicModel(fields, id)
+  }
+
+  function savePublicModelAccess(fields: PublicModelAccessFields, id?: string) {
+    if (publicModelAccessIssue(fields, id, fields.tested)) return
+    return persistPublicModel(fields, id, fields)
+  }
+
+  function persistPublicModel(fields: PublicModelFields, id?: string, access?: PublicModelAccessFields): Resource | undefined {
     const existing = models.value.find(model => model.id === id && model.scope === 'organization')
     const name = fields.name.trim()
-    const category = modelCategoryOf(fields)
+    const category = fields.modelCategory ?? modelCategoryOf(existing ?? fields)
+    const modelIdentifier = fields.modelIdentifier?.trim() ?? existing?.modelIdentifier
+    const modelCapabilities = fields.modelCapabilities ?? existing?.modelCapabilities ?? (existing ? defaultModelCapabilities(category) : [])
+    const connection = modelConnection(fields.connectionId)
     if (!allowed() || !name || !validModelCategory(category)
       || (existing && fields.modelCategory && category !== modelCategoryOf(existing))
-      || !platform.organizationConnections.some(item => item.id === fields.connectionId && item.type === '模型')
-      || (id && !existing) || models.value.some(item => item.scope === 'organization' && item.id !== id && item.name === name)) return false
-    const changes = { name, description: fields.description.trim(), connectionId: fields.connectionId, versionSnapshots: undefined }
+      || (fields.modelIdentifier !== undefined && modelIdentifierIssue(fields.modelIdentifier))
+      || !validModelCapabilities(modelCapabilities)
+      || (access && existing && fields.connectionId !== (capabilityConnectionId(existing) ?? ''))
+      || (!access && (!connection || (fields.tested && publicModelTestIssue({ modelIdentifier: modelIdentifier ?? '', connectionId: fields.connectionId, modelCapabilities }))))
+      || (id && !existing) || models.value.some(item => item.scope === 'organization' && item.id !== id && item.name === name)) return
+    const connectionChanged = access && (!connection || !unchangedModelConnection(access, connection))
+    const connectionId = access ? saveModelConnection(access, connection, id) : fields.connectionId
+    if (!connectionId) return
+    const equalCapabilities = JSON.stringify([...modelCapabilities].sort())
+      === JSON.stringify([...(existing?.modelCapabilities ?? defaultModelCapabilities(category))].sort())
+    const modelChanged = !existing || connectionChanged || connectionId !== capabilityConnectionId(existing)
+      || modelIdentifier !== existing.modelIdentifier || !equalCapabilities
+    const modelChecked = fields.tested ? true : modelIdentifier && modelChanged ? false : existing?.modelChecked
+    const status = existing?.status === '停用' ? '停用' as const
+      : modelChecked === undefined ? existing?.status ?? '可用' : modelChecked ? '可用' : '未连接'
+    const changes = { name, description: fields.description.trim(), connectionId, versionSnapshots: undefined,
+      modelIdentifier, modelCapabilities: [...modelCapabilities], modelChecked, status }
     if (existing) {
       const previous = existing.name
       Object.assign(existing, changes)
       log(existing, '保存公共模型', previous, existing.name)
-    } else {
-      const model: Resource = { ...changes, id: makeId('model'), scope: 'organization', type: '模型', ownerId: 'org',
-        modelCategory: category, status: '可用', allowedUserIds: [], grants: [] }
-      platform.resources.push(model)
-      log(model, '接入公共模型', '无', name)
+      return existing
     }
-    return true
+    const model: Resource = { ...changes, id: makeId('model'), scope: 'organization', type: '模型', ownerId: 'org',
+      modelCategory: category, allowedUserIds: [], grants: [] }
+    platform.resources.push(model)
+    log(model, '接入模型', '无', name)
+    return model
   }
 
   function modelCalls(id: string) {
@@ -221,5 +341,6 @@ export const useResourceManagementStore = defineStore('resource-management', () 
   }
 
   return { connectors, skills, models, tools, pluginFor, grantsForGroup, previewPackage, importPackage, transfer, toggle,
-    remove, savePublicModel, modelCalls, installPlugin, installConnectorPlugin, saveConnector }
+    remove, createTool, savePublicModel, publicModelTestIssue, savePublicModelAccess, publicModelAccessIssue,
+    modelCalls, installPlugin, installConnectorPlugin, saveConnector }
 })

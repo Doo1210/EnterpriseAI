@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>资源权限分配预览</title>
+<title>资源授权预览</title>
 <style>
 :root {
   color-scheme: light;
@@ -170,14 +170,14 @@ tr .empty { text-align:center; color:var(--muted); padding:20px 8px }
     <span class="brand"><span class="brand-mark" aria-hidden="true">AI</span>企业 AI 应用中台</span>
     <a class="small" href="User_and_Resource_Management.md">授权规则</a>
   </header>
-  <nav class="rail" id="resource-nav" aria-label="预览资源"><p class="rail-title">权限分配预览</p></nav>
+  <nav class="rail" id="resource-nav" aria-label="预览资源"><p class="rail-title">授权预览</p></nav>
   <main>
     <section id="directory" class="directory" hidden>
       <h1 id="directory-title"></h1>
       <article class="resource-card">
         <h2 id="card-name"></h2>
         <p class="muted" id="card-detail"></p>
-        <button class="button primary" id="open-editor" type="button">分配权限</button>
+        <button class="button primary" id="open-editor" type="button">授权</button>
       </article>
     </section>
     <div id="page-host"></div>
@@ -295,20 +295,20 @@ const kindIcons = { department:'部', person:'人', group:'组', all:'全' };
 const labels = { use:'使用权', copy:'复制权', edit:'编辑权', read:'只读', write:'读写' };
 const permissionHelp = {
   copy:'复制权包含使用权，可生成独立技能副本。',
-  edit:'编辑权允许维护同一原件。此候选按指定个人分配，使用和复制权限分别核对。',
+  edit:'已有编辑职责允许维护原件。',
   read:'可查看、搜索和引用库内内容。',
   write:'包含只读，可维护库内文档和文件夹。',
 };
 const resources = [
   { id:'assistant', label:'助理', icon:'助', layout:'page', variants:[
-    { title:'组织助理 · 管理后台', name:'项目交付助理', owner:'企业组织', rights:['use','edit'], initialEditor:'li' },
-    { title:'个人助理 · 管理后台', name:'报告助理', owner:'李可', rights:['use'], initialEditor:'zhang' },
-    { title:'个人助理 · 归属者', name:'报告助理', owner:'李可', rights:['use','edit'], initialEditor:'zhang', portal:true },
+    { title:'组织助理 · 管理后台', name:'项目交付助理', owner:'企业组织', rights:['use'] },
+    { title:'个人助理 · 管理后台', name:'报告助理', owner:'李可', rights:['use'] },
+    { title:'个人助理 · 归属者', name:'报告助理', owner:'李可', rights:['use'], portal:true },
   ] },
   { id:'skill', label:'技能', icon:'技', layout:'page', variants:[
-    { title:'组织技能 · 管理后台', name:'交付报告生成', owner:'企业组织', rights:['use','copy','edit'], initialEditor:'li' },
-    { title:'个人技能 · 管理后台', name:'会议纪要整理', owner:'李可', rights:['use','copy'], initialEditor:'zhang' },
-    { title:'个人技能 · 归属者', name:'会议纪要整理', owner:'李可', rights:['use','copy','edit'], initialEditor:'zhang', portal:true },
+    { title:'组织技能 · 管理后台', name:'交付报告生成', owner:'企业组织', rights:['use','copy'] },
+    { title:'个人技能 · 管理后台', name:'会议纪要整理', owner:'李可', rights:['use','copy'] },
+    { title:'个人技能 · 归属者', name:'会议纪要整理', owner:'李可', rights:['use','copy'], portal:true },
   ] },
   { id:'model', label:'模型', icon:'模', layout:'page', variants:[
     { title:'公共对话模型', name:'Qwen3.8-27B', owner:'企业组织', rights:['use'], quota:true,
@@ -395,9 +395,9 @@ function matching(person, rows) {
 function effective(person, rows) {
   const grants = matching(person,rows);
   const rights = new Set(grants.map(row => row.permission));
-  if (rights.has('copy')) rights.delete('use');
+  if (rights.has('copy')) rights.add('use');
   if (rights.has('write')) rights.delete('read');
-  return grants.length ? [...rights].sort().map(key => labels[key]).join('、') : '无权限';
+  return grants.length ? Object.keys(labels).filter(key => rights.has(key)).map(key => labels[key]).join('、') : '无权限';
 }
 function quotaText(grant) {
   if (!grant.amount) return '不限额';
@@ -734,7 +734,7 @@ function loadScene(open = true) {
   const parent = element('span',resource.label,'parent');
   const arrow = element('span',' › ','path-separator');
   $('resource-title').replaceChildren(parent,arrow,document.createTextNode(config.name));
-  const rightText = config.rights.length ? (config.portal ? '共享设置' : '分配权限') : '查看权限';
+  const rightText = config.rights.length ? '授权' : '查看权限';
   const ownerText = config.owner === '平台内置' ? config.owner : config.owner + '所有';
   $('resource-meta').textContent = rightText + ' · ' + ownerText + (resource.id === 'knowledge' ? ' · 知识库候选' : '');
   $('resource-note').hidden = !config.note;

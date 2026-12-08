@@ -15,13 +15,14 @@ const statusTones: Record<string, string> = {
 </script>
 
 <template>
-  <article class="asset-card">
+  <article class="asset-card" :class="{ 'asset-card--workbench': type === '工作台' }">
     <div class="asset-card-top">
       <span class="asset-card-icon" aria-hidden="true"><component :is="icon ?? (type === '助理' ? Bot : assetTypeIcons.get(type))" :size="22" :stroke-width="1.7" /></span>
       <div v-if="type === '模型' || status" class="asset-card-labels">
         <ModelCategoryTag v-if="type === '模型'" :model-category="modelCategory" />
         <span v-if="status" class="asset-card-status" :data-tone="statusTones[status] ?? 'neutral'">{{ status }}</span>
       </div>
+      <div v-if="type === '工作台' && $slots.action" class="asset-card-actions"><slot name="action" /></div>
     </div>
     <h2 class="asset-card-title">
       <RouterLink v-if="detail" class="asset-card-detail-link" :to="detail" :aria-label="linkLabel ? `${linkLabel}：${name}` : undefined">{{ name }}</RouterLink>
@@ -29,9 +30,9 @@ const statusTones: Record<string, string> = {
     </h2>
     <p v-if="description" class="asset-card-description">{{ description }}</p>
     <slot name="notice" />
-    <footer v-if="metadata || $slots.action || (detail && detailLabel)" class="asset-card-footer">
+    <footer v-if="metadata || (type !== '工作台' && $slots.action) || (detail && detailLabel)" class="asset-card-footer">
       <span v-if="metadata" class="asset-card-metadata">{{ metadata }}</span>
-      <div v-if="$slots.action" class="asset-card-actions"><slot name="action" /></div>
+      <div v-if="type !== '工作台' && $slots.action" class="asset-card-actions"><slot name="action" /></div>
       <span v-else-if="detail && detailLabel" class="asset-card-detail-label" aria-hidden="true">{{ detailLabel }}</span>
     </footer>
   </article>
@@ -139,4 +140,9 @@ const statusTones: Record<string, string> = {
   .asset-card { min-height: 0; padding: 16px; }
   .asset-card-actions :deep(.asset-card-action) { min-height: 36px; }
 }
+.asset-card--workbench { min-height: 0; padding: 14px 16px; }
+.asset-card--workbench .asset-card-top { align-items: center; }
+.asset-card--workbench .asset-card-icon { width: 36px; height: 36px; }
+.asset-card--workbench .asset-card-title { margin: 8px 0 4px; font-size: 16px; }
+.asset-card--workbench .asset-card-description { margin: 0; line-height: 1.5; }
 </style>

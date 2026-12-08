@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { capabilityExtensionCatalog } from '@/assetAccess'
-import AssetCard from '@/components/AssetCard.vue'
+import AssistantCard from '@/components/AssistantCard.vue'
 import AssetCatalog from '@/components/AssetCatalog.vue'
 import { assetDetailLocation, capabilityExtensionIcons, capabilityExtensionLocation, isAssetDiscovery } from '@/resourceNavigation'
 import { useAssetAccessStore } from '@/stores/assetAccess'
@@ -24,12 +24,13 @@ const myExtensions = computed(() => capabilityExtensionCatalog.filter(item => ac
 <template>
   <AssetCatalog v-model:search="search" type="能力扩展" :discover="discover" search-label="搜索能力扩展" :count="myExtensions.length">
     <div v-if="myExtensions.length" class="page-body asset-grid list-scroll">
-      <AssetCard v-for="item in myExtensions" :key="item.id" type="能力扩展" :name="item.name" :description="item.description"
-        :icon="capabilityExtensionIcons.get(item.id)" status="可用" :detail="assetDetailLocation(item, route.query)">
-        <template #action>
-          <RouterLink class="asset-card-action" :to="capabilityExtensionLocation(item.id)" :aria-label="`打开${item.name}`">打开</RouterLink>
+      <AssistantCard v-for="item in myExtensions" :key="item.id" compact :name="item.name" :description="item.description"
+        :icon-component="capabilityExtensionIcons.get(item.id)" :detail="assetDetailLocation(item, route.query)">
+        <template #footer-action>
+          <RouterLink class="el-button el-button--primary is-plain is-round" :to="capabilityExtensionLocation(item.id)"
+            :aria-label="`打开${item.name}`">打开</RouterLink>
         </template>
-      </AssetCard>
+      </AssistantCard>
     </div>
     <el-empty v-else class="asset-empty" :description="search.trim() ? '没有符合搜索条件的能力扩展' : '暂无可用能力扩展'" :image-size="80">
       <el-button v-if="search.trim()" @click="search = ''">清除搜索</el-button>

@@ -38,7 +38,7 @@
 | 单模型配置及授权 | 供应商抽屉内按行维护单模型的标识、显示名、输入模态、上下文、输出限制与推理配置，提供启停、测试、编辑和移除。模型可对全员开放或限制到用户分组。会话模型目录从已启用的供应商和对话模型中按调用者权限过滤，发送与自动回退也校验权限。 [编辑和授权](../related%20projects/Octop-main/dashboard/src/pages/Settings/Models/components/modals/ModelListEditor.tsx#L308) · [可选目录](../related%20projects/Octop-main/src/octop/api/routers/providers.py#L321) · [自动回退授权](../related%20projects/Octop-main/src/octop/infra/agents/providers/turn_access.py#L33) |
 | 默认模型和凭据 | 模型池按供应商归组，星标写入当前账号的偏好。供应商用于测试的默认模型、全局回退和 Agent 配置各有独立含义。配置表单清空已保存密钥的输入框，卡片遮盖部分字符，供应商序列化仍包含保存的密钥字段。 [个人偏好](../related%20projects/Octop-main/dashboard/src/pages/Settings/Models/components/sections/ActiveModelPool.tsx#L84) · [全局默认与供应商序列化](../related%20projects/Octop-main/src/octop/api/routers/providers.py#L279) · [凭据表单](../related%20projects/Octop-main/dashboard/src/pages/Settings/Models/components/modals/ProviderConfigModal.tsx#L666) |
 
-候选做法是公共模型复用供应商连接和凭据引用，按单模型维护标识、能力、状态、授权与额度。兼容服务获取的新增模型先待启用，测试区分接入是否可达与指定模型是否能调用。工作门户保留单模型弹窗、个人接入和本人默认模型。组织分配、申请和周期额度继续遵循[后台模型](../design/管理后台/资源/模型.md#审批额度与监管)。
+候选做法是公共模型复用供应商连接和凭据引用，按单模型维护标识、能力、状态、授权与额度。兼容服务获取的新增模型先待启用，测试区分接入是否可达与指定模型是否能调用。工作门户保留单模型弹窗、个人接入和本人默认模型。现行组织分配和周期额度见[后台模型](../design/管理后台/能力与资源.md#模型)。
 
 ## 市面产品的同类机制
 

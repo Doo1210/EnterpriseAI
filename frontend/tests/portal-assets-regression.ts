@@ -3,6 +3,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { nextTick } from 'vue'
 import { strToU8, zipSync } from 'fflate'
 import { readSkillPackage } from '@/skillPackage'
+import { type ModelCapability } from '@/modelConfiguration'
 import { makeId, usePlatformStore, type AssistantDraft } from '@/stores/platform'
 import { useOrganizationAdminStore } from '@/stores/organizationAdmin'
 import { useResourceManagementStore } from '@/stores/resourceManagement'
@@ -46,6 +47,10 @@ assert(!platform.createPersonalAssistant(newAssistantDraft, reservedAssistantId)
 assert.equal(platform.savePersonalAssistant({ ...newAssistantDraft, instructions: '从配置页保存指令' }, reservedAssistantId)?.icon, 'clipboard-list')
 
 assert(platform.connectorAccess('mcp-files').hasUsePermission, 'Legacy MCP direct authorization must resolve to the same connection instance')
+assert.deepEqual(access.connectorTools('connection-mcp-files').map(([name]) => name), ['list_files', 'read_file'])
+assert.deepEqual(access.connectorTools('mcp-files'), access.connectorTools('connection-mcp-files'))
+assert(access.connectorTools('connection-demo-discovery-mcp').some(([name]) => name === 'search_project_docs'))
+assert.deepEqual(access.connectorTools('missing-connection'), [])
 const legacyPersonalTool = platform.resources.find(item => item.type === '工具' && item.ownerId === 'lin')!
 assert(legacyPersonalTool && !platform.resourceAccess(legacyPersonalTool.id).canEdit)
 assert(!platform.savePersonalResource({ ...legacyPersonalTool, description: '不能从门户覆盖工具配置' }, legacyPersonalTool.id))
@@ -62,7 +67,7 @@ assert(!platform.savePersonalAssistant({ ...newAssistantDraft, modelSelection: '
 const embeddingModel = governance.models.find(item => item.modelCategory === 'embedding')!
 assert(embeddingModel && !platform.setAssetDiscoverable(embeddingModel.id, true))
 assert(!platform.visibleResources.some(item => item.id === embeddingModel.id))
-assert(governance.savePublicModel({ name: '多周期额度模型', description: '', connectionId: 'connection-model-deepseek' }))
+assert(governance.savePublicModel({ name: '多周期额度模型', description: '', connectionId: 'connection-model-deepseek', modelCapabilities: ['chat'] }))
 const model = governance.models.find(item => item.name === '多周期额度模型')!
 const groupId = admin.saveGroup({ name: '模型月额度组', description: '', enabled: true, memberIds: ['song'] })!
 const departmentId = platform.users.find(item => item.id === 'song')!.departmentId!
@@ -108,10 +113,26 @@ assert(platform.modelSelectionStatus({ resourceIds: [], modelSelection: 'default
 
 const secret = 'FAKE-PHASE34-MODEL-CREDENTIAL'
 const personal = platform.savePersonalResource({ name: '本人接入模型', type: '模型', description: '', status: '未连接', allowedUserIds: [],
-  modelIdentifier: 'local/model-id', modelProtocol: 'openai-responses', personalEndpoint: 'https://model.example.com/v1', credentialValue: secret })!
+  modelIdentifier: 'local/model-id', modelProtocol: 'openai-responses', personalEndpoint: 'https://model.example.com/v1',
+  credentialValue: secret, modelCapabilities: ['chat'] })!
 assert(personal && !JSON.stringify(personal).includes(secret))
 assert.equal(platform.testPersonalModel(personal.id), '')
 assert(platform.setDefaultModel(personal.id))
+const nonChatDraft = { name: '个人非对话模型', type: '模型' as const, description: '', status: '未连接' as const,
+  allowedUserIds: [], modelIdentifier: 'local/non-chat', personalEndpoint: 'https://model.example.com/v1', credentialValue: secret,
+  modelCapabilities: ['vision', 'embedding', 'rerank', 'image'] satisfies ModelCapability[] }
+assert(!platform.savePersonalResource({ ...nonChatDraft, modelIdentifier: '本地模型' }))
+const nonChatModel = platform.savePersonalResource(nonChatDraft)!
+assert.deepEqual(nonChatModel.modelCapabilities, ['vision', 'embedding', 'rerank', 'image'])
+assert.equal(platform.testPersonalModel(nonChatModel.id), '')
+assert(platform.visibleResources.some(item => item.id === nonChatModel.id))
+assert(!platform.setDefaultModel(nonChatModel.id))
+assert(!platform.availableComposerModels.some(item => item.id === nonChatModel.id))
+assert.match(platform.modelSelectionStatus(undefined, nonChatModel.id).reason, /对话模型/)
+assert(!platform.savePersonalAssistant({ ...specified, modelId: nonChatModel.id }))
+assert(!platform.savePersonalResource({ ...nonChatDraft, modelCapabilities: [] }))
+assert(!platform.savePersonalResource({ ...nonChatDraft, modelCapabilities: [] }, nonChatModel.id))
+assert.deepEqual(nonChatModel.modelCapabilities, ['vision', 'embedding', 'rerank', 'image'])
 const privateAssistant = platform.savePersonalAssistant({ ...specified, name: '本人模型助理', modelId: personal.id })!
 assert(platform.saveResourceAssignments(privateAssistant.id, [{ subject: 'member', id: 'lin', permission: 'use' }], 'portal'))
 platform.setCurrentUser('lin')
@@ -121,29 +142,87 @@ assert(platform.modelSelectionStatus(privateAssistant).notice.includes('他人�
 assert(platform.modelSelectionStatus(privateAssistant).model?.id !== personal.id)
 assert(!platform.savePersonalAssistant({ ...specified, modelId: personal.id }))
 
+assert(admin.saveConnection({ name: '模型接入验收连接', type: '模型', endpoint: 'https://model.example.com/v1',
+  modelProvider: 'openai-compatible', modelProtocol: 'openai-responses', credentialMode: 'organization', credentialValue: secret }))
+const verificationConnection = platform.organizationConnections.find(item => item.name === '模型接入验收连接')!
+const publicModelDraft = { name: '单模型检测验收', description: '', connectionId: verificationConnection.id,
+  modelIdentifier: 'verification-model', modelCapabilities: ['chat', 'vision'] as ('chat' | 'vision')[] }
+assert(governance.publicModelTestIssue(publicModelDraft))
+assert(admin.testConnection(verificationConnection.id))
+assert.equal(governance.publicModelTestIssue(publicModelDraft), '')
+assert.match(governance.publicModelTestIssue({ ...publicModelDraft, modelIdentifier: '模型名称' }), /英文标识/)
+assert(!governance.savePublicModel({ ...publicModelDraft, modelIdentifier: '模型名称' }))
+assert.match(governance.publicModelTestIssue({ ...publicModelDraft, modelCapabilities: [] }), /至少选择一项模型能力/)
+assert(!governance.savePublicModel({ ...publicModelDraft, modelCapabilities: [] }))
+assert(!governance.models.some(item => item.name === publicModelDraft.name), 'Testing validates a draft without registering a model')
+assert(governance.savePublicModel(publicModelDraft))
+const verifiedPublic = governance.models.find(item => item.name === publicModelDraft.name)!
+assert.equal(verifiedPublic.status, '未连接')
+assert(governance.toggle(verifiedPublic.id, false))
+assert(governance.toggle(verifiedPublic.id, true))
+assert.equal(verifiedPublic.status, '未连接', 'Enabling a pending model does not substitute for its test')
+assert(governance.savePublicModel({ ...publicModelDraft, tested: true }, verifiedPublic.id))
+assert.equal(verifiedPublic.status, '可用')
+assert(!governance.savePublicModel({ ...publicModelDraft, modelCapabilities: [] }, verifiedPublic.id))
+assert.deepEqual(verifiedPublic.modelCapabilities, ['chat', 'vision'])
+assert(platform.saveResourceAssignments(verifiedPublic.id, [{ subject: 'member', id: 'lin', permission: 'use' }], 'admin'))
+assert(platform.availableComposerModels.some(item => item.id === verifiedPublic.id))
+assert(governance.savePublicModel({ ...publicModelDraft, modelCapabilities: ['embedding', 'rerank'], tested: true }, verifiedPublic.id))
+assert.equal(verifiedPublic.status, '可用')
+assert.deepEqual(verifiedPublic.modelCapabilities, ['embedding', 'rerank'])
+assert(!platform.availableComposerModels.some(item => item.id === verifiedPublic.id))
+assert.match(platform.modelSelectionStatus(undefined, verifiedPublic.id).reason, /对话模型/)
+assert(admin.saveConnection({ ...verificationConnection, endpoint: 'https://model-updated.example.com/v1' }, verificationConnection.id))
+assert.equal(verifiedPublic.status, '未连接')
+assert(!verifiedPublic.modelChecked)
+assert(!JSON.stringify(platform.organizationConnections).includes(secret), 'Only a mock credential reference is retained')
+
+const directAccess = { name: '直接接入验收模型', description: '', connectionId: '', modelIdentifier: 'direct-model', modelCapabilities: ['chat'] as ModelCapability[],
+  modelProvider: 'openai-compatible', modelProtocol: 'openai-chat', endpoint: 'https://direct.example.com/v1', credentialValue: secret } as const
+const connectionCount = platform.organizationConnections.length
+assert.match(governance.publicModelAccessIssue({ ...directAccess, modelCapabilities: [] }, undefined, true), /至少选择一项模型能力/)
+assert.equal(governance.savePublicModelAccess({ ...directAccess, modelCapabilities: [] }), undefined)
+assert.equal(platform.organizationConnections.length, connectionCount, 'An empty capability selection must not create a model connection')
+assert.equal(governance.publicModelAccessIssue(directAccess, undefined, true), '')
+assert.equal(platform.organizationConnections.length, connectionCount, 'Draft testing creates no connection')
+const directModel = governance.savePublicModelAccess({ ...directAccess, tested: true })
+assert(directModel)
+assert.equal(directModel.status, '可用')
+assert(platform.sharingTarget(directModel.id), 'The saved model can open its permission panel by ID')
+assert.deepEqual(platform.resourceAssignments(directModel.id), [])
+assert.equal(governance.savePublicModelAccess(directAccess), undefined)
+assert.equal(platform.organizationConnections.length, connectionCount + 1, 'A duplicate model creates no orphan connection')
+
+const sharedId = directModel.connectionId!
+assert(governance.savePublicModel({ name: '共用接入验收模型', description: '', connectionId: sharedId, modelCapabilities: ['chat'] }))
+const edited = governance.savePublicModelAccess({ ...directAccess, connectionId: sharedId, endpoint: 'https://another.example.com/v1' }, directModel.id)
+assert(edited)
+assert.equal(edited.status, '未连接')
+assert.notEqual(edited.connectionId, sharedId)
+assert.equal(platform.organizationConnections.find(item => item.id === sharedId)?.endpoint, directAccess.endpoint)
+assert(!JSON.stringify(platform.organizationConnections).includes(secret))
+
 assert(governance.saveConnector({ name: '本人身份 API 验收', type: '业务 API', endpoint: 'https://business.example.com/api', credentialMode: 'member' }))
 const connector = governance.connectors.find(item => item.name === '本人身份 API 验收')!
 assert(admin.testConnection(connector.id))
 assert.equal(connector.status, '正常')
-assert(platform.setAssetDiscoverable(connector.id, true))
+assert(!platform.setAssetDiscoverable(connector.id, true))
 assert(governance.saveConnector({ name: '未授权的另一个实例', type: '业务 API', endpoint: 'https://other.example.com/api', credentialMode: 'none' }))
 const otherConnector = governance.connectors.find(item => item.name === '未授权的另一个实例')!
 assert(admin.testConnection(otherConnector.id))
-assert(platform.setAssetDiscoverable(otherConnector.id, true))
+assert(!platform.setAssetDiscoverable(otherConnector.id, true))
 platform.setCurrentUser('song')
 assert(!platform.setAssetDiscoverable(connector.id, false))
 assert(!platform.saveMyConnectorCredential(connector.id, 'fake-ungranted'))
-assert(access.submitRequest({ id: connector.id, kind: 'connector' }, '按本人身份核对业务资料'))
-assert(!access.submitRequest({ id: connector.id, kind: 'connector' }, '不能重复提交'))
-const request = access.latestRequest({ id: connector.id, kind: 'connector' })!
-assert.equal(request.asset.id, connector.id)
+assert(!access.canRequest({ id: connector.id, kind: 'connector' }))
+assert(!access.submitRequest({ id: connector.id, kind: 'connector' }, '按本人身份核对业务资料'))
 platform.setCurrentUser('lin')
-assert.equal(access.reviewRequest(request.id, 'approved', ''), '')
+assert(platform.saveResourceAssignments(connector.id, [{ subject: 'member', id: 'song', permission: 'use' }], 'admin'))
 platform.setCurrentUser('song')
 assert(platform.connectorAccess(connector.id).hasUsePermission)
 assert(!platform.connectorAccess(connector.id).hasCredential && !platform.connectorAccess(connector.id).canBind)
 assert(access.hasConnectorAccess(connector.id), 'Missing credentials must not hide an entitled connector')
-assert(!access.hasConnectorAccess(otherConnector.id), 'Approving one API instance cannot authorize another')
+assert(!access.hasConnectorAccess(otherConnector.id), 'Assigning one API instance cannot authorize another')
 assert(!platform.savePersonalAssistant({ ...specified, modelId: personal.id, resourceIds: [connector.id] }))
 assert(platform.saveMyConnectorCredential(connector.id, 'FAKE-PHASE34-MEMBER-CREDENTIAL'))
 const songCredential = connector.memberCredentialRefs!.song
@@ -183,6 +262,7 @@ const legacyAlias = platform.savePersonalAssistant({ ...specified, modelSelectio
 assert.deepEqual(legacyAlias.resourceIds, ['connection-mcp-files'])
 assert(platform.saveResourceAssignments('connection-mcp-files', [], 'admin'))
 assert(!platform.connectorAccess('mcp-files').hasUsePermission)
+assert.deepEqual(access.connectorTools('mcp-files'), [], 'An old MCP alias must not expose tools after revocation')
 assert(!platform.resourceAccess('mcp-files').hasUsePermission, 'An old MCP alias must not bypass instance revocation')
 assert(!platform.capabilityMemberIds('mcp-files', platform.resources.find(item => item.id === 'mcp-files')!.allowedUserIds).includes('lin'), 'Legacy capability views follow the same instance revocation')
 assert(governance.transfer([bound.id], 'zhou', false))
@@ -202,7 +282,7 @@ platform.setCurrentUser('lin')
 assert(platform.saveResourceAssignments('workbench-design', [], 'admin'))
 platform.setCurrentUser('song')
 assert(!access.usesDemoActivation({ id: 'workbench-design', kind: 'workbench' }))
-assert(access.canRequest({ id: 'workbench-design', kind: 'workbench' }), 'An explicitly managed demo workbench uses formal approval')
+assert(!access.canRequest({ id: 'workbench-design', kind: 'workbench' }), 'Workbench access requires assignment')
 
 const visibleModels = platform.visibleResources.filter(item => item.type === '模型')
 const originalStatuses = visibleModels.map(item => [item.id, platform.resources.find(raw => raw.id === item.id)!.status] as const)
@@ -211,10 +291,94 @@ const noModelConversation = platform.createConversation('default')!
 await assert.rejects(platform.sendConversationMessage(noModelConversation, '无模型禁止伪造回复'), /暂无可用模型/)
 assert.equal(platform.personalConversations.find(item => item.id === noModelConversation)!.messages.length, 0)
 for (const [id, status] of originalStatuses) platform.resources.find(item => item.id === id)!.status = status
+
+const requestDay = new Date()
+const priorDay = new Date(requestDay.getFullYear(), requestDay.getMonth(), requestDay.getDate() - 1)
+conversation.messages.push({ ...conversation.messages[0]!, id: 'previous-day-model-usage', createdAt: priorDay.toISOString(), estimatedTokens: 27 })
+assert.equal(platform.modelUsage('song', model.id, 'day'), 10)
+assert.equal(platform.modelUsage('song', model.id, 'month'), priorDay.getMonth() === requestDay.getMonth() ? 37 : 10)
+assert.equal(platform.modelUsage('zhou', model.id, 'month'), 0)
+
+platform.setCurrentUser('lin')
+assert(governance.savePublicModel({ name: '移除验收公共模型', description: '', connectionId: 'connection-model-deepseek', modelCapabilities: ['chat'] }))
+const removableModel = governance.models.find(item => item.name === '移除验收公共模型')!
+assert(!platform.setAssetDiscoverable(removableModel.id, true))
+assert(!admin.setCapabilityDiscoverable(removableModel.id, true))
+platform.resources.find(item => item.id === removableModel.id)!.discoverable = true
+const legacyModelAsset = { id: removableModel.id, kind: 'resource', type: '模型', name: removableModel.name } as const
+platform.setCurrentUser('song')
+assert(!platform.visibleResources.some(item => item.id === removableModel.id))
+assert(!access.canRequest(legacyModelAsset))
+assert(!access.submitRequest(legacyModelAsset, '使用公共模型'))
+const legacyRequestId = 'legacy-pending-model-request'
+platform.assetAccessRequests.unshift({
+  id: legacyRequestId, asset: legacyModelAsset, memberId: 'song', purpose: '使用公共模型',
+  submittedAt: new Date().toISOString(), status: 'pending',
+})
+assert(!access.discoveryEntries.some(entry => entry.asset.id === removableModel.id))
+platform.setCurrentUser('lin')
+assert(!access.reviewQueue.some(request => request.id === legacyRequestId))
+assert.notEqual(access.reviewRequest(legacyRequestId, 'approved', ''), '')
+assert(!platform.resourceAccess(removableModel.id, 'song').hasUsePermission)
+assert(platform.saveResourceAssignments(removableModel.id, [{ subject: 'everyone', id: '*', permission: 'use' }], 'admin'))
+assert(!platform.removeMyModel(personal.id, 'delete'), 'Portal deletion is available only to the owner')
+platform.setCurrentUser('song')
+assert(platform.setDefaultModel(removableModel.id))
+assert(!platform.removeMyModel(removableModel.id, 'delete'))
+assert(platform.removeMyModel(removableModel.id, 'remove'))
+assert(!platform.resourceAccess(removableModel.id).hasUsePermission)
+assert(!platform.visibleResources.some(item => item.id === removableModel.id))
+assert(!platform.availableComposerModels.some(item => item.id === removableModel.id))
+assert(!access.discoveryEntries.some(entry => entry.asset.id === removableModel.id))
+assert(!platform.currentUser.defaultModelId)
+assert(platform.resourceAccess(removableModel.id, 'zhou').hasUsePermission)
+assert.deepEqual(platform.resourceAssignments(removableModel.id).map(grant => grant.subject), ['everyone'])
+
+const deletedModel = platform.savePersonalResource({ ...nonChatDraft, name: '删除验收个人模型' })!
+assert(!platform.removeMyModel(deletedModel.id, 'remove'))
+assert(platform.removeMyModel(deletedModel.id, 'delete'))
+assert(!platform.resources.some(item => item.id === deletedModel.id))
+assert(platform.setDefaultModel(personal.id))
+
+platform.setCurrentUser('lin')
+const sharedSkill = platform.copySkill(imported.id)!
+const deletedSkill = platform.copySkill(imported.id)!
+sharedSkill.editorIds = ['song'] // Existing editor is retained until the recipient removes the skill.
+assert(platform.saveResourceAssignments(sharedSkill.id, [
+  { subject: 'member', id: 'song', permission: 'copy' },
+  { subject: 'member', id: 'zhou', permission: 'use' },
+], 'portal'))
+assert(platform.saveResourceAssignments(deletedSkill.id, [{ subject: 'member', id: 'zhou', permission: 'use' }], 'portal'))
+assert(!platform.dismissSharedSkill(sharedSkill.id))
+platform.setCurrentUser('song')
+assert(platform.canEditResourceConfiguration(sharedSkill.id) && platform.canCopySkill(sharedSkill.id))
+assert(!platform.deleteSkill(sharedSkill.id, 'portal'))
+assert(platform.dismissSharedSkill(sharedSkill.id))
+assert(!platform.dismissSharedSkill(sharedSkill.id))
+assert(!platform.catalogResources.some(item => item.id === sharedSkill.id))
+assert(!platform.assistantBindableResources.some(item => item.id === sharedSkill.id))
+assert.equal(platform.runtimeBinding(sharedSkill.id).status, '未授权')
+assert(!platform.canEditResourceConfiguration(sharedSkill.id) && !platform.canCopySkill(sharedSkill.id))
+assert(platform.resourceAccess(sharedSkill.id, 'zhou').hasUsePermission)
+assert(platform.resourceAssignments(sharedSkill.id).some(grant => grant.id === 'song'))
+platform.setCurrentUser('lin')
+assert(platform.restoreDismissedSkill(sharedSkill.id, 'song', 'portal'))
+assert(platform.resourceAccess(sharedSkill.id, 'song').canCopy)
+assert(platform.deleteSkill(deletedSkill.id, 'portal'))
+assert.equal(platform.runtimeBinding(deletedSkill.id, 'zhou').status, '已删除')
+platform.setCurrentUser('song')
+assert(platform.dismissSharedSkill(sharedSkill.id))
+
 await nextTick()
 setActivePinia(createPinia())
 const restored = usePlatformStore()
 useOrganizationAdminStore()
+assert(!restored.resourceAccess(removableModel.id, 'song').hasUsePermission)
+assert(restored.resourceAccess(removableModel.id, 'zhou').hasUsePermission)
+assert(!restored.resources.some(item => item.id === deletedModel.id))
+assert(!restored.resourceAccess(sharedSkill.id, 'song').hasUsePermission)
+assert(restored.resourceAccess(sharedSkill.id, 'zhou').hasUsePermission)
+assert(!restored.resources.some(item => item.id === deletedSkill.id))
 assert.deepEqual(restored.resources.find(item => item.id === imported.id)?.skillFiles, imported.skillFiles)
 assert.equal(restored.currentUser.defaultModelId, personal.id)
 assert.equal(restored.resources.find(item => item.id === personal.id)?.modelIdentifier, 'local/model-id')

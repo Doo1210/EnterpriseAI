@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import DetailBreadcrumbs, { type DetailBreadcrumbParent } from './DetailBreadcrumbs.vue'
 
-defineProps<{ title: string; titleId?: string; parent?: DetailBreadcrumbParent }>()
+defineProps<{ title: string; titleId?: string; parent?: DetailBreadcrumbParent | DetailBreadcrumbParent[] }>()
 </script>
 
 <template>

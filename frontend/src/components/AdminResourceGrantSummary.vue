@@ -15,7 +15,7 @@ const ownerId = computed(() => {
 })
 const members = computed(() => platform.canDistributeResource(props.resourceId) ? platform.users : admin.visibleMembers)
 const owner = computed(() => members.value.find(member => member.id === ownerId.value))
-const ownerLabel = computed(() => target.value?.kind === 'tool' ? '平台内置'
+const ownerLabel = computed(() => target.value?.kind === 'tool' ? '平台'
   : owner.value ? [owner.value.name, owner.value.department].filter(Boolean).join(' · ')
     : ownerId.value === 'org' ? '企业组织' : '')
 const sources = (id: string) => platform.capabilityGrantSources(props.resourceId, id).join('、')

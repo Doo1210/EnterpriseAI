@@ -29,11 +29,8 @@ export interface RuntimeBinding {
   canUse: boolean
 }
 
-export interface AssistantShareOptions {
-  syncSkillIds?: string[]
-  allowUnavailable?: boolean
+export interface ResourceAssignmentOptions {
   expectedGrants?: string
-  expectedPreview?: string
   editors?: { memberIds: string[]; expectedMemberIds: string[] }
 }
 

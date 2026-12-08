@@ -7,14 +7,13 @@ import { usePlatformStore } from '@/stores/platform'
 import AssetDialog from './AssetDialog.vue'
 
 const open = defineModel<boolean>({ required: true })
-const props = withDefaults(defineProps<{ via?: 'portal' | 'admin'; initialScope?: 'personal' | 'organization' }>(), { via: 'portal' })
-const emit = defineEmits<{ imported: [scope: 'personal' | 'organization'] }>()
+const props = withDefaults(defineProps<{ via?: 'portal' | 'admin' }>(), { via: 'portal' })
+const emit = defineEmits<{ imported: [] }>()
 const platform = usePlatformStore()
 const candidate = ref<ImportedSkill>()
 const fileName = ref('')
 const error = ref('')
 const reading = ref(false)
-const scope = ref<'personal' | 'organization'>('personal')
 const editorId = ref('')
 let selection = 0
 
@@ -30,7 +29,6 @@ watch([open, () => platform.currentUser.id], ([, user], [, previousUser]) => {
   fileName.value = ''
   error.value = ''
   reading.value = false
-  scope.value = props.via === 'admin' ? props.initialScope ?? 'personal' : 'personal'
   editorId.value = ''
   if (user !== previousUser) open.value = false
 })
@@ -56,11 +54,11 @@ async function chooseFile(event: Event) {
 }
 
 function confirmImport() {
-  if (!open.value || !candidate.value || reading.value || (scope.value === 'organization' && !editorId.value)) return
+  if (!open.value || !candidate.value || reading.value || (props.via === 'admin' && !editorId.value)) return
   try {
-    const item = platform.importPersonalSkill(candidate.value, props.via, scope.value === 'organization' ? editorId.value : undefined)
+    const item = platform.importPersonalSkill(candidate.value, props.via, props.via === 'admin' ? editorId.value : undefined)
     open.value = false
-    emit('imported', scope.value)
+    emit('imported')
     ElMessage.success(`已导入「${item.name}」`)
   } catch (cause) {
     error.value = (cause as Error).message
@@ -71,13 +69,7 @@ function confirmImport() {
 <template>
   <AssetDialog v-model="open" type="技能" title="导入技能">
     <el-form v-if="via === 'admin'" label-position="top">
-      <el-form-item label="导入归属">
-        <el-radio-group v-model="scope">
-          <el-radio-button value="organization">企业组织</el-radio-button>
-          <el-radio-button value="personal">个人成员</el-radio-button>
-        </el-radio-group>
-      </el-form-item>
-      <el-form-item v-if="scope === 'organization'" label="初始编辑者" required>
+      <el-form-item label="初始编辑者" required>
         <el-select v-model="editorId" filterable aria-label="初始编辑者" placeholder="选择启用成员">
           <el-option v-for="user in platform.users.filter(user => user.status !== 'disabled')" :key="user.id" :value="user.id"
             :label="user.name + ' · ' + user.department" />
@@ -102,7 +94,7 @@ function confirmImport() {
     <el-alert v-if="error" type="error" :title="error" :closable="false" show-icon />
     <template #footer>
       <el-button @click="open = false">取消</el-button>
-      <el-button type="primary" :disabled="!candidate || reading || (scope === 'organization' && !editorId)" @click="confirmImport">确认导入</el-button>
+      <el-button type="primary" :disabled="!candidate || reading || (via === 'admin' && !editorId)" @click="confirmImport">确认导入</el-button>
     </template>
   </AssetDialog>
 </template>

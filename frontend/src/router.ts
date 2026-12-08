@@ -9,6 +9,7 @@ import { usePlatformStore } from '@/stores/platform'
 import { useOrganizationAdminStore } from '@/stores/organizationAdmin'
 import { useAdminRuntimeStore } from '@/stores/adminRuntime'
 import { resourceInfoLocation } from '@/resourceNavigation'
+import { resourceApplicationsEnabled } from '@/assetAccess'
 
 const adminCatalogView = () => import('@/views/AdminCapabilitiesView.vue')
 const resourceManagementView = () => import('@/views/AdminResourceManagementView.vue')
@@ -34,7 +35,12 @@ export function makeRouter(pinia: Pinia) {
       { path: '/work/resources/workbenches', name: 'asset-workbenches', component: () => import('@/views/AssetDirectoryView.vue'), props: { directory: 'workbench' } },
       { path: '/work/resources/connectors', name: 'asset-connectors', component: () => import('@/views/AssetDirectoryView.vue'), props: { directory: 'connector' } },
       { path: '/work/resources/extensions', name: 'asset-extensions', component: () => import('@/views/AssetExtensionsView.vue') },
-      { path: '/work/resources/detail/:kind(resource|workbench|connector|extension|ontology|workflow)/:id', name: 'asset-detail', component: () => import('@/views/AssetDetailView.vue') },
+      { path: '/work/resources/detail/workbench/:id', redirect: to => {
+        const id = String(to.params.id)
+        if (usePlatformStore(pinia).openableWorkbenches.some(item => item.id === id)) return { name: 'workbench', params: { id }, query: {} }
+        return { name: 'asset-workbenches', query: { q: to.query.q } }
+      } },
+      { path: '/work/resources/detail/:kind(resource|connector|extension|ontology|workflow)/:id', name: 'asset-detail', component: () => import('@/views/AssetDetailView.vue') },
       { path: '/work/resources/knowledge/:id(ontology|workflow)', name: 'asset-knowledge-extension', component: () => import('@/views/KnowledgeExtensionView.vue') },
       { path: '/work/resources/manage/:id?', name: 'resource-management', component: () => import('@/views/AdminView.vue') },
       { path: '/work/workbenches/manage/:id', redirect: to => ({ name: 'admin-workbenches', params: { id: to.params.id }, query: { tab: 'configuration' } }) },
@@ -56,6 +62,7 @@ export function makeRouter(pinia: Pinia) {
       { path: '/admin/overview', name: 'admin-overview', component: () => import('@/views/AdminOverviewView.vue') },
       { path: '/admin/members', name: 'admin-members', component: () => import('@/views/AdminMembersView.vue') },
       { path: '/admin/members/:id/resources', name: 'admin-member-resources', component: () => import('@/views/AdminMemberResourcesView.vue') },
+      { path: '/admin/members/:memberId/resources/assistants/:id', name: 'admin-member-assistant-detail', component: () => import('@/views/AssistantConfigurationView.vue') },
       { path: '/admin/members/:id', redirect: to => adminDetailLocation('admin-members', String(to.params.id), to.query) },
       { path: '/admin/departments', name: 'admin-departments', redirect: to => ({ name: 'admin-members', query: to.query }) },
       { path: '/admin/roles', name: 'admin-roles', component: () => import('@/views/AdminRolesView.vue') },
@@ -68,6 +75,7 @@ export function makeRouter(pinia: Pinia) {
       })),
       { path: '/admin/employees/:id?', name: 'admin-employees', component: adminCatalogView },
       { path: '/admin/resources/:id?', name: 'admin-resources', component: adminCatalogView },
+      { path: '/admin/business-assets', name: 'admin-business-assets', component: () => import('@/views/AdminBusinessAssetsView.vue') },
       { path: '/admin/asset-requests', name: 'admin-asset-requests', component: () => import('@/views/AdminAssetRequestsView.vue') },
       { path: '/admin/capabilities/:id?', name: 'admin-capabilities', component: adminCatalogView },
       { path: '/admin/connections/:id?', name: 'admin-connections', redirect: to => {
@@ -103,6 +111,12 @@ export function makeRouter(pinia: Pinia) {
     }
 
     const store = usePlatformStore(pinia)
+    if (!resourceApplicationsEnabled && typeof to.name === 'string' && to.name.startsWith('asset-')
+      && (to.query.tab === 'discover' || to.query.preview !== undefined)) {
+      const { preview: _preview, ...query } = to.query
+      if (query.tab === 'discover') delete query.tab
+      return { path: to.path, query, replace: true }
+    }
     let extensionId: string | undefined
     if (to.name === 'asset-detail' && to.params.kind === 'resource' && typeof to.params.id === 'string') {
       const id = to.params.id
@@ -113,7 +127,7 @@ export function makeRouter(pinia: Pinia) {
     if (to.name === 'asset-resources' && to.query.type === '知识') extensionId = 'knowledge'
     if (to.name === 'asset-knowledge-extension') extensionId = String(to.params.id)
     if (extensionId && !useAssetAccessStore(pinia).hasAccess({ id: extensionId, kind: 'extension' }, store.currentUser.id)) {
-      return { name: 'asset-extensions', query: { tab: 'discover' }, replace: true }
+      return { name: 'asset-extensions', query: resourceApplicationsEnabled ? { tab: 'discover' } : {}, replace: true }
     }
     if (to.name === 'personal-assistants' && 'configure' in to.query) {
       const { configure, ...query } = to.query
@@ -129,8 +143,19 @@ export function makeRouter(pinia: Pinia) {
     }
     const organization = useOrganizationAdminStore(pinia)
     const admin = store.currentUser.role === 'admin'
+    if (!resourceApplicationsEnabled && to.name === 'admin-asset-requests') {
+      return { path: organization.adminHome, replace: true }
+    }
+    if (to.name === 'admin-member-assistant-detail') {
+      const member = organization.resourceMemberFor(to.params.memberId)
+      if (!member) return { path: organization.adminHome, replace: true }
+      if (organization.assistantForResourceMember(to.params.id, member.id)) return true
+      return { name: 'admin-member-resources', params: { id: member.id }, query: to.query, replace: true }
+    }
     if (to.name === 'personal-assistant-configuration') {
-      const id = String(to.params.id)
+      const originalId = String(to.params.id)
+      const id = store.resolveAssistantId(originalId)
+      if (id !== originalId) return { name: 'personal-assistant-configuration', params: { id }, query: to.query, replace: true }
       const { section, ...query } = to.query
       if (section === 'sharing') {
         return { name: 'personal-assistants', query: { scope: query.scope, q: query.q, sharing: id }, replace: true }
@@ -139,19 +164,45 @@ export function makeRouter(pinia: Pinia) {
         && store.canEditResourceConfiguration(id)) {
         return { name: 'admin-assistant-configuration', params: { id }, query: { section, scope: query.scope, q: query.q, from: 'portal' }, replace: true }
       }
+      if (query.view === '1' && store.visibleAssistants.some(item => item.id === id)) return true
+      if (!store.myAssistants.some(item => item.id === id)) {
+        return { name: 'personal-assistants', query: { scope: 'shared', q: query.q }, replace: true }
+      }
+    }
+    const assistantDirectory = to.name === 'admin-assistants' || to.name === 'admin-assistant-configuration'
+    const skillDirectory = to.name === 'admin-skills' || to.name === 'admin-skill-detail' || to.name === 'admin-skill-configuration'
+    if (assistantDirectory || skillDirectory || to.name === 'admin-resources' || to.name === 'admin-capabilities') {
+      const id = typeof to.params.id === 'string' ? to.params.id : undefined
+      const target = id ? store.sharingTarget(id) : undefined
+      if ((target?.kind === 'assistant' || target?.kind === 'skill') && target.item.scope !== 'organization'
+        && (!assistantDirectory || target.kind === 'assistant') && (!skillDirectory || target.kind === 'skill')) {
+        const directory = target.kind === 'assistant' ? 'admin-assistants' : 'admin-skills'
+        const member = organization.resourceMemberFor(target.ownerId)
+        if (!member) return organization.canVisitAdmin(directory)
+          ? { name: directory, params: { id: '' }, replace: true } : { path: organization.adminHome, replace: true }
+        if (to.query.memberResourceOwner === member.id && (to.name === 'admin-assistant-configuration' || to.name === 'admin-skill-detail')) return true
+        return { name: 'admin-member-resources', params: { id: member.id }, query: {
+          memberResourceType: target.kind, memberResourceId: id,
+          memberResourceAction: to.query.tab === 'sharing' || to.query.tab === 'members' ? 'permissions' : undefined,
+        }, replace: true }
+      }
+      if ((assistantDirectory || skillDirectory) && to.query.ownership !== undefined) {
+        const { ownership: _ownership, ...query } = to.query
+        return { path: to.path, query, hash: to.hash, replace: true }
+      }
     }
     if (to.name === 'admin-assistant-configuration') {
       const id = String(to.params.id)
       const item = store.assistants.find(assistant => assistant.id === id)
       if (item?.scope === 'organization' && store.canEditResourceConfiguration(id)) return true
       if (to.query.from !== 'portal' && organization.canVisitAdmin('admin-assistants')) {
-        return item ? true : { name: 'admin-assistants', replace: true }
+        return item?.scope === 'organization' ? true : { name: 'admin-assistants', replace: true }
       }
       return { name: 'personal-assistants', replace: true }
     }
     if (to.name === 'admin-skill-detail') {
       if (!organization.canVisitAdmin('admin-skills')) return { path: organization.adminHome, replace: true }
-      return store.resources.some(item => item.id === to.params.id && item.type === '技能')
+      return store.resources.some(item => item.id === to.params.id && item.type === '技能' && item.scope === 'organization')
         ? true : { name: 'admin-skills', replace: true }
     }
     if (to.name === 'admin-skill-configuration') {

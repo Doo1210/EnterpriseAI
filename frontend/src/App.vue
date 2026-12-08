@@ -3,7 +3,7 @@ import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from
 import { useRoute, useRouter } from 'vue-router'
 import {
   ArrowLeft, Bot, Boxes, Calculator, Check, ChevronDown, ChevronLeft, ChevronRight, ClipboardList, Clock, CodeXml, Cpu,
-  FileSearch, FolderOpen, History, LayoutGrid, LibraryBig, ListChecks, Menu, Network,
+  FileSearch, FolderArchive, FolderOpen, History, LayoutGrid, LibraryBig, ListChecks, Menu, Network,
   Package, PanelsTopLeft, PenTool, Plug, Plus, Puzzle, Settings2, ShieldCheck, Ship, Sparkles, UsersRound, X,
 } from 'lucide-vue-next'
 import EmployeesSidebar from '@/components/EmployeesSidebar.vue'
@@ -48,14 +48,11 @@ const lastPortalPage = reactive<Record<PortalTab, string>>({
   resources: portalTabs[2].home,
 })
 const adminNavigation = [
-  { id: 'resources', name: '资源', items: [
-    { name: '模型', path: '/admin/models', icon: Cpu, route: 'admin-models' },
+  { id: 'resources', name: '能力与资源', items: [
     { name: adminCatalogs['admin-assistants'].title, path: '/admin/assistants', icon: Sparkles, route: 'admin-assistants' },
+    { name: '模型', path: '/admin/models', icon: Cpu, route: 'admin-models' },
     { name: '技能', path: '/admin/skills', icon: Puzzle, route: 'admin-skills' },
     { name: resourceModules['admin-tools'], path: '/admin/tools', icon: Boxes, route: 'admin-tools' },
-  ] },
-  { id: 'portal', name: '门户功能', items: [
-    { name: '插件管理', path: '/admin/plugins', icon: Package, route: 'admin-plugins' },
     { name: adminCatalogs['admin-workbenches'].title, path: '/admin/workbenches', icon: LayoutGrid, route: 'admin-workbenches' },
     { name: '连接器', path: '/admin/connectors', icon: Plug, route: 'admin-connectors' },
     { name: '能力扩展', path: '/admin/extensions', icon: Puzzle, route: 'admin-extensions' },
@@ -65,7 +62,9 @@ const adminNavigation = [
     { name: '角色与权限', path: '/admin/roles', icon: ShieldCheck, route: 'admin-roles' },
     { name: '用户分组', path: '/admin/groups', icon: Network, route: 'admin-groups' },
   ] },
-  { id: 'system', name: '平台事务', items: [
+  { id: 'system', name: '平台管理', items: [
+    { name: '插件管理', path: '/admin/plugins', icon: Package, route: 'admin-plugins' },
+    { name: '业务资产管理', path: '/admin/business-assets', icon: FolderArchive, route: 'admin-business-assets' },
     { name: '资产申请', path: '/admin/asset-requests', icon: ClipboardList, route: 'admin-asset-requests' },
     { name: '变更记录', path: '/admin/changes', icon: History, route: 'admin-changes' },
   ] },
@@ -74,6 +73,16 @@ const adminHome = computed(() => organization.adminHome)
 const lastUse = ref(lastPortalPage.work)
 const lastAdmin = ref<string>(adminHome.value)
 const isAdmin = computed(() => route.path.startsWith('/admin'))
+const activeAdminPath = computed(() => {
+  if (route.name !== 'admin-skill-detail' && route.name !== 'admin-assistant-configuration') return route.path
+  const owner = organization.resourceMemberFor(route.query.memberResourceOwner)
+  if (!owner || typeof route.params.id !== 'string') return route.path
+  const target = store.sharingTarget(route.params.id)
+  if ((target?.kind === 'skill' || target?.kind === 'assistant') && target.item.scope !== 'organization' && target.ownerId === owner.id) {
+    return '/admin/members'
+  }
+  return route.path
+})
 const showSidebar = computed(() => {
   if (route.name === 'admin-assistant-configuration') return organization.canVisitAdmin('admin-assistants')
   if (route.name === 'admin-skill-configuration') return organization.canVisitAdmin('admin-skills')
@@ -120,7 +129,7 @@ const workbenchIcons: Record<string, typeof LayoutGrid> = {
 }
 
 function isAdminItemActive(path: string) {
-  return route.path === path || route.path.startsWith(`${path}/`)
+  return activeAdminPath.value === path || activeAdminPath.value.startsWith(`${path}/`)
 }
 
 function updateViewport(event: MediaQueryListEvent) {

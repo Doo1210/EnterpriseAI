@@ -1,8 +1,8 @@
 import { BookOpen, Cable, Cpu, Layers3, LayoutGrid, Network, Plug, Puzzle, Server, Workflow, Wrench, type LucideIcon } from 'lucide-vue-next'
 import type { LocationQueryRaw, RouteLocationRaw } from 'vue-router'
 import type { AssetKind, AssetType } from '@/assetAccess'
-import type { Resource } from '@/stores/platform'
-import { portalModelCategoryFilter } from '@/modelConfiguration'
+import { resourceApplicationsEnabled } from '@/assetAccess'
+import type { Resource, User } from '@/stores/platform'
 
 export const resourceTypes = ['模型', '技能', '工具', 'MCP', '知识', '可调用服务'] as const satisfies readonly Resource['type'][]
 
@@ -39,8 +39,8 @@ export function assetCatalogTabs(type: AssetType) {
     case '工作台':
     case '连接器':
     case 'MCP':
-    case '能力扩展': return availableTabs
-    default: return legacyTabs
+    case '能力扩展': return resourceApplicationsEnabled ? availableTabs : []
+    default: return resourceApplicationsEnabled ? legacyTabs : []
   }
 }
 
@@ -57,10 +57,10 @@ export function resourceTypeFromQuery(query: LocationQueryRaw) {
 }
 
 export function isAssetDiscovery(query: LocationQueryRaw) {
-  return query.tab === 'discover'
+  return resourceApplicationsEnabled && query.tab === 'discover'
 }
 
-export type AssetDetailKind = AssetKind | 'ontology' | 'workflow'
+export type AssetDetailKind = Exclude<AssetKind, 'workbench'> | 'ontology' | 'workflow'
 
 export function resourceInfoLocation(type: '模型' | '工具', id: string, query: LocationQueryRaw) {
   const location = resourceLibraryLocation({ ...query, type }, type)
@@ -77,7 +77,7 @@ export function assetDetailLocation(asset: { kind: AssetDetailKind; id: string; 
     query: {
       type: asset.kind === 'resource' ? asset.type : query.type === 'MCP' ? 'MCP' : undefined,
       tab: tab || undefined,
-      preview: preview === true && tab !== 'discover' ? '1' : preview === false && tab === 'discover' ? '0' : undefined,
+      preview: resourceApplicationsEnabled ? (preview === true && tab !== 'discover' ? '1' : preview === false && tab === 'discover' ? '0' : undefined) : undefined,
       q: typeof query.q === 'string' ? query.q : undefined,
     },
   }
@@ -86,7 +86,6 @@ export function assetDetailLocation(asset: { kind: AssetDetailKind; id: string; 
 export function assetDetailListLocation(kind: AssetDetailKind, query: LocationQueryRaw): RouteLocationRaw {
   const listQuery = { tab: isAssetDiscovery(query) ? 'discover' : undefined, q: typeof query.q === 'string' ? query.q : undefined }
   switch (kind) {
-    case 'workbench': return { name: 'asset-workbenches', query: listQuery }
     case 'connector': return query.type === 'MCP' ? resourceLibraryLocation({ ...listQuery, type: 'MCP' }, 'MCP') : { name: 'asset-connectors', query: listQuery }
     case 'extension': return { name: 'asset-extensions', query: listQuery }
     case 'ontology':
@@ -97,14 +96,26 @@ export function assetDetailListLocation(kind: AssetDetailKind, query: LocationQu
 
 export function resourceLibraryLocation(query: LocationQueryRaw, type: Resource['type']) {
   const sameType = type === resourceTypeFromQuery(query)
-  const modelCategory = portalModelCategoryFilter(query.modelCategory)
   return {
     path: '/work/resources',
     query: {
       type: type === resourceTypes[0] ? undefined : type,
       tab: sameType ? assetCatalogTab(type, query) || undefined : undefined,
       q: sameType && typeof query.q === 'string' ? query.q : undefined,
-      modelCategory: sameType && type === '模型' && modelCategory !== 'chat' ? modelCategory : undefined,
     },
   }
+}
+
+export function memberManagementBreadcrumb(query: LocationQueryRaw) {
+  const listQuery = Object.fromEntries(Object.entries(query).filter(([key]) => !key.startsWith('memberResource')))
+  return { label: '用户管理', to: { name: 'admin-members', query: listQuery } }
+}
+
+export function memberResourceBreadcrumbs(member: Pick<User, 'id' | 'name'>, kind: 'assistant' | 'skill', query: LocationQueryRaw) {
+  const { memberResourceOwner: _owner, memberResourceId: _resource, memberResourceAction: _action, ...listQuery } = query
+  return [
+    memberManagementBreadcrumb(query),
+    { label: member.name + '的资源', to: { name: 'admin-member-resources', params: { id: member.id },
+      query: { ...listQuery, memberResourceType: kind } } },
+  ]
 }

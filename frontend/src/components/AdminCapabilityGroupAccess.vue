@@ -29,7 +29,7 @@ async function cancel() {
 
 function save() {
   if (!organization.setCapabilityGroups(props.capability.id, draft.value)) {
-    ElMessage.warning('请核对分组和当前账号的分配权限')
+    ElMessage.warning('请核对分组和当前账号的授权资格')
     return
   }
   open.value = false

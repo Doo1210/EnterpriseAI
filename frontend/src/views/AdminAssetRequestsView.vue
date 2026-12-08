@@ -62,7 +62,7 @@ function submit() {
           <template v-if="request.note"><dt>审核说明</dt><dd>{{ request.note }}</dd></template>
         </dl>
         <div v-if="request.status === 'pending'" class="request-actions">
-          <span v-if="request.asset.type === '工具'" class="muted">工具使用权统一在「资源 → 工具」分配。</span>
+          <span v-if="request.asset.type === '工具'" class="muted">工具使用权统一在「能力与资源 → 工具」分配。</span>
           <el-button :aria-label="`拒绝 ${request.asset.name}`" @click="start(request, 'rejected')">拒绝</el-button>
           <el-button v-if="request.asset.type !== '工具'" type="primary" :aria-label="`通过 ${request.asset.name}`" @click="start(request, 'approved')">通过</el-button>
         </div>

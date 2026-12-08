@@ -168,6 +168,7 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
 .workbench-section { margin-top: 10px; padding-top: 10px; }
 .history-section { margin-top: 12px; padding-top: 10px; }
 .sidebar-label { color: var(--muted); font-size: 11px; font-weight: 650; padding: 0 10px 5px; }
+:is(.workbench-section, .conversation-list-toolbar) > .sidebar-label { font-size: 13px; }
 .history-nav { display: grid; gap: 2px; }
 .history-link { padding: 6px 10px; min-height: 32px; font-size: 12px; gap: 8px; }
 .history-link span, .workbench-section .side-link > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -205,6 +206,14 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
 .list-scroll { flex: 0 1 auto; min-height: 0; min-width: 0; overflow: auto; overscroll-behavior-y: contain; align-content: start; }
 .list-scroll .list-head, .list-scroll > table > thead { position: sticky; top: 0; z-index: 2; }
 .list-scroll:focus-visible { outline-offset: -2px; }
+.resource-card-elevated {
+  border-radius: 12px;
+  background: #f7f8ff;
+  box-shadow: 0 1px 2px #20284721, 0 1px 3px 1px #20284712;
+}
+.resource-card-elevated:is(:hover, :focus-within) {
+  box-shadow: 0 2px 6px 2px #20284720, 0 1px 3px #20284720;
+}
 .page-header, .page-toolbar {
   display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; min-width: 0; margin-bottom: 10px;
 }
@@ -284,8 +293,8 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
 .directory-path :is(button, a).directory-path-item {
   padding: 0 4px; border: 0; border-radius: 4px; background: transparent; text-decoration: none;
 }
-.directory-path :is(button, a).directory-path-item:is(:hover, :focus-visible) { color: var(--text); background: var(--surface-hover); }
-.directory-path :is(button, a).directory-path-item:focus-visible { outline-offset: -2px; }
+.directory-path :is(button, a).directory-path-item:is(:hover, :focus-visible) { background: var(--surface-hover); }
+.directory-path :is(button, a).directory-path-item:focus-visible { color: var(--text); outline-offset: -2px; }
 .directory-path .directory-path-current { color: var(--text); font-weight: 650; }
 .directory-path-separator { flex: none; color: var(--muted); }
 .page-title-row .directory-path { min-height: 36px; padding-block: 0; }

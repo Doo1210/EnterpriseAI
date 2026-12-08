@@ -1,4 +1,5 @@
 import { validResourceEndpoint } from '@/resourceGovernance'
+import { validModelProtocol, validModelProvider } from '@/modelConfiguration'
 import { adminCatalogs, adminRunsVisible, adminScenarioRunsVisible } from '@/adminCatalogs'
 import { capabilityNodes, dependencyIssues, pluginIssues } from '@/adminDependencies'
 import { useAdminUsageStore, filterUsage } from './adminUsage'
@@ -7,7 +8,7 @@ import { computed } from 'vue'
 import { defineStore } from 'pinia'
 import { managementPermissions, managementRoleFor as resolveManagementRole, permissionsForRole, permissionsForSystemRole, roleRequiresDepartmentScope, type ManagementPermission, type OrganizationRole } from './organizationRoles'
 import { makeId, nowIso, usePlatformStore, type Assistant, type Employee, type Resource, type User, type Workbench } from './platform'
-import { isAssetDiscoverable } from '@/assetAccess'
+import { isAssetDiscoverable, resourceApplicationsEnabled } from '@/assetAccess'
 import { planDepartmentImport, planUserImport, type OrganizationImportKind, type OrganizationImportPlan } from '@/organizationImport'
 import type { ImportSheetRow } from '@/importWorkbook'
 import {
@@ -77,7 +78,8 @@ interface MemberTransfer {
   handoverIds: string[]
   successorId: string
 }
-type ConnectionDraft = Pick<AdminConnection, 'name' | 'type' | 'endpoint'> & { credentialMode?: AdminConnection['credentialMode']; credentialValue?: string; credentialMemberId?: string }
+type ConnectionDraft = Pick<AdminConnection, 'name' | 'type' | 'endpoint' | 'modelProvider' | 'modelProtocol'>
+  & { credentialMode?: AdminConnection['credentialMode']; credentialValue?: string; credentialMemberId?: string }
 
 
 function versionsOf(target: Target) {
@@ -539,9 +541,9 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
 
   function setCapabilityDiscoverable(id: string, discoverable: boolean) {
     const target = findTarget(id)
-    if (!isAdmin.value || !target || (target.kind !== 'resource'
+    if (!resourceApplicationsEnabled || !isAdmin.value || !target || (target.kind !== 'resource'
       && (target.kind !== 'workbench' || !platform.workbenchCatalogItems.some(item => item.id === id)))) return false
-    if (target.kind === 'resource' && target.item.type === '工具') return false
+    if (target.kind === 'resource' && (target.item.type === '工具' || target.item.type === '模型')) return false
     const previous = isAssetDiscoverable(target.item)
     target.item.discoverable = discoverable
     if (previous !== discoverable) {
@@ -748,6 +750,10 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
   }
 
   function saveConnection(draft: ConnectionDraft, id?: string) {
+    return !!saveConnectionRecord(draft, id)
+  }
+
+  function saveConnectionRecord(draft: ConnectionDraft, id?: string) {
     const name = draft.name.trim()
     const endpoint = draft.endpoint.trim()
     const current = connections.value.find(connection => connection.id === id)
@@ -757,25 +763,37 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
     const mode = draft.credentialMode ?? current?.credentialMode ?? 'environment'
     if (!['environment', 'organization', 'member', 'none'].includes(mode)) return false
     if (mode === 'member' && draft.credentialValue && !platform.users.some(member => member.id === draft.credentialMemberId && member.status !== 'disabled')) return false
+    const modelProvider = draft.type === '模型' ? draft.modelProvider ?? current?.modelProvider : undefined
+    const modelProtocol = draft.type === '模型' ? draft.modelProtocol ?? current?.modelProtocol : undefined
+    if ((modelProvider && !validModelProvider(modelProvider)) || (modelProtocol && !validModelProtocol(modelProtocol))) return false
     if (current) {
       if (current.type !== draft.type && targets.value.some(({ item }) => capabilityConnectionId(item) === current.id)) return false
       const previous = `${current.name} · ${current.type} · ${current.endpoint} · 凭据方式 ${current.credentialMode ?? 'environment'}`
-      if (current.type !== draft.type || current.endpoint !== endpoint) {
-        current.lastCheckedAt = undefined
-        if (current.status !== '已停用') current.status = '待检测'
-      }
+      const connectionChanged = current.type !== draft.type || current.endpoint !== endpoint
+        || (current.modelProvider ?? 'openai-compatible') !== (modelProvider ?? 'openai-compatible')
+        || (current.modelProtocol ?? 'openai-chat') !== (modelProtocol ?? 'openai-chat')
       const credentialChanged = (current.credentialMode ?? 'environment') !== mode || !!draft.credentialValue?.trim()
-      Object.assign(current, { name, type: draft.type, endpoint })
+      if (connectionChanged || credentialChanged) {
+        current.lastCheckedAt = undefined
+        current.lastError = undefined
+        if (current.status !== '已停用') current.status = '待检测'
+        for (const model of platform.resources) {
+          if (model.type !== '模型' || model.scope !== 'organization' || model.modelChecked === undefined
+            || capabilityConnectionId(model) !== current.id) continue
+          model.modelChecked = false
+          if (model.status !== '停用') model.status = '未连接'
+        }
+      }
+      Object.assign(current, { name, type: draft.type, endpoint, modelProvider, modelProtocol })
       applyCredential(current, draft, mode)
-      if (credentialChanged && current.status !== '已停用') { current.status = '待检测'; current.lastError = undefined }
       record('更新连接', { id: current.id, name, type: 'connection' }, previous, `${name} · ${draft.type} · ${endpoint} · 凭据方式 ${mode}${credentialChanged ? ' · 凭据配置已更新' : ''}`)
-    } else {
-      const connection: AdminConnection = { id: makeId('connection'), name, type: draft.type, endpoint, status: '待检测' }
-      applyCredential(connection, draft, mode)
-      platform.organizationConnections.push(connection)
-      record('新增连接', { id: connection.id, name, type: 'connection' }, '无', `${draft.type} · ${endpoint}`)
+      return current
     }
-    return true
+    const connection: AdminConnection = { id: makeId('connection'), name, type: draft.type, endpoint, status: '待检测', modelProvider, modelProtocol }
+    applyCredential(connection, draft, mode)
+    platform.organizationConnections.push(connection)
+    record('新增连接', { id: connection.id, name, type: 'connection' }, '无', `${draft.type} · ${endpoint}`)
+    return connection
   }
 
   function applyCredential(connection: AdminConnection, draft: ConnectionDraft, mode: NonNullable<AdminConnection['credentialMode']>) {
@@ -898,7 +916,7 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
     const role = selectableUserRoles.value.find(item => item.id === fields.roleId)
     const groupIds = [...new Set(fields.groupIds ?? [])]
     const groups = userGroups.value.filter(group => groupIds.includes(group.id))
-    if (!profile || !department || !canViewDepartment(department.id) || !role || groups.length !== groupIds.length) return
+    if (!profile?.loginName || !department || !canViewDepartment(department.id) || !role || groups.length !== groupIds.length) return
     const management = normalizeMemberRole(role, fields)
     if (!management) return
     return { profile, department, role, groupIds, groups, management }
@@ -1033,12 +1051,12 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
     return '/work/chat'
   })
   function canVisitAdmin(name: string): boolean {
+    if (name === 'admin-asset-requests') return resourceApplicationsEnabled && (isAdmin.value || managedDepartmentIds.value.size > 0)
     if (name === 'admin-member-resources') return canViewCapabilities.value && canVisitAdmin('admin-members')
     if (name === 'admin-connections') return false
     if (isAdminRunRoute(name)) return adminRunsVisible && canViewRuns.value
       && (name !== 'admin-scenario-runs' || adminScenarioRunsVisible)
     if (isAdmin.value) return true
-    if (name === 'admin-asset-requests') return managedDepartmentIds.value.size > 0
     if (name === 'admin-connectors' || name === 'admin-models') return canViewCapabilities.value || canManagePlatform.value
     if (name === 'admin-extensions') return canViewCapabilities.value
     if (name === 'admin-plugins') return canManagePlatform.value
@@ -1049,6 +1067,21 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
     if (Object.hasOwn(adminCatalogs, name)) return canViewCapabilities.value
     if (['admin-members', 'admin-departments'].includes(name)) return managedDepartmentIds.value.size > 0
     return false
+  }
+
+  function resourceMemberFor(id: unknown) {
+    if (typeof id === 'string' && canVisitAdmin('admin-member-resources')) {
+      return visibleMembers.value.find(member => member.id === id)
+    }
+  }
+
+  function assistantForResourceMember(assistantId: unknown, memberId: unknown) {
+    const member = resourceMemberFor(memberId)
+    if (!member) return
+    const item = platform.assistants.find(assistant => assistant.id === assistantId)
+    if (item && ((item.scope !== 'organization' && item.userId === member.id)
+      || platform.capabilityMemberIds(item.id, item.allowedUserIds).includes(member.id)
+      || platform.canEditResourceConfiguration(item.id, member.id))) return item
   }
   const visibleChanges = computed(() => changes.value.filter(change => isAdmin.value
     || (canViewRuns.value || canManagePlatform.value) && ['capability', 'connection', 'plugin'].includes(change.targetType ?? '')
@@ -1132,13 +1165,13 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
   }
 
   return {
-    adminHome, canVisitAdmin, canViewRuns, canManagePlatform, canViewCapabilities, visibleChanges, capabilityIssues,
+    adminHome, canVisitAdmin, resourceMemberFor, assistantForResourceMember, canViewRuns, canManagePlatform, canViewCapabilities, visibleChanges, capabilityIssues,
     plugins, affectedByPlugin, affectedByCapability, affectedByConnection, savePlugin, setPluginEnabled, checkPlugin, setPluginVersion, saveWorkbenchConfiguration, workbenchConfigurationIssues,
     capabilities, connections, changes, myEmployeeMaintenance,
     canConfigureCapability, canPublishCapability, employeeResponsibles, prepareCapabilityEdit, setCapabilityPublishers, publishCapability,
     setEmployeeConfigurators, createOrganizationResource,
     setCapabilityMembers, setCapabilityDiscoverable, setCapabilityPersonnel, setCapabilityPair, setMembersCapabilities, setCapabilityEnabled, setCapabilityVersion, setCapabilityMaintainer,
-    setCapabilityConnection, saveConnection, testConnection, setConnectionEnabled, createMember, updateMember,
+    setCapabilityConnection, saveConnection, saveConnectionRecord, testConnection, setConnectionEnabled, createMember, updateMember,
     departments, visibleDepartments, visibleMembers, isAdmin, canOpenAdmin, canManageMember, canEditMemberRole, canAssignCapability, canEditCapabilityMembers, managementRoleFor, hasManagementPermission,
     saveDepartment, transferMember, canImportUsers, previewOrganizationImport, importOrganization,
     roles, selectableUserRoles, memberRoles, grantSources, directCapabilityIds, saveRole, setRoleEnabled,

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { createPinia, setActivePinia } from 'pinia'
 import { nextTick } from 'vue'
-import { capabilityExtensionCatalog, demoWorkbenchIds } from '@/assetAccess'
+import { capabilityExtensionCatalog } from '@/assetAccess'
 import { useResourceManagementStore } from '@/stores/resourceManagement'
 import { usePlatformStore } from '@/stores/platform'
 import { capabilityResponsibilities, useOrganizationAdminStore } from '@/stores/organizationAdmin'
@@ -42,6 +42,9 @@ const financeSkill = platform.resources.find(item => item.id === 'sample-catalog
 const financePersonalModel = platform.resources.find(item => item.id === 'sample-catalog-personal-model-finance-reconciliation')!
 const financePublicModel = platform.resources.find(item => item.id === 'sample-catalog-model-finance-analysis')!
 assert(platform.capabilityMemberIds(financeAssistant.id, financeAssistant.allowedUserIds).includes(financeRecipient))
+assert.equal(admin.assistantForResourceMember(financeAssistant.id, financeOwner)?.id, financeAssistant.id)
+assert.equal(admin.assistantForResourceMember(financeAssistant.id, financeRecipient)?.id, financeAssistant.id)
+assert.equal(admin.assistantForResourceMember(financeAssistant.id, 'zhou'), undefined)
 assert(platform.resourceAccess(financeSkill.id, financeRecipient).hasUsePermission)
 assert(platform.resourceAccess(financePublicModel.id, financeRecipient).hasUsePermission)
 assert(!platform.resourceAccess(financePersonalModel.id, financeRecipient).hasUsePermission)
@@ -254,10 +257,11 @@ assert(!admin.updateMember('song', { ...song, name: '无效修改', roleId: rest
 assert.equal(song.name, '宋予安', 'An invalid role scope must leave the profile intact')
 assert(updateUserRole(admin, platform, 'song', restrictedRoleId, { managementDepartmentIds: ['department-service'], assignableCapabilityIds: ['assistant-org-documents'] }))
 platform.setCurrentUser('song')
-assert(admin.canVisitAdmin('admin-members') && admin.canVisitAdmin('admin-asset-requests'))
+assert(admin.canVisitAdmin('admin-members') && !admin.canVisitAdmin('admin-asset-requests'))
 assert(admin.canVisitAdmin('admin-member-resources'))
 assert.equal(admin.adminHome, '/admin/members')
 assert(admin.visibleMembers.some(member => member.id === 'zhou') && !admin.visibleMembers.some(member => member.id === 'lin'))
+assert.equal(admin.assistantForResourceMember('assistant-report', 'lin'), undefined)
 assert(!admin.canManageMember(platform.users.find(member => member.id === 'zhou')!), 'Delegation must not grant management over another privileged account')
 platform.setCurrentUser('lin')
 assert(admin.saveRole({ ...restrictedRole, managementPermissions: ['members'] }, restrictedRoleId))
@@ -405,108 +409,58 @@ assert(requestAdmin.saveRole({ name: '部门管理验收', description: '', kind
 const departmentRoleId = requestAdmin.roles.find(role => role.name === '部门管理验收')!.id
 assert(updateUserRole(requestAdmin, requestPlatform, 'zhou', departmentRoleId, { managementDepartmentIds: ['department-service'], assignableCapabilityIds: [knowledge.id] }))
 const expectedWorkbenchNavigationIds = [coding.id, 'workbench-eid', 'workbench-ao']
-assert.deepEqual(requestPlatform.workbenchNavigationItems.map(item => item.id), expectedWorkbenchNavigationIds)
+assert.deepEqual(requestPlatform.workbenchNavigationItems.slice(0, 3).map(item => item.id), expectedWorkbenchNavigationIds)
 const additionalWorkbenchId = 'demo-workbench-delivery-checklist'
 assert(requestAdmin.setCapabilityMembers(additionalWorkbenchId, ['lin']))
-assert(requestPlatform.visibleWorkbenches.some(item => item.id === additionalWorkbenchId))
-assert(assetAccess.discoveryEntries.some(({ asset }) => asset.id === additionalWorkbenchId), 'All explicitly opened workbenches belong in discovery')
-assert.deepEqual(requestPlatform.workbenchNavigationItems.map(item => item.id), [...expectedWorkbenchNavigationIds, additionalWorkbenchId])
+assert(requestPlatform.workbenchNavigationItems.some(item => item.id === additionalWorkbenchId))
 assert(requestAdmin.setCapabilityMembers(additionalWorkbenchId, []))
+assert(!requestPlatform.workbenchNavigationItems.some(item => item.id === additionalWorkbenchId))
+assert.equal(new Set(assetAccess.connectors.map(item => item.connectionId)).size, assetAccess.connectors.length)
+
 const etWorkbench = { id: 'workbench-design', kind: 'workbench' } as const
-assert(assetAccess.activateDemo(etWorkbench))
-assert(!assetAccess.activateDemo(etWorkbench))
-assert.deepEqual(requestPlatform.workbenchNavigationItems.map(item => item.id), [...expectedWorkbenchNavigationIds, etWorkbench.id])
-assert.equal(assetAccess.latestRequest(etWorkbench), undefined)
 requestPlatform.setCurrentUser('song')
-const requestableAssets = assetAccess.discoveryEntries.filter(({ asset }) => assetAccess.canRequest(asset) || assetAccess.canActivateDemo(asset))
-for (const type of ['模型', '技能', '知识', '工作台', '连接器']) {
-  assert(requestableAssets.filter(({ asset }) => asset.type === type).length >= 6, `${type} must have at least six requestable examples`)
-}
-for (const [type, total] of Object.entries({ 模型: 10, 技能: 24, 工具: 0, 知识: 24 })) {
-  assert.equal(assetAccess.discoveryEntries.filter(({ asset }) => asset.type === type).length, total)
-}
 for (const type of ['模型', '技能', '工具', '知识']) {
   const resources = requestPlatform.visibleResources.filter(item => item.type === type)
   assert(resources.length >= (type === '模型' ? 3 : 9))
   assert.deepEqual(new Set(resources.map(item => item.scope)), new Set(type === '模型' ? ['personal', 'organization'] : ['personal', 'shared', 'organization']))
 }
-assert(assetAccess.discoveryEntries.some(({ asset }) => assetAccess.isMcpAsset(asset)), 'MCP is a filtered alias of canonical connector instances')
-assert.equal(new Set(assetAccess.connectors.map(item => item.connectionId)).size, assetAccess.connectors.length)
 assert(!requestPlatform.visibleResources.some(item => item.id === 'demo-mine-personal-model-lin'))
-assert.equal(requestPlatform.workbenchNavigationItems.length, 0)
 assert(!requestPlatform.openableWorkbenches.some(item => item.id === etWorkbench.id))
-const formalGrants = [...requestAdmin.directCapabilityIds('song')]
-const recordedRequests = requestPlatform.assetAccessRequests.length
-for (const id of demoWorkbenchIds) {
-  const demo = { id, kind: 'workbench' } as const
-  assert(!assetAccess.submitRequest(demo, '使用演示工作台'))
-  assert(assetAccess.activateDemo(demo))
-  assert(requestPlatform.openableWorkbenches.some(item => item.id === id))
-  assert.equal(requestPlatform.workbenchNavigationItems.find(item => item.id === id)?.canOpen, true)
+assert.deepEqual(assetAccess.discoveryEntries, [])
+for (const candidate of [knowledge, coding, connector, etWorkbench]) {
+  assert(!assetAccess.canRequest(candidate) && !assetAccess.submitRequest(candidate, '新申请'))
+  assert(!assetAccess.activateDemo(candidate))
 }
-assert.equal(requestPlatform.assetAccessRequests.length, recordedRequests)
-assert.deepEqual(requestAdmin.directCapabilityIds('song'), formalGrants)
-assert(!requestPlatform.visibleWorkbenches.some(item => item.id === etWorkbench.id))
-assert(assetAccess.discoveryEntries.filter(({ asset }) => asset.kind === 'connector' && assetAccess.hasAccess(asset, 'song')).length >= 3)
-assert.equal(requestableAssets.filter(({ asset }) => asset.type === '可调用服务').length, 5)
-assert(!assetAccess.submitRequest({ id: 'skill-weekly', kind: 'resource' }, '申请私人资源'))
-assert(!assetAccess.submitRequest(knowledge, '   '))
-assert(assetAccess.submitRequest(knowledge, '用于设计复核'))
-const knowledgeRequest = assetAccess.latestRequest(knowledge)!
-assert(!assetAccess.submitRequest(knowledge, '重复申请'))
-assert(assetAccess.submitRequest(coding, '用于修订代码'))
-const codingRequest = assetAccess.latestRequest(coding)!
-assert.equal(requestPlatform.workbenchNavigationItems.find(item => item.id === coding.id)?.canOpen, false)
-assert(!requestPlatform.visibleWorkbenches.some(item => item.id === coding.id))
-assert(assetAccess.submitRequest(connector, '用于项目通知'))
-const connectorRequest = assetAccess.latestRequest(connector)!
-assert(!requestPlatform.visibleResources.some(item => item.id === knowledge.id))
-assert(!assetAccess.hasConnectorAccess(connector.id))
-assert.equal(assetAccess.reviewQueue.length, 0)
-assert(assetAccess.reviewRequest(knowledgeRequest.id, 'approved', ''))
-
-requestPlatform.setCurrentUser('zhou')
-assert.deepEqual(requestPlatform.workbenchNavigationItems.map(item => item.id), expectedWorkbenchNavigationIds)
-assert.deepEqual(assetAccess.reviewQueue.map(request => request.id), [knowledgeRequest.id])
-assert(assetAccess.reviewRequest(codingRequest.id, 'approved', ''))
-assert.equal(assetAccess.reviewRequest(knowledgeRequest.id, 'approved', ''), '')
-assert(requestAdmin.directCapabilityIds('song').includes(knowledge.id))
-
-requestPlatform.setCurrentUser('lin')
-assert(requestAdmin.setCapabilityDiscoverable(coding.id, false))
-assert(assetAccess.reviewRequest(codingRequest.id, 'approved', ''))
-assert(assetAccess.reviewRequest(codingRequest.id, 'rejected', ' '))
-assert.equal(assetAccess.reviewRequest(codingRequest.id, 'rejected', '等待项目开通'), '')
-assert(assetAccess.reviewRequest(codingRequest.id, 'approved', ''))
-assert(!assetAccess.discoveryEntries.some(entry => entry.asset.id === coding.id))
-requestPlatform.setCurrentUser('song')
-assert(assetAccess.discoveryEntries.some(entry => entry.asset.id === coding.id && !entry.listed))
+const codingRequest = { id: 'assignment-only-pending', asset: { ...coding, type: '工作台', name: 'AI Coding 工作台' },
+  memberId: 'song', purpose: '旧申请', submittedAt: '2026-12-07T00:00:00Z', status: 'pending' } as const
+requestPlatform.assetAccessRequests.unshift(codingRequest)
 assert(!requestPlatform.workbenchNavigationItems.some(item => item.id === coding.id))
-assert(!assetAccess.submitRequest(coding, '项目已开通'))
-requestPlatform.setCurrentUser('lin')
-assert(requestAdmin.setCapabilityDiscoverable(coding.id, true))
-assert.equal(assetAccess.reviewRequest(connectorRequest.id, 'approved', ''), '')
+assert(!assetAccess.hasConnectorAccess(connector.id))
+assert(!requestPlatform.visibleResources.some(item => item.id === knowledge.id))
 
-requestPlatform.setCurrentUser('song')
-assert.equal(assetAccess.latestRequest(coding)?.note, '等待项目开通')
-assert(assetAccess.hasConnectorAccess(connector.id))
-assert(requestPlatform.visibleResources.some(item => item.id === knowledge.id))
-assert(assetAccess.submitRequest(coding, '项目已开通'))
-const newCodingRequest = assetAccess.latestRequest(coding)!
 requestPlatform.setCurrentUser('lin')
-assert.equal(assetAccess.reviewRequest(newCodingRequest.id, 'approved', ''), '')
+assert.deepEqual(assetAccess.reviewQueue, [])
+assert.match(assetAccess.reviewRequest(codingRequest.id, 'approved', ''), /暂未开放/)
+assert(!requestAdmin.setCapabilityDiscoverable(coding.id, true))
+assert(requestAdmin.setMembersCapabilities([{ memberId: 'song', capabilityIds: [...requestAdmin.directCapabilityIds('song'), coding.id, knowledge.id] }]))
+assert(requestPlatform.saveResourceAssignments(connector.id, [
+  ...requestPlatform.resourceAssignments(connector.id), { subject: 'member', id: 'song', permission: 'use' },
+], 'admin'))
 requestPlatform.setCurrentUser('song')
+assert(requestPlatform.workbenchNavigationItems.some(item => item.id === coding.id && item.canOpen))
+assert(requestPlatform.visibleResources.some(item => item.id === knowledge.id))
+assert(assetAccess.hasConnectorAccess(connector.id))
+assert.equal(assetAccess.latestRequest(coding), undefined)
 await nextTick()
 setActivePinia(createPinia())
 assert(usePlatformStore().workbenchNavigationItems.some(item => item.id === coding.id))
 assert(!usePlatformStore().openableWorkbenches.some(item => item.id === etWorkbench.id))
-assert(useAssetAccessStore().canActivateDemo(etWorkbench))
 assert(useAssetAccessStore().hasConnectorAccess(connector.id))
-assert.equal(useAssetAccessStore().latestRequest(coding)?.status, 'approved')
+assert.equal(usePlatformStore().assetAccessRequests.find(request => request.id === codingRequest.id)?.status, 'pending')
 assert(!useAssetAccessStore().hasConnectorAccess('demo-connector-quality-results'))
 assert(!useAssetAccessStore().connectorConnections(connector.id).some(connection => connection.id === 'connection-demo-quality-results'))
 usePlatformStore().setCurrentUser('lin')
-assert.deepEqual(usePlatformStore().workbenchNavigationItems.map(item => item.id), expectedWorkbenchNavigationIds)
+assert.deepEqual(usePlatformStore().workbenchNavigationItems.slice(0, 3).map(item => item.id), expectedWorkbenchNavigationIds)
 usePlatformStore().setCurrentUser('song')
 
 const discoveryExamples = makeAssetDiscoverySamples()
@@ -526,7 +480,7 @@ assert.equal(upgradedDiscovery.resources.find(item => item.id === preservedServi
 assert(discoveryExamples.resources.every(example => upgradedDiscovery.resources.filter(item => item.id === example.id).length === 1))
 assert(discoveryExamples.workbenches.every(example => upgradedDiscovery.workbenches.some(item => item.id === example.id)))
 assert(discoveryExamples.connections.every(example => upgradedDiscovery.organizationConnections.some(item => item.id === example.id)))
-assert.equal(useAssetAccessStore().latestRequest(coding)?.status, 'approved')
+assert.equal(upgradedDiscovery.assetAccessRequests.find(item => item.id === codingRequest.id)?.status, 'pending')
 
 const versionTwoExamples = makeAssetDiscoverySamples(1)
 const beforeVersionTwo = JSON.parse(storage.get('ai-worker-platform-prototype-v2')!) as typeof beforeDiscoveryUpgrade
@@ -541,7 +495,7 @@ setActivePinia(createPinia())
 const upgradedVersionTwo = usePlatformStore()
 assert(upgradedVersionTwo.resources.some(item => item.id === 'demo-model-code-review'))
 assert(!upgradedVersionTwo.resources.some(item => item.id === 'demo-model-long-document'))
-assert.equal(useAssetAccessStore().latestRequest({ id: preservedApproval.asset.id, kind: 'connector' })?.note, '保留原审核结果')
+assert.equal(upgradedVersionTwo.assetAccessRequests.find(item => item.id === preservedApproval.id)?.note, '保留原审核结果')
 assert(!useAssetAccessStore().hasConnectorAccess(preservedApproval.asset.id))
 
 const beforeVersionThree = JSON.parse(storage.get('ai-worker-platform-prototype-v2')!) as typeof beforeDiscoveryUpgrade
@@ -589,14 +543,16 @@ assert(renamedModels.resources.some(item => item.name === 'GLM-5.3-Flash'))
 assert(!renamedModels.visibleResources.some(item => item.name === 'GLM-5.3-Flash'), 'An old shared personal model remains private')
 assert(renamedModels.visibleResources.some(item => item.name === 'Kimi-K3.1-Pro'))
 assert(useOrganizationAdminStore().directCapabilityIds('song').includes('demo-mine-assigned-model-kimi'))
-assert(useAssetAccessStore().discoveryEntries.some(({ asset }) => asset.id === 'demo-model-table-analysis' && asset.name === 'Qwen3.6-35B-A3B'))
-assert.equal(useAssetAccessStore().latestRequest({ id: 'demo-model-table-analysis', kind: 'resource' })?.asset.name, 'Qwen3.6-35B-A3B')
+assert(!useAssetAccessStore().discoveryEntries.some(({ asset }) => asset.id === 'demo-model-table-analysis'))
+assert.equal(renamedModels.assetAccessRequests.find(item => item.asset.id === 'demo-model-table-analysis')?.asset.name, 'Qwen3.6-35B-A3B')
 assert.deepEqual(renamedDefaultModel?.allowedUserIds, defaultModel.allowedUserIds)
 
 const beforeModelRepair = JSON.parse(storage.get('ai-worker-platform-prototype-v2')!) as typeof beforeDiscoveryUpgrade
 beforeModelRepair.assetDiscoverySampleVersion = 4
 beforeModelRepair.resources.find(item => item.id === 'model-deepseek')!.versionSnapshots!['1.0.0'].name = 'DeepSeek 工作模型'
 beforeModelRepair.resources.find(item => item.id === 'demo-mine-assigned-model')!.name = '项目材料摘要模型'
+delete beforeModelRepair.resources.find(item => item.id === 'demo-mine-assigned-model')!.modelIdentifier
+beforeModelRepair.resources.find(item => item.id === 'model-deepseek')!.modelIdentifier = 'provider/Keep-Exact:V2'
 beforeModelRepair.resources.find(item => item.id === 'demo-model-visual-document')!.name = 'DeepSeek-V4-Flash-Vision-Exp'
 beforeModelRepair.resources.find(item => item.id === 'demo-expanded-meeting-minutes')!.name = 'MiMo-V2.6-Flash-RL'
 const missingModelIds = ['demo-expanded-specification-review', 'demo-expanded-operations-assistant', 'demo-mine-assigned-model-kimi']
@@ -608,12 +564,14 @@ storage.set('ai-worker-platform-prototype-v2', JSON.stringify(beforeModelRepair)
 setActivePinia(createPinia())
 const repairedModels = usePlatformStore()
 assert.equal(repairedModels.assetDiscoverySampleVersion, 8)
+assert.equal(repairedModels.resources.find(item => item.id === 'demo-mine-assigned-model')?.modelIdentifier, 'qwen3.8-27b')
+assert.equal(repairedModels.resources.find(item => item.id === 'model-deepseek')?.modelIdentifier, 'provider/Keep-Exact:V2')
 assert.equal(repairedModels.resources.find(item => item.id === 'model-deepseek')?.versionSnapshots?.['1.0.0'].name, 'DeepSeek-V4.1-Flash-1017')
 assert(repairedModels.visibleResources.some(item => item.name === 'Qwen3.8-27B'))
 assert(repairedModels.visibleResources.some(item => item.name === 'Kimi-K3.1-Pro'))
 assert(repairedModels.visibleResources.some(item => item.name === '我的试验模型'))
 for (const name of ['Qwen3.8-27B-FP8', 'MiniMax-M3.1-Flash', 'Kimi-K3', 'MiniMax-M3']) {
-  assert(useAssetAccessStore().discoveryEntries.some(({ asset }) => asset.name === name))
+  assert(repairedModels.resources.some(item => item.type === '模型' && item.name === name))
 }
 assert(!repairedModels.resources.some(item => item.id === 'demo-model-long-document'))
 assert.deepEqual(repairedModels.assetAccessRequests.find(item => item.id === pendingModelRequest.id), {
@@ -651,63 +609,34 @@ assert(!useAssetAccessStore().discoveryEntries.some(({ asset }) => asset.id === 
 assert(useOrganizationAdminStore().directCapabilityIds('song').includes(missingKnowledgeGrant))
 for (const type of ['技能', '工具', '知识'] as const) {
   assert(backfilledResources.visibleResources.filter(item => item.type === type).length >= 10)
-  const discovered = useAssetAccessStore().discoveryEntries.filter(({ asset }) => asset.type === type).length
-  if (type === '工具') assert.equal(discovered, 0)
-  else assert(discovered >= 20)
 }
+assert.deepEqual(useAssetAccessStore().discoveryEntries, [])
 
 const extensionAccess = useAssetAccessStore()
 const [knowledgeEngine, ontology, workflow] = capabilityExtensionCatalog
 backfilledResources.setCurrentUser('song')
-assert.equal(extensionAccess.discoveryEntries.filter(({ asset }) => asset.type === '能力扩展').length, 3)
 assert(extensionAccess.hasAccess(knowledgeEngine, 'song'))
 assert(!extensionAccess.activateDemo(knowledgeEngine))
-assert(!extensionAccess.activateDemo({ id: 'missing-extension', kind: 'extension' }))
 for (const [{ id, kind, type, name }, status] of [[ontology, 'approved'], [workflow, 'pending']] as const) {
   backfilledResources.assetAccessRequests.push({
     id: `legacy-${id}-request`, asset: { id, kind, type, name }, memberId: 'song',
-    purpose: '演示申请', submittedAt: '2026-11-30T00:00:00Z', status,
+    purpose: '历史记录', submittedAt: '2026-11-30T00:00:00Z', status,
   })
 }
-const requestsBeforeExtensionActivation = backfilledResources.assetAccessRequests.length
-const grantsBeforeExtensionActivation = [...useOrganizationAdminStore().directCapabilityIds('song')]
 for (const extension of [ontology, workflow]) {
   assert(!extensionAccess.hasAccess(extension, 'song'))
-  assert.equal(extensionAccess.latestRequest(extension), undefined)
-  assert(!extensionAccess.submitRequest(extension, '演示申请'))
-  assert(extensionAccess.canActivateDemo(extension))
-  assert(extensionAccess.activateDemo(extension))
-  assert(extensionAccess.hasAccess(extension, 'song'))
-  assert(!extensionAccess.activateDemo(extension))
+  assert(!extensionAccess.canActivateDemo(extension) && !extensionAccess.activateDemo(extension))
 }
-assert.equal(backfilledResources.assetAccessRequests.length, requestsBeforeExtensionActivation)
-assert.deepEqual(useOrganizationAdminStore().directCapabilityIds('song'), grantsBeforeExtensionActivation)
 backfilledResources.setCurrentUser('lin')
-assert(extensionAccess.hasAccess(knowledgeEngine, 'lin') && !extensionAccess.hasAccess(ontology, 'lin'))
-assert(!extensionAccess.reviewQueue.some(request => request.asset.kind === 'extension'))
-assert(extensionAccess.reviewRequest('legacy-workflow-request', 'approved', ''))
-assert(!extensionAccess.hasAccess(ontology, 'lin'))
-assert(!extensionAccess.hasAccess(workflow, 'lin'))
-backfilledResources.setCurrentUser('song')
-assert(extensionAccess.hasAccess(ontology, 'song'))
-assert(extensionAccess.hasAccess(workflow, 'song'))
+assert.deepEqual(extensionAccess.reviewQueue, [])
+assert.match(extensionAccess.reviewRequest('legacy-workflow-request', 'approved', ''), /暂未开放/)
 await nextTick()
 setActivePinia(createPinia())
 assert(useAssetAccessStore().hasAccess(knowledgeEngine, 'song'))
 assert(!useAssetAccessStore().hasAccess(ontology, 'song'))
 assert(!useAssetAccessStore().hasAccess(workflow, 'song'))
-assert(useAssetAccessStore().canActivateDemo(workflow))
 assert(!useOrganizationAdminStore().canVisitAdmin('admin-scenario-runs'))
-usePlatformStore().setCurrentUser('lin')
-const pendingSamples = useAssetAccessStore().reviewQueue.filter(request => request.id.startsWith('sample-pending-'))
-assert.equal(pendingSamples.length, 7)
-assert.deepEqual(new Set(pendingSamples.map(request => request.asset.kind)), new Set(['resource', 'workbench', 'connector']))
-const sampleApproval = pendingSamples.find(request => request.asset.kind === 'connector')!
-assert.equal(useAssetAccessStore().reviewRequest(sampleApproval.id, 'approved', '同意用于工单处理'), '')
-await nextTick()
-setActivePinia(createPinia())
-assert.equal(usePlatformStore().assetAccessRequests.filter(request => request.id === sampleApproval.id).length, 1)
-assert.equal(usePlatformStore().assetAccessRequests.find(request => request.id === sampleApproval.id)?.status, 'approved')
+assert.equal(usePlatformStore().assetAccessRequests.find(item => item.id === 'legacy-workflow-request')?.status, 'pending')
 
 const usageKey = 'ai-worker-admin-usage-v1'
 const legacyRun: AdminUsageRecord = { id: 'legacy-runtime-access', userId: 'lin', targetId: AO_WORKBENCH_ID,
@@ -864,7 +793,7 @@ assert(groupedPlatform.openableWorkbenches.some(item => item.id === TENDER_WORKB
 groupedPlatform.setCurrentUser('lin')
 assert(updateUserRole(groupedAdmin, groupedPlatform, 'zhou', departmentRoleId, { managementDepartmentIds: ['department-service'], assignableCapabilityIds: [groupAssistant] }))
 groupedPlatform.setCurrentUser('zhou')
-assert(groupedAdmin.canVisitAdmin('admin-members') && groupedAdmin.canVisitAdmin('admin-asset-requests'))
+assert(groupedAdmin.canVisitAdmin('admin-members') && !groupedAdmin.canVisitAdmin('admin-asset-requests'))
 assert(!groupedAdmin.canVisitAdmin('admin-groups'))
 assert(!groupedAdmin.setCapabilityGroups(TENDER_WORKBENCH_ID, []))
 assert.equal(groupedAdmin.saveGroup({ ...groupDraft, enabled: false }, groupId), undefined)
@@ -891,6 +820,7 @@ assert(groupedAdmin.setCapabilityGroups(groupAssistant, [groupId]))
 const newUser = { name: '许研', loginName: 'xu.yan', departmentId: 'department-product', roleId: 'role-member',
   managementDepartmentIds: [], assignableCapabilityIds: [] }
 const userCount = groupedPlatform.users.length
+assert.equal(groupedAdmin.createMember({ ...newUser, loginName: ' ' }), undefined, 'New users require a login name')
 assert.equal(groupedAdmin.createMember({ ...newUser, roleId: '' }), undefined, 'Role selection is required')
 assert.equal(groupedAdmin.createMember({ ...newUser, groupIds: [groupId, 'missing-group'] }), undefined)
 assert.equal(groupedPlatform.users.length, userCount, 'Invalid creation must not leave a partial user')
@@ -1001,10 +931,9 @@ assert(!governancePlatform.saveResourceAssignments(reviewAssistant.id, [pilot], 
 assert(governancePlatform.saveResourceAssignments(reviewSkill.id, [inherited, pilot], 'admin'))
 reviewAssistant.modelSelection = 'specified'
 reviewAssistant.modelId = 'model-deepseek'
-const reviewSharing = governancePlatform.assistantSharePreview(reviewAssistant.id, [inherited], 'admin')
-assert(reviewSharing.needsAcknowledgement, 'Sharing into a department does not grant access to the specified model')
-assert(!governancePlatform.saveResourceAssignments(reviewAssistant.id, [inherited], 'admin'))
-assert(governancePlatform.saveResourceAssignments(reviewAssistant.id, [inherited], 'admin', { allowUnavailable: true }))
+const originalSkillGrants = JSON.parse(JSON.stringify(governancePlatform.resourceAssignments(reviewSkill.id)))
+assert(governancePlatform.saveResourceAssignments(reviewAssistant.id, [inherited], 'admin'))
+assert.deepEqual(governancePlatform.resourceAssignments(reviewSkill.id), originalSkillGrants)
 assert(governance.transfer([reviewAssistant.id], 'zhou', true))
 assert.equal(reviewAssistant.userId, 'zhou')
 assert(governancePlatform.resourceAssignments(reviewAssistant.id).some(item => item.subject === 'member' && item.id === 'lin'))
@@ -1040,7 +969,7 @@ assert.equal(conversation.messages.length, 2)
 service.departmentId = department.id
 governancePlatform.setCurrentUser('lin')
 
-assert(governance.savePublicModel({ name: '额度验收模型', description: '', connectionId: modelConnection }))
+assert(governance.savePublicModel({ name: '额度验收模型', description: '', connectionId: modelConnection, modelCapabilities: ['chat'] }))
 const quotaModel = governance.models.find(item => item.name === '额度验收模型')!
 assert(governancePlatform.saveResourceAssignments(quotaModel.id, [{ subject: 'member', id: 'song', permission: 'use', quota: 1, period: 'day' }], 'admin'))
 governancePlatform.setCurrentUser('song')
@@ -1049,7 +978,8 @@ governancePlatform.setConversationModel(quotaConversation, quotaModel.id)
 await governancePlatform.sendConversationMessage(quotaConversation, '测')
 assert(!governancePlatform.availableComposerModels.some(item => item.id === quotaModel.id))
 await assert.rejects(governancePlatform.sendConversationMessage(quotaConversation, '再测'), /额度不足/)
-const privateModel = governancePlatform.savePersonalResource({ name: '宋的自接模型', type: '模型', description: '', status: '未连接', allowedUserIds: ['lin'] })!
+const privateModel = governancePlatform.savePersonalResource({ name: '宋的自接模型', type: '模型', description: '', status: '未连接',
+  allowedUserIds: ['lin'], modelCapabilities: ['chat'] })!
 assert(privateModel && !privateModel.allowedUserIds.length)
 governancePlatform.setCurrentUser('lin')
 assert(!governancePlatform.visibleResources.some(item => item.id === privateModel.id))
@@ -1095,7 +1025,7 @@ assert(!accessUnderGovernance.canRequest(networkTool))
 assert(!accessUnderGovernance.submitRequest(networkTool, '旧入口不得提交工具申请'))
 governancePlatform.assetAccessRequests.push({ id: 'old-tool-request', asset: { ...networkTool, type: '工具', name: '联网访问' },
   memberId: 'song', purpose: '旧数据', status: 'pending', submittedAt: new Date().toISOString() })
-assert(accessUnderGovernance.reviewQueue.some(item => item.id === 'old-tool-request'))
+assert(!accessUnderGovernance.reviewQueue.some(item => item.id === 'old-tool-request'))
 assert(accessUnderGovernance.reviewRequest('old-tool-request', 'approved', '').length > 0)
 assert(!governancePlatform.resourceAccess(networkTool.id, 'song').hasUsePermission)
 const toolGroup = governanceAdmin.saveGroup({ name: '工具试点组', description: '', enabled: true, memberIds: ['song'] })!
@@ -1236,17 +1166,16 @@ assert(skillsAdmin.setRoleEnabled(legacyRoleId, false))
 assert(!skillsPlatform.resourceAccess(legacySkill.id, 'zhou').hasUsePermission, 'Disabling the original role removes its access after permission-modal migration')
 
 const discoverySkill = skillsPlatform.resources.find(item => item.type === '技能' && item.scope === 'organization'
-  && skillsAccess.discoveryEntries.some(entry => entry.asset.id === item.id) && !skillsAccess.hasAccess({ kind: 'resource', id: item.id }, 'song'))!
+  && item.discoverable && !skillsAccess.hasAccess({ kind: 'resource', id: item.id }, 'song'))!
 assert(discoverySkill)
-assert(skillsPlatform.saveResourceAssignments(discoverySkill.id, skillsPlatform.resourceAssignments(discoverySkill.id), 'admin'))
-skillsPlatform.setCurrentUser('song')
-const skillRequest = skillsAccess.discoveryEntries.find(entry => entry.asset.id === discoverySkill.id)!.asset
-assert(skillsAccess.submitRequest(skillRequest, '技能流程审批验收'))
-const pendingSkillRequest = skillsPlatform.assetAccessRequests.find(item => item.asset.id === discoverySkill.id && item.memberId === 'song')!
-skillsPlatform.setCurrentUser('lin')
-assert.equal(skillsAccess.reviewRequest(pendingSkillRequest.id, 'approved', ''), '')
+assert(!skillsAccess.canRequest({ kind: 'resource', id: discoverySkill.id }))
+assert(skillsPlatform.saveResourceAssignments(discoverySkill.id, [...skillsPlatform.resourceAssignments(discoverySkill.id),
+  { subject: 'member', id: 'song', permission: 'use' }], 'admin'))
+skillsPlatform.assetAccessRequests.push({ id: 'legacy-skill-approved', asset: {
+  id: discoverySkill.id, kind: 'resource', type: '技能', name: discoverySkill.name,
+}, memberId: 'song', purpose: '历史审批', status: 'approved', submittedAt: '2026-12-07T00:00:00Z' })
 assert(skillsPlatform.resourceAccess(discoverySkill.id, 'song').hasUsePermission)
-assert(!skillsPlatform.resourceAccess(discoverySkill.id, 'song').canCopy, 'Approval grants usage only')
+assert(!skillsPlatform.resourceAccess(discoverySkill.id, 'song').canCopy, 'A direct usage grant does not include copy permission')
 assert(skillsPlatform.saveResourceAssignments(discoverySkill.id, skillsPlatform.resourceAssignments(discoverySkill.id).filter(grant => !(grant.subject === 'member' && grant.id === 'song')), 'admin'))
 assert(!skillsAccess.hasAccess({ kind: 'resource', id: discoverySkill.id }, 'song'), 'An old approved request never reinstates revoked access')
 await nextTick()
@@ -1263,7 +1192,7 @@ assert.equal(restoredSkills.resources.find(item => item.id === independentSkill.
 const managedExtensionAccess = useAssetAccessStore()
 const extensionAdmin = useOrganizationAdminStore()
 restoredSkills.setCurrentUser('song')
-assert(managedExtensionAccess.activateDemo(ontology))
+assert(!managedExtensionAccess.activateDemo(ontology))
 restoredSkills.setCurrentUser('lin')
 const extensionGroupDraft = { name: '能力扩展试用组', description: '', enabled: true, memberIds: ['song'] }
 const extensionGroup = extensionAdmin.saveGroup(extensionGroupDraft)!
@@ -1285,7 +1214,7 @@ assert(extensionAdmin.saveGroup({ ...extensionGroupDraft, enabled: false }, exte
 assert(managedExtensionAccess.hasAccess(ontology, 'song'), 'A valid department grant survives group suspension')
 assert(restoredSkills.saveResourceAssignments(ontology.id, [extensionGrants[0]], 'admin'))
 assert(!restoredSkills.saveResourceAssignments(ontology.id, [...extensionGrants], 'admin', { expectedGrants: JSON.stringify(extensionGrants) }))
-assert(!managedExtensionAccess.hasAccess(ontology, 'song'), 'Revoked access cannot fall back to the previous demo activation')
+assert(!managedExtensionAccess.hasAccess(ontology, 'song'), 'Revoked access stays unavailable')
 restoredSkills.setCurrentUser('song')
 assert(!managedExtensionAccess.activateDemo(ontology) && !managedExtensionAccess.submitRequest(ontology, '使用本体引擎'))
 restoredSkills.setCurrentUser('lin')
@@ -1299,9 +1228,9 @@ const persistedExtensionAccess = useAssetAccessStore()
 assert(persistedExtensionAccess.hasAccess(ontology, financeRecipient))
 assert(!persistedExtensionAccess.hasAccess(ontology, 'song'))
 assert(!persistedExtensionAccess.hasAccess(knowledgeEngine, 'song'))
-assert(persistedExtensionAccess.canActivateDemo(workflow), 'Unconfigured extensions retain their demo fallback')
+assert(!persistedExtensionAccess.canActivateDemo(workflow), 'Unassigned extensions cannot be activated')
 
-console.log('Admin regression checks passed, including portal phases 1–2: access sources, skill creation, usage-only projection, complete independent copies, stale forms, ownership transfer, revocation, disablement, real approval grants and reload persistence.')
+console.log('Admin regression checks passed, including portal phases 1–2: access sources, skill creation, usage-only projection, complete independent copies, stale forms, ownership transfer, revocation, disablement, direct assignment and reload persistence.')
 await import('./portal-assets-regression')
 await import('./assistant-sharing-runtime-regression')
 await import('./personal-automations-regression')

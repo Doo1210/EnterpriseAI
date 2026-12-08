@@ -2,7 +2,6 @@
 import { computed, useId } from 'vue'
 import { Search } from 'lucide-vue-next'
 import type { AssetType } from '@/assetAccess'
-import { modelMatchesCategory, type ModelCategoryFilter } from '@/modelConfiguration'
 import { useAssetAccessStore } from '@/stores/assetAccess'
 import { usePlatformStore } from '@/stores/platform'
 import AssetDiscovery from './AssetDiscovery.vue'
@@ -15,7 +14,6 @@ const props = defineProps<{
   discover: boolean
   customDiscovery?: boolean
   includeApplications?: boolean
-  modelCategory?: ModelCategoryFilter
   searchLabel: string
   count: number
 }>()
@@ -29,7 +27,6 @@ const discoveryEntries = computed(() => {
   if (!showAssetDiscovery.value && !props.includeApplications) return []
   const term = search.value.trim().toLowerCase()
   return access.discoveryEntries.filter(({ asset }) => (props.type === 'MCP' ? access.isMcpAsset(asset) : asset.type === props.type)
-    && (!props.modelCategory || modelMatchesCategory(asset, props.modelCategory))
     && (!props.includeApplications || !access.hasAccess(asset, platform.currentUser.id))
     && `${asset.name} ${asset.description}`.toLowerCase().includes(term))
 })
@@ -120,12 +117,6 @@ const resultCount = computed(() => (showAssetDiscovery.value ? 0 : props.count) 
 }
 @container asset-catalog (min-width: 700px) {
   .asset-catalog :deep(.asset-grid) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-@container asset-catalog (min-width: 450px) {
-  .asset-catalog[data-asset-type='工具'] :deep(.asset-grid) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-@container asset-catalog (min-width: 740px) {
-  .asset-catalog[data-asset-type='工具'] :deep(.asset-grid) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 @container asset-catalog (min-width: 1060px) {
   .asset-catalog :deep(.asset-grid) { grid-template-columns: repeat(3, minmax(0, 1fr)); }

@@ -110,12 +110,12 @@ function changeFrequency(event: Event) {
         <label class="automation-rule-row"
           ><span>执行助理</span
           ><select
-            :value="draft.assistantId ?? 'default'"
+            :value="platform.resolveAssistantId(draft.assistantId ?? 'default')"
             @change="change({ assistantId: ($event.target as HTMLSelectElement).value })"
           >
             <option
-              v-if="!platform.visibleAssistants.some((item) => item.id === (draft.assistantId ?? 'default'))"
-              :value="draft.assistantId"
+              v-if="!platform.visibleAssistants.some((item) => item.id === platform.resolveAssistantId(draft.assistantId ?? 'default'))"
+              :value="platform.resolveAssistantId(draft.assistantId ?? 'default')"
             >
               原助理不可用，请重新选择
             </option>

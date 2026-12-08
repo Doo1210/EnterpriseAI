@@ -120,6 +120,8 @@ export interface AssetAccessRequest {
   note?: string
 }
 
+export const resourceApplicationsEnabled: boolean = false
+
 export const defaultWorkbenchIds = new Set(['workbench-coding', 'workbench-eid', 'workbench-ao'])
 export const demoWorkbenchIds = new Set([
   'workbench-design', 'workbench-cost', 'workbench-tender', 'workbench-trade', 'workbench-design-studio', 'workbench-project',

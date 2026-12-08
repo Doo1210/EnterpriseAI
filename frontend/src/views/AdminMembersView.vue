@@ -4,7 +4,7 @@ import { useAdminListQuery } from '@/adminListQuery'
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElPagination } from 'element-plus'
-import { ChevronDown, PanelLeftClose, PanelLeftOpen, Search, Upload, UserPlus } from 'lucide-vue-next'
+import { ChevronDown, FolderOpen, PanelLeftClose, PanelLeftOpen, Pencil, Search, Upload, UserPlus } from 'lucide-vue-next'
 import { adminCapabilityLink } from '@/adminCatalogs'
 import { adminDetailLocation, useAdminDetailDialog } from '@/adminDetailDialog'
 import { capabilityResponsibilities, useOrganizationAdminStore, type AdminCapability } from '@/stores/organizationAdmin'
@@ -181,7 +181,7 @@ function setDepartment(id: string) {
         <el-button type="primary" :icon="UserPlus" @click="addMember">新增用户</el-button>
       </template>
       <div class="page-toolbar page-tab-toolbar admin-list-toolbar">
-        <el-input v-model="query" class="filter-field admin-list-search" :prefix-icon="Search" aria-label="搜索用户" placeholder="搜索姓名、登录名、手机或邮箱" clearable />
+        <el-input v-model="query" class="filter-field admin-list-search" :prefix-icon="Search" aria-label="搜索用户" placeholder="搜索姓名、用户名、手机号或邮箱" clearable />
         <el-select v-model="roleFilter" class="filter-field admin-list-select" aria-label="按角色筛选"
           placeholder="全部角色" filterable clearable :value-on-clear="''">
           <el-option v-for="item in organization.roles" :key="item.id" :label="item.name" :value="item.id" />
@@ -195,7 +195,7 @@ function setDepartment(id: string) {
     </PageHeader>
     <div class="page-body organization-members-layout list-split" :class="{ 'tree-collapsed': treeCollapsed }">
       <OrganizationDepartmentTree v-show="!treeCollapsed" id="user-department-tree" :selected-id="department" @select="setDepartment" />
-      <section class="organization-members-content list-column" :class="{ 'with-groups': organization.isAdmin, 'with-resource-link': canViewMemberResources }" aria-label="用户列表">
+      <section class="organization-members-content list-column" :class="{ 'with-resource-link': canViewMemberResources }" aria-label="用户列表">
         <div class="member-list-heading">
           <div class="member-list-context">
             <el-button class="department-toggle" :icon="treeCollapsed ? PanelLeftOpen : PanelLeftClose" aria-controls="user-department-tree"
@@ -205,29 +205,37 @@ function setDepartment(id: string) {
             <span class="muted member-total">{{ members.length }} 人</span>
           </div>
         </div>
-        <div class="member-table list-scroll">
-          <div class="member-row member-head list-head">
-            <span>用户</span><span class="member-department">部门</span><span class="member-role">角色</span><span v-if="organization.isAdmin" class="member-groups">用户分组</span><span class="member-state">状态</span><span>操作</span>
+        <div class="member-table list-scroll" role="table" aria-label="用户资料">
+          <div class="member-row member-head list-head" role="row">
+            <span role="columnheader">姓名 / 用户名</span>
+            <span role="columnheader">部门</span>
+            <span role="columnheader">角色</span>
+            <span role="columnheader">手机号</span>
+            <span role="columnheader">状态</span>
+            <span role="columnheader">操作</span>
           </div>
-          <div v-for="member in pageMembers" :key="member.id" class="member-row">
-            <div class="member-identity">
-              <span class="member-avatar" aria-hidden="true">{{ member.initials }}</span>
-              <div>
-                <button class="member-name" type="button" @click="showDetail(member.id)">{{ member.name }}</button>
-                <small v-if="member.loginName || member.title">{{ member.loginName || member.title }}</small>
-                <small class="member-compact">{{ member.department || '未分配部门' }} · {{ organization.memberRoles(member.id).map(item => item.name).join('、') }}<template v-if="member.status === 'disabled'"> · 已停用</template></small>
-                <small v-if="groupsByMember.get(member.id)?.length" class="member-compact">{{ groupsByMember.get(member.id)?.join('、') }}</small>
-              </div>
+          <div v-for="member in pageMembers" :key="member.id" class="member-row" role="row">
+            <div class="member-identity" role="cell">
+              <button class="member-name" type="button" @click="showDetail(member.id)">{{ member.name }}</button>
+              <small>{{ member.loginName || '—' }}</small>
             </div>
-            <span class="member-department">{{ member.department || '—' }}</span>
-            <span class="member-role member-role-names">{{ organization.memberRoles(member.id).map(item => item.name).join('、') }}</span>
-            <span v-if="organization.isAdmin" class="member-groups member-role-names" :title="groupsByMember.get(member.id)?.join('、')">{{ groupsByMember.get(member.id)?.join('、') || '—' }}</span>
-            <span class="member-state"><el-tag size="small" effect="plain" :type="member.status === 'disabled' ? 'info' : 'success'">{{ member.status === 'disabled' ? '已停用' : '已启用' }}</el-tag></span>
-            <div class="organization-list-actions member-actions">
-              <el-button link type="primary" :aria-label="'查看' + member.name" @click="showDetail(member.id)">查看</el-button>
-              <el-button v-if="organization.canManageMember(member)" link type="primary" :aria-label="'编辑' + member.name" @click="editProfile(member)">编辑</el-button>
-              <RouterLink v-if="canViewMemberResources" class="el-button is-link el-button--primary"
-                :to="{ name: 'admin-member-resources', params: { id: member.id }, query: route.query }" :aria-label="`查看用户资源：${member.name}`">查看用户资源</RouterLink>
+            <div class="member-department" role="cell">
+              <small class="member-field-label" aria-hidden="true">部门</small>{{ member.department || '—' }}
+            </div>
+            <div class="member-role" role="cell">
+              <small class="member-field-label" aria-hidden="true">角色</small>{{ organization.memberRoles(member.id).map(item => item.name).join('、') || '—' }}
+            </div>
+            <div class="member-mobile" role="cell">
+              <small class="member-field-label" aria-hidden="true">手机号</small>{{ member.mobile || '—' }}
+            </div>
+            <span class="member-state" role="cell"><el-tag size="small" effect="plain" :type="member.status === 'disabled' ? 'info' : 'success'">{{ member.status === 'disabled' ? '已停用' : '已启用' }}</el-tag></span>
+            <div class="organization-list-actions member-actions" role="cell">
+              <el-button v-if="organization.canManageMember(member)" link type="primary" :icon="Pencil"
+                :aria-label="'编辑' + member.name" @click="editProfile(member)">编辑</el-button>
+              <RouterLink v-if="canViewMemberResources" class="el-button is-link el-button--primary member-resource-link"
+                :to="{ name: 'admin-member-resources', params: { id: member.id }, query: route.query }" :aria-label="`查看资源：${member.name}`">
+                <FolderOpen :size="14" aria-hidden="true" /><span>查看资源</span>
+              </RouterLink>
             </div>
           </div>
         </div>
@@ -251,27 +259,24 @@ function setDepartment(id: string) {
 .member-list-context h2 { margin: 0; font-size: 15px; }
 .member-total { padding: 2px 7px; border: 1px solid var(--admin-stroke); border-radius: var(--radius-pill); background: var(--admin-panel-tint); font-size: 12px; font-variant-numeric: tabular-nums; }
 .member-list-context .department-toggle { width: 30px; height: 30px; padding: 0; }
-.member-role-names { font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }
 .member-profile { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(155px, 100%), 1fr)); gap: 10px; margin: 0; }
 .member-profile > div { background: var(--canvas); border-radius: 8px; padding: 12px; overflow-wrap: anywhere; }
 .member-profile dt { color: var(--muted); font-size: 12px; margin-bottom: 6px; }
 .member-profile dd { margin: 0; font-weight: 600; }
 .page-tab small { color: var(--muted); font-size: 12px; }
-.with-resource-link { --member-actions-width: 192px; }
-.member-row { display: grid; grid-template-columns: minmax(110px, 1.35fr) minmax(80px, 1fr) minmax(75px, .85fr) 60px var(--member-actions-width, 92px); gap: 10px; align-items: center; min-height: 54px; padding: 8px 14px; border-top: 1px solid var(--admin-stroke); font-size: 13px; }
-.with-groups .member-row { grid-template-columns: minmax(110px, 1.35fr) minmax(80px, 1fr) minmax(75px, .85fr) minmax(90px, 1fr) 60px var(--member-actions-width, 92px); }
+.with-resource-link { --member-actions-width: 166px; }
+.member-row { display: grid; grid-template-columns: minmax(110px, 1.25fr) minmax(84px, 1fr) minmax(80px, .85fr) minmax(104px, 1fr) 60px var(--member-actions-width, 78px); gap: 10px; align-items: center; min-height: 54px; padding: 8px 14px; border-top: 1px solid var(--admin-stroke); font-size: 13px; }
 .member-head > span:last-child { text-align: right; }
-.member-row > span { min-width: 0; overflow-wrap: anywhere; }
+.member-row > * { min-width: 0; overflow-wrap: anywhere; }
 .member-head { min-height: 38px; border-top: 0; background: var(--admin-header-surface); color: var(--muted); font-size: 12px; font-weight: 600; }
 .member-row:not(.member-head):hover { background: var(--admin-row-hover); }
-.member-identity { display: flex; align-items: center; gap: 9px; min-width: 0; }
-.member-identity > div { min-width: 0; overflow-wrap: anywhere; }
 .member-name { padding: 0; border: 0; background: transparent; color: inherit; text-align: left; font: inherit; font-weight: 600; cursor: pointer; }
 .member-name:hover { color: var(--accent); }
 .member-identity small, .member-detail-row small { display: block; margin-top: 4px; color: var(--muted); font-size: 12px; }
-.member-identity .member-compact { display: none; }
-.member-avatar { display: grid; place-items: center; flex: 0 0 32px; height: 32px; border: 1px solid #dce6fe; border-radius: 9px; background: var(--soft); color: var(--accent); font-weight: 650; }
+.member-field-label { display: none; }
+.member-mobile { font-variant-numeric: tabular-nums; }
 .member-actions { flex-wrap: wrap; }
+.member-resource-link { gap: 4px; }
 .member-detail-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 13px 16px; border-bottom: 1px solid var(--line); }
 .member-detail-row > div { min-width: 0; overflow-wrap: anywhere; }
 .member-detail-row a:hover { color: var(--accent); }
@@ -281,13 +286,19 @@ function setDepartment(id: string) {
   .organization-members-layout :deep(.tree-scroll) { max-height: min(13dvh, 120px); }
 }
 @container (max-width: 700px) {
-  .member-row, .with-groups .member-row { grid-template-columns: minmax(0, 1fr) 60px var(--member-actions-width, 92px); gap: 8px; padding-inline: 10px; }
-  .member-department, .member-role, .member-groups { display: none; }
-  .member-identity .member-compact { display: block; }
-}
-@container (max-width: 410px) {
-  .with-resource-link .member-row { --member-actions-width: 144px; }
-  .member-row, .with-groups .member-row { grid-template-columns: minmax(0, 1fr) var(--member-actions-width, 92px); }
-  .member-state { display: none; }
+  .member-table > .member-head { position: absolute; width: 1px; height: 1px; min-height: 0; padding: 0; overflow: hidden; clip-path: inset(50%); }
+  .member-row:not(.member-head) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(90px, 1fr);
+    grid-template-areas: "identity identity state" "department role mobile" "actions actions actions";
+    align-items: start; gap: 8px 10px; padding: 10px;
+  }
+  .member-identity { grid-area: identity; }
+  .member-state { grid-area: state; justify-self: end; }
+  .member-department { grid-area: department; }
+  .member-role { grid-area: role; }
+  .member-mobile { grid-area: mobile; }
+  .member-actions { grid-area: actions; }
+  .member-field-label { display: block; margin-bottom: 2px; color: var(--muted); font-size: 11px; }
+  .member-actions:empty { display: none; }
 }
 </style>

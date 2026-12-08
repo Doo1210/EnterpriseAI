@@ -523,7 +523,7 @@ function openConversation(event: MouseEvent, close: () => void) {
 
 <style scoped>
 .conversation-list-toolbar, .conversation-list-search { display: flex; align-items: center; gap: 3px; margin: 0 3px 3px 0; }
-.conversation-list-toolbar .sidebar-label { flex: 1; padding: 0 8px; font-size: 13px; }
+.conversation-list-toolbar .sidebar-label { flex: 1; padding: 0 8px; }
 .history-disclosure { flex: none; }
 [aria-expanded="false"] > .history-disclosure { transform: rotate(-90deg); }
 .list-tool { width: 26px; height: 26px; padding: 0; border-radius: 6px; color: var(--muted); }

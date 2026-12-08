@@ -189,7 +189,8 @@ export const usePersonalAutomationsStore = defineStore('personal-automations', (
     const name = draft.name.trim()
     const instruction = draft.instruction.trim()
     const weekdays = draft.weekdays ?? [new Date(draft.startAt.slice(0, 10) + 'T00:00:00Z').getUTCDay()]
-    const values = { ...draft, name, instruction, weekdays }
+    const assistantId = platform.resolveAssistantId(draft.assistantId ?? 'default')
+    const values = { ...draft, name, instruction, weekdays, assistantId }
     const existing = id === undefined ? undefined : findTask(id)
     if (
       !name ||
@@ -206,7 +207,7 @@ export const usePersonalAutomationsStore = defineStore('personal-automations', (
       const conversation = platform.personalConversations.find((item) => item.id === draft.sessionId)
       if (!conversation || conversation.archived) return
     } else if (
-      !platform.visibleAssistants.some((item) => item.id === (draft.assistantId ?? 'default')) ||
+      !platform.visibleAssistants.some((item) => item.id === assistantId) ||
       !platform.resolveConversationDirectory(draft.directory)
     )
       return
@@ -215,7 +216,7 @@ export const usePersonalAutomationsStore = defineStore('personal-automations', (
     if (existing) {
       const targetChanged =
         (existing.target ?? 'new_once') !== target ||
-        (existing.assistantId ?? 'default') !== (draft.assistantId ?? 'default') ||
+        platform.resolveAssistantId(existing.assistantId ?? 'default') !== assistantId ||
         JSON.stringify(existing.directory ?? {}) !== JSON.stringify(draft.directory ?? {})
       Object.assign(existing, configuration)
       if (existing.status === 'ended' && changedRule) existing.status = 'active'

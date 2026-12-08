@@ -6,10 +6,15 @@ import { knowledgeDirectoryAssets } from '@/assetDetailContent'
 import AssetCard from '@/components/AssetCard.vue'
 import AssetCatalog from '@/components/AssetCatalog.vue'
 import { assetDetailLocation, capabilityExtensionIcons, isAssetDiscovery } from '@/resourceNavigation'
+import { useAssetAccessStore } from '@/stores/assetAccess'
+import { usePlatformStore } from '@/stores/platform'
 
 const route = useRoute()
 const router = useRouter()
-const extension = computed(() => capabilityExtensionDirectories.find(item => item.id === route.params.id))
+const access = useAssetAccessStore()
+const platform = usePlatformStore()
+const extension = computed(() => capabilityExtensionDirectories.find(item => item.id === route.params.id
+  && access.hasAccess({ kind: 'extension', id: item.id }, platform.currentUser.id)))
 const discover = computed(() => isAssetDiscovery(route.query))
 const search = computed({
   get: () => typeof route.query.q === 'string' ? route.query.q : '',

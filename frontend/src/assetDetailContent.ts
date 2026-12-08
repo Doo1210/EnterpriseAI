@@ -1,4 +1,5 @@
 import { assetUsageGuidance, type AssetType, type DiscoverableAsset } from '@/assetAccess'
+import { mcpOperations, type ConnectorTool } from '@/connectorTools'
 import type { Resource } from '@/stores/platform'
 
 export interface AssetDetailFact {
@@ -21,6 +22,14 @@ export interface AssetDetailSection {
   entries?: AssetDetailEntry[]
   steps?: string[]
   code?: string
+}
+
+export function connectorToolSection(tools: ConnectorTool[]): AssetDetailSection {
+  return {
+    title: '工具列表',
+    description: tools.length ? '演示工具清单' : '暂无已登记的工具。',
+    entries: tools.map(([title, text, parameters]) => ({ title, text, meta: parameters ? `参数：${parameters}` : undefined })),
+  }
 }
 
 export function skillResourceSections(resource: Resource, ownsSkill: boolean): AssetDetailSection[] {
@@ -270,17 +279,6 @@ const toolContracts: Record<string, ToolContract> = {
     outputs: [['missing_headers', '缺失列'], ['unexpected_headers', '需核对的其他列']],
     errors: [['表头不可识别', '确认首行是台账列名']], example: { headers: ['物料号', '数量'], required_headers: ['物料号', '单位', '数量'] },
   },
-}
-
-const mcpOperations: Record<string, string[][]> = {
-  'mcp-files': [['list_files', '列出工作目录中可访问的文件', '目录路径'], ['read_file', '读取单个文件内容', '相对路径']],
-  'demo-mcp-project-search': [['search_project_docs', '按项目检索获授权的资料', '项目编号、关键词'], ['read_doc_summary', '读取单份文档的摘要与引用', '文档标识']],
-  'demo-mcp-document-versions': [['list_versions', '查询已登记的文档版本', '文档标识'], ['get_change_summary', '读取指定版本的变更记录', '文档标识、版本号']],
-  'demo-mcp-procurement-ledger': [['get_purchase_order', '查询订单信息及到货状态', '订单号'], ['search_suppliers', '按受权范围查询供应商', '供应商名称、品类']],
-  'demo-mine-assigned-mcp': [['list_delivery_documents', '按项目列出交付材料', '项目编号、交付阶段'], ['read_delivery_manifest', '读取交付清单和签收状态', '清单编号']],
-  'demo-mine-assigned-mcp-collaboration': [['list_team_milestones', '按团队和日期范围读取里程碑', '团队、起止日期'], ['read_plan_summary', '读取团队计划的负责人和待确认节点', '计划编号']],
-  'demo-mine-assigned-mcp-documents': [['search_internal_policy', '检索获授权的企业制度', '关键词、业务分类'], ['read_policy_section', '读取制度规定和引用位置', '制度编号、章节']],
-  'demo-mcp-quality-records': [['search_quality_lots', '按物料和日期查找质检批次', '物料编号、日期范围'], ['get_quality_issue', '读取检验异常和复核结果', '异常编号']],
 }
 
 const mcpResources: Record<string, string[][]> = {

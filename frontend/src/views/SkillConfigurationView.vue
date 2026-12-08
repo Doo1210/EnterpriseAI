@@ -17,7 +17,7 @@ const skill = computed(() => platform.resources.find(item => item.id === id.valu
 const back = computed(() => {
   if (route.query.from === 'portal' && skill.value) return assetDetailLocation({ kind: 'resource', id: id.value, type: '技能' }, route.query)
   if (admin.canVisitAdmin('admin-skills')) {
-    const query = { ownership: route.query.ownership, q: route.query.q, page: route.query.page }
+    const query = { q: route.query.q, page: route.query.page }
     return route.query.from === 'detail' ? { name: 'admin-skill-detail', params: { id: id.value }, query } : { name: 'admin-skills', query }
   }
   return resourceLibraryLocation({ ...route.query, type: '技能' }, '技能')

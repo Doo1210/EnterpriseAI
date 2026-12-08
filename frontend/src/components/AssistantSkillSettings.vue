@@ -67,7 +67,7 @@ const detailSections = computed(() => detail.value?.resource
         <p>{{ item.resource?.description || item.reason }}</p>
         <small v-if="item.resource?.description && item.reason" class="assistant-skill-warning">{{ item.reason }}</small>
         <footer>
-          <el-tag v-if="item.source" size="small" effect="light">{{ item.source }}</el-tag>
+          <el-tag v-if="item.source && item.source !== '归属人'" size="small" effect="light">{{ item.source }}</el-tag>
           <el-dropdown v-if="!readOnly" trigger="click" @command="$event === 'replace' ? emit('replace', item.id) : emit('remove', item.id)">
             <button type="button" class="assistant-skill-more" :aria-label="`管理技能 ${item.resource?.name ?? '失效的技能'}`">
               <Ellipsis :size="16" aria-hidden="true" />

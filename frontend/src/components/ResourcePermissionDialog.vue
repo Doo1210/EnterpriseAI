@@ -1,41 +1,35 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { ElInputNumber, ElMessage, ElSwitch, ElTabPane, ElTabs } from 'element-plus'
+import { ElDialog, ElDrawer, ElInputNumber, ElMessage, ElMessageBox, ElSwitch, ElTabPane, ElTabs } from 'element-plus'
 import { ChevronDown, ChevronRight } from 'lucide-vue-next'
 import { isConversationModel, isPortalModel } from '@/modelConfiguration'
-import type { GrantSubject, ResourceGrant } from '@/resourceGovernance'
+import {
+  isMemberGrantScope, managedPermissionLabels, managedPermissionLevel, memberGrantPermissions, memberGrantPolicy,
+  type GrantSubject, type ManagedResourcePermission, type MemberGrantPolicy,
+  type MemberGrantScope, type ResourceGrant,
+} from '@/resourceGovernance'
 import { usePlatformStore } from '@/stores/platform'
 import { useUnsavedChanges } from '@/useUnsavedChanges'
 import AdminResourceGrantSummary from './AdminResourceGrantSummary.vue'
-import FilterTabs from './FilterTabs.vue'
+import ResourceGrantPicker from './ResourceGrantPicker.vue'
+import ResourceGrantPermissionSelect from './ResourceGrantPermissionSelect.vue'
 
 const props = defineProps<{ resourceId: string; open: boolean; via: 'portal' | 'admin' }>()
 const emit = defineEmits<{ 'update:open': [value: boolean]; saved: [] }>()
 const platform = usePlatformStore()
 const tab = ref<'organization' | 'groups'>('organization')
-const view = ref<'current' | 'history'>('current')
-const authorizationViews = [{ value: 'current', label: '当前授权' }, { value: 'history', label: '授权记录' }] as const
 const showPicker = ref(false)
-const showEditorPicker = ref(false)
-const replacement = ref<ResourceGrant>()
-const selectedReplacement = ref<ResourceGrant>()
-const skillSelection = ref<ResourceGrant[]>([])
-const skillPermission = ref<ResourceGrant['permission']>('use')
-const skillPermissions = [{ value: 'use', label: '仅使用' }, { value: 'copy', label: '使用并复制' }] as const
+type Recipient = Pick<ResourceGrant, 'subject' | 'id'>
+type Choice = Recipient & MemberGrantPolicy
+const editingScope = ref<{ subject: MemberGrantScope; id: string; policy: MemberGrantPolicy; startIndividual?: boolean }>()
+const grantKey = ({ subject, id }: Recipient) => `${subject}:${id}`
 const search = ref('')
 const draft = ref<ResourceGrant[]>([])
 const snapshot = ref('')
 const revision = ref('')
-const editors = ref<string[]>([])
-const editorRevision = ref<string[]>([])
-const syncSkillIds = ref<string[]>([])
-const acknowledgeUnavailable = ref(false)
-const retainedOpen = ref(false)
-const retainedSkills = ref<ReturnType<typeof platform.assistantSharePreview>['retainedSkills']>([])
-const reviewSkillId = ref('')
-const reviewOpen = ref(false)
-const editorsChanged = computed(() => JSON.stringify(editors.value) !== JSON.stringify(editorRevision.value))
-const dirty = computed(() => props.open && (JSON.stringify(draft.value) !== snapshot.value || editorsChanged.value))
+const editorIds = computed(() => platform.resourceEditorIds(props.resourceId))
+const selectedGrantKeys = ref<string[]>([])
+const dirty = computed(() => props.open && JSON.stringify(draft.value) !== snapshot.value)
 const { beforeClose, confirmDiscard } = useUnsavedChanges(dirty)
 const collapsed = ref<string[]>([])
 const target = computed(() => platform.sharingTarget(props.resourceId))
@@ -48,20 +42,24 @@ const extensionUsesDefaults = computed(() => target.value?.kind === 'extension' 
 const isAssistant = computed(() => target.value?.kind === 'assistant')
 const isSkill = computed(() => target.value?.kind === 'skill')
 const managedSharing = computed(() => isAssistant.value || isSkill.value)
+const useOnly = computed(() => target.value?.kind === 'assistant')
 const canDistributeEditors = computed(() => platform.canDistributeEditors(props.resourceId, props.via))
 const canManageSharing = computed(() => props.via === 'admin' ? platform.canDistributeResource(props.resourceId) : canDistributeEditors.value)
 const isOrganization = computed(() => (target.value?.kind === 'assistant' || target.value?.kind === 'skill')
   && target.value.item.scope === 'organization')
 const canShareWithEveryone = computed(() => !!target.value && !managedSharing.value)
-const canAssignToSelf = computed(() => !!target.value && (props.via === 'admin' || !managedSharing.value))
-const sharing = computed(() => isAssistant.value && props.open && canManageSharing.value && JSON.stringify(draft.value) !== snapshot.value
-  ? platform.assistantSharePreview(props.resourceId, draft.value, props.via) : undefined)
-const skillImpact = computed(() => isSkill.value && props.open && view.value === 'current' && canManageSharing.value && dirty.value
+const canAssignToSelf = computed(() => !!target.value && !managedSharing.value)
+const skillImpact = computed(() => isSkill.value && props.open && canManageSharing.value && dirty.value
   ? platform.skillGrantImpact(props.resourceId, draft.value) : [])
-const history = computed(() => platform.organizationChanges.filter(item => item.targetId === props.resourceId && /权限|授权/.test(item.action)))
-const lastChange = computed(() => history.value[0])
-const syncAll = computed(() => !!sharing.value?.skillPlans.length && sharing.value.skillPlans.every(plan => syncSkillIds.value.includes(plan.id)))
+const lastChange = computed(() => platform.organizationChanges.find(item => item.targetId === props.resourceId && /权限|授权/.test(item.action)))
+const canSaveManaged = computed(() => canManageSharing.value && dirty.value && !showPicker.value)
 const activeUsers = computed(() => platform.users.filter(user => user.status !== 'disabled'))
+const dismissedMembers = computed(() => {
+  const item = target.value
+  if (item?.kind === 'assistant') return platform.users.filter(user => item.item.dismissedMemberIds?.includes(user.id))
+  if (item?.kind === 'skill') return platform.users.filter(user => user.removedSkillIds?.includes(item.item.id))
+  return []
+})
 const normalized = computed(() => search.value.trim().toLocaleLowerCase())
 const match = (text: string) => text.toLocaleLowerCase().includes(normalized.value)
 const departments = computed(() => {
@@ -87,124 +85,149 @@ const owner = computed(() => {
     : item?.kind === 'skill' ? platform.skillOwner(item.item) : item?.ownerId
   return platform.users.find(user => user.id === id)
 })
-const useRows = computed(() => {
+function permissionText(permissions: ManagedResourcePermission[], mixed = false) {
+  if (mixed) return '各自授权'
+  const level = managedPermissionLevel(permissions)
+  return level ? managedPermissionLabels[level] : '无授权'
+}
+const permissionKey = managedPermissionLevel
+
+function grantProfile(grant: ResourceGrant | undefined) {
+  if (!grant || !isMemberGrantScope(grant.subject)) {
+    const level = grant?.permission
+    const permissions: ManagedResourcePermission[] = level ? [level] : []
+    return { permissions, mixed: false, base: undefined }
+  }
+  const base = memberGrantPermissions(grant)
+  const group = grant.subject === 'group' ? platform.organizationGroups.find(item => item.id === grant.id) : undefined
+  const members = activeUsers.value.filter(user => user.id !== owner.value?.id
+    && (group ? group.memberIds.includes(user.id) : platform.memberInGrantScope(grant, user.id)))
+  const permissions = members[0] ? memberGrantPermissions(grant, members[0].id) : base
+  return { permissions, mixed: members.some(user => permissionKey(memberGrantPermissions(grant, user.id)) !== permissionKey(permissions)), base }
+}
+
+const managedRows = computed(() => {
   if (!managedSharing.value) return []
-  const saved = platform.resourceAssignments(props.resourceId)
-  const key = (grant: ResourceGrant) => `${grant.subject}:${grant.id}`
-  const original = new Map(saved.map(grant => [key(grant), grant]))
-  const pending = new Set(draft.value.map(key))
-  return [...new Map([...saved, ...draft.value].map(grant => [key(grant), grant])).values()].map(grant => ({
-    ...grant, ...platform.resourceAssignmentSubject(grant),
-    key: key(grant), removed: !pending.has(key(grant)), added: !original.has(key(grant)),
-    changed: original.has(key(grant)) && original.get(key(grant))?.permission !== grant.permission,
-  }))
+  const saved = new Map(platform.resourceAssignments(props.resourceId).map(grant => [grantKey(grant), grant]))
+  const pending = new Map(draft.value.map(grant => [grantKey(grant), grant]))
+  const subjects = [...saved.values(), ...pending.values()]
+  return [...new Map(subjects.map(subject => [grantKey(subject), subject])).values()].map(subject => {
+    const key = grantKey(subject)
+    const original = saved.get(key)
+    const grant = pending.get(key)
+    const before = grantProfile(original)
+    const current = grantProfile(grant)
+    const locked = !canDistributeEditors.value && (before.permissions.includes('edit') || current.permissions.includes('edit') || [original, grant].some(item => {
+      const policy = memberGrantPolicy(item)
+      return policy?.permissions.includes('edit') || policy?.members?.some(user => user.permissions.includes('edit'))
+    }))
+    const originalMembers = memberGrantPolicy(original)?.members ?? []
+    const currentMembers = memberGrantPolicy(grant)?.members ?? []
+    return {
+      ...subject, key, ...platform.resourceAssignmentSubject({ ...subject, permission: 'use' }),
+      current, grant,
+      wasActive: !!original || !!before.permissions.length,
+      active: !!grant || !!current.permissions.length,
+      changed: permissionKey(before.base ?? before.permissions) !== permissionKey(current.base ?? current.permissions)
+        || JSON.stringify(originalMembers) !== JSON.stringify(currentMembers),
+      locked,
+      canDelete: !locked && (!!grant || current.permissions.length > 0),
+    }
+  })
 })
-const editorRows = computed(() => [...new Set([...editorRevision.value, ...editors.value])].map(id => ({
-  id, ...platform.resourceAssignmentSubject({ subject: 'member', id, permission: 'use' }),
-  removed: !editors.value.includes(id), added: !editorRevision.value.includes(id),
-})))
+const changeCount = computed(() => managedRows.value.filter(row => row.changed).length)
+const currentRows = computed(() => managedRows.value.filter(row => row.active))
+const deletableRows = computed(() => currentRows.value.filter(row => row.canDelete))
+const selectedRows = computed(() => deletableRows.value.filter(row => selectedGrantKeys.value.includes(row.key)))
+const selectAllGrants = computed(() => Boolean(deletableRows.value.length) && selectedRows.value.length === deletableRows.value.length)
+const partialGrantSelection = computed(() => selectedRows.value.length > 0 && !selectAllGrants.value)
+const pickerExisting = computed(() => new Map(currentRows.value.map(row => [
+  row.key, permissionText(row.current.permissions, row.current.mixed),
+])))
 const allOpen = computed(() => selected('everyone', '*'))
 const legacyRoles = computed(() => [...new Map(activeUsers.value.flatMap(user => platform.legacyCapabilityRoles(props.resourceId, user.id)).map(role => [role.id, role])).values()])
-const effectiveCount = computed(() => sharing.value?.members.length ?? activeUsers.value.filter(user => owner.value?.id === user.id || target.value?.item.defaultAccess
-  || platform.legacyCapabilityRoles(props.resourceId, user.id).length || draft.value.some(grant => {
-  if (grant.subject === 'everyone') return true
-  if (grant.subject === 'department') return platform.departmentContains(grant.id, user.departmentId)
-  if (grant.subject === 'member') return grant.id === user.id
-  return platform.organizationGroups.some(group => group.id === grant.id && group.enabled && group.memberIds.includes(user.id))
-})).length)
+const effectiveUsers = computed(() => activeUsers.value.filter(user => !dismissedMembers.value.some(member => member.id === user.id)))
+const effectiveCount = computed(() => effectiveUsers.value.filter(user => owner.value?.id === user.id || target.value?.item.defaultAccess
+  || editorIds.value.includes(user.id) || platform.legacyCapabilityRoles(props.resourceId, user.id).length
+  || draft.value.some(grant => platform.assignmentMatches(grant, user.id))).length)
+
+function restoreDismissed(memberId: string) {
+  if (dirty.value) return
+  const restored = target.value?.kind === 'skill' ? platform.restoreDismissedSkill(props.resourceId, memberId, props.via)
+    : platform.restoreDismissedAssistant(props.resourceId, memberId, props.via)
+  if (restored) ElMessage.success('已恢复该成员的授权')
+  else ElMessage.warning('该成员当前没有可恢复的授权，请重新分配')
+}
 
 watch(() => [props.open, props.resourceId], () => {
   if (!props.open) return
   draft.value = platform.resourceAssignments(props.resourceId).map(grant => ({ ...grant }))
   snapshot.value = JSON.stringify(draft.value)
   revision.value = JSON.stringify(platform.resourceAssignments(props.resourceId))
-  editorRevision.value = [...platform.resourceEditorIds(props.resourceId)]
-  editors.value = [...editorRevision.value]
-  syncSkillIds.value = []
-  acknowledgeUnavailable.value = false
-  view.value = 'current'
-  closePicker()
-  showEditorPicker.value = false
+  selectedGrantKeys.value = []
+  showPicker.value = false
+  editingScope.value = undefined
+  tab.value = 'organization'
+  search.value = ''
+  collapsed.value = []
 }, { immediate: true })
-watch(() => sharing.value?.signature, () => { acknowledgeUnavailable.value = false })
-watch(() => props.resourceId, () => { retainedOpen.value = false; reviewOpen.value = false })
-
 function selected(subject: GrantSubject, id: string) {
-  if (replacement.value) return selectedReplacement.value?.subject === subject && selectedReplacement.value.id === id
   return draft.value.some(grant => grant.subject === subject && grant.id === id)
-    || skillSelection.value.some(grant => grant.subject === subject && grant.id === id)
 }
 
 function select(subject: GrantSubject, id: string, checked: boolean) {
-  if (replacement.value) {
-    if (checked && !unavailableTarget(subject, id)) selectedReplacement.value = { subject, id, permission: 'use' }
-    else if (!checked && selected(subject, id)) selectedReplacement.value = undefined
-    return
-  }
-  if (isSkill.value && showPicker.value) {
-    if (checked && !selected(subject, id) && !unavailableTarget(subject, id)) skillSelection.value.push({ subject, id, permission: 'use' })
-    if (!checked) skillSelection.value = skillSelection.value.filter(grant => grant.subject !== subject || grant.id !== id)
-    return
-  }
   if (checked && !selected(subject, id)) draft.value.push({ subject, id, permission: 'use' })
   if (!checked) draft.value = draft.value.filter(grant => grant.subject !== subject || grant.id !== id)
 }
 
-function closePicker() {
-  showPicker.value = false
-  replacement.value = undefined
-  selectedReplacement.value = undefined
-  skillSelection.value = []
-  skillPermission.value = 'use'
-  tab.value = 'organization'
-  search.value = ''
-  collapsed.value = []
+function updatePermissions(subject: Recipient, permissions: ManagedResourcePermission[], members?: MemberGrantPolicy['members']) {
+  if (!canManageSharing.value) return
+  const key = grantKey(subject)
+  const level = managedPermissionLevel(permissions)
+  const next = level === 'edit' ? undefined : level
+  const index = draft.value.findIndex(grant => grantKey(grant) === key)
+  const overrides = members?.flatMap(member => {
+    const memberLevel = managedPermissionLevel(member.permissions)
+    return memberLevel === level ? [] : [{ id: member.id, permissions: memberLevel ? [memberLevel] : [] }]
+  }).sort((a, b) => a.id.localeCompare(b.id))
+  const policy: MemberGrantPolicy | undefined = isMemberGrantScope(subject.subject) && (level === 'edit' || overrides?.length)
+    ? { permissions: level ? [level] : [], ...(overrides?.length ? { members: overrides } : {}) } : undefined
+  if (next || policy) {
+    const saved = platform.resourceAssignments(props.resourceId)
+    const original = draft.value[index] ?? saved.find(grant => grantKey(grant) === key)
+    const row: ResourceGrant = { ...original, subject: subject.subject, id: subject.id, permission: next ?? 'use' }
+    if (subject.subject === 'group') row.groupPolicy = policy
+    if (subject.subject === 'department') row.departmentPolicy = policy
+    if (index < 0) {
+      draft.value.push(row)
+      const order = new Map(saved.map((grant, position) => [grantKey(grant), position]))
+      draft.value.sort((a, b) => (order.get(grantKey(a)) ?? order.size) - (order.get(grantKey(b)) ?? order.size))
+    } else draft.value[index] = row
+  } else if (index >= 0) draft.value.splice(index, 1)
 }
 
-function openPicker(grant?: ResourceGrant) {
+function addGrants(choices: Choice[]) {
+  for (const choice of choices) {
+    if ((editingScope.value && grantKey(choice) === grantKey(editingScope.value)) || !pickerExisting.value.has(grantKey(choice))) {
+      updatePermissions(choice, choice.permissions, choice.members)
+    }
+  }
   closePicker()
-  replacement.value = grant
-  if (isSkill.value && grant) {
-    selectedReplacement.value = grant
-    skillPermission.value = grant.permission
+}
+
+function openMemberScope(grant: ResourceGrant | undefined, startIndividual = false) {
+  if (!grant || !isMemberGrantScope(grant.subject)) return
+  editingScope.value = {
+    subject: grant.subject, id: grant.id,
+    policy: { permissions: memberGrantPermissions(grant), members: memberGrantPolicy(grant)?.members },
+    startIndividual,
   }
   showPicker.value = true
-  showEditorPicker.value = false
 }
 
-function confirmReplacement() {
-  const previous = replacement.value
-  const next = selectedReplacement.value
-  if (!previous || !next) return
-  const sameSubject = previous.subject === next.subject && previous.id === next.id
-  const updated = { ...(sameSubject ? previous : next), permission: isSkill.value ? skillPermission.value : next.permission }
-  draft.value = draft.value.map(grant => grant.subject === previous.subject && grant.id === previous.id ? updated : grant)
-  closePicker()
-}
-
-function finishSelection() {
-  if (isSkill.value) draft.value.push(...skillSelection.value.map(grant => ({ ...grant, permission: skillPermission.value })))
-  closePicker()
-}
-
-function restoreUseGrant(subject: GrantSubject, id: string) {
-  const saved = platform.resourceAssignments(props.resourceId)
-  const original = saved.find(grant => grant.subject === subject && grant.id === id)
-  if (original && !draft.value.some(grant => grant.subject === subject && grant.id === id)) {
-    const key = (grant: ResourceGrant) => `${grant.subject}:${grant.id}`
-    const grants = new Map([...draft.value, { ...original }].map(grant => [key(grant), grant]))
-    const order = new Set([...saved.map(key), ...grants.keys()])
-    draft.value = [...order].flatMap(item => grants.get(item) ?? [])
-  }
-  closePicker()
-}
-
-function unavailableTarget(subject: GrantSubject, id: string) {
-  if (!managedSharing.value) return false
-  if (isSkill.value && replacement.value?.subject === subject && replacement.value.id === id) return false
-  const grants = replacement.value || isSkill.value ? draft.value : platform.resourceAssignments(props.resourceId)
-  return grants.some(grant => grant.subject === subject && grant.id === id)
-    || (props.via === 'portal' && subject === 'member' && id === platform.currentUser.id)
+function closePicker() {
+  showPicker.value = false
+  editingScope.value = undefined
 }
 
 function toggleDepartment(id: string) {
@@ -215,33 +238,37 @@ async function cancel() {
   if (await confirmDiscard()) emit('update:open', false)
 }
 
-function refreshRetainedSkills() {
-  retainedSkills.value = retainedSkills.value.flatMap(skill => {
-    const grants = platform.resourceAssignments(skill.id).filter(grant => skill.grants.some(previous => previous.subject === grant.subject && previous.id === grant.id))
-    return grants.length ? [{ ...skill, grants }] : []
-  })
+function selectAll(checked: boolean) {
+  selectedGrantKeys.value = checked ? deletableRows.value.map(row => row.key) : []
+}
+
+async function deleteGrants(rows: { key: string; name: string }[]) {
+  if (!rows.length || !canManageSharing.value) return
+  const resourceId = props.resourceId
+  try {
+    await ElMessageBox.confirm(
+      rows.length === 1 ? `删除「${rows[0]!.name}」的授权？保存权限后生效。` : `删除选中的 ${rows.length} 项授权？保存权限后生效。`,
+      '删除授权', { type: 'warning', confirmButtonText: '删除', cancelButtonText: '取消' },
+    )
+  } catch { return }
+  if (!props.open || props.resourceId !== resourceId || !canManageSharing.value) return
+  const requested = new Set(rows.map(row => row.key))
+  const keys = new Set(deletableRows.value.filter(row => requested.has(row.key)).map(row => row.key))
+  draft.value = draft.value.filter(grant => !keys.has(grantKey(grant)))
+  selectedGrantKeys.value = selectedGrantKeys.value.filter(key => !keys.has(key))
 }
 
 function save() {
   if (isExtension.value && !canManageSharing.value) return
-  if (managedSharing.value && (!canManageSharing.value || !dirty.value || showPicker.value || showEditorPicker.value)) return
+  if (managedSharing.value && !canSaveManaged.value) return
   const grants = draft.value.map(grant => ({ ...grant, quota: grant.quota ?? undefined, period: grant.quota ? grant.period ?? 'month' : undefined }))
-  const options = {
-    syncSkillIds: syncSkillIds.value, allowUnavailable: acknowledgeUnavailable.value,
-    expectedGrants: revision.value, expectedPreview: sharing.value?.signature,
-    editors: editorsChanged.value ? { memberIds: editors.value, expectedMemberIds: editorRevision.value } : undefined,
-  }
-  const result = isAssistant.value ? platform.saveAssistantSharing(props.resourceId, grants, props.via, options) : undefined
-  if (result ? !result.ok : !platform.saveResourceAssignments(props.resourceId, grants, props.via, options)) {
+  if (!platform.saveResourceAssignments(props.resourceId, grants, props.via, { expectedGrants: revision.value })) {
     ElMessage.error(target.value?.kind === 'connector' && target.value.item.status !== '正常'
-      ? '通过连接测试后可以新增授权。' : result?.error ?? (revision.value !== JSON.stringify(platform.resourceAssignments(props.resourceId))
+      ? '通过连接测试后可以新增授权。' : (revision.value !== JSON.stringify(platform.resourceAssignments(props.resourceId))
         ? '授权已更新，请重新打开后检查。' : '请检查授权对象和 Token 限额后重试。'))
     return
   }
   snapshot.value = JSON.stringify(draft.value)
-  editorRevision.value = [...editors.value]
-  retainedSkills.value = result?.retainedSkills ?? []
-  retainedOpen.value = retainedSkills.value.length > 0
   ElMessage.success('权限已保存并生效')
   emit('saved')
   emit('update:open', false)
@@ -249,104 +276,104 @@ function save() {
 </script>
 
 <template>
-  <el-dialog :model-value="open" :title="`${readOnlyModel ? '查看权限' : managedSharing ? '权限分配' : '分配权限'} · ${target?.item.name ?? ''}`"
-    :width="managedSharing ? 'min(720px, calc(100vw - 24px))' : 'min(640px, calc(100vw - 24px))'"
-    class="organization-dialog" :class="{ 'managed-authorization-dialog': managedSharing }" align-center append-to-body destroy-on-close
-    :before-close="beforeClose" :close-on-click-modal="false" @update:model-value="emit('update:open', $event)">
+  <component :is="managedSharing ? ElDrawer : ElDialog" :model-value="open"
+    :title="`${readOnlyModel ? '查看权限' : '授权'} · ${target?.item.name ?? ''}`"
+    v-bind="managedSharing
+      ? { size: 'min(660px, 100vw)', direction: 'rtl', class: 'managed-authorization-drawer' }
+      : { width: 'min(640px, calc(100vw - 24px))', alignCenter: true, class: 'organization-dialog' }"
+    append-to-body destroy-on-close :before-close="beforeClose" :close-on-click-modal="false" :close-on-press-escape="!showPicker"
+    @update:model-value="emit('update:open', $event)">
     <el-empty v-if="(managedSharing || isExtension) && !canManageSharing" description="当前账号已无权管理此资源授权" :image-size="66" />
-    <FilterTabs v-else-if="managedSharing" v-model="view" :label="isSkill ? '技能授权视图' : '助理授权视图'" :options="authorizationViews" />
-    <template v-if="readOnlyModel">
+    <template v-else-if="readOnlyModel">
       <AdminResourceGrantSummary v-if="showGrantSummary" :resource-id="resourceId" />
       <p class="resource-authorize-hint">{{ personalModel ? '个人接入模型仅接入人可用。' : '使用范围按接入的业务模块管理。' }}</p>
     </template>
-    <div v-else-if="managedSharing && canManageSharing && view === 'history'" class="resource-permission-history" aria-label="授权记录">
-      <ul v-if="history.length" class="sharing-dependency-list">
-        <li v-for="item in history" :key="item.id">
-          <strong>{{ item.action }}</strong>
-          <span>{{ item.actor }} · <time :datetime="item.at">{{ new Date(item.at).toLocaleString() }}</time></span>
-          <span>变更前：{{ item.before || '无' }}</span>
-          <span>变更后：{{ item.after || '无' }}</span>
-        </li>
-      </ul>
-      <el-empty v-else description="暂无授权变更记录" :image-size="64" />
-    </div>
-    <div v-else-if="!managedSharing || canManageSharing" class="resource-authorize" :class="{ 'resource-permission-current': managedSharing }">
+    <div v-else class="resource-authorize" :class="{ 'resource-permission-current': managedSharing }">
       <template v-if="managedSharing">
         <div class="resource-permission-toolbar">
-          <span class="muted">{{ draft.length }} 项{{ isSkill ? '使用或复制授权' : '使用授权' }} · 覆盖 {{ effectiveCount }} 位启用成员</span>
-          <div class="organization-dialog-actions">
-            <el-button v-if="canDistributeEditors" @click="closePicker(); showEditorPicker = !showEditorPicker">调整编辑成员</el-button>
-            <el-button type="primary" @click="openPicker()">新增授权</el-button>
+          <div>
+            <h2>当前授权</h2>
+            <span class="muted">{{ currentRows.length }} 项授权 · {{ effectiveCount }} 人可使用</span>
+          </div>
+          <div class="permission-toolbar-actions">
+            <el-button :disabled="!selectedRows.length" @click="deleteGrants(selectedRows)">批量删除</el-button>
+            <el-button type="primary" @click="showPicker = true">新增授权</el-button>
           </div>
         </div>
-        <div v-if="!showPicker && !showEditorPicker" class="resource-permission-table" tabindex="0" aria-label="当前授权列表">
+        <p v-if="legacyRoles.length" class="resource-authorize-hint permission-legacy-note">同时保留历史角色授权 {{ legacyRoles.map(role => role.name).join('、') }}。</p>
+        <div class="resource-permission-table" tabindex="0" aria-label="当前授权列表">
           <table>
-            <thead><tr><th scope="col">授权对象</th><th scope="col">权限</th><th scope="col">操作</th></tr></thead>
+            <thead><tr>
+              <th scope="col" class="permission-checkbox">
+                <input type="checkbox" aria-label="全选可删除的授权" :checked="selectAllGrants"
+                  :indeterminate.prop="partialGrantSelection" :disabled="!deletableRows.length"
+                  @change="selectAll(($event.target as HTMLInputElement).checked)" />
+              </th>
+              <th scope="col">授权对象</th><th scope="col">权限等级</th><th scope="col">操作</th>
+            </tr></thead>
             <tbody>
-              <tr v-for="row in useRows" :key="row.key" :class="{ withdrawn: row.removed }">
-                <td>
-                  <strong>{{ row.subject === 'everyone' ? '历史全员授权' : row.name }}</strong><small>{{ row.detail }}</small>
-                  <small v-if="row.sourceAssistantIds?.length">共享助理同步 · 授权独立保留</small>
+              <tr v-for="row in currentRows" :key="row.key" :class="{ 'is-selected': selectedGrantKeys.includes(row.key) }">
+                <td class="permission-checkbox">
+                  <input v-model="selectedGrantKeys" type="checkbox" :value="row.key" :disabled="!row.canDelete"
+                    :aria-label="`选择 ${row.name}的授权`" />
                 </td>
                 <td>
-                  {{ isSkill ? row.permission === 'copy' ? '使用并复制' : '仅使用' : '使用权' }}
-                  <small v-if="row.removed || row.added || row.changed">{{ row.removed ? '待撤回' : row.added ? '待新增' : '待调整' }}</small>
+                  <div class="permission-object-title">
+                    <strong>{{ row.subject === 'everyone' ? '历史全员授权' : row.name }}</strong>
+                    <span v-if="row.changed" class="permission-row-status">
+                      {{ row.wasActive ? '待调整' : '待新增' }}
+                    </span>
+                    <span v-if="row.subject === 'member' && dismissedMembers.some(member => member.id === row.id)" class="permission-row-status">已移除</span>
+                  </div>
+                  <small class="permission-object-detail">{{ row.detail }}</small>
                 </td>
                 <td>
-                  <el-button v-if="row.removed" link type="primary" @click="restoreUseGrant(row.subject, row.id)">恢复</el-button>
-                  <template v-else>
-                    <el-button v-if="row.subject !== 'everyone'" link type="primary" :aria-label="`调整 ${row.name}的${isSkill ? '技能授权' : '使用权'}`" @click="openPicker(row)">调整</el-button>
-                    <el-button link type="danger" :aria-label="`撤回 ${row.name}的${isSkill ? '技能授权' : '使用权'}`" @click="closePicker(); select(row.subject, row.id, false)">{{ row.added ? '移除' : '撤回' }}</el-button>
-                  </template>
+                  <ResourceGrantPermissionSelect v-if="!row.locked && row.subject !== 'everyone' && (!useOnly || isMemberGrantScope(row.subject) || row.current.permissions.some(permission => permission !== 'use'))"
+                    :model-value="row.current.mixed ? [] : row.current.permissions"
+                    :label="`${row.name}的当前权限`" :use-only="useOnly" :mixed="row.current.mixed"
+                    :allow-individual="isMemberGrantScope(row.subject)" @individual="openMemberScope(row.grant, true)"
+                    @update:model-value="updatePermissions(row, $event)" />
+                  <span v-else>{{ permissionText(row.current.permissions, row.current.mixed) }}</span>
+                </td>
+                <td>
+                  <div class="permission-row-actions">
+                    <el-button v-if="row.grant && isMemberGrantScope(row.grant.subject) && !row.locked" link type="primary"
+                      :aria-label="`调整 ${row.name}的成员权限`" @click="openMemberScope(row.grant)">调整成员</el-button>
+                    <el-button v-if="row.canDelete" link type="danger"
+                      :aria-label="`删除 ${row.name}的授权`" @click="deleteGrants([row])">删除</el-button>
+                    <small v-else>由归属人办理</small>
+                    <el-button v-if="row.subject === 'member' && dismissedMembers.some(member => member.id === row.id)" link type="primary"
+                      :disabled="dirty" @click="restoreDismissed(row.id)">恢复授权</el-button>
+                  </div>
                 </td>
               </tr>
-              <tr v-for="row in editorRows" :key="`editor:${row.id}`" :class="{ withdrawn: row.removed }">
-                <td><strong>{{ row.name }}</strong><small>{{ row.detail }}</small></td>
-                <td>编辑权<small v-if="row.removed || row.added">{{ row.removed ? '待撤回' : '待新增' }}</small></td>
-                <td v-if="canDistributeEditors">
-                  <el-button v-if="row.removed" link type="primary" @click="editors.push(row.id)">恢复</el-button>
-                  <template v-else>
-                    <el-button link type="primary" @click="closePicker(); showEditorPicker = true">调整</el-button>
-                    <el-button link type="danger" :aria-label="`撤回 ${row.name}的编辑权`" @click="editors = editors.filter(id => id !== row.id)">{{ row.added ? '移除' : '撤回' }}</el-button>
-                  </template>
-                </td>
-                <td v-else><small>由归属人办理</small></td>
+              <tr v-for="member in dismissedMembers.filter(user => !currentRows.some(row => row.subject === 'member' && row.id === user.id))" :key="`dismissed:${member.id}`">
+                <td />
+                <td><strong>{{ member.name }}</strong><small class="permission-object-detail">{{ member.department }}</small></td>
+                <td>已移除</td>
+                <td><el-button link type="primary" :disabled="dirty" @click="restoreDismissed(member.id)">恢复授权</el-button></td>
               </tr>
-              <tr v-if="!useRows.length && !editorRows.length"><td colspan="3">暂无授权记录</td></tr>
+              <tr v-if="!currentRows.length && !dismissedMembers.length"><td colspan="4" class="resource-permission-empty">暂无授权</td></tr>
             </tbody>
           </table>
         </div>
       </template>
-      <AdminResourceGrantSummary v-if="showGrantSummary && (!managedSharing || (!showPicker && !showEditorPicker))" :resource-id="resourceId" />
-      <p v-if="isOrganization && !showGrantSummary" class="muted">资源归属：企业组织</p>
-      <p v-else-if="!showGrantSummary && owner" class="muted">归属人 {{ owner.name }} · {{ owner.department }}</p>
-      <section v-if="managedSharing ? canDistributeEditors && showEditorPicker : canDistributeEditors || editors.length" class="resource-editor-members">
-        <h3>编辑权</h3>
-        <el-select v-if="canDistributeEditors" v-model="editors" multiple filterable aria-label="编辑成员" placeholder="选择编辑成员">
-          <el-option v-for="user in platform.users.filter(user => user.status !== 'disabled' || editors.includes(user.id))"
-            :key="user.id" :value="user.id" :label="user.name + ' · ' + user.department" />
-        </el-select>
-        <p v-else class="muted">{{ editors.map(id => platform.users.find(user => user.id === id)?.name ?? id).join('、') }}</p>
-        <p v-if="canDistributeEditors" class="resource-authorize-hint">{{ isAssistant ? '编辑权允许维护助理原件。发起对话按使用权校验。' : '编辑权允许维护技能原件。使用和复制分别按对应权限校验。' }}</p>
-        <el-button v-if="managedSharing" @click="showEditorPicker = false">完成选择</el-button>
-      </section>
+      <AdminResourceGrantSummary v-if="showGrantSummary && !managedSharing" :resource-id="resourceId" />
+      <p v-if="!managedSharing && isOrganization && !showGrantSummary" class="muted">资源归属：企业组织</p>
+      <p v-else-if="!managedSharing && !showGrantSummary && owner" class="muted">归属人 {{ owner.name }} · {{ owner.department }}</p>
       <p v-if="lastChange && !managedSharing" class="resource-authorize-hint">最近修改：{{ lastChange.actor }} · {{ new Date(lastChange.at).toLocaleString() }}</p>
       <p v-if="extensionUsesDefaults" class="resource-authorize-hint">保存后按下方授权对象开放，原有默认或临时开通规则结束。</p>
-      <p v-if="isSkill && !showPicker && !showEditorPicker" class="resource-authorize-hint">使用权可绑定技能。复制权允许创建独立副本，撤回授权后已有副本继续保留。</p>
-      <p v-if="legacyRoles.length" class="resource-authorize-hint">保留历史角色授权：{{ legacyRoles.map(role => role.name).join('、') }}。需在后台调整对应来源；移除下方授权不会覆盖这些权限。</p>
-      <div v-if="!managedSharing || showPicker" class="resource-permission-picker">
-        <h3 v-if="managedSharing">{{ replacement ? `调整 ${platform.resourceAssignmentSubject(replacement).name} 的授权` : '选择授权对象' }}</h3>
-        <FilterTabs v-if="isSkill" v-model="skillPermission" label="技能权限" :options="skillPermissions" />
-        <p v-if="isSkill" class="resource-authorize-hint">复制权包含使用权，可在工作门户创建独立技能副本。</p>
-        <div v-if="canShareWithEveryone || (canAssignToSelf && !replacement)" class="resource-authorize-shortcuts">
+      <p v-if="!managedSharing && legacyRoles.length" class="resource-authorize-hint">保留历史角色授权：{{ legacyRoles.map(role => role.name).join('、') }}。需在后台调整对应来源。</p>
+      <div v-if="!managedSharing" class="resource-permission-picker">
+        <div v-if="canShareWithEveryone || canAssignToSelf" class="resource-authorize-shortcuts">
           <el-switch v-if="canShareWithEveryone" :model-value="allOpen" aria-label="向全员开放" active-text="向全员开放"
             @change="select('everyone', '*', Boolean($event))" />
           <el-button v-if="canAssignToSelf" :disabled="selected('member', platform.currentUser.id)"
             @click="select('member', platform.currentUser.id, true)">分配给我自己</el-button>
         </div>
         <el-tabs v-model="tab" @tab-change="search = ''">
-          <el-tab-pane :label="managedSharing ? '组织树' : '按组织架构'" name="organization" />
-          <el-tab-pane :label="managedSharing ? '用户分组' : '按用户分组'" name="groups" />
+          <el-tab-pane label="按组织架构" name="organization" />
+          <el-tab-pane label="按用户分组" name="groups" />
         </el-tabs>
         <el-input v-model="search" clearable :placeholder="tab === 'organization' ? '搜索部门或成员' : '搜索用户分组'" />
         <div class="resource-authorize-options">
@@ -357,35 +384,24 @@ function save() {
                 :aria-expanded="!collapsed.includes(department.id)" @click="toggleDepartment(department.id)">
                 <component :is="collapsed.includes(department.id) ? ChevronRight : ChevronDown" :size="14" />
               </button>
-              <el-checkbox :disabled="unavailableTarget('department', department.id)" :model-value="selected('department', department.id)" @change="select('department', department.id, Boolean($event))">
+              <el-checkbox :model-value="selected('department', department.id)" @change="select('department', department.id, Boolean($event))">
                 <strong>{{ department.name }}</strong> <span class="muted">整个部门</span>
               </el-checkbox>
               <div v-if="normalized || !collapsed.includes(department.id)" class="resource-authorize-users">
                 <el-checkbox v-for="user in activeUsers.filter(user => user.departmentId === department.id && (match(department.name) || match(user.name + ' ' + user.loginName)))"
-                  :key="user.id" :disabled="unavailableTarget('member', user.id)" :model-value="selected('member', user.id)" @change="select('member', user.id, Boolean($event))">{{ user.name }}</el-checkbox>
+                  :key="user.id" :model-value="selected('member', user.id)" @change="select('member', user.id, Boolean($event))">{{ user.name }}</el-checkbox>
               </div>
             </div>
-            <el-checkbox v-for="user in activeUsers.filter(user => !user.departmentId && match(user.name))" :key="user.id" :disabled="unavailableTarget('member', user.id)"
+            <el-checkbox v-for="user in activeUsers.filter(user => !user.departmentId && match(user.name))" :key="user.id"
               :model-value="selected('member', user.id)" @change="select('member', user.id, Boolean($event))">{{ user.name }}</el-checkbox>
             <p v-if="!departments.length && normalized" class="muted">没有匹配的部门或成员</p>
           </template>
           <template v-else>
             <div v-for="group in groups" :key="group.id" class="resource-authorize-group">
-              <el-checkbox :disabled="unavailableTarget('group', group.id) || (managedSharing && !group.enabled && !selected('group', group.id))" :model-value="selected('group', group.id)" @change="select('group', group.id, Boolean($event))">{{ group.name }}</el-checkbox>
+              <el-checkbox :model-value="selected('group', group.id)" @change="select('group', group.id, Boolean($event))">{{ group.name }}</el-checkbox>
               <span class="muted">{{ group.memberIds.length }} 人 · {{ group.enabled ? '已启用' : '已停用' }}</span>
             </div>
             <p v-if="!groups.length" class="muted">暂无匹配的用户分组</p>
-          </template>
-        </div>
-        <div v-if="managedSharing" class="organization-dialog-actions permission-picker-actions">
-          <template v-if="replacement">
-            <el-button @click="closePicker">取消调整</el-button>
-            <el-button type="primary" :disabled="!selectedReplacement" @click="confirmReplacement">确认调整</el-button>
-          </template>
-          <template v-else>
-            <span v-if="isSkill && skillSelection.length" class="muted">已选 {{ skillSelection.length }} 个对象</span>
-            <el-button v-if="isSkill" @click="closePicker">取消选择</el-button>
-            <el-button :disabled="isSkill && !skillSelection.length" @click="finishSelection">完成选择</el-button>
           </template>
         </div>
       </div>
@@ -396,7 +412,6 @@ function save() {
             <div class="resource-authorize-subject">
               <strong>{{ platform.resourceAssignmentSubject(grant).name }}</strong>
               <small class="muted">{{ platform.resourceAssignmentSubject(grant).detail }}</small>
-              <small v-if="grant.sourceAssistantIds?.length" class="muted">共享助理同步 · 授权独立保留</small>
             </div>
             <span class="muted">使用权</span>
             <div v-if="target?.kind === 'model' && target.item.scope === 'organization' && isConversationModel(target.item)" class="resource-authorize-quota">
@@ -410,75 +425,84 @@ function save() {
         </ul>
         <p v-else class="muted">暂无分配对象</p>
       </template>
-      <section v-if="skillImpact.length && !showPicker && !showEditorPicker" class="assistant-sharing-preview" aria-label="技能权限变更影响">
-        <h3>保存后成员权限变化</h3>
-        <ul class="sharing-dependency-list skill-impact-list">
+      <details v-if="skillImpact.length" class="permission-impact" aria-label="技能权限变更影响">
+        <summary>成员权限影响 <span>{{ skillImpact.length }} 人</span></summary>
+        <ul class="permission-check-list" tabindex="0" aria-label="受影响的成员">
           <li v-for="member in skillImpact" :key="member.id">
             <strong>{{ member.name }}</strong><span>{{ member.before }} → {{ member.after }}</span>
           </li>
         </ul>
-      </section>
-      <section v-if="sharing && !showPicker && !showEditorPicker" class="assistant-sharing-preview" aria-label="共享依赖检查">
-        <h3>共享依赖检查 <small class="muted">按已保存的助理配置检查</small></h3>
-        <template v-if="sharing.skillPlans.length">
-          <el-checkbox :model-value="syncAll" @change="syncSkillIds = $event ? sharing.skillPlans.map(plan => plan.id) : []">同步授予以下技能的独立使用权</el-checkbox>
-          <ul class="sharing-dependency-list"><li v-for="plan in sharing.skillPlans" :key="plan.id">
-            <strong>{{ plan.name }}</strong><span>{{ plan.additions.map(platform.resourceAssignmentSubject).map(subject => subject.name).join('、') }}</span>
-          </li></ul>
-          <p class="resource-authorize-hint">只同步使用权，保留已有复制权和其他授权。技能独立进入接收者的资源库；撤回助理时不会自动撤回技能。</p>
-        </template>
-        <ul v-if="sharing.members.length" class="sharing-dependency-list"><li v-for="member in sharing.members" :key="member.id">
-          <strong>{{ member.name }}</strong><span :class="{ 'sharing-warning': member.modelUnavailable }">{{ member.model }}</span>
-          <span v-for="binding in member.missing" :key="binding.id" class="sharing-warning">{{ binding.name ?? binding.type ?? '资源' }}：{{ binding.reason }}{{ binding.type === '技能' ? ' 请由技能归属人或管理员补权。' : '' }}</span>
-        </li></ul>
-        <p v-else class="resource-authorize-hint">当前范围没有启用成员。部门和分组授权会随成员关系生效。</p>
-        <el-checkbox v-if="sharing.needsAcknowledgement" v-model="acknowledgeUnavailable" class="sharing-acknowledgement">已了解缺失条件；模型需补齐或改选，可选能力本轮跳过</el-checkbox>
-        <p v-if="sharing.removedMembers.length" class="resource-authorize-hint">将失去助理使用权：{{ sharing.removedMembers.join('、') }}。历史会话保留只读；其他有效来源继续生效。</p>
-        <p v-if="sharing.retainedSkills.length" class="resource-authorize-hint sharing-warning">收回助理后，{{ sharing.retainedSkills.map(item => item.name).join('、') }} 的独立授权仍保留，保存后可继续检查。</p>
-      </section>
+      </details>
     </div>
     <template #footer>
-      <el-button v-if="readOnlyModel || ((managedSharing || isExtension) && !canManageSharing) || (managedSharing && view === 'history')" @click="cancel">关闭</el-button>
+      <el-button v-if="readOnlyModel || ((managedSharing || isExtension) && !canManageSharing)" @click="cancel">关闭</el-button>
       <div v-else class="resource-authorize-footer">
-        <span class="muted">保存后立即生效</span>
+        <span class="muted">{{ managedSharing ? (changeCount ? `${changeCount} 项变更待保存` : dirty ? '有待保存变更' : '当前授权已生效') : '保存后立即生效' }}</span>
         <div class="organization-dialog-actions">
           <el-button @click="cancel">取消</el-button>
-          <el-button type="primary" :disabled="(managedSharing && (!dirty || showPicker || showEditorPicker)) || (!!sharing && ((sharing.skillPlans.length > 0 && !syncAll) || (sharing.needsAcknowledgement && !acknowledgeUnavailable)))" @click="save">保存权限</el-button>
+          <el-button type="primary" :disabled="managedSharing && !canSaveManaged" @click="save">保存权限</el-button>
         </div>
       </div>
     </template>
-  </el-dialog>
-  <el-dialog v-model="retainedOpen" :title="retainedSkills.length ? '助理权限已保存 · 技能授权仍保留' : '授权检查完成'" width="min(560px, calc(100vw - 24px))" append-to-body align-center>
-    <p v-if="retainedSkills.length">同步产生的技能使用权独立保存。需要一并收回时，请检查对应技能的授权来源。</p>
-    <p v-else>所列技能授权已处理；成员是否仍可使用，以其他有效授权来源为准。</p>
-    <ul class="sharing-dependency-list"><li v-for="skill in retainedSkills" :key="skill.id"><strong>{{ skill.name }}</strong>
-      <span>{{ skill.grants.map(platform.resourceAssignmentSubject).map(subject => subject.name).join('、') }}</span>
-      <el-button v-if="skill.canManage" size="small" @click="reviewSkillId = skill.id; reviewOpen = true">检查技能权限</el-button>
-      <span v-else class="muted">请联系技能归属人或管理员检查</span>
-    </li></ul>
-    <template #footer><el-button type="primary" @click="retainedOpen = false">知道了</el-button></template>
-  </el-dialog>
-  <ResourcePermissionDialog v-if="reviewSkillId" v-model:open="reviewOpen" :resource-id="reviewSkillId" :via="via" @saved="refreshRetainedSkills" />
+  </component>
+  <ResourceGrantPicker v-if="open && showPicker && canManageSharing" :existing="pickerExisting"
+    :use-only="useOnly" :exclude-id="owner?.id" :editing-scope="editingScope"
+    @close="closePicker" @add="addGrants" />
 </template>
 
 <style scoped>
-:global(.managed-authorization-dialog .el-dialog__body) { display: flex; flex-direction: column; gap: 10px; overflow: hidden; }
-.resource-permission-current, .resource-permission-history { min-height: 0; overflow: auto; overscroll-behavior: contain; padding-inline: 2px; }
+:global(.managed-authorization-drawer .el-drawer__header) { margin-bottom: 0; }
+:global(.managed-authorization-drawer .el-drawer__body) { min-height: 0; overflow: hidden; }
+.resource-permission-current { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.resource-permission-toolbar h2 { margin: 0 0 3px; font-size: 16px; }
+.resource-permission-toolbar .muted { font-size: 12px; }
 .resource-permission-toolbar {
-  position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center;
-  justify-content: space-between; gap: 8px; padding-block: 4px 10px; background: var(--surface);
+  flex: none; display: flex; flex-wrap: wrap; align-items: center;
+  justify-content: space-between; gap: 8px; padding-block: 4px 14px; background: var(--surface);
 }
-.resource-permission-table { max-height: min(270px, 38dvh); overflow: auto; overscroll-behavior: contain; border: 1px solid var(--line); border-radius: 8px; margin-bottom: 10px; }
-.resource-permission-table table { width: 100%; border-spacing: 0; font-size: 13px; }
-.resource-permission-table th { position: sticky; top: 0; background: var(--surface-muted); color: var(--muted); font-size: 12px; }
-.resource-permission-table :is(th, td) { padding: 8px; text-align: start; }
-.resource-permission-table td { border-top: 1px solid var(--line); }
-.resource-permission-table :is(th, td):last-child { text-align: end; }
-.resource-permission-table td .el-button + .el-button { margin-left: 8px; }
-.resource-permission-table td small { display: block; color: var(--muted); }
-.resource-permission-table tr.withdrawn { background: var(--el-color-warning-light-9); }
-.permission-picker-actions { align-items: center; margin-top: 8px; }
-.skill-impact-list { max-height: 176px; overflow: auto; }
+.permission-legacy-note { flex: none; }
+.resource-permission-table { min-height: 0; overflow: auto; overscroll-behavior: contain; border: 1px solid var(--line); border-radius: 10px; }
+.resource-permission-table table { width: 100%; table-layout: fixed; border-spacing: 0; font-size: 13px; }
+.resource-permission-table th:nth-child(3) { width: 174px; }
+.resource-permission-table th:last-child { width: 112px; }
+.resource-permission-table th { position: sticky; top: 0; z-index: 1; background: var(--surface-muted); color: var(--muted); font-size: 12px; }
+.resource-permission-table :is(th, td) { padding: 10px 12px; text-align: start; overflow-wrap: anywhere; vertical-align: middle; }
+.resource-permission-table td { border-top: 1px solid var(--line); padding-block: 12px; }
+.resource-permission-table th:last-child { text-align: end; }
+.permission-object-title { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 7px; }
+.permission-object-title strong { min-width: 0; font-weight: 600; }
+.permission-object-detail { display: block; margin-top: 3px; color: var(--muted); font-size: 12px; line-height: 1.4; }
+.permission-row-status { padding: 0 5px; border-radius: 4px; background: var(--el-color-primary-light-9); color: var(--el-color-primary-dark-2); font-size: 11px; white-space: nowrap; }
+.resource-permission-table :deep(.grant-permission-select) { max-width: 100%; }
+.permission-row-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 2px 9px; color: var(--muted); text-align: end; }
+.permission-row-actions .el-button + .el-button { margin-inline-start: 0; }
+.resource-permission-table tr.is-selected { background: var(--el-color-primary-light-9); }
+.permission-toolbar-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.permission-toolbar-actions .el-button + .el-button { margin-inline-start: 0; }
+.resource-permission-table .permission-checkbox { width: 36px; padding-inline: 0; text-align: center; }
+.permission-checkbox input { width: 14px; height: 14px; margin: 0; vertical-align: middle; accent-color: var(--accent); cursor: pointer; }
+.permission-checkbox input:disabled { cursor: default; }
+.resource-permission-table td.resource-permission-empty { padding: 20px 8px; text-align: center; color: var(--muted); }
+.permission-impact {
+  flex: none; margin-top: 12px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 8px; font-size: 13px;
+}
+.permission-impact summary { cursor: pointer; }
+.permission-impact summary span { margin-inline-start: 5px; color: var(--muted); }
+.permission-impact ul { max-height: min(23dvh, 144px); overflow: auto; }
+.permission-check-list { display: grid; list-style: none; margin: 5px 0; padding: 0; }
+.permission-check-list li {
+  display: grid; grid-template-columns: minmax(70px, 0.65fr) minmax(0, 1fr); gap: 3px 8px;
+  padding: 4px 0; border-bottom: 1px solid var(--line); color: var(--text-secondary); font-size: 12px; overflow-wrap: anywhere;
+}
+.permission-check-list li:last-child { border-bottom: 0; }
+.permission-check-list strong { color: var(--text); font-weight: 600; }
+@media (max-width: 480px) {
+  .resource-permission-table .permission-checkbox { width: 28px; }
+  .resource-permission-table th:nth-child(3) { width: 94px; }
+  .resource-permission-table th:last-child { width: 69px; }
+  .resource-permission-table :is(th, td) { padding-inline: 8px; }
+  .permission-row-actions { column-gap: 6px; }
+}
 .resource-authorize h3 { font-size: 14px; margin: 20px 0 10px; }
 .resource-authorize-hint { margin: 10px 0; color: var(--text-secondary); font-size: 13px; line-height: 1.6; }
 .resource-authorize h3 small { margin-left: 8px; font-weight: 400; }
@@ -494,12 +518,4 @@ function save() {
 .resource-authorize-subject { display: grid; flex: 1; min-width: 100px; gap: 3px; }
 .resource-authorize-quota { display: flex; width: 166px; gap: 4px; }
 .resource-authorize-quota > * { min-width: 0; }
-.resource-authorize-level { width: 92px; }
-.assistant-sharing-preview { margin-top: 18px; padding-top: 4px; border-top: 1px solid var(--line); }
-.sharing-dependency-list { display: grid; gap: 8px; list-style: none; margin: 12px 0; padding: 0; }
-.sharing-dependency-list li { display: grid; justify-items: start; gap: 4px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; font-size: 13px; line-height: 1.6; overflow-wrap: anywhere; }
-.sharing-dependency-list span { color: var(--text-secondary); }
-.sharing-warning, .sharing-dependency-list .sharing-warning { color: var(--el-color-warning-dark-2); }
-.sharing-acknowledgement, .assistant-sharing-preview :deep(.el-checkbox) { height: auto; min-height: 32px; white-space: normal; }
-.assistant-sharing-preview :deep(.el-checkbox__label) { white-space: normal; line-height: 1.5; }
 </style>

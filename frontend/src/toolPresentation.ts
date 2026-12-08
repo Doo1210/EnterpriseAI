@@ -3,9 +3,11 @@ import type { Resource } from '@/stores/platform'
 
 export const toolCategories = ['文件与文档', '表格与数据', '网页与浏览器', '其他工具'] as const
 
+const legacyDataTool = /^demo-mine-(?:assigned-tool|shared-tool|personal-tool-(?:lin|zhou|song))$/
+
 export function toolPresentation(id: string) {
   if (/network|browser|web/.test(id)) return { category: '网页与浏览器', icon: Globe } as const
-  if (/sheet|table|ledger|column/.test(id)) return { category: '表格与数据', icon: Table2 } as const
+  if (/sheet|table|ledger|column/.test(id) || legacyDataTool.test(id)) return { category: '表格与数据', icon: Table2 } as const
   if (/unit|interval/.test(id)) return { category: '表格与数据', icon: Calculator } as const
   if (/file|document/.test(id)) {
     const icon = /write|edit/.test(id) ? FilePenLine : /check/.test(id) ? FileCheck2 : FileSearch

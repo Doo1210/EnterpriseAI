@@ -7,6 +7,7 @@ import { assetDiscoverySampleVersion, makeAssetDiscoverySamples, makePendingAsse
 import { addAssistantCatalogSamples } from './assistantCatalogSample'
 import { addConversationHistorySamples } from './conversationHistorySample'
 import { addOrganizationUserSamples } from './organizationUserSample'
+import { addResourcePermissionSamples } from './resourcePermissionSample'
 import { addResourceCatalogSamples } from './resourceCatalogSample'
 
 const date = (day: number, time = '09:30:00') => `2026-11-${String(day).padStart(2, '0')}T${time}+08:00`
@@ -147,6 +148,7 @@ export function makeSampleState(): PlatformState {
     organizationDepartments: makeSampleOrganizationDepartments(),
     organizationDepartmentSampleVersion,
     organizationUserSampleVersion: 0,
+    resourcePermissionSampleVersion: 0,
     users: [
       { id: 'lin', loginName: 'lin', name: '林知远', role: 'admin', department: '产品与交付中心', departmentId: 'department-delivery', title: '系统管理员', initials: '林' },
       { id: 'zhou', loginName: 'zhou', name: '周可欣', role: 'member', department: '客户服务部', departmentId: 'department-service', title: '普通成员', initials: '周' },
@@ -164,6 +166,12 @@ export function makeSampleState(): PlatformState {
   addOrganizationUserSamples(state)
   addAssistantCatalogSamples(state)
   addResourceCatalogSamples(state)
+  addResourcePermissionSamples(state)
   addConversationHistorySamples(state)
+  for (const resource of state.resources) {
+    if (resource.type !== '模型' || resource.modelIdentifier) continue
+    resource.modelIdentifier = /^[A-Za-z0-9._-]+$/.test(resource.name) ? resource.name.toLowerCase()
+      : resource.id.replace(/^(demo|sample-catalog)-model-/, '')
+  }
   return state
 }

@@ -13,7 +13,7 @@ export interface OrganizationRole {
 
 export const managementPermissions = [
   { id: 'runs', name: '查看运行监管', description: '查看运行总览、运行记录、用量费用及相关变更。' },
-  { id: 'catalog', name: '资源和门户功能', description: '查阅目录，并分配模型、助理、技能和工具的适用权限。' },
+  { id: 'catalog', name: '能力与资源', description: '查阅能力与资源目录，并分配模型、助理、技能和工具的适用权限。' },
   { id: 'members', name: '管理委派部门', description: '管理指定部门的普通成员、分配使用权和审核资产申请。' },
   { id: 'platform', name: '管理插件与接入', description: '配置插件、模型连接和连接器，办理版本、启停和检测。' },
 ] as const
@@ -53,7 +53,7 @@ export function managementRoleFor(member: { id: string; role: OrganizationRole['
 
 export function makeOrganizationRoles(): OrganizationRole[] {
   return [
-    { id: 'role-admin', name: '系统管理员', description: '管理全组织的资源、门户功能、成员及平台事务。', kind: 'management', systemRole: 'admin', builtin: true, enabled: true, capabilityIds: [], version: 1 },
+    { id: 'role-admin', name: '系统管理员', description: '负责全组织的能力与资源、用户与平台管理。', kind: 'management', systemRole: 'admin', builtin: true, enabled: true, capabilityIds: [], version: 1 },
     { id: 'role-member', name: '普通成员', description: '使用工作门户；工作台、助理和资源按使用授权开放。', kind: 'management', systemRole: 'member', builtin: true, enabled: true, capabilityIds: [], version: 1 },
   ]
 }

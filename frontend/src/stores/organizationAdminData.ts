@@ -1,4 +1,5 @@
 import type { ResourceGovernanceFields } from '@/resourceGovernance'
+import type { ModelProtocol, ModelProvider } from '@/modelConfiguration'
 import { AO_WORKBENCH_ID, CODING_WORKBENCH_ID, EID_WORKBENCH_ID } from './workbenchScenarios'
 
 export interface OrganizationCapabilityFields extends ResourceGovernanceFields {
@@ -53,6 +54,8 @@ export interface AdminConnection extends ResourceGovernanceFields {
   name: string
   type: '模型' | 'MCP' | '业务 API' | '业务系统' | '企业消息'
   endpoint: string
+  modelProvider?: ModelProvider
+  modelProtocol?: ModelProtocol
   status: '正常' | '待检测' | '异常' | '已停用'
   lastCheckedAt?: string
   credentialMode?: 'environment' | 'organization' | 'member' | 'none'

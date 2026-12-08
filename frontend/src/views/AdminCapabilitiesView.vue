@@ -11,7 +11,7 @@ import { ElMessage, ElSwitch } from 'element-plus'
 import { adminCatalogs, adminCapabilityLink, adminConnectionLocation, adminEnabledStatus, adminEnabledStatusOptions, resourceLifecycle, type AdminCatalogName } from '@/adminCatalogs'
 import { adminDetailLocation } from '@/adminDetailDialog'
 import { isAdminRunLocation } from '@/adminRunRoutes'
-import { isAssetDiscoverable } from '@/assetAccess'
+import { isAssetDiscoverable, resourceApplicationsEnabled } from '@/assetAccess'
 import { useOrganizationAdminStore, type AdminCapability, type AdminConnection } from '@/stores/organizationAdmin'
 import AdminObjectChanges from '@/components/AdminObjectChanges.vue'
 import AdminAssistantConfiguration from '@/components/AdminAssistantConfiguration.vue'
@@ -83,7 +83,8 @@ const isWorkbench = computed(() => selected.value?.type === '工作台')
 const workbench = computed(() => isWorkbench.value ? platform.workbenches.find(item => item.id === selected.value?.id) : undefined)
 const discoverableAsset = computed(() => isWorkbench.value
   ? platform.workbenchCatalogItems.find(item => item.id === selected.value?.id)
-  : platform.resources.find(item => item.type !== '工具' && item.scope === 'organization' && item.id === selected.value?.id))
+  : platform.resources.find(item => item.type !== '工具' && item.type !== '模型'
+    && item.scope === 'organization' && item.id === selected.value?.id))
 
 function updateDiscoverability(open: boolean) {
   if (!discoverableAsset.value || !organization.setCapabilityDiscoverable(discoverableAsset.value.id, open)) {
@@ -504,7 +505,7 @@ function saveActivation() {
               {{ selected.enabled ? '停用' : '启用' }}
             </el-button>
           </div>
-          <template v-if="isAdmin && discoverableAsset">
+          <template v-if="resourceApplicationsEnabled && isAdmin && discoverableAsset">
             <div class="card-divider"></div>
             <div class="control-row">
               <div><strong>开放申请</strong><p class="muted">资产启用且就绪时，成员可在「发现」查看并申请。</p></div>

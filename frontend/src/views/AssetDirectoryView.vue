@@ -1,9 +1,12 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import AssetCard from '@/components/AssetCard.vue'
+import AssistantCard from '@/components/AssistantCard.vue'
 import AssetCatalog from '@/components/AssetCatalog.vue'
-import { assetDetailLocation, isAssetDiscovery } from '@/resourceNavigation'
+import AssetDialog from '@/components/AssetDialog.vue'
+import DetailBlock from '@/components/asset-details/DetailBlock.vue'
+import { connectorToolSection } from '@/assetDetailContent'
+import { assetDetailLocation, assetTypeIcons, isAssetDiscovery } from '@/resourceNavigation'
 import { useAssetAccessStore } from '@/stores/assetAccess'
 import { usePlatformStore } from '@/stores/platform'
 
@@ -21,38 +24,46 @@ const search = computed({
 })
 const matches = (name: string, description: string) => `${name} ${description}`.toLowerCase().includes(search.value.trim().toLowerCase())
 const visibleWorkbenches = computed(() => platform.workbenchNavigationItems.filter(item => matches(item.name, item.description)))
-const visibleConnectors = computed(() => access.connectors.filter(item => (!props.mcpOnly || item.type === 'MCP')
-  && access.hasConnectorAccess(item.id) && matches(item.name, item.description)).map(item => {
-    const rights = platform.connectorAccess(item.id)
-    const memberIdentity = platform.organizationConnections.some(connection => connection.id === item.id && connection.credentialMode === 'member')
-    const status = rights.canBind ? '可用' : rights.ready && memberIdentity && !rights.hasCredential ? '待绑定本人身份' : '暂不可用'
-    return { ...item, status, notice: rights.reason || rights.sources.join(' · ') }
-  }))
+const visibleConnectors = computed(() => access.connectors.flatMap(item => {
+  if ((props.mcpOnly && item.type !== 'MCP') || !matches(item.name, item.description)) return []
+  const rights = platform.connectorAccess(item.id)
+  if (!rights.hasUsePermission) return []
+  return [{ ...item, unavailableReason: rights.reason, tools: access.connectorTools(item.id) }]
+}))
+const connectorId = ref<string>()
+const connector = computed(() => visibleConnectors.value.find(item => item.id === connectorId.value))
+const tools = computed(() => connectorToolSection(connector.value?.tools ?? []))
+watch([() => platform.currentUser.id, () => route.name], () => { connectorId.value = undefined })
+watch(connector, current => { if (!current) connectorId.value = undefined })
 </script>
 
 <template>
   <AssetCatalog v-model:search="search" :type="title" :discover="discover" :search-label="`搜索${title}`" :count="isWorkbench ? visibleWorkbenches.length : visibleConnectors.length">
     <div v-if="isWorkbench && visibleWorkbenches.length" class="page-body asset-grid list-scroll">
-      <AssetCard v-for="item in visibleWorkbenches" :key="item.id" type="工作台" :name="item.name" :description="item.description"
-        :status="item.canOpen ? '可用' : '审核中'" :detail="assetDetailLocation({ kind: 'workbench', id: item.id }, route.query)">
-        <template v-if="item.canOpen" #action>
-          <RouterLink class="asset-card-action" :to="{ name: 'workbench', params: { id: item.id } }" :aria-label="`打开工作台 ${item.name}`">打开工作台</RouterLink>
+      <AssistantCard v-for="item in visibleWorkbenches" :key="item.id" compact :name="item.name" :description="item.description"
+        :icon-component="assetTypeIcons.get('工作台')" :metadata="item.canOpen ? undefined : '审核中'">
+        <template v-if="item.canOpen" #footer-action>
+          <RouterLink class="el-button el-button--primary is-plain is-round" :to="{ name: 'workbench', params: { id: item.id } }"
+            :aria-label="`打开${item.name}`">打开</RouterLink>
         </template>
-      </AssetCard>
+      </AssistantCard>
     </div>
     <div v-else-if="!isWorkbench && visibleConnectors.length" class="page-body asset-grid list-scroll">
-      <AssetCard v-for="item in visibleConnectors" :key="item.id" :type="mcpOnly ? 'MCP' : '连接器'" :name="item.name" :description="item.description" :metadata="item.type"
-        :status="item.status"
-        :detail="assetDetailLocation({ kind: 'connector', id: item.id }, route.query)" link-label="查看接入方式">
-        <template #notice><p class="connector-access">{{ item.notice }}</p></template>
-      </AssetCard>
+      <AssistantCard v-for="item in visibleConnectors" :key="item.id" compact opens-dialog :name="item.name" :description="item.description"
+        :icon-component="assetTypeIcons.get(item.type === 'MCP' ? 'MCP' : '连接器')" :metadata="`共 ${item.tools.length} 个工具`"
+        :unavailable-reason="item.unavailableReason" @open="connectorId = item.id" />
     </div>
     <el-empty v-else class="asset-empty" :description="search.trim() ? `没有符合搜索条件的${title}` : `暂无可用${title}`" :image-size="80">
       <el-button v-if="search.trim()" @click="search = ''">清除搜索</el-button>
     </el-empty>
   </AssetCatalog>
+  <AssetDialog :model-value="!!connector" type="连接器" :title="connector?.name ?? '连接器'"
+    :context="connector?.type" :description="connector?.description" @update:model-value="value => { if (!value) connectorId = undefined }">
+    <el-alert v-if="connector?.unavailableReason" :title="connector.unavailableReason" type="warning" :closable="false" />
+    <DetailBlock :section="tools" />
+    <template #footer>
+      <el-button @click="connectorId = undefined">关闭</el-button>
+      <RouterLink v-if="connector" class="el-button" :to="assetDetailLocation({ kind: 'connector', id: connector.id }, route.query)">接入详情</RouterLink>
+    </template>
+  </AssetDialog>
 </template>
-
-<style scoped>
-.connector-access { margin: 0 0 12px; color: var(--text-secondary); font-size: 12px; line-height: 1.6; }
-</style>

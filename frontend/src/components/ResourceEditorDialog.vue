@@ -1,9 +1,16 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { onBeforeRouteUpdate } from 'vue-router'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { ElCheckboxGroup, ElMessage, ElMessageBox } from 'element-plus'
 import AssetDialog from './AssetDialog.vue'
-import { modelCategories, modelProtocols, type ModelProtocol } from '@/modelConfiguration'
+import ModelConnectionTest from './ModelConnectionTest.vue'
+import ModelIdentityFields from './ModelIdentityFields.vue'
+import ModelProviderFields from './ModelProviderFields.vue'
+import {
+  defaultModelCapabilities, isConversationModel, modelCapabilities as modelCapabilityOptions, modelCapabilityLabels,
+  modelCapabilitiesRequiredMessage, modelCategoryOf, modelConnectionIssue, modelDraftTestMessage, modelIdentifierIssue, validModelCapabilities,
+  type ModelCapability, type ModelProtocol, type ModelProviderSelection,
+} from '@/modelConfiguration'
 import { resourceUnavailableReason } from '@/resourceAvailability'
 import { validResourceEndpoint } from '@/resourceGovernance'
 import { usePlatformStore, type Resource } from '@/stores/platform'
@@ -24,28 +31,35 @@ const skillSlug = ref('')
 const endpoint = ref('')
 const modelCredential = ref('')
 const modelIdentifier = ref('')
+const modelProvider = ref<ModelProviderSelection>('')
 const modelProtocol = ref<ModelProtocol>('openai-chat')
+const modelCapabilities = ref<ModelCapability[]>([])
 const resourceStatus = ref<Resource['status']>('可用')
 const recipientIds = ref<string[]>([])
-const testResult = ref<{ type: 'success' | 'error'; text: string }>()
+const testResult = ref<{ type: 'success' | 'error'; text: string; configuration: string }>()
 const recipients = computed(() => platform.users.filter(user => user.id !== platform.currentUser.id && user.status !== 'disabled'))
 const selectedResource = computed(() => platform.resources.find(item => item.id === resourceId.value
   && item.type === props.type && platform.resourceAccess(item.id).canEdit
   && (item.type !== '技能' || (item.scope === 'organization') === !!props.inline)))
 const model = computed(() => props.type === '模型' ? selectedResource.value : undefined)
-const quota = computed(() => model.value ? platform.modelQuota(model.value.id) : undefined)
-const isDefault = computed(() => !!model.value && platform.currentUser.defaultModelId === model.value.id)
+const quota = computed(() => model.value && isConversationModel(model.value) ? platform.modelQuota(model.value.id) : undefined)
+const isDefault = computed(() => !!quota.value && platform.currentUser.defaultModelId === model.value?.id)
 const modelFacts = computed(() => props.type === '模型' ? [
-  { label: '模型类型', value: modelCategories.chat.label },
-  ...(model.value && quota.value ? [{ label: '状态', value: model.value.status }, { label: '本人额度', value: quota.value.summary }] : []),
+  ...(model.value ? [{ label: '状态', value: model.value.status }] : []),
+  ...(quota.value ? [{ label: '本人额度', value: quota.value.summary }] : []),
   ...(isDefault.value ? [{ label: '默认模型', value: '本人默认' }] : []),
 ] : undefined)
-const title = computed(() => model.value?.name ?? formatTypeLabel(resourceId.value || props.type === '技能' ? '编辑' : '添加', props.type))
+const title = computed(() => model.value?.name ?? (props.type === '模型' ? '接入模型' : formatTypeLabel(resourceId.value || props.type === '技能' ? '编辑' : '添加', props.type)))
 const inputNameLabel = computed(() => formatTypeLabel('', props.type, '名称'))
 const saveLabel = computed(() => formatTypeLabel('保存', props.type))
 const reason = computed(() => resourceUnavailableReason(selectedResource.value))
+const modelConfiguration = computed(() => JSON.stringify([modelProvider.value, modelProtocol.value, endpoint.value.trim(),
+  modelIdentifier.value.trim(), [...modelCapabilities.value].sort(), modelCredential.value.trim(), model.value?.personalCredentialRef,
+  model.value?.statusBeforeSuspension]))
+const currentTestResult = computed(() => testResult.value?.configuration === modelConfiguration.value ? testResult.value : undefined)
+const displayName = computed(() => name.value.trim() || (props.type === '模型' ? modelIdentifier.value.trim() : ''))
 const formState = () => JSON.stringify([name.value, description.value, skillSlug.value, skillInstructions.value,
-  endpoint.value, modelCredential.value, modelIdentifier.value, modelProtocol.value, resourceStatus.value, recipientIds.value])
+  modelConfiguration.value, resourceStatus.value, recipientIds.value])
 const snapshot = ref('')
 const savedRevision = ref('')
 const draftStored = ref(false)
@@ -71,8 +85,10 @@ watch([open, () => props.resourceId, resourceType], ([active, id]) => {
   }
   loadFields(item)
   endpoint.value = item?.personalEndpoint ?? ''
-  modelIdentifier.value = item?.modelIdentifier ?? (item?.type === '模型' ? item.name : '')
+  modelIdentifier.value = item?.modelIdentifier ?? ''
+  modelProvider.value = item ? item.modelProvider ?? 'openai-compatible' : ''
   modelProtocol.value = item?.modelProtocol ?? 'openai-chat'
+  modelCapabilities.value = item?.type === '模型' ? [...(item.modelCapabilities ?? defaultModelCapabilities(modelCategoryOf(item)))] : []
   resourceStatus.value = item?.status ?? '可用'
   recipientIds.value = item?.allowedUserIds.filter(memberId => recipients.value.some(user => user.id === memberId)) ?? []
   snapshot.value = formState()
@@ -94,7 +110,6 @@ watch(() => selectedResource.value?.id, (current, previous) => {
 watch(formState, () => {
   const key = skillDraftKey.value
   if (dirty.value) {
-    testResult.value = undefined
     if (key) draftStored.value = saveConfigurationDraft(key, { revision: savedRevision.value, fields: skillFields() })
   } else if (key && draftStored.value && !configurationConflict.value) {
     saveConfigurationDraft(key)
@@ -140,20 +155,25 @@ async function cancel() {
   if (await confirmDiscard()) open.value = false
 }
 
-function persist() {
-  if (!name.value.trim() || configurationConflict.value) return
+function persist(tested: boolean) {
+  const provider = modelProvider.value
+  if (props.type === '模型') {
+    const issue = !provider ? '请选择提供商。'
+      : modelIdentifierIssue(modelIdentifier.value) || (validModelCapabilities(modelCapabilities.value) ? '' : modelCapabilitiesRequiredMessage)
+    if (issue) return void ElMessage.error(issue)
+  }
+  if (!displayName.value || configurationConflict.value) return
   if (props.type === '技能' && skillSlug.value.trim() && !/^[a-z0-9][a-z0-9_-]{0,63}$/.test(skillSlug.value.trim().replace(/^\//, ''))) {
     ElMessage.error('技能标识以小写字母或数字开头，支持小写字母、数字、短横线和下划线，最多 64 位。')
     return
   }
   if (props.type === '模型' && (!resourceId.value || endpoint.value) && !validResourceEndpoint(endpoint.value.trim())) {
-    ElMessage.error('请输入完整的 HTTP 或 HTTPS 模型接入地址。')
+    ElMessage.error('请输入完整的 HTTP 或 HTTPS API 地址。')
     return
   }
-  if (props.type === '模型' && !modelIdentifier.value.trim()) return void ElMessage.error('请输入模型标识。')
   const created = !resourceId.value
   const item = platform.savePersonalResource({
-    name: name.value,
+    name: displayName.value,
     description: description.value,
     skillInstructions: skillInstructions.value,
     skillSlug: skillSlug.value,
@@ -161,6 +181,7 @@ function persist() {
     credentialValue: modelCredential.value,
     modelIdentifier: modelIdentifier.value,
     modelProtocol: modelProtocol.value,
+    ...(props.type === '模型' && provider ? { modelProvider: provider, modelCapabilities: modelCapabilities.value } : {}),
     type: props.type,
     status: props.type === '模型' ? selectedResource.value?.status ?? '未连接' : resourceStatus.value,
     allowedUserIds: recipientIds.value,
@@ -169,6 +190,7 @@ function persist() {
     ElMessage.error(`无法保存${props.type}，请检查最新归属权限${props.type === '技能' ? '及本人技能标识是否重复' : '和配置条件'}。`)
     return
   }
+  if (item.type === '模型' && tested) platform.testPersonalModel(item.id)
   if (skillDraftKey.value) saveConfigurationDraft(skillDraftKey.value)
   if (item.type === '技能') {
     loadFields(item)
@@ -184,19 +206,21 @@ function persist() {
 
 function save() {
   const creating = !resourceId.value
-  if (!persist()) return
+  const tested = currentTestResult.value?.type === 'success'
+  const item = persist(tested)
+  if (!item) return
   if (!props.inline) open.value = false
-  ElMessage.success(creating ? `已添加${props.type}` : `${props.type}已更新`)
+  ElMessage.success(item.type === '模型' && item.status === '未连接' ? '模型配置已保存，待检测'
+    : creating ? `已添加${props.type}` : `${props.type}已更新`)
 }
 
 function testConnection() {
-  const needsSave = !resourceId.value || dirty.value
-  const item = needsSave ? persist() : selectedResource.value
-  if (!item) return
-  const error = platform.testPersonalModel(item.id)
-  testResult.value = error
-    ? { type: 'error', text: needsSave ? `配置已保存。${error}` : error }
-    : { type: 'success', text: '模拟连接检查通过，尚未调用真实服务。' }
+  const issue = model.value?.statusBeforeSuspension !== undefined ? '模型已被管理员停用。'
+    : !modelProvider.value ? '请选择提供商。'
+    : modelIdentifierIssue(modelIdentifier.value) || (!validModelCapabilities(modelCapabilities.value) ? modelCapabilitiesRequiredMessage
+      : modelConnectionIssue(endpoint.value, modelProtocol.value, !!(modelCredential.value.trim() || model.value?.personalCredentialRef)))
+  testResult.value = { type: issue ? 'error' : 'success', configuration: modelConfiguration.value,
+    text: issue || modelDraftTestMessage(modelIdentifier.value, modelCapabilities.value) }
 }
 
 function setDefaultModel() {
@@ -206,8 +230,8 @@ function setDefaultModel() {
 </script>
 
 <template>
-  <AssetDialog v-model="open" :type="resourceType" :title="title" :inline="inline" :before-close="beforeClose" :context="model ? '个人模型' : undefined" :facts="modelFacts">
-    <p v-if="selectedResource && reason" class="resource-unavailable">{{ reason }}</p>
+  <AssetDialog v-model="open" :type="resourceType" :title="title" :inline="inline" :before-close="beforeClose" :context="model ? '个人模型' : undefined">
+    <p v-if="resourceType !== '模型' && selectedResource && reason" class="resource-unavailable">{{ reason }}</p>
     <p v-if="resourceType === '技能' && dirty" class="muted" role="status">{{ draftStored ? '个人草稿' : '草稿仅保留在当前页面' }} · 保存后生效</p>
     <div v-if="configurationConflict" class="resource-unavailable" role="status">
       <p>技能配置已更新，当前草稿仍保留。</p>
@@ -215,26 +239,41 @@ function setDefaultModel() {
       <el-button size="small" @click="reloadSkill">重新读取配置</el-button>
     </div>
     <el-form label-position="top" @submit.prevent="save">
-      <el-form-item :label="inputNameLabel" required><el-input v-model="name" :maxlength="resourceType === '技能' ? undefined : 60" :aria-label="inputNameLabel" :placeholder="formatTypeLabel('输入', resourceType, '名称')" /></el-form-item>
+      <el-form-item v-if="resourceType !== '模型'" :label="inputNameLabel" required><el-input v-model="name" :maxlength="resourceType === '技能' ? undefined : 60" :aria-label="inputNameLabel" :placeholder="formatTypeLabel('输入', resourceType, '名称')" /></el-form-item>
       <div v-if="!['技能', '模型'].includes(resourceType)">
         <el-form-item label="状态"><el-select v-model="resourceStatus" aria-label="状态" :disabled="selectedResource?.statusBeforeSuspension !== undefined"><el-option v-for="status in statuses" :key="status" :value="status" :label="status" /></el-select></el-form-item>
       </div>
-      <el-form-item label="用途说明"><el-input v-model="description" type="textarea" :rows="4" :maxlength="resourceType === '技能' ? 1024 : 400" :placeholder="formatTypeLabel('说明该', resourceType, '的适用场景')" /></el-form-item>
+      <el-form-item v-if="resourceType !== '模型'" label="用途说明"><el-input v-model="description" type="textarea" :rows="4" :maxlength="resourceType === '技能' ? 1024 : 400" :placeholder="formatTypeLabel('说明该', resourceType, '的适用场景')" /></el-form-item>
       <el-form-item v-if="resourceType === '技能'" label="技能标识">
         <el-input v-model="skillSlug" maxlength="65" aria-label="技能标识" placeholder="例如 meeting-summary；留空自动生成" />
         <p class="resource-sharing-hint muted">同一归属内唯一。支持小写字母、数字、短横线和下划线。</p>
       </el-form-item>
       <template v-if="resourceType === '模型'">
-        <p class="resource-sharing-hint muted">个人模型仅本人可用，凭据保存后不回显。连接检查为原型模拟。</p>
-        <el-form-item label="模型标识" required><el-input v-model="modelIdentifier" aria-label="模型标识" placeholder="服务提供方的模型 ID" /></el-form-item>
-        <el-form-item label="接口协议" required><el-select v-model="modelProtocol" aria-label="接口协议"><el-option v-for="(label, value) in modelProtocols" :key="value" :value="value" :label="label" /></el-select></el-form-item>
-        <el-form-item label="模型接入地址" :required="!resourceId">
-          <el-input v-model="endpoint" placeholder="https://models.example.com/v1" />
-        </el-form-item>
-        <el-form-item label="模型凭据">
-          <el-input v-model="modelCredential" type="password" autocomplete="off"
-            :placeholder="selectedResource?.personalCredentialRef ? '已录入，留空保留当前凭据' : '输入演示凭据'" />
-        </el-form-item>
+        <section class="model-connection-fields" aria-label="连接配置">
+          <ModelProviderFields v-if="open" :key="resourceId" v-model:provider="modelProvider" v-model:protocol="modelProtocol" v-model:endpoint="endpoint">
+            <template #before-fields><h3>连接配置</h3></template>
+          </ModelProviderFields>
+          <el-form-item label="API Key">
+            <el-input v-model="modelCredential" aria-label="API Key" type="password" show-password autocomplete="new-password"
+              :placeholder="model?.personalCredentialRef ? '已配置，留空保留当前凭据' : '输入演示凭据'" />
+          </el-form-item>
+        </section>
+        <section class="asset-dialog-section" aria-label="模型信息">
+          <h3>模型信息</h3>
+          <ModelIdentityFields v-model:name="name" v-model:identifier="modelIdentifier" />
+          <p v-if="model && reason" class="resource-unavailable">{{ reason }}</p>
+          <dl v-if="model && modelFacts?.length" class="asset-dialog-facts">
+            <div v-for="fact in modelFacts" :key="fact.label"><dt>{{ fact.label }}</dt><dd>{{ fact.value }}</dd></div>
+          </dl>
+          <el-form-item label="能力" required>
+            <el-checkbox-group v-model="modelCapabilities" aria-label="能力">
+              <el-checkbox v-for="capability in modelCapabilityOptions" :key="capability" :value="capability">
+                {{ modelCapabilityLabels[capability] }}
+              </el-checkbox>
+            </el-checkbox-group>
+          </el-form-item>
+          <ModelConnectionTest :result="currentTestResult" @test="testConnection" />
+        </section>
       </template>
       <el-form-item v-if="resourceType === '技能'" label="技能指令">
         <el-input v-model="skillInstructions" aria-label="技能指令" type="textarea" :rows="8" placeholder="填写执行步骤、输入要求和输出格式" />
@@ -255,13 +294,9 @@ function setDefaultModel() {
       </el-form-item>
     </el-form>
     <template #footer>
-      <el-alert v-if="testResult" class="model-test-result" :type="testResult.type" :title="testResult.text" :closable="false" show-icon />
       <el-button @click="cancel">{{ inline ? '返回' : '取消' }}</el-button>
       <el-button v-if="quota?.allowed && !isDefault && !dirty" @click="setDefaultModel">设为默认</el-button>
-      <el-button v-if="resourceType === '模型'" :disabled="!name.trim()" @click="testConnection">
-        {{ resourceId && !dirty ? '测试连接' : '保存并测试' }}
-      </el-button>
-      <el-button type="primary" :disabled="!name.trim() || configurationConflict || (inline && !dirty)" @click="save">{{ resourceType === '技能' ? '保存并生效' : saveLabel }}</el-button>
+      <el-button type="primary" :disabled="!displayName || configurationConflict || (inline && !dirty)" @click="save">{{ resourceType === '模型' ? '保存' : resourceType === '技能' ? '保存并生效' : saveLabel }}</el-button>
     </template>
   </AssetDialog>
   <el-dialog v-if="selectedResource && configurationConflict" v-model="reviewingLatest" title="核对最新技能配置" width="min(620px, 94vw)" append-to-body>
@@ -276,7 +311,7 @@ function setDefaultModel() {
 </template>
 
 <style scoped>
-.model-test-result { flex: 0 0 100%; text-align: start; }
+.model-connection-fields h3 { margin: 0 0 12px; font-size: 14px; font-weight: 650; }
 .skill-file-content { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; }
 .resource-sharing-hint { margin: 6px 0 0; line-height: 1.5; font-size: 12px; }
 .resource-unavailable { margin: 0; padding: 8px 10px; border-radius: 6px; background: #fff7e8; color: #815218; }

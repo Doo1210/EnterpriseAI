@@ -40,7 +40,7 @@ defineExpose({ open })
     <ChevronDown :size="12" aria-hidden="true" />
     <select ref="picker" v-model="selectedValue" aria-label="选择模型" :disabled="disabled || !models.length">
       <option value="">{{ defaultLabel }}</option>
-      <option v-if="modelId && !selectedModel" :value="modelId" disabled>原选模型已撤权或删除，请重新选择</option>
+      <option v-if="modelId && !selectedModel" :value="modelId" disabled>原选模型不可用，请重新选择</option>
       <option v-for="model in models" :key="model.id" :value="model.id" :disabled="!platform.modelQuota(model.id).allowed">{{ model.name }}{{ platform.modelQuota(model.id).reason ? ' · ' + platform.modelQuota(model.id).reason : '' }}</option>
     </select>
   </label>

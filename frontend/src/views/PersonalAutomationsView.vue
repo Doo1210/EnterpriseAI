@@ -117,7 +117,7 @@ function newDraft(): AutomationDraft {
     weekdays: [new Date(startAt.slice(0, 10) + 'T00:00:00Z').getUTCDay()],
     monthDay: Number(startAt.slice(8, 10)),
     target: 'new_once',
-    assistantId: 'default',
+    assistantId: platform.preferredAssistantId,
     directory: {},
     customRule: '',
   }

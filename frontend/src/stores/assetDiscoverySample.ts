@@ -365,7 +365,6 @@ export function makeAssetDiscoverySamples(previousVersion = 0) {
 }
 
 const pendingRequestExamples = [
-  ['zhou', 'resource', 'demo-model-long-document', '汇总客户合同与技术附件，逐项标出需要业务确认的条款。'],
   ['song', 'resource', 'demo-skill-incident-summary', '按产品、工单类型和处理进度整理本周售后问题。'],
   ['song', 'resource', 'demo-mcp-process-standards', '查询返修工单涉及的装配标准和当前有效版本。'],
   ['zhou', 'resource', 'demo-knowledge-project-templates', '准备项目阶段验收清单和交付复盘模板。'],

@@ -1,4 +1,43 @@
 export type GrantSubject = 'everyone' | 'department' | 'member' | 'group'
+export type ManagedResourcePermission = 'use' | 'copy' | 'edit'
+export type MemberGrantScope = Extract<GrantSubject, 'department' | 'group'>
+
+export const managedPermissionLabels: Record<ManagedResourcePermission, string> = {
+  use: '可使用',
+  copy: '可复制',
+  edit: '可编辑',
+}
+
+export function managedGrantLevels(kind: 'assistant' | 'skill'): readonly ResourceGrant['permission'][] {
+  return kind === 'assistant' ? ['use'] : ['use', 'copy']
+}
+
+export function grantSummaryLabels(kind: 'assistant' | 'skill', rights: {
+  hasUsePermission: boolean; hasCopyPermission?: boolean
+}) {
+  const granted = { use: rights.hasUsePermission, copy: rights.hasCopyPermission }
+  return managedGrantLevels(kind).filter(level => granted[level]).map(level => managedPermissionLabels[level])
+}
+
+export function effectivePermissionLabels({ hasUsePermission, hasCopyPermission, canEdit }: {
+  hasUsePermission: boolean; hasCopyPermission: boolean; canEdit: boolean
+}) {
+  return [hasUsePermission && managedPermissionLabels.use, hasCopyPermission && managedPermissionLabels.copy, canEdit && managedPermissionLabels.edit]
+    .filter((label): label is string => !!label)
+}
+
+export function formatEffectivePermissions(labels: readonly string[]) {
+  return labels.length ? `可${labels.map(label => label.replace(/^可/, '')).join('/')}` : ''
+}
+
+export function managedPermissionLevel(permissions: readonly ManagedResourcePermission[]) {
+  return (['edit', 'copy', 'use'] as const).find(level => permissions.includes(level))
+}
+
+export interface MemberGrantPolicy {
+  permissions: ManagedResourcePermission[]
+  members?: { id: string; permissions: ManagedResourcePermission[] }[]
+}
 
 export interface ResourceGrant {
   sourceAssistantIds?: string[]
@@ -7,6 +46,22 @@ export interface ResourceGrant {
   permission: 'use' | 'copy'
   quota?: number
   period?: 'month' | 'day'
+  departmentPolicy?: MemberGrantPolicy
+  groupPolicy?: MemberGrantPolicy
+}
+
+export function isMemberGrantScope(subject: GrantSubject): subject is MemberGrantScope {
+  return subject === 'department' || subject === 'group'
+}
+
+export function memberGrantPolicy(grant?: ResourceGrant) {
+  return grant?.subject === 'group' ? grant.groupPolicy : grant?.departmentPolicy
+}
+
+export function memberGrantPermissions(grant: ResourceGrant, memberId?: string): ManagedResourcePermission[] {
+  const policy = memberGrantPolicy(grant)
+  const level = managedPermissionLevel(policy?.members?.find(member => member.id === memberId)?.permissions ?? policy?.permissions ?? [grant.permission])
+  return level ? [level] : []
 }
 
 export interface ResourceGovernanceFields {

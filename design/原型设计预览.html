@@ -143,6 +143,180 @@
     .variant-action-bar .variant-card-footer { padding:8px 12px; border-top:1px solid #e2e8f4; border-radius:0 0 13px 13px; background:#f1f5fc }
     .variant-action-bar .variant-action { border-color:var(--blue); background:var(--blue); color:var(--white) }
     .variant-action-bar .variant-action:hover { border-color:var(--blue-hover); background:var(--blue-hover) }
+    .material-card-comparison .card-variant { grid-template-rows:auto 1fr; align-content:stretch }
+    .material-card-comparison .variant-sample { display:grid; background:#f3f5fa }
+    .material-card-comparison .variant-card { border-radius:12px }
+    .material-card-comparison .variant-action { min-height:36px }
+    .material-card-comparison .variant-card:has(.variant-action:focus-visible) {
+      outline:2px solid var(--blue); outline-offset:2px;
+    }
+    .material-card-comparison .variant-action:focus-visible { outline-offset:0 }
+    .material-card-comparison :is(.variant-cover,.variant-entry) .variant-card {
+      box-shadow:0 1px 2px #20284724,0 2px 5px #2028471c;
+    }
+    .material-card-comparison :is(.variant-cover,.variant-entry) .variant-card:is(:hover,:focus-within) {
+      box-shadow:0 3px 7px #2028472e,0 6px 14px #2028471f;
+    }
+    .variant-cover .variant-card { padding:0 0 12px }
+    .variant-cover .variant-card-header { grid-template-columns:minmax(0,1fr) auto; align-items:start }
+    .variant-cover .variant-icon {
+      grid-column:1/-1; width:100%; height:80px; border-radius:11px 11px 0 0;
+      background:radial-gradient(ellipse at 92% 0%,#f1f5ff 0 22%,transparent 23%),linear-gradient(125deg,#c8d9ff,#e7eeff);
+      color:#234597; font-size:32px;
+    }
+    .variant-cover .variant-identity,.variant-cover .variant-copy,.variant-cover .variant-card-footer { margin-inline:14px }
+    .variant-cover .variant-identity { margin-inline-end:0 }
+    .variant-cover .variant-status { max-width:100%; margin-inline-end:14px }
+    .variant-cover .variant-action { background:#edf2ff }
+    .variant-cover .variant-action:hover { background:#dfe8ff }
+    .variant-entry .variant-card {
+      position:relative; justify-content:center; padding-inline:14px 40px; background:#fdfdff;
+    }
+    .variant-entry .variant-card:is(:hover,:focus-within) { background:#edf2ff }
+    .variant-entry .variant-card-header { grid-template-columns:36px minmax(0,1fr); align-items:center; row-gap:4px }
+    .variant-entry .variant-status { grid-column:2 }
+    .variant-entry .variant-card-footer { margin-top:0 }
+    .variant-entry .variant-action { padding-inline:0 }
+    .variant-entry .variant-action:hover { background:transparent; text-decoration:underline }
+    .variant-entry .variant-action::before {
+      position:absolute; inset:0; border-radius:12px; content:'';
+    }
+    .variant-entry .variant-action::after {
+      position:absolute; inset-inline-end:17px; top:50%; width:8px; height:8px;
+      border:solid currentColor; border-width:2px 2px 0 0; transform:translateY(-50%) rotate(45deg); content:'';
+    }
+    .variant-brand .variant-card { background:#193b91; color:#fff }
+    .variant-brand .variant-card:is(:hover,:focus-within) { background:#153581 }
+    .variant-brand .variant-copy,.variant-brand .variant-source,.variant-brand .variant-meta { color:#e4edff }
+    .variant-brand .variant-icon { background:#4261ae; color:#fff }
+    .variant-brand .variant-status { background:#e2eaff; color:#1d3e87 }
+    .variant-brand .variant-status.ok { background:#e3f4eb; color:#1e5b3c }
+    .variant-brand .variant-action { background:#fff; color:#1d3e87 }
+    .variant-brand .variant-action:hover { background:#dfe8ff }
+    .variant-tray .variant-card { padding:12px; background:#e5ebf8 }
+    .variant-tray .variant-card-header,.variant-tray .variant-copy { padding-inline:3px }
+    .variant-tray .variant-card-footer { padding:4px 6px 4px 10px; border-radius:8px; background:#fff }
+    .variant-tray .variant-action { background:#e7edff }
+    .variant-tray .variant-action:hover { background:#d6e2ff }
+    .variant-split .variant-card {
+      display:grid; grid-template-columns:minmax(0,1fr) minmax(80px,.62fr); grid-template-rows:auto 1fr;
+      gap:8px 10px; padding:0; border-color:#adbbd2;
+    }
+    .variant-split .variant-card-header { grid-template-columns:28px minmax(0,1fr); padding:13px 0 0 12px }
+    .variant-split .variant-icon { width:28px; height:28px; border-radius:7px }
+    .variant-split .variant-status { grid-column:1/-1 }
+    .variant-split .variant-copy { grid-column:1; padding:0 0 12px 12px }
+    .variant-split .variant-card-footer {
+      grid-column:2; grid-row:1/3; justify-content:center; align-content:center; text-align:center;
+      gap:6px; margin:0; padding:8px 5px; border-inline-start:1px solid #d6dfed;
+    }
+    .variant-split .variant-meta { flex-basis:100% }
+    .variant-split .variant-action { padding-inline:5px }
+    .variant-directory .variant-card { gap:9px; padding-top:0; border-color:#adbbd2 }
+    .variant-category {
+      align-self:flex-start; padding:4px 10px; border:1px solid #adbbd2; border-top:0;
+      border-radius:0 0 7px 7px; background:#edf2ff; color:#294880; font-size:12px; font-weight:650;
+    }
+    .variant-directory .variant-action { border-color:#c4cfdf }
+    @media (prefers-reduced-motion:reduce) {
+      .material-card-comparison .variant-card { transition:none }
+    }
+    .resource-samples { gap:18px }
+    .resource-samples .card-comparison { gap:12px }
+    .resource-sample-toolbar { gap:6px 12px }
+    .resource-sample-toolbar .segments { flex:0 1 auto; min-width:0 }
+    .resource-sample-toolbar output { flex:none; color:var(--muted); font-size:12px }
+    .resource-card {
+      display:flex; flex-direction:column; gap:10px; min-width:0; padding:15px 16px 12px;
+      border:1px solid var(--stroke); border-radius:12px; background:var(--white); overflow-wrap:anywhere;
+    }
+    .resource-card h3 { font-size:16px; line-height:1.35 }
+    .resource-card h4 { margin:0; font-size:12px; font-weight:650 }
+    .resource-card-copy,.resource-card-meta { color:var(--muted); font-size:13px }
+    .resource-card-header { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px 12px }
+    .resource-card-footer { margin-top:auto; padding-top:2px }
+    .resource-card .button { min-height:34px; font-size:12px }
+    .resource-card .text-button { min-height:34px; padding-inline:0; font-size:13px; font-weight:600; text-align:start }
+    .resource-card .tag { white-space:normal }
+    .resource-card code { font-size:12px }
+    .resource-card-model { border-radius:8px; background:#fbfcfe }
+    .resource-labels { display:flex; flex-wrap:wrap; gap:5px; margin:0; padding:0; list-style:none }
+    .resource-labels li { padding:1px 7px; border:1px solid #e2e7ef; border-radius:5px; color:#435268; font-size:12px }
+    .resource-quota { display:grid; gap:5px; padding:8px 10px; border-radius:6px; background:#edf2f9; font-size:12px }
+    .resource-quota-value { color:#3d4e6b; font-variant-numeric:tabular-nums }
+    .resource-quota meter { display:block; width:100%; height:6px; accent-color:#5072cc }
+    .resource-quota meter::-webkit-meter-bar { border:0; border-radius:4px; background:#dbe4f2 }
+    .resource-quota meter::-webkit-meter-optimum-value { background:#5072cc }
+    .resource-card-skill { position:relative; border-start-end-radius:0 }
+    .resource-card-skill::before {
+      position:absolute; inset:-1px -1px auto auto; width:24px; height:24px; border:solid var(--stroke);
+      border-width:0 0 1px 1px;
+      background:linear-gradient(45deg,#edf2f9 0 calc(50% - .5px),#c3cede calc(50% - .5px) calc(50% + .5px),var(--white) calc(50% + .5px));
+      content:'';
+    }
+    .resource-card-skill h3 { padding-inline-end:16px }
+    .resource-package {
+      display:grid; justify-items:start; gap:2px; padding:8px 10px;
+      border-inline-start:2px solid #becbe2; background:#f5f7fa;
+    }
+    .resource-card-tool .resource-card-header .text-button { min-height:26px }
+    .resource-tool-facts { margin-top:auto; border-top:1px solid #e2e7ef; font-size:13px }
+    .resource-tool-facts div {
+      display:grid; grid-template-columns:minmax(4em,.65fr) minmax(0,1.35fr);
+      align-items:center; gap:8px; padding:6px 0; border-bottom:1px solid #e2e7ef;
+    }
+    .resource-tool-facts dt { color:var(--muted) }
+    .resource-card-workbench {
+      flex-direction:row; flex-wrap:wrap; gap:0; padding:0; overflow:hidden;
+    }
+    .resource-workbench-intro { display:flex; flex:4 1 150px; flex-direction:column; align-items:start; gap:8px; padding:15px 14px 12px }
+    .resource-workbench-intro .resource-card-footer { display:grid; justify-items:start; gap:4px }
+    .resource-workbench-modules { flex:3 1 108px; padding:15px 12px 12px; background:#f2f5fa }
+    .resource-workbench-modules ul {
+      display:grid; gap:5px; margin:7px 0 0; padding:0; list-style:none;
+    }
+    .resource-workbench-modules li {
+      display:flex; align-items:center; min-height:29px; padding:4px 7px;
+      border:1px solid #e2e7ef; border-radius:5px; background:var(--white); font-size:12px;
+    }
+    .resource-link-path { display:grid; grid-template-columns:auto minmax(8px,1fr) auto; align-items:center; font-size:12px }
+    .resource-link-path span:not([aria-hidden]) { padding:4px 7px; border:1px solid #d6deeb; border-radius:5px; background:#f7f9fc }
+    .resource-link-path span[aria-hidden] { border-top:1px dashed #a8793e }
+    .resource-card-connector[data-tone="ok"] .resource-link-path span[aria-hidden] { border-top-style:solid; border-color:#729688 }
+    .resource-card-connector[data-tone="warn"] .resource-card-copy { color:#714e1e }
+    .resource-card-extension { background:#edf3f9; border-color:#d4dfed }
+    .resource-card-extension h3 { font-size:20px }
+    .resource-card-extension .resource-card-footer { padding-top:8px; border-top:1px solid #d6e1ef }
+    .resource-card-workflow { border-top:3px solid #a3b5cd }
+    .resource-flow-steps {
+      display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); margin:0; padding:9px 5px 7px;
+      border-radius:7px; background:var(--subtle); list-style:none; text-align:center; font-size:12px;
+    }
+    .resource-flow-steps li { position:relative; padding:15px 4px 0 }
+    .resource-flow-steps li::before {
+      position:absolute; inset:0 auto auto calc(50% - 4px); width:8px; height:8px;
+      border:1px solid #6983a6; border-radius:50%; background:var(--white); content:'';
+    }
+    .resource-flow-steps li:not(:last-child)::after {
+      position:absolute; inset:3px auto auto calc(50% + 4px); width:calc(100% - 8px);
+      border-top:1px solid #9daec6; content:'';
+    }
+    .resource-card-knowledge { gap:6px }
+    .resource-card-knowledge header p { margin-top:3px }
+    .resource-knowledge-preview { margin-top:4px }
+    .resource-knowledge-preview h4 { padding:5px 8px; background:#f2f5fa }
+    .resource-files { margin:0; padding:0; list-style:none }
+    .resource-files li {
+      display:flex; justify-content:space-between; flex-wrap:wrap; gap:3px 10px;
+      padding:5px 8px; border-bottom:1px solid #e0e6ee; font-size:13px;
+    }
+    .resource-files time { color:var(--muted); font-size:12px; white-space:nowrap }
+    @media (max-width:600px) {
+      .resource-samples .card-comparison { grid-template-columns:minmax(0,1fr) }
+      .resource-card-workbench { flex-direction:column }
+      .resource-workbench-intro,.resource-workbench-modules { flex:auto }
+      .resource-workbench-modules ul { grid-template-columns:repeat(2,minmax(0,1fr)) }
+    }
     .card-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px }
     .card { display:flex; flex-direction:column; gap:9px; min-height:164px; min-width:0; padding:14px; border:1px solid var(--line); border-radius:var(--radius) }
     .card:hover { border-color:#adc2ea }
@@ -179,6 +353,28 @@
     .m3-hover-card .assistant-preview-actions .button { height:40px }
     .m3-hover-card .assistant-preview-actions .assistant-preview-config { width:40px }
     .m3-hover-card .assistant-preview-actions .assistant-preview-config:is(:hover,:focus-visible) { background:#1c2d5014 }
+    .m3-adopted-card,.m3-adopted-card:hover { position:relative; gap:8px; padding:14px 14px 12px }
+    .m3-adopted-card .card-icon { flex-basis:52px; width:52px; height:52px; border-radius:12px; font-size:19px }
+    .m3-adopted-title { padding:0; border:0; background:transparent; color:inherit; font-size:18px; font-weight:650; line-height:1.35 }
+    .m3-adopted-title::after { position:absolute; inset:0; border-radius:12px; content:'' }
+    .m3-adopted-title:focus-visible { outline:0 }
+    .m3-adopted-title:focus-visible::after { outline:2px solid var(--blue); outline-offset:2px }
+    .m3-adopted-card p { display:-webkit-box; overflow:hidden; block-size:3em; -webkit-box-orient:vertical; -webkit-line-clamp:2; color:var(--muted); font-size:13px; line-height:1.5 }
+    .m3-adopted-card footer { display:grid; grid-template-columns:minmax(0,1fr); gap:0; padding:0; border:0 }
+    .m3-adopted-summary { display:flex; align-items:center; gap:4px; min-height:36px; color:var(--muted) }
+    .m3-adopted-summary svg { box-sizing:border-box; flex:none; width:20px; height:20px; padding:3px; border-radius:5px; background:var(--soft); fill:none; stroke:var(--blue); stroke-width:2; stroke-linecap:round; stroke-linejoin:round }
+    .m3-adopted-actions { display:flex; gap:6px }
+    .m3-adopted-actions .button { position:relative; z-index:1; flex:1; min-width:0; height:36px; padding-inline:5px; border-radius:999px; font-size:13px }
+    .m3-adopted-actions .icon { flex:0 0 44px; border:0; border-radius:6px; background:transparent }
+    .m3-adopted-actions .icon:is(:hover,:focus-visible) { background:transparent }
+    .m3-adopted-actions svg { flex:none; width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round }
+    .m3-adopted-actions .icon svg { width:22px; height:22px; fill:var(--text); stroke:none }
+    @media (hover:hover) and (pointer:fine) {
+      .m3-adopted-card footer > * { grid-area:1 / 1 }
+      .m3-adopted-actions { opacity:0; pointer-events:none }
+      .m3-adopted-card:is(:hover,:focus-within) .m3-adopted-actions { opacity:1; pointer-events:auto }
+      .m3-adopted-card:is(:hover,:focus-within) .m3-adopted-summary { opacity:0 }
+    }
     .tag { display:inline-flex; align-items:center; gap:5px; width:fit-content; padding:2px 8px; border-radius:999px; background:#f0f4fa; color:#536176; font-size:12px; white-space:nowrap }
     .tag::before { width:6px; height:6px; border-radius:50%; background:currentColor; content:'' }
     .tag.card-sharing { min-width:0; max-width:100%; white-space:normal; overflow-wrap:anywhere }
@@ -237,14 +433,17 @@
     }
     .directory-path-item { display:block; flex:none; max-width:100%; margin:0; overflow:hidden; color:var(--muted); font:inherit; line-height:22px; text-overflow:ellipsis }
     button.directory-path-item { padding:0 4px; border:0; border-radius:4px; background:transparent }
-    button.directory-path-item:is(:hover,:focus-visible) { color:var(--text); background:#eeeded }
-    button.directory-path-item:focus-visible { outline-offset:-2px }
+    button.directory-path-item:is(:hover,:focus-visible) { background:#eeeded }
+    button.directory-path-item:focus-visible { color:var(--text); outline-offset:-2px }
     .directory-path-current { color:var(--text); font-weight:650 }
     .directory-path-separator { flex:none; width:13px; color:var(--muted); text-align:center }
     #directory-path .directory-path { min-height:36px; padding-block:0 }
+    #directory-path .directory-path-nested { flex-wrap:wrap; row-gap:2px; margin:0; padding-inline:0; list-style:none }
+    #directory-path .directory-path-nested li { display:flex; align-items:center; gap:4px; min-width:0; max-width:100% }
+    #directory-path .directory-path-nested .directory-path-item { flex:0 1 auto; min-width:0 }
     #directory-path .directory-path-item { line-height:inherit }
     #directory-path button.directory-path-item { padding-inline:0 }
-    #directory-path button.directory-path-item:not(:hover,:focus-visible),#directory-path .directory-path-separator { color:#757575 }
+    #directory-path button.directory-path-item:not(:focus-visible),#directory-path .directory-path-separator { color:#757575 }
     .back-context { display:flex; align-items:center; min-width:0; flex-wrap:wrap; gap:5px 14px; padding-top:3px; color:var(--muted); font-size:12px }
     .back-context .active { min-height:23px; padding:2px 3px; border-bottom:2px solid var(--blue); color:#2347d9; font-weight:650 }
     .back-config-context .active { padding-inline:8px; border:0; border-radius:6px; background:var(--soft) }
@@ -341,12 +540,13 @@
         <h2 id="filters-title">页签、筛选与搜索</h2>
         <div class="pair">
           <article class="panel stack">
-            <h3>工作台、连接器和能力扩展页签</h3>
-            <div class="segments two" role="radiogroup" aria-label="资源库内容">
-              <label class="segment"><input type="radio" name="library" value="我可用的" checked>我可用的</label>
-              <label class="segment"><input type="radio" name="library" value="发现">发现</label>
+            <h3>模型和技能的归属筛选</h3>
+            <div class="segments" role="radiogroup" aria-label="资源库内容">
+              <label class="segment"><input type="radio" name="library" value="全部" checked>全部</label>
+              <label class="segment"><input type="radio" name="library" value="我的">我的</label>
+              <label class="segment"><input type="radio" name="library" value="共享">共享</label>
             </div>
-            <output class="muted" id="library-view" aria-live="polite">当前显示我可用的资源</output>
+            <output class="muted" id="library-view" aria-live="polite">当前显示全部自有和获授权资源</output>
           </article>
           <article class="panel stack">
             <h3>工作空间内容页签</h3>
@@ -364,17 +564,65 @@
         <h2 id="cards-title">卡片样式对比</h2>
         <div class="row spread">
           <div class="segments" role="radiogroup" aria-label="候选批次">
-            <label class="segment"><input type="radio" name="card-batch" value="recent" checked>新增 5 套</label>
+            <label class="segment"><input type="radio" name="card-batch" value="resource-layouts" checked>资源卡片 · 24 张</label>
+            <label class="segment"><input type="radio" name="card-batch" value="material">Material 3 · 6 套</label>
+            <label class="segment"><input type="radio" name="card-batch" value="recent">第二批 5 套</label>
             <label class="segment"><input type="radio" name="card-batch" value="first">首批 5 套</label>
           </div>
-          <div class="segments" role="radiogroup" aria-label="卡片比较对象">
+          <div class="segments" id="card-example-options" role="radiogroup" aria-label="卡片比较对象" hidden>
             <label class="segment"><input type="radio" name="card-example" value="assistant" checked>助理</label>
             <label class="segment"><input type="radio" name="card-example" value="asset">资产</label>
             <label class="segment"><input type="radio" name="card-example" value="resource">后台资源</label>
             <label class="segment"><input type="radio" name="card-example" value="space">共享空间</label>
           </div>
         </div>
-        <div class="card-comparison" data-card-batch="recent" aria-label="新增候选卡片">
+        <div class="stack" data-card-batch="resource-layouts">
+          <div class="row spread resource-sample-toolbar">
+            <div class="segments" role="radiogroup" aria-label="筛选资源卡片">
+              <label class="segment"><input type="radio" name="resource-sample-kind" value="all" checked>全部</label>
+              <label class="segment"><input type="radio" name="resource-sample-kind" value="model">模型</label>
+              <label class="segment"><input type="radio" name="resource-sample-kind" value="skill">技能</label>
+              <label class="segment"><input type="radio" name="resource-sample-kind" value="tool">工具</label>
+              <label class="segment"><input type="radio" name="resource-sample-kind" value="knowledge">知识库</label>
+              <label class="segment"><input type="radio" name="resource-sample-kind" value="workflow">工作流</label>
+              <label class="segment"><input type="radio" name="resource-sample-kind" value="workbench">工作台</label>
+              <label class="segment"><input type="radio" name="resource-sample-kind" value="connector">连接器</label>
+              <label class="segment"><input type="radio" name="resource-sample-kind" value="extension">能力扩展</label>
+            </div>
+            <output id="resource-sample-count" aria-live="polite"></output>
+          </div>
+          <div class="stack resource-samples" id="resource-samples"></div>
+        </div>
+        <div class="stack" data-card-batch="material" hidden>
+          <div class="card-comparison material-card-comparison" aria-label="Material 3 卡片候选">
+            <article class="card-variant variant-cover">
+              <header class="variant-caption"><h3>封面抬升</h3><p>大图标封面和轻阴影，适合需要突出识别的入口。</p></header>
+              <div class="variant-sample" data-card-sample></div>
+            </article>
+            <article class="card-variant variant-entry">
+              <header class="variant-caption"><h3>整卡入口</h3><p>右侧箭头指向详情，卡片全区可点击。</p></header>
+              <div class="variant-sample" data-card-sample></div>
+            </article>
+            <article class="card-variant variant-brand">
+              <header class="variant-caption"><h3>品牌填充</h3><p>深蓝底配白色按钮，适合少量重点入口。</p></header>
+              <div class="variant-sample" data-card-sample></div>
+            </article>
+            <article class="card-variant variant-tray">
+              <header class="variant-caption"><h3>内嵌摘要</h3><p>浅色外层承载正文，白色区域集中摘要与操作。</p></header>
+              <div class="variant-sample" data-card-sample></div>
+            </article>
+            <article class="card-variant variant-split">
+              <header class="variant-caption"><h3>分栏描边</h3><p>左侧展示用途与状态，右侧对齐摘要和操作。</p></header>
+              <div class="variant-sample" data-card-sample></div>
+            </article>
+            <article class="card-variant variant-directory">
+              <header class="variant-caption"><h3>类别标签</h3><p>顶部标签标明资源类别，便于浏览混合列表。</p></header>
+              <div class="variant-sample" data-card-sample></div>
+            </article>
+          </div>
+          <p class="muted">前两套采用抬升容器，中间两套采用填充容器，最后两套采用描边容器。<a class="index-link" href="https://m3.material.io/components/cards/overview">Material Design 3 卡片概览</a></p>
+        </div>
+        <div class="card-comparison" data-card-batch="recent" aria-label="第二批候选卡片" hidden>
           <article class="card-variant variant-typographic"><header class="variant-caption"><h3>大标题</h3><p>去掉图标，先看名称与用途。</p></header><div class="variant-sample" data-card-sample></div></article>
           <article class="card-variant variant-rail"><header class="variant-caption"><h3>图标侧栏</h3><p>左侧固定类型标识，右侧集中信息和操作。</p></header><div class="variant-sample" data-card-sample></div></article>
           <article class="card-variant variant-icon-top"><header class="variant-caption"><h3>图标置顶</h3><p>图标与状态同排，给长名称留出整行。</p></header><div class="variant-sample" data-card-sample></div></article>
@@ -443,19 +691,78 @@
         <section class="stack" id="material-hover" aria-labelledby="material-hover-title">
           <div class="back-option-heading">
             <h3 id="material-hover-title">Material 3 悬停操作卡片</h3>
-            <p>悬停或键盘聚焦显示操作，触屏直接显示。<a class="index-link" href="https://m3.material.io/components/cards/specs">Material 3 卡片规范</a></p>
+            <p>点击卡片可预览配置或查看。悬停或键盘聚焦时，操作覆盖底部授权摘要。<a class="index-link" href="https://m3.material.io/components/cards/specs">Material 3 卡片规范</a></p>
           </div>
+          <svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" aria-hidden="true" style="position:absolute">
+            <symbol id="assistant-preview-chat" viewBox="0 0 24 24"><path d="M21 16a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></symbol>
+            <symbol id="assistant-preview-configure" viewBox="0 0 24 24"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></symbol>
+            <symbol id="assistant-preview-view" viewBox="0 0 24 24"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6z"/><circle cx="12" cy="12" r="2.5"/></symbol>
+            <symbol id="assistant-preview-grant" viewBox="0 0 24 24"><path d="M12 22s7-3 7-10V5l-7-3-7 3v7c0 7 7 10 7 10zM9 12l2 2 4-4"/></symbol>
+            <symbol id="assistant-preview-chat-filled" viewBox="0 0 24 24"><path d="M20 3H4a2 2 0 0 0-2 2v17l4-4h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2Z"/></symbol>
+            <symbol id="assistant-preview-configure-filled" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M10 2h4l.5 2.6 1.6.9 2.5-.9 2 3.5-2 1.7v1.9l2 1.7-2 3.5-2.5-.9-1.6.9L14 20h-4l-.5-2.6-1.6-.9-2.5.9-2-3.5 2-1.7v-1.9l-2-1.7 2-3.5 2.5.9 1.6-.9L10 2Zm2 6a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z"/></symbol>
+            <symbol id="assistant-preview-grant-filled" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M12 2 3 6v6c0 5.11 3.84 9.88 9 11 5.16-1.12 9-5.89 9-11V6l-9-4Zm-1.5 15-4-4 1.41-1.41 2.59 2.58 5.59-5.59L17.5 10l-7 7Z"/></symbol>
+            <symbol id="assistant-preview-view-filled" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5Zm0 12.5a5 5 0 1 1 0-10 5 5 0 0 1 0 10Zm0-2a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z"/></symbol>
+            <symbol id="assistant-preview-shared" viewBox="0 0 24 24"><circle cx="9" cy="7" r="4"/><path d="M3 21v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2m2-17a4 4 0 0 1 0 8m4 9v-2a4 4 0 0 0-3-3.9"/></symbol>
+          </svg>
           <div class="card-grid">
             <article class="m3-card-example" aria-labelledby="material-elevated-label">
-              <h4 class="m3-card-label" id="material-elevated-label">抬升卡片</h4>
-              <div class="card assistant-preview-card m3-hover-card m3-elevated">
-                <div class="row card-heading"><span class="card-icon" aria-hidden="true">报</span><strong>报告助理</strong></div>
+              <h4 class="m3-card-label" id="material-elevated-label">我的助理</h4>
+              <div class="card m3-hover-card m3-elevated m3-adopted-card">
+                <div class="row card-heading"><span class="card-icon" aria-hidden="true">报</span><button type="button" class="m3-adopted-title" data-open="details-drawer" data-name="报告助理">报告助理</button></div>
                 <p>汇总项目进展，生成周报和汇报初稿。</p>
-                <footer class="assistant-preview-footer">
-                  <div class="assistant-preview-actions">
-                    <button type="button" class="button primary pill" data-message="已演示与报告助理发起对话">对话</button>
-                    <button type="button" class="button assistant-preview-config" data-open="details-drawer" data-name="报告助理" aria-label="配置助理" title="配置助理"><span aria-hidden="true">⚙︎</span></button>
+                <footer>
+                  <div class="m3-adopted-actions">
+                    <button type="button" class="button primary" data-message="已演示与报告助理发起对话"><svg aria-hidden="true"><use href="#assistant-preview-chat"/></svg>对话</button>
+                    <button type="button" class="button icon" data-open="details-drawer" data-name="报告助理" aria-label="配置助理" title="配置助理"><svg aria-hidden="true"><use href="#assistant-preview-configure-filled"/></svg></button>
+                    <button type="button" class="button icon" data-open="details-drawer" data-name="报告助理的当前授权" aria-label="授权" title="授权"><svg aria-hidden="true"><use href="#assistant-preview-grant-filled"/></svg></button>
                   </div>
+                  <div class="m3-adopted-summary"></div>
+                </footer>
+              </div>
+            </article>
+            <article class="m3-card-example">
+              <h4 class="m3-card-label">企业助理</h4>
+              <div class="card m3-hover-card m3-elevated m3-adopted-card">
+                <div class="row card-heading"><span class="card-icon" aria-hidden="true">文</span><button type="button" class="m3-adopted-title" data-open="details-drawer" data-name="文档整理助理">文档整理助理</button></div>
+                <p>归纳项目资料，整理归档目录和待补充内容。</p>
+                <footer>
+                  <div class="m3-adopted-actions">
+                    <button type="button" class="button primary" data-open="details-drawer" data-name="文档整理助理"><svg aria-hidden="true"><use href="#assistant-preview-configure"/></svg>配置</button>
+                    <button type="button" class="button primary" data-open="details-drawer" data-name="文档整理助理的当前授权"><svg aria-hidden="true"><use href="#assistant-preview-grant"/></svg>授权</button>
+                    <button type="button" class="button icon" data-message="已演示跳转工作门户对话" aria-label="在工作门户对话" title="在工作门户对话"><svg aria-hidden="true"><use href="#assistant-preview-chat-filled"/></svg></button>
+                  </div>
+                  <div class="m3-adopted-summary">已授权 12 人</div>
+                </footer>
+              </div>
+            </article>
+            <article class="m3-card-example">
+              <h4 class="m3-card-label">用户助理</h4>
+              <div class="card m3-hover-card m3-elevated m3-adopted-card">
+                <div class="row card-heading"><span class="card-icon" aria-hidden="true">客</span><button type="button" class="m3-adopted-title" data-open="details-drawer" data-name="客户沟通助理">客户沟通助理</button></div>
+                <p>起草客户回复，整理服务跟进说明。</p>
+                <footer>
+                  <div class="m3-adopted-actions">
+                    <button type="button" class="button primary" data-open="details-drawer" data-name="客户沟通助理"><svg aria-hidden="true"><use href="#assistant-preview-view"/></svg>查看</button>
+                    <button type="button" class="button primary" data-open="details-drawer" data-name="客户沟通助理的当前授权"><svg aria-hidden="true"><use href="#assistant-preview-grant"/></svg>授权</button>
+                    <button type="button" class="button icon" data-message="已演示跳转工作门户对话" aria-label="在工作门户对话" title="在工作门户对话"><svg aria-hidden="true"><use href="#assistant-preview-chat-filled"/></svg></button>
+                  </div>
+                  <div class="m3-adopted-summary">已授权 1 人</div>
+                </footer>
+              </div>
+            </article>
+          </div>
+          <div class="card-grid">
+            <article class="m3-card-example">
+              <h4 class="m3-card-label">获授权的助理</h4>
+              <div class="card m3-hover-card m3-elevated m3-adopted-card">
+                <div class="row card-heading"><span class="card-icon" aria-hidden="true">客</span><button type="button" class="m3-adopted-title" data-open="details-drawer" data-name="客户沟通助理">客户沟通助理</button></div>
+                <p>起草客户回复，整理服务跟进说明。</p>
+                <footer>
+                  <div class="m3-adopted-actions">
+                    <button type="button" class="button primary" data-message="已演示与客户沟通助理发起对话"><svg aria-hidden="true"><use href="#assistant-preview-chat"/></svg>对话</button>
+                    <button type="button" class="button icon" data-open="details-drawer" data-name="客户沟通助理" aria-label="查看助理" title="查看助理"><svg aria-hidden="true"><use href="#assistant-preview-view-filled"/></svg></button>
+                  </div>
+                  <div class="m3-adopted-summary"><svg aria-hidden="true"><use href="#assistant-preview-shared"/></svg><span>周可欣 授权</span><span aria-hidden="true">｜</span><span>可使用</span></div>
                 </footer>
               </div>
             </article>
@@ -623,6 +930,20 @@
                 <div class="back-context"><span class="active">SKILL.md</span><span>参考文件</span></div>
               </div>
             </article>
+            <article class="back-example" aria-label="三级目录路径的用户资源详情">
+              <p class="back-example-label">用户资源详情</p>
+              <div class="back-page">
+                <div class="back-title-row">
+                  <nav aria-label="目录路径">
+                    <ol class="directory-path directory-path-nested" role="list">
+                      <li><button type="button" class="directory-path-item" data-message="示例返回用户管理列表">用户管理</button></li>
+                      <li><span class="directory-path-separator" aria-hidden="true">›</span><button type="button" class="directory-path-item" data-message="示例返回林知远的资源目录">林知远的资源</button></li>
+                      <li><span class="directory-path-separator" aria-hidden="true">›</span><h4 class="directory-path-item directory-path-current" aria-current="page">通用助理</h4></li>
+                    </ol>
+                  </nav>
+                </div>
+              </div>
+            </article>
           </div>
         </div>
         <div class="back-option" id="material-back">
@@ -672,15 +993,129 @@
     </form>
   </dialog>
   <dialog id="details-drawer" class="drawer" aria-labelledby="drawer-title">
-    <div class="stack"><div class="row spread"><h2 id="drawer-title">配置摘要</h2><button class="button icon" type="button" data-close aria-label="关闭摘要">×</button></div><div class="panel"><dl class="facts"><dt>名称</dt><dd id="drawer-name">报告助理</dd><dt>内容</dt><dd>配置摘要</dd></dl></div></div>
+    <div class="stack"><div class="row spread"><h2 id="drawer-title">配置摘要</h2><button class="button icon" type="button" data-close aria-label="关闭摘要">×</button></div><div class="panel"><dl class="facts"><dt>名称</dt><dd id="drawer-name">报告助理</dd><dt>内容</dt><dd id="drawer-content">配置摘要</dd></dl></div></div>
   </dialog>
   <dialog id="confirm-dialog" aria-labelledby="confirm-title">
     <div class="stack"><h2 id="confirm-title">确认删除</h2><p>删除当前示例项？</p><div class="dialog-actions"><button class="button" type="button" data-close autofocus>取消</button><button class="button danger" type="button" data-close data-message="已演示删除确认">确认删除</button></div></div>
   </dialog>
   <output class="toast" id="toast" role="status" hidden></output>
 
+  <template id="resource-model-template">
+    <article class="resource-card resource-card-model">
+      <header><h3 data-field="name"></h3><code class="resource-card-meta" data-field="modelId"></code></header>
+      <ul class="resource-labels" aria-label="模型能力" data-list="capabilities"></ul>
+      <div class="resource-quota">
+        <div class="row spread">
+          <span data-field="metricLabel"></span>
+          <span class="resource-quota-value" data-field="metricValue"></span>
+        </div>
+        <meter min="0" aria-label="本月用量" hidden></meter>
+      </div>
+      <footer class="row spread resource-card-footer">
+        <span class="resource-card-meta" data-field="source"></span>
+        <button class="text-button" type="button" data-open="details-drawer">模型说明</button>
+      </footer>
+    </article>
+  </template>
+
+  <template id="resource-skill-template">
+    <article class="resource-card resource-card-skill">
+      <h3 data-field="name"></h3>
+      <p class="resource-card-copy" data-field="copy"></p>
+      <div class="resource-package"><code>SKILL.md</code><span class="resource-card-meta" data-field="files"></span></div>
+      <footer class="row spread resource-card-footer">
+        <span class="resource-card-meta" data-field="source"></span>
+        <button class="text-button" type="button" data-open="details-drawer">查看技能</button>
+      </footer>
+    </article>
+  </template>
+
+  <template id="resource-tool-template">
+    <article class="resource-card resource-card-tool">
+      <header class="resource-card-header">
+        <h3 data-field="name"></h3>
+        <button class="text-button" type="button" data-open="details-drawer">查看说明</button>
+      </header>
+      <p class="resource-card-copy" data-field="copy"></p>
+      <dl class="resource-tool-facts">
+        <div><dt>使用状态</dt><dd><span class="tag" data-field="status"></span></dd></div>
+        <div><dt>操作</dt><dd data-field="operation"></dd></div>
+        <div><dt>访问范围</dt><dd data-field="scope"></dd></div>
+      </dl>
+    </article>
+  </template>
+
+  <template id="resource-knowledge-template">
+    <article class="resource-card resource-card-knowledge">
+      <header class="resource-card-header">
+        <h3 data-field="name"></h3>
+        <button class="text-button" type="button" data-open="details-drawer">查看目录</button>
+      </header>
+      <p class="resource-card-copy" data-field="copy"></p>
+      <div class="resource-knowledge-preview">
+        <h4>最近更新的资料</h4>
+        <ul class="resource-files" data-list="files"></ul>
+      </div>
+      <footer class="resource-card-footer"><span class="resource-card-meta" data-field="source"></span></footer>
+    </article>
+  </template>
+
+  <template id="resource-workflow-template">
+    <article class="resource-card resource-card-workflow">
+      <header class="resource-card-header"><h3 data-field="name"></h3><span class="tag" data-field="status"></span></header>
+      <p class="resource-card-copy" data-field="copy"></p>
+      <ol class="resource-flow-steps" aria-label="流程步骤" data-list="steps"></ol>
+      <footer class="row spread resource-card-footer">
+        <span class="resource-card-meta" data-field="trigger"></span>
+        <button class="text-button" type="button" data-open="details-drawer">查看流程</button>
+      </footer>
+    </article>
+  </template>
+
+  <template id="resource-workbench-template">
+    <article class="resource-card resource-card-workbench">
+      <div class="resource-workbench-intro">
+        <h3 data-field="name"></h3>
+        <p class="resource-card-copy" data-field="copy"></p>
+        <footer class="resource-card-footer">
+          <span class="resource-card-meta" data-field="source"></span>
+          <button class="button pill" type="button" data-open="details-drawer">查看工作台</button>
+        </footer>
+      </div>
+      <div class="resource-workbench-modules">
+        <h4>业务模块</h4>
+        <ul data-list="modules"></ul>
+      </div>
+    </article>
+  </template>
+
+  <template id="resource-connector-template">
+    <article class="resource-card resource-card-connector">
+      <header class="resource-card-header"><h3 data-field="name"></h3><span class="tag" data-field="status"></span></header>
+      <div class="resource-link-path"><span data-field="endpoint"></span><span aria-hidden="true"></span><span data-field="target"></span></div>
+      <p class="resource-card-copy" data-field="copy"></p>
+      <footer class="row spread resource-card-footer">
+        <span class="resource-card-meta" data-field="method"></span>
+        <button class="text-button" type="button" data-open="details-drawer">查看接入</button>
+      </footer>
+    </article>
+  </template>
+
+  <template id="resource-extension-template">
+    <article class="resource-card resource-card-extension">
+      <h3 data-field="name"></h3>
+      <p class="resource-card-copy" data-field="copy"></p>
+      <span class="resource-card-meta" data-field="source"></span>
+      <footer class="row spread resource-card-footer">
+        <span class="tag" data-field="status"></span>
+        <button class="button pill" type="button" data-open="details-drawer" data-field="action"></button>
+      </footer>
+    </article>
+  </template>
+
   <template id="card-sample-template">
     <article class="variant-card">
+      <p class="variant-category" hidden></p>
       <header class="variant-card-header">
         <span class="variant-icon" aria-hidden="true"></span>
         <div class="variant-identity"><h4></h4><p class="variant-source"></p></div>
@@ -692,11 +1127,231 @@
   </template>
 
   <script>
+    const resourceExamples = {
+      model: {
+        label:'模型', drawer:'模型说明', examples:[
+          {
+            name:'企业通用对话模型', modelId:'enterprise-chat-v3', capabilities:['对话','视觉'], source:'企业组织授权',
+            metricLabel:'本月用量', metricValue:'4.8 万 / 12 万 Token', quota:{ used:48000, limit:120000 },
+            detail:'用于文档归纳和多轮对话，支持图文输入。示例额度按自然月计算。'
+          },
+          {
+            name:'营销图片生成模型', modelId:'creative-image-v2', capabilities:['图片生成'], source:'企业组织授权',
+            metricLabel:'使用额度', metricValue:'不限额',
+            detail:'按提示生成活动配图、商品概念图和其他营销素材。'
+          },
+          {
+            name:'个人文档问答模型', modelId:'document-chat-local', capabilities:['对话'], source:'本人接入',
+            metricLabel:'连接状态', metricValue:'待检测',
+            detail:'以自定义模型 API 接入。当前连接尚未检测，检测通过后可用于会话。'
+          }
+        ]
+      },
+      skill: {
+        label:'技能', drawer:'技能详情', examples:[
+          {
+            name:'会议纪要整理', copy:'从转录稿提取决策、待办和责任人。',
+            files:'ZIP 导入 · 2 个附件', source:'本人所有',
+            detail:'技能包附有会议纪要模板和待办清单示例，可在助理配置中引用。'
+          },
+          {
+            name:'采购报价比对', copy:'将报价单整理成可比的含税价和交期。',
+            files:'ZIP 导入 · 1 个附件', source:'企业组织授权',
+            detail:'配套报价对照表，涵盖未税价、含税价、采购数量及交期。'
+          },
+          {
+            name:'交付文档校核', copy:'按交付清单核对缺页、错版与必要签字。',
+            files:'单文件 · 无附件', source:'同事共享 · 可使用/复制',
+            detail:'规则写在 SKILL.md 中。拥有复制权的成员可将它复制为自己的技能。'
+          }
+        ]
+      },
+      tool: {
+        label:'工具', drawer:'工具说明', examples:[
+          {
+            name:'读取文件', copy:'读取会话有权访问的本地文件内容。',
+            status:'可用', tone:'ok', operation:'只读', scope:'当前会话工作目录',
+            detail:'使用时沿用当前会话的文件和目录权限。'
+          },
+          {
+            name:'读取网页正文', copy:'根据网址获取网页标题和正文。',
+            status:'可用', tone:'ok', operation:'网络读取', scope:'获准访问的网站',
+            detail:'示例访问范围为管理员配置的网站。助理使用前仍须启用该工具。'
+          },
+          {
+            name:'写入交付文件', copy:'将会话结果保存到工作目录。',
+            status:'管理员已停用', tone:'warn', operation:'写入', scope:'会话工作目录内的可编辑位置',
+            detail:'管理员已暂停该工具的使用。工具恢复后，仍按当前成员的写入权限校验目标。'
+          }
+        ]
+      },
+      knowledge: {
+        label:'知识库', drawer:'知识库概览', examples:[
+          {
+            name:'产品规范知识库', copy:'查阅产品规范、设计文档与验收材料。', source:'产品团队 · 18 份资料',
+            files:[{name:'工作门户验收清单',date:'2026-12-08'},{name:'设计规范与组件说明',date:'2026-12-05'}],
+            detail:'目录按产品文档、设计规范和验收材料组织。'
+          },
+          {
+            name:'售后服务案例库', copy:'按设备型号和故障表现检索历史案例。', source:'客户服务部 · 42 份资料',
+            files:[{name:'设备通讯中断排查案例',date:'2026-12-07'},{name:'客户故障反馈记录模板',date:'2026-12-02'}],
+            detail:'案例按设备系列归档，收录故障表现、排查步骤与解决结果。'
+          },
+          {
+            name:'设备运维手册库', copy:'集中维护点检、维修与保养资料。', source:'设备管理部 · 27 份资料',
+            files:[{name:'数控设备日常点检手册',date:'2026-12-06'},{name:'预防性维护计划',date:'2026-12-01'}],
+            detail:'资料按设备与维护周期组织，供授权成员查阅。'
+          }
+        ]
+      },
+      workflow: {
+        label:'工作流', drawer:'流程详情', examples:[
+          {
+            name:'知识资料审核与发布', copy:'新资料通过审核后进入企业知识库。',
+            steps:['提交资料','人工审核','发布入库'], status:'已发布', tone:'ok', trigger:'触发 · 资料提交',
+            detail:'收到资料后交由指定审核人复核，通过后写入企业知识库并登记版本。'
+          },
+          {
+            name:'文档变更复核', copy:'识别修订内容，交由文档负责人确认。',
+            steps:['读取修订','比对差异','复核确认'], status:'待发布', tone:'warn', trigger:'触发 · 版本变更',
+            detail:'流程节点已配置，发布后可根据版本变更启动内容复核。'
+          },
+          {
+            name:'历史资料归档', copy:'整理历史目录，核对归档范围和索引。',
+            steps:['选定目录','分类整理','生成索引'], status:'草稿', tone:'', trigger:'触发 · 手动启动',
+            detail:'目录范围与归档规则保存在草稿中，确认后可发布运行。'
+          }
+        ]
+      },
+      workbench: {
+        label:'工作台', drawer:'工作台概览', examples:[
+          {
+            name:'项目管理工作台', copy:'集中跟进里程碑和资料交付。', source:'配套 · 项目管理助理',
+            modules:['里程碑','交付台账','风险记录'],
+            detail:'以当前项目为业务对象，可在台账和助理之间复用项目上下文。'
+          },
+          {
+            name:'工艺编制工作台', copy:'由产品资料生成工艺路线与作业指导书。', source:'配套 · 工艺编制助理',
+            modules:['工艺路线','工序卡片','文件审核'],
+            detail:'工艺人员可从基础资料进入路线编排，并对生成的作业指导书进行审核。'
+          },
+          {
+            name:'辅助设计工作台', copy:'查看工程图纸，跟进审查意见和变更。', source:'配套 · 工程设计助理',
+            modules:['图纸目录','评审意见','版本对比'],
+            detail:'以图纸及其修订版本为业务对象，可查看评审意见和变更影响。'
+          }
+        ]
+      },
+      connector: {
+        label:'连接器', drawer:'接入详情', examples:[
+          {
+            name:'项目系统连接器', endpoint:'项目系统', target:'当前账号', method:'业务 API',
+            status:'待配置', tone:'warn', copy:'补齐个人凭据后可查询项目资料。',
+            detail:'当前账号已获实例使用权，尚待绑定本人身份。'
+          },
+          {
+            name:'设计图档连接器', endpoint:'图档服务', target:'助理运行环境', method:'MCP',
+            status:'已连接', tone:'ok', copy:'可在授权范围内检索图档和版本。',
+            detail:'连接检测已通过。实际可见数据由图档服务的访问权限决定。'
+          },
+          {
+            name:'企业消息连接器', endpoint:'企业消息平台', target:'组织服务', method:'企业消息',
+            status:'连接异常', tone:'warn', copy:'连接检测未通过，等待管理员检查。',
+            detail:'此连接使用组织凭据，由管理员处理检测失败并重新校验。'
+          }
+        ]
+      },
+      extension: {
+        label:'能力扩展', drawer:'开通详情', examples:[
+          {
+            name:'知识引擎', copy:'检索知识资料并从知识库中引用来源。', source:'开通来源 · 组织默认授权',
+            status:'已开通', tone:'ok', action:'查看入口',
+            detail:'已开放知识目录。成员可查阅的资料由各知识库和文档权限决定。'
+          },
+          {
+            name:'本体引擎', copy:'管理业务对象、属性和关联关系。', source:'开通方式 · 演示试用',
+            status:'待开通', tone:'warn', action:'查看开通方式',
+            detail:'可从能力扩展试用入口开通。正式使用按管理员保存的授权校验。'
+          },
+          {
+            name:'工作流', copy:'提供流程设计、发布和执行入口。', source:'开通来源 · 企业组织授权',
+            status:'已开通', tone:'ok', action:'查看入口',
+            detail:'扩展已分配使用权。进入工作流目录后可查看具体流程和节点。'
+          }
+        ]
+      }
+    };
+
+    const resourceGallery = document.querySelector('#resource-samples');
+    const resourceCount = document.querySelector('#resource-sample-count');
+    const resourceDateFormat = new Intl.DateTimeFormat('zh-CN', { month:'long', day:'numeric', timeZone:'UTC' });
+
+    function resourceListItem(item) {
+      const row = document.createElement('li');
+      if (typeof item === 'string') {
+        row.textContent = item;
+      } else {
+        const name = document.createElement('span');
+        name.textContent = item.name;
+        const date = document.createElement('time');
+        date.dateTime = item.date;
+        date.textContent = resourceDateFormat.format(new Date(item.date));
+        row.append(name, date);
+      }
+      return row;
+    }
+
+    for (const [kind, category] of Object.entries(resourceExamples)) {
+      const template = document.getElementById('resource-' + kind + '-template');
+      const group = document.createElement('div');
+      group.className = 'card-comparison';
+      group.dataset.resourceKind = kind;
+      group.setAttribute('role', 'group');
+      group.setAttribute('aria-label', category.label + '示例');
+      for (const [index, example] of category.examples.entries()) {
+        const card = template.content.firstElementChild.cloneNode(true);
+        const heading = card.querySelector('h3');
+        heading.id = 'resource-sample-' + kind + '-' + (index + 1);
+        card.setAttribute('aria-labelledby', heading.id);
+        for (const field of card.querySelectorAll('[data-field]')) field.textContent = example[field.dataset.field];
+        for (const list of card.querySelectorAll('[data-list]')) list.append(...example[list.dataset.list].map(resourceListItem));
+        if (example.tone) {
+          card.dataset.tone = example.tone;
+          card.querySelector('.tag').classList.add(example.tone);
+        }
+        if (example.quota) {
+          const meter = card.querySelector('meter');
+          meter.max = example.quota.limit;
+          meter.value = example.quota.used;
+          meter.hidden = false;
+        }
+        const button = card.querySelector('button');
+        button.dataset.name = example.name;
+        button.dataset.drawerTitle = category.drawer;
+        button.dataset.drawerContent = example.detail;
+        group.append(card);
+      }
+      resourceGallery.append(group);
+    }
+
+    function showResourceSamples(kind) {
+      let count = 0;
+      for (const group of resourceGallery.children) {
+        group.hidden = kind !== 'all' && group.dataset.resourceKind !== kind;
+        if (!group.hidden) count += group.childElementCount;
+      }
+      resourceCount.textContent = count + ' 张';
+    }
+    for (const option of document.querySelectorAll('input[name="resource-sample-kind"]')) {
+      option.addEventListener('change', () => showResourceSamples(option.value));
+    }
+    showResourceSamples(document.querySelector('input[name="resource-sample-kind"]:checked').value);
+
     const cardExamples = {
-      assistant: { icon:'报', name:'报告助理', copy:'汇总项目进展，生成周报和汇报初稿。', action:'查看详情' },
-      asset: { icon:'模', name:'DeepSeek 模型', sharing:'组织分配', copy:'支持通用对话、文档归纳和信息整理。', meta:'公共模型 · 不限额', action:'查看详情' },
-      resource: { icon:'连', name:'项目系统连接器', source:'业务系统', copy:'查询项目基本信息、交付节点和台账。', meta:'组织凭据 · 待连接', action:'配置摘要' },
-      space: { icon:'享', name:'项目交付资料', source:'我加入的共享空间', tone:'ok', status:'可编辑', copy:'共享交付清单、评审意见和周报模板。', meta:'6 位成员 · 14 个文件', action:'查看详情' },
+      assistant: { icon:'报', name:'报告助理', category:'个人助理', copy:'汇总项目进展，生成周报和汇报初稿。', summary:'已授权 2 人', action:'查看详情' },
+      asset: { icon:'模', name:'DeepSeek 模型', category:'模型', sharing:'组织分配', copy:'支持通用对话、文档归纳和信息整理。', meta:'公共模型 · 不限额', action:'查看详情' },
+      resource: { icon:'连', name:'项目系统连接器', category:'连接器', source:'业务系统', copy:'查询项目基本信息、交付节点和台账。', meta:'组织凭据 · 待连接', action:'配置摘要' },
+      space: { icon:'享', name:'项目交付资料', category:'共享空间', source:'我加入的共享空间', tone:'ok', status:'可编辑', copy:'共享交付清单、评审意见和周报模板。', meta:'6 位成员 · 14 个文件', action:'查看详情' },
     };
     const cardSampleTemplate = document.querySelector('#card-sample-template');
     const comparisonSamples = document.querySelectorAll('[data-card-sample]');
@@ -705,6 +1360,11 @@
       const example = cardExamples[kind];
       for (const container of comparisonSamples) {
         const sample = cardSampleTemplate.content.cloneNode(true);
+        if (container.closest('.variant-directory')) {
+          const category = sample.querySelector('.variant-category');
+          category.textContent = example.category;
+          category.hidden = false;
+        }
         sample.querySelector('.variant-icon').textContent = example.icon;
         sample.querySelector('h4').textContent = example.name;
         const source = sample.querySelector('.variant-source');
@@ -717,8 +1377,8 @@
         status.hidden = !status.textContent;
         sample.querySelector('.variant-copy').textContent = example.copy;
         const meta = sample.querySelector('.variant-meta');
-        meta.textContent = example.meta || '';
-        meta.hidden = !example.meta;
+        meta.textContent = example.meta || (container.closest('.material-card-comparison') ? example.summary : '') || '';
+        meta.hidden = !meta.textContent;
         const action = sample.querySelector('.variant-action');
         action.textContent = example.action;
         action.dataset.name = example.name;
@@ -732,8 +1392,10 @@
     showCardExamples(document.querySelector('input[name="card-example"]:checked').value);
 
     const cardBatches = document.querySelectorAll('[data-card-batch]');
+    const cardExampleOptions = document.querySelector('#card-example-options');
     function showCardBatch(batch) {
       for (const group of cardBatches) group.hidden = group.dataset.cardBatch !== batch;
+      cardExampleOptions.hidden = batch === 'resource-layouts';
     }
     for (const option of document.querySelectorAll('input[name="card-batch"]')) {
       option.addEventListener('change', () => showCardBatch(option.value));
@@ -801,7 +1463,11 @@
       if (!button) return;
       if (button.dataset.open) {
         const dialog = document.getElementById(button.dataset.open);
-        if (dialog.id === 'details-drawer') document.querySelector('#drawer-name').textContent = button.dataset.name || '报告助理';
+        if (dialog.id === 'details-drawer') {
+          document.querySelector('#drawer-title').textContent = button.dataset.drawerTitle || '配置摘要';
+          document.querySelector('#drawer-name').textContent = button.dataset.name || '报告助理';
+          document.querySelector('#drawer-content').textContent = button.dataset.drawerContent || '配置摘要';
+        }
         const menu = button.closest('details.menu');
         if (menu) {
           menu.open = false;

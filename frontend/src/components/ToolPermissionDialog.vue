@@ -60,7 +60,7 @@ function save() {
 </script>
 
 <template>
-  <AssetDialog v-model="open" type="工具" title="分配权限" :context="tool?.name" :before-close="beforeClose" compact>
+  <AssetDialog v-model="open" type="工具" title="授权" :context="tool?.name" :before-close="beforeClose" compact>
     <AdminResourceGrantSummary v-if="open && tool" :resource-id="resourceId" />
     <fieldset v-if="tool" class="tool-permission-options">
       <legend>授予工具使用权</legend>

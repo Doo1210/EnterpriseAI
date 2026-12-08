@@ -2,28 +2,31 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { AlertCircle, ArrowDown, ArrowUp, Bot, Check, ChevronDown, Clock, Copy, FileText, FolderOpen, ListChecks, LoaderCircle, PanelRight, Paperclip, Plus, Shield, Square, X } from 'lucide-vue-next'
-import { ElMessage, ElMessageBox, ElOptionGroup } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { usePlatformStore, type Assistant, type Message } from '@/stores/platform'
 import { ET_DESIGN_WORKBENCH_ID } from '@/stores/sample'
 import { usePersonalAutomationsStore } from '@/stores/personalAutomations'
-import { etWorkspaceId, useSharedWorkspacesStore } from '@/stores/sharedWorkspaces'
-import { conversationDirectoryDisplay, personalFilesName, sharedSpacesName, workspaceDirectoryKey, workspaceDirectoryLocation, type DirectoryFolder, type WorkspaceDirectory } from '@/workspaceDirectory'
+import { etWorkspaceId } from '@/stores/sharedWorkspaces'
+import { workspaceDirectoryKey, workspaceDirectoryLocation, type WorkspaceDirectory } from '@/workspaceDirectory'
 import { automationSummary } from '@/automationSchedule'
 import { automationChatExample, isAutomationRequest, parseAutomationRequest } from '@/automationChatRequest'
 import ComposerModelSelect from '@/components/ComposerModelSelect.vue'
 import ConversationArtifactDialog from '@/components/ConversationArtifactDialog.vue'
+import ConversationDirectorySelect from '@/components/ConversationDirectorySelect.vue'
 import ConversationMarkdown from '@/components/ConversationMarkdown.vue'
 import ConversationRightSidebar from '@/components/ConversationRightSidebar.vue'
+import FilterTabs from '@/components/FilterTabs.vue'
 import { readSidebarLayout, resetSidebarFiles, sidebarGuide, type SidebarLayout } from '@/components/conversationSidebarLayout'
 import { conversationAttachmentLimit, conversationAttachmentName, conversationPermissions, defaultConversationPermission,
   type ConversationAttachment, type ConversationPermission } from '@/conversationPermission'
 
 const platform = usePlatformStore()
 const automations = usePersonalAutomationsStore()
-const shared = useSharedWorkspacesStore()
 const route = useRoute()
 const router = useRouter()
-const selectedAssistant = ref('default')
+const selectedAssistant = ref('')
+const assistantScopes = [{ value: 'mine', label: '我的' }, { value: 'shared', label: '共享' }] as const
+const assistantScope = ref<(typeof assistantScopes)[number]['value']>('mine')
 const draftModelId = ref('')
 const draftPermission = ref<ConversationPermission>(defaultConversationPermission)
 const draftPlanMode = ref(false)
@@ -31,7 +34,7 @@ const attachments = ref<ConversationAttachment[]>([])
 const attachmentPicker = ref<HTMLInputElement>()
 const modelPicker = ref<InstanceType<typeof ComposerModelSelect>>()
 const permissionButton = ref<HTMLButtonElement>()
-const selectedDirectoryKey = ref(workspaceDirectoryKey({}))
+const selectedDirectory = ref<WorkspaceDirectory | undefined>({})
 const draft = ref('')
 const attachedIds = ref<string[]>([])
 const pendingId = ref('')
@@ -94,7 +97,8 @@ const associatedAutomations = computed(() => conversation.value && !conversation
   ? automations.tasks.filter(task => task.status === 'active' && task.sessionId === conversation.value!.id) : [])
 const artifact = computed(() => conversation.value?.messages.find(message => message.id === artifactId.value && message.role === 'assistant' && message.artifactName))
 const sidebarSession = computed(() => conversation.value?.id ?? 'new')
-const activeAssistant = computed(() => platform.visibleAssistants.find((item) => item.id === (conversation.value?.assistantId ?? selectedAssistant.value)))
+const activeAssistant = computed(() => platform.visibleAssistants.find(item =>
+  item.id === platform.resolveAssistantId(conversation.value?.assistantId ?? selectedAssistant.value)))
 const runtime = computed(() => conversation.value ? platform.conversationRuntime(conversation.value.id, composerModelId.value,
   Math.max(1, Array.from(draft.value.trim()).length)) : undefined)
 const defaultRuntime = computed(() => conversation.value ? platform.conversationRuntime(conversation.value.id, '', 1) : undefined)
@@ -106,29 +110,11 @@ const unavailableBindingDetails = computed(() => runtime.value?.warnings ?? (act
   ? platform.assistantResourceBindings(activeAssistant.value.id).filter(binding => binding.type !== '模型' && binding.status !== '可用')
     .map(binding => `${binding.resource?.name ?? binding.type ?? '资源'}：${binding.resource?.unavailableReason ?? binding.status}`) : []))
 const unavailableBindings = computed(() => unavailableBindingDetails.value.length)
-const assistantGroups = computed(() => [
-  { label: '平台内置', assistants: platform.visibleAssistants.filter(assistant => assistant.id === 'default') },
-  { label: '个人配置', assistants: platform.myAssistants },
-  { label: '组织分配', assistants: platform.sharedAssistants.filter(assistant => assistant.scope === 'organization') },
-  { label: '成员共享', assistants: platform.sharedAssistants.filter(assistant => assistant.scope !== 'organization') },
-].filter(group => group.assistants.length))
+const assistantOptions = computed(() => assistantScope.value === 'mine' ? platform.myAssistants : [
+  ...platform.sharedAssistants.filter(assistant => assistant.scope === 'organization'),
+  ...platform.sharedAssistants.filter(assistant => assistant.scope !== 'organization'),
+])
 
-function directoryOptions(name: string | undefined, folders: DirectoryFolder[], spaceId?: string) {
-  const byId = new Map(folders.map(folder => [folder.id, folder]))
-  const subfolders = folders.map(folder => ({
-    key: workspaceDirectoryKey({ spaceId, folderId: folder.id }), spaceId, folderId: folder.id,
-    ...conversationDirectoryDisplay(name, byId, folder.id),
-  })).sort((a, b) => a.path.localeCompare(b.path, 'zh-CN'))
-  return [{ key: workspaceDirectoryKey({ spaceId }), spaceId, folderId: undefined, ...conversationDirectoryDisplay(name, byId) }, ...subfolders]
-}
-
-const directoryGroups = computed(() => [
-  { label: personalFilesName, options: directoryOptions(undefined, platform.myFolders) },
-  { label: sharedSpacesName, options: shared.workspaces.flatMap(space => directoryOptions(space.name, space.folders, space.id)) },
-].filter(group => group.options.length))
-const selectedDirectory = computed(() => directoryGroups.value.flatMap(group => group.options)
-  .find(option => option.key === selectedDirectoryKey.value))
-const requestedDirectory = ref<WorkspaceDirectory>(routeDirectory())
 const activeDirectory = computed(() => {
   if (conversation.value) return platform.resolveConversationDirectory(conversation.value.directory)
   if (selectedDirectory.value) return platform.resolveConversationDirectory(selectedDirectory.value)
@@ -141,15 +127,15 @@ const draftBindingIssues = computed(() => {
   if (requestedConversation.value) return []
   return [
     selectedAssistant.value ? platform.conversationAssistantIssue(selectedAssistant.value) : '',
-    selectedDirectoryKey.value && !activeDirectory.value
-      ? platform.conversationDirectoryIssue(selectedDirectory.value ?? requestedDirectory.value) || '当前工作目录不可用，请重新选择。' : '',
+    selectedDirectory.value && !activeDirectory.value
+      ? platform.conversationDirectoryIssue(selectedDirectory.value) || '当前工作目录不可用，请重新选择。' : '',
     etDrawingLaunchId.value && !drawingDraft.value ? '图纸引用已失效，请移除引用或从工作台重新发起会话。' : '',
   ].filter(Boolean)
 })
 const bindingIssue = computed(() => {
   if (requestedConversation.value && !conversation.value) return '会话不存在或不属于当前账号，请新建会话。'
   if (conversation.value) return runtime.value?.bindingIssue ?? '当前会话不可用，历史消息仍可查看。'
-  return draftBindingIssues.value.join(' ') || (!selectedAssistant.value || !selectedDirectoryKey.value ? '请选择助理和工作目录。' : '')
+  return draftBindingIssues.value.join(' ') || (!selectedAssistant.value || !selectedDirectory.value ? '请选择助理和工作目录。' : '')
 })
 const canCompose = computed(() => !conversation.value?.archived && !bindingIssue.value)
 const contextFile = computed(() => {
@@ -177,10 +163,14 @@ const automationStartFormat = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'med
 const messageTimeFormat = new Intl.DateTimeFormat('zh-CN', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
 
 function assistantLabel(assistant: Assistant) {
-  if (assistant.scope === 'organization') return `${assistant.name} · 组织分配`
+  if (assistant.scope === 'organization') return `${assistant.name} · 企业组织授权`
   if (assistant.userId === platform.currentUser.id) return assistant.name
   const owner = platform.users.find(user => user.id === assistant.userId)
-  return `${assistant.name} · ${owner?.name ?? '成员'}共享`
+  return `${assistant.name} · ${owner?.name ?? '成员'} 授权`
+}
+
+function onAssistantPickerVisibility(open: boolean) {
+  if (open) assistantScope.value = platform.sharedAssistants.some(assistant => assistant.id === selectedAssistant.value) ? 'shared' : 'mine'
 }
 
 function sidebarStorageKey(id: string) {
@@ -263,14 +253,12 @@ watch([requestedConversation, requestedSource, () => route.query.assistant, () =
   if (requestedConversation.value) return
   const source = recoverySource.value
   if (requestedSource.value) {
-    selectedAssistant.value = source && !platform.conversationAssistantIssue(source.assistantId) ? source.assistantId : ''
-    requestedDirectory.value = source?.directory ?? {}
-    selectedDirectoryKey.value = source && !platform.conversationDirectoryIssue(source.directory) ? workspaceDirectoryKey(requestedDirectory.value) : ''
+    selectedAssistant.value = source && !platform.conversationAssistantIssue(source.assistantId) ? platform.resolveAssistantId(source.assistantId) : ''
+    selectedDirectory.value = source && !platform.conversationDirectoryIssue(source.directory) ? source.directory ?? {} : undefined
     return
   }
-  selectedAssistant.value = typeof route.query.assistant === 'string' ? route.query.assistant : 'default'
-  requestedDirectory.value = routeDirectory()
-  selectedDirectoryKey.value = workspaceDirectoryKey(requestedDirectory.value)
+  selectedAssistant.value = typeof route.query.assistant === 'string' ? platform.resolveAssistantId(route.query.assistant) : platform.preferredAssistantId
+  selectedDirectory.value = routeDirectory()
 }, { immediate: true })
 
 watch([conversation, activeAssistant, activeDirectory], ([chat, assistant, directory]) => {
@@ -279,9 +267,8 @@ watch([conversation, activeAssistant, activeDirectory], ([chat, assistant, direc
   if (directory && !chat.directoryLabel) chat.directoryLabel = { label: directory.label, path: directory.path }
 }, { immediate: true })
 
-watch(selectedDirectoryKey, () => {
+watch(() => selectedDirectory.value && workspaceDirectoryKey(selectedDirectory.value), () => {
   if (requestedConversation.value) return
-  if (selectedDirectory.value) requestedDirectory.value = { spaceId: selectedDirectory.value.spaceId, folderId: selectedDirectory.value.folderId }
   attachedIds.value = []
   closeReferences()
   const layout = sidebarLayout.value
@@ -544,7 +531,7 @@ function replyToAutomation(text: string, previousRequest?: string) {
   const taskDraft = parseAutomationRequest(text) ?? parseAutomationRequest(request)
   const current = conversation.value
   const task = taskDraft && automations.save({ ...taskDraft, target: current ? 'session' : 'new_once',
-    sessionId: current?.id, assistantId: current?.assistantId ?? 'default', directory: current?.directory ?? {} })
+    sessionId: current?.id, assistantId: platform.resolveAssistantId(current?.assistantId ?? selectedAssistant.value), directory: current?.directory ?? {} })
   if (task) {
     const start = automationStartFormat.format(new Date(task.startAt))
     const repeat = automationSummary(task)
@@ -743,23 +730,17 @@ function adoptPlan(message: Message) {
             <p v-else role="status">原会话不存在或当前账号无权查看，请重新选择助理和工作目录。</p>
           </div>
           <div v-if="!requestedConversation" class="composer-bindings" role="group" aria-label="会话绑定">
-            <el-select v-model="selectedDirectoryKey" aria-label="选择工作目录" placeholder="选择工作目录" class="directory-select"
-              :title="activeDirectory?.path" popper-class="conversation-binding-options" filterable>
-              <template #prefix><FolderOpen :size="15" aria-hidden="true" /></template>
-              <template #label>{{ selectedDirectory?.label ?? '原目录不可用，请重新选择' }}</template>
-              <el-option v-if="selectedDirectoryKey && !selectedDirectory" :value="selectedDirectoryKey" label="原目录不可用，请重新选择" disabled />
-              <el-option-group v-for="group in directoryGroups" :key="group.label" :label="group.label">
-                <el-option v-for="option in group.options" :key="option.key" :value="option.key"
-                  :label="option.folderId ? option.path : option.label" :title="option.path">{{ option.label }}</el-option>
-              </el-option-group>
-            </el-select>
+            <ConversationDirectorySelect v-model="selectedDirectory" :display="activeDirectory" />
             <el-select v-model="selectedAssistant" aria-label="选择助理" placeholder="选择助理" class="assistant-select"
-              popper-class="conversation-binding-options">
+              popper-class="conversation-binding-options" @visible-change="onAssistantPickerVisibility"
+              :popper-options="{ modifiers: [{ name: 'preventOverflow', options: { padding: 8, tether: false } }] }"
+              :no-data-text="assistantScope === 'mine' ? '暂无自有助理' : '暂无共享助理'">
               <template #prefix><Bot :size="15" aria-hidden="true" /></template>
-              <el-option v-if="selectedAssistant && !activeAssistant" :value="selectedAssistant" label="原助理已不可用，请重新选择" disabled />
-              <el-option-group v-for="group in assistantGroups" :key="group.label" :label="group.label">
-                <el-option v-for="assistant in group.assistants" :key="assistant.id" :value="assistant.id" :label="assistantLabel(assistant)" />
-              </el-option-group>
+              <template #header>
+                <FilterTabs v-model="assistantScope" class="assistant-picker-tabs" label="助理范围" :options="assistantScopes" />
+              </template>
+              <template #label><span>{{ activeAssistant ? assistantLabel(activeAssistant) : '原助理已不可用，请重新选择' }}</span></template>
+              <el-option v-for="assistant in assistantOptions" :key="assistant.id" :value="assistant.id" :label="assistantLabel(assistant)" />
             </el-select>
           </div>
           <div v-if="requestedConversation && !conversation" class="binding-issue archived-conversation">
@@ -981,14 +962,20 @@ function adoptPlan(message: Message) {
 }
 .composer, .composer-bindings, .composer-section > .binding-issue { width: min(100%, var(--composer-width)); margin-inline: auto; }
 .composer-bindings { display: flex; align-items: center; gap: 4px; margin-bottom: 8px; padding-inline: 8px; }
-.composer-bindings :deep(.el-select__wrapper) {
-  min-height: 29px; padding-inline: 8px; border-radius: 6px; box-shadow: none; background: transparent; font-size: 13px;
+.composer-bindings :deep(.directory-trigger), .composer-bindings :deep(.el-select__wrapper) {
+  gap: 6px; min-height: 29px; padding-inline: 8px; border-radius: 6px; box-shadow: none; background: transparent; font-size: 13px;
 }
-.composer-bindings :deep(.el-select__wrapper.is-hovering) { box-shadow: 0 0 0 1px var(--line-strong) inset; }
-.composer-bindings :deep(.el-select__wrapper.is-focused) { box-shadow: 0 0 0 1px var(--accent) inset; }
+.composer-bindings :deep(.directory-trigger:hover), .composer-bindings :deep(.el-select__wrapper.is-hovering) {
+  box-shadow: 0 0 0 1px var(--line-strong) inset;
+}
+.composer-bindings :deep(.directory-trigger:is(:focus-visible, [aria-expanded='true'])), .composer-bindings :deep(.el-select__wrapper.is-focused) {
+  outline: none; box-shadow: 0 0 0 1px var(--accent) inset;
+}
 .assistant-select { flex: 0 1 140px; min-width: 0; }
-.directory-select { flex: 0 1 220px; min-width: 0; }
-:global(.conversation-binding-options .el-select-dropdown__item) { max-width: min(460px, calc(100vw - 24px)); }
+:global(.conversation-binding-options) { width: min(312px, calc(100vw - 24px)); }
+:global(.conversation-binding-options .el-select-dropdown__header) { padding: 8px; }
+.assistant-picker-tabs { width: 100%; }
+.assistant-picker-tabs :deep(.page-segment) { flex: 1; }
 .composer {
   position: relative; padding: 8px 8px 6px; border: 1px solid var(--line-strong); border-radius: 12px;
   background: var(--surface);

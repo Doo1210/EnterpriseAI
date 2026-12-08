@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { Search } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox, ElOption, ElSelect } from 'element-plus'
 import { FileText, IdCard, Sparkles, Wrench } from 'lucide-vue-next'
@@ -13,7 +13,10 @@ import PageHeader from '@/components/PageHeader.vue'
 import { useOrganizationAdminStore } from '@/stores/organizationAdmin'
 import { assistantPromptLimit, assistantPromptParts, containsPromptPartHeading, readAssistantPrompt, writeAssistantPrompt, type AssistantPromptPart } from '@/assistantPrompt'
 import { resourceUnavailableReason } from '@/resourceAvailability'
+import { formatEffectivePermissions } from '@/resourceGovernance'
+import { memberResourceBreadcrumbs } from '@/resourceNavigation'
 import { isConversationModel } from '@/modelConfiguration'
+import { activeConfiguration } from '@/stores/organizationAdminData'
 import { usePlatformStore, type Assistant, type AssistantDraft, type Resource } from '@/stores/platform'
 import { useUnsavedChanges } from '@/useUnsavedChanges'
 import { readConfigurationDraft, saveConfigurationDraft } from '@/resourceConfigurationDraft'
@@ -27,6 +30,7 @@ const sections = [
 type Section = (typeof sections)[number]['id']
 const platform = usePlatformStore()
 const route = useRoute()
+const router = useRouter()
 const section = ref<Section>('information')
 const sectionTitle = computed(() => sections.find(item => item.id === section.value)?.label)
 const sectionDescription = computed(() => {
@@ -34,41 +38,47 @@ const sectionDescription = computed(() => {
   return item && 'description' in item ? item.description : ''
 })
 const admin = useOrganizationAdminStore()
-const inAdmin = computed(() => route.name === 'admin-assistant-configuration')
+const memberDetail = computed(() => route.name === 'admin-member-assistant-detail')
+const inAdmin = computed(() => memberDetail.value || route.name === 'admin-assistant-configuration')
 const backToAdmin = computed(() => inAdmin.value && route.query.from !== 'portal' && admin.canVisitAdmin('admin-assistants'))
-const catalogAssistant = computed(() => backToAdmin.value ? platform.assistants.find(item => item.id === route.params.id) : undefined)
-const listLocation = computed(() => backToAdmin.value
-  ? { name: 'admin-assistants', query: { ownership: route.query.ownership ?? (catalogAssistant.value?.scope === 'organization' ? 'organization' : 'personal'),
-    q: route.query.q, page: route.query.page } }
-  : { name: 'personal-assistants', query: { scope: route.query.scope, q: route.query.q } })
+const catalogAssistant = computed(() => {
+  if (memberDetail.value) {
+    const item = admin.assistantForResourceMember(route.params.id, route.params.memberId)
+    return item?.scope === 'organization' ? activeConfiguration(item) : item
+  }
+  if (!backToAdmin.value) return
+  return platform.assistants.find(item => item.id === route.params.id && (item.scope === 'organization'
+    || (route.query.memberResourceOwner === item.userId && admin.resourceMemberFor(item.userId))))
+})
+const resourceMember = computed(() => {
+  if (memberDetail.value) return admin.resourceMemberFor(route.params.memberId)
+  if (catalogAssistant.value?.scope !== 'organization') return admin.resourceMemberFor(catalogAssistant.value?.userId)
+})
+const parent = computed(() => {
+  if (resourceMember.value) return memberResourceBreadcrumbs(resourceMember.value, 'assistant', route.query)
+  return backToAdmin.value
+    ? { label: '助理', to: { name: 'admin-assistants', query: { q: route.query.q, page: route.query.page } } }
+    : { label: '我的助理', to: { name: 'personal-assistants', query: { scope: route.query.scope, q: route.query.q } } }
+})
 const editable = computed(() => platform.editableAssistants.find(item => item.id === route.params.id))
 const assistant = computed(() => {
   const item = editable.value
-  if (!item || (inAdmin.value ? item.scope !== 'organization' : item.scope === 'organization' || route.query.view === '1')) return
+  if (!item || memberDetail.value || (inAdmin.value ? item.scope !== 'organization' : item.scope === 'organization' || route.query.view === '1')) return
   return item
 })
 const usable = computed(() => platform.visibleAssistants.find(item => item.id === route.params.id))
-const sharedAssistant = computed(() => !inAdmin.value && !assistant.value && usable.value?.id !== platform.generalAssistant.id ? usable.value : undefined)
-const builtInAssistant = computed(() => !inAdmin.value && route.params.id === platform.generalAssistant.id ? platform.generalAssistant : undefined)
 const catalogSummary = computed<Assistant | undefined>(() => {
-  const item = catalogAssistant.value
-  if (!item || editable.value || usable.value) return
+  const item = inAdmin.value ? catalogAssistant.value : route.query.view === '1' ? usable.value : undefined
+  if (!item || assistant.value) return
   return { id: item.id, userId: item.userId, scope: item.scope, name: item.name, description: item.description, icon: item.icon,
     instructions: '', resourceIds: [] }
 })
 const shownAssistant = computed(() => {
-  if (!inAdmin.value) return assistant.value ?? sharedAssistant.value ?? editable.value ?? builtInAssistant.value
-  return assistant.value ?? (catalogAssistant.value ? editable.value ?? usable.value ?? catalogSummary.value : undefined)
+  if (inAdmin.value) return assistant.value ?? catalogSummary.value
+  return assistant.value ?? catalogSummary.value
 })
+const canCopy = computed(() => !!shownAssistant.value && platform.canCopyAssistant(shownAssistant.value.id))
 const visibleSections = computed(() => catalogSummary.value ? sections.slice(0, 1) : sections)
-const maintenanceLocation = computed(() => {
-  const item = editable.value
-  if (inAdmin.value || assistant.value || !item) return
-  const query = { scope: route.query.scope, q: route.query.q }
-  return item.scope === 'organization'
-    ? { name: 'admin-assistant-configuration', params: { id: item.id }, query: { ...query, from: 'portal' } }
-    : { name: 'personal-assistant-configuration', params: { id: item.id }, query }
-})
 const hadOwnership = ref(false)
 const draft = ref<AssistantDraft>(copyDraft())
 const shownDraft = computed(() => assistant.value ? draft.value : copyDraft(shownAssistant.value))
@@ -92,6 +102,18 @@ const promptError = computed(() => {
 })
 const dirty = computed(() => !!assistant.value && (promptChanged.value || JSON.stringify(draft.value) !== savedDraft.value))
 useUnsavedChanges(dirty, draftStored)
+
+function copyAssistant() {
+  const id = shownAssistant.value?.id
+  const result = id && platform.copyAssistant(id)
+  if (!result) {
+    ElMessage.warning('当前助理无法复制，请检查权限后重试。')
+    return
+  }
+  ElMessage.success(['已复制到我的助理', result.omittedBindings ? `已跳过 ${result.omittedBindings} 个不可用引用` : '',
+    result.usesDefaultModel ? '副本使用你的默认模型' : ''].filter(Boolean).join('，'))
+  if (!dirty.value) void router.push({ name: 'personal-assistant-configuration', params: { id: result.configuration.id }, query: { scope: 'own' } })
+}
 const configurationConflict = computed(() => !!assistant.value && platform.assistantConfigurationRevision(assistant.value) !== savedRevision.value)
 const resourcesById = computed(() => new Map(platform.assistantBindableResources.map(resource => [resource.id, resource])))
 const knownTypes = ref<Record<string, Resource['type']>>({})
@@ -106,13 +128,6 @@ const unknownBindings = computed(() => draft.value.resourceIds.filter(id => !res
 const models = computed(() => platform.visibleResources.filter(isConversationModel)
   .map(item => ({ item, quota: platform.modelQuota(item.id) })))
 const defaultModel = 'follow-user-default'
-const followAssistantModel = 'follow-assistant-default'
-const personalModelId = computed(() => sharedAssistant.value && platform.sharedAssistantModelId(sharedAssistant.value.id))
-const sharedDefaultModelName = computed(() => {
-  const model = platform.assistantModelConfiguration(sharedAssistant.value)
-  if (model.mode === 'default') return '跟随使用者默认模型'
-  return models.value.find(({ item }) => item.id === model.id)?.item.name ?? '归属人指定的模型'
-})
 const modelChoice = computed({
   get: () => draft.value.modelSelection === 'specified' ? draft.value.modelId : defaultModel,
   set: (id: string | undefined) => {
@@ -136,14 +151,16 @@ const pickerOptions = computed(() => {
   return platform.visibleResources.filter(resource => resource.type === '技能').map(resource => {
     const reason = resourceUnavailableReason(resource)
     const bound = boundIds.has(resource.id)
-    return { resource, reason, status: bound ? '已添加' : resource.status, selectable: !bound && resource.status === '可用' && !reason,
-      source: source(resource), owned: platform.resourceAccess(resource.id).isOwner }
+    const { owned, sources, grant } = platform.skillCatalogAccess(resource)
+    const authorization = grant ? `${grant.authorizationLabel} ｜ ${formatEffectivePermissions(grant.permissions)}` : ''
+    return { resource, reason, bound, owned, authorization, sources, selectable: !bound && resource.status === '可用' && !reason }
   })
 })
 const filteredPickerOptions = computed(() => {
   const query = pickerSearch.value.trim().toLocaleLowerCase()
   return pickerOptions.value.filter(option => (pickerScope.value === 'all' || (pickerScope.value === 'own') === option.owned)
-    && [option.resource.name, option.resource.description, option.source].some(value => value.toLocaleLowerCase().includes(query)))
+    && [option.resource.name, option.resource.description, option.authorization, option.sources.join('、') || '已授权']
+      .some(value => value.toLocaleLowerCase().includes(query)))
 })
 const selectedIds = computed(() => pickerSelection.value.filter(id =>
   pickerOptions.value.some(option => option.resource.id === id && option.selectable)))
@@ -276,18 +293,6 @@ function applyPickerSelection() {
 function source(resource: Resource) {
   return platform.resourceAccess(resource.id).sources.join('、') || '已授权'
 }
-function selectModel(modelId: string) {
-  if (assistant.value) {
-    modelChoice.value = modelId
-    return
-  }
-  if (!sharedAssistant.value) return
-  if (!platform.setSharedAssistantModel(sharedAssistant.value.id, modelId === followAssistantModel ? undefined : modelId)) {
-    ElMessage.error('模型选择未保存，请检查助理使用权、模型状态和可用额度。')
-    return
-  }
-  ElMessage.success('已保存个人模型选择')
-}
 function save() {
   const id = String(route.params.id)
   if (!assistant.value) { ElMessage.error('助理归属或权限已变更，当前账号无法保存。'); return false }
@@ -309,23 +314,22 @@ function save() {
   if (draftKey.value) saveConfigurationDraft(draftKey.value)
   loadDraft(saved, false)
   section.value = currentSection
-  ElMessage.success('助理配置已保存，使用权限保持独立')
+  ElMessage.success('助理配置已保存')
   return true
 }
 </script>
 
 <template>
   <section class="page-surface page-with-control-inset assistant-configuration-page" :aria-label="assistant ? '配置助理' : '查看助理配置'">
-    <PageHeader class="assistant-config-header" :title="shownAssistant?.name ?? '配置助理'"
-      :parent="{ label: backToAdmin ? '助理' : '我的助理', to: listLocation }">
+    <PageHeader class="assistant-config-header" :title="shownAssistant?.name ?? '配置助理'" :parent="parent">
       <template v-if="shownAssistant" #actions>
+        <el-button v-if="canCopy" @click="copyAssistant">复制为我的助理</el-button>
         <template v-if="assistant">
           <span class="save-status muted" :class="{ dirty }" aria-live="polite">{{ dirty ? draftStored ? '个人草稿' : '草稿仅保留在当前页面' : '已生效' }}</span>
           <el-button type="primary" native-type="submit" form="assistant-config-form" :disabled="!dirty || configurationConflict">保存并生效</el-button>
         </template>
         <template v-else>
           <span class="save-status muted">{{ catalogSummary ? '配置摘要' : '只读配置' }}</span>
-          <RouterLink v-if="maintenanceLocation" :to="maintenanceLocation" class="el-button">维护配置</RouterLink>
           <RouterLink v-if="usable" :to="{ path: '/work/chat', query: { assistant: shownAssistant.id } }" class="el-button el-button--primary">对话</RouterLink>
         </template>
       </template>
@@ -377,19 +381,10 @@ function save() {
           </section>
           <section v-if="!catalogSummary" class="panel assistant-manage-card model-settings">
             <h3>默认模型</h3>
-            <template v-if="sharedAssistant">
-              <p class="muted">助理默认模型 · {{ sharedDefaultModelName }}</p>
-              <p class="muted">你的模型选择即时保存，用于你与该助理的新会话。</p>
-            </template>
-            <p v-else-if="builtInAssistant" class="muted">跟随使用者的默认模型。</p>
-            <p v-else class="muted">跟随使用者的默认模型，或从资源库指定一个模型。会话按使用者的权限和可用额度运行。</p>
-            <el-select v-if="assistant || sharedAssistant" :model-value="sharedAssistant ? personalModelId ?? followAssistantModel : modelChoice"
-              filterable :aria-label="sharedAssistant ? '我的会话模型' : '默认模型'" placeholder="选择默认模型" @update:model-value="selectModel">
-              <el-option v-if="sharedAssistant" :value="followAssistantModel" label="跟随助理默认模型" />
-              <el-option v-else :value="defaultModel" label="跟随使用者默认模型" />
-              <el-option v-if="sharedAssistant && personalModelId && !models.some(({ item }) => item.id === personalModelId)"
-                :value="personalModelId" label="原个人选择已不可用" disabled />
-              <el-option v-else-if="assistant && invalidModelReference && draft.modelId" :value="draft.modelId" label="原指定模型已无权查看或已删除" disabled />
+            <p class="muted">跟随使用者的默认模型，或从资源库指定一个模型。会话按使用者的权限和可用额度运行。</p>
+            <el-select v-if="assistant" v-model="modelChoice" filterable aria-label="默认模型" placeholder="选择默认模型">
+              <el-option :value="defaultModel" label="跟随使用者默认模型" />
+              <el-option v-if="invalidModelReference && draft.modelId" :value="draft.modelId" label="原指定模型已无权查看或已删除" disabled />
               <el-option v-for="{ item, quota } in models" :key="item.id" :value="item.id" :label="item.name" :disabled="!quota.allowed">
                 <span class="model-option"><span>{{ item.name }}</span><small>{{ quota.reason || quota.summary }}</small></span>
               </el-option>
@@ -443,7 +438,8 @@ function save() {
                 @change="selectPickerOption(option.resource.id, ($event.target as HTMLInputElement).checked)">
               <span class="asset-picker-icon"><Sparkles :size="16" aria-hidden="true" /></span>
               <span class="binding-info"><strong>{{ option.resource.name }}</strong>
-                <span class="binding-meta">{{ option.source }} · {{ option.status }}</span>
+                <span v-if="option.authorization" class="binding-meta">{{ option.authorization }}</span>
+                <span v-if="option.bound" class="binding-meta">已添加</span>
                 <span v-if="option.reason" class="binding-warning">{{ option.reason }}</span>
               </span>
             </label>
