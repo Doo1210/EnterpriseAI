@@ -1,1 +1,0 @@
-import{d as s,k as t,x as r,j as e,Z as n,$ as c,o as d,_ as l}from"./index-IS7_xQdM.js";const p={class:"model-category-tag"},_=s({__name:"ModelCategoryTag",props:{modelCategory:{}},setup(o){const a=o;return(g,m)=>(d(),t("span",p,r(e(n)[e(c)(a)].label),1))}}),i=l(_,[["__scopeId","data-v-1d1dfa5d"]]);export{i as M};

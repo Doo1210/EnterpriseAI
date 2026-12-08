@@ -1,0 +1,1 @@
+import{a,y as s,bh as i,J as u}from"./index-CJaUTjSe.js";function n(){const e=a(),r=u();return t=>{const o=e.copySkill(t);if(!o){s.error("复制权已失效或技能不可用，请核对当前权限后重试。");return}s.success("已创建独立副本"),r.push(i({kind:"resource",id:o.id,type:"技能"},{tab:"mine"}))}}export{n as u};
