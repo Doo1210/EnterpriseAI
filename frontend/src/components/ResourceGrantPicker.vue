@@ -6,8 +6,7 @@ import { isMemberGrantScope, managedPermissionLevel, type GrantSubject, type Man
 import FilterTabs from './FilterTabs.vue'
 import ResourceGrantPermissionSelect from './ResourceGrantPermissionSelect.vue'
 
-type Subject = Exclude<GrantSubject, 'everyone'>
-type Identity = { subject: Subject; id: string; groupId?: string }
+type Identity = { subject: GrantSubject; id: string; groupId?: string }
 type Choice = Pick<Identity, 'subject' | 'id'> & MemberGrantPolicy
 interface Row extends Identity {
   name: string
@@ -19,6 +18,7 @@ interface Row extends Identity {
 
 const props = defineProps<{
   existing: ReadonlyMap<string, string>; useOnly?: boolean; excludeId?: string
+  memberPolicies?: boolean; allowEveryone?: boolean; memberIds?: readonly string[]
   editingScope?: { subject: MemberGrantScope; id: string; policy: MemberGrantPolicy; startIndividual?: boolean }
 }>()
 const emit = defineEmits<{ close: []; add: [choices: Choice[]] }>()
@@ -40,7 +40,8 @@ const choices = ref(new Map<string, Choice>(props.editingScope
     permissions: [...props.editingScope.policy.permissions],
     members: props.editingScope.policy.members?.map(member => ({ id: member.id, permissions: [...member.permissions] })),
   }]] : []))
-const active = computed(() => platform.users.filter(user => user.status !== 'disabled' && user.id !== props.excludeId))
+const active = computed(() => platform.users.filter(user => user.status !== 'disabled' && user.id !== props.excludeId
+  && (!props.memberIds || props.memberIds.includes(user.id))))
 const normalized = computed(() => search.value.trim().toLocaleLowerCase())
 const permitted = computed(() => choices.value.size > 0 && [...choices.value.values()].every(choice =>
   choice.permissions.length > 0 || choice.members?.some(member => member.permissions.length > 0)))
@@ -88,15 +89,17 @@ const rows = computed<Row[]>(() => {
       const ownMatch = parentMatches || match(department.name)
       const children = branch(department.id, depth + 1, ownMatch)
       const people = active.value.filter(user => user.departmentId === department.id && (ownMatch || matchesPerson(user)))
+      if (props.memberIds && !people.length && !children.length) return []
       if (!ownMatch && !people.length && !children.length) return []
       const row: Row = {
         subject: 'department', id: department.id, name: department.name, depth,
-        expandable: !!(children.length || people.length),
+        expandable: !!(children.length || people.length), disabled: !!props.memberIds,
       }
       return query || !collapsed.value.has(department.id) ? [row, ...children, ...people.map(user => personRow(user, depth + 1))] : [row]
     })
   }
   return [
+    ...(props.allowEveryone && match('全员 全部启用账号') ? [{ subject: 'everyone' as const, id: '*', name: '全员', detail: '全部启用账号', depth: 0 }] : []),
     ...branch(undefined, 0, false),
     ...active.value.filter(user => (!user.departmentId || !departmentIds.has(user.departmentId)) && matchesPerson(user)).map(user => personRow(user, 0)),
   ]
@@ -136,7 +139,7 @@ function memberIdentity(scope: Identity, id: string): Identity {
 }
 
 function covering(row: Identity) {
-  return [...choices.value.values()].find(choice => contains(choice, row))
+  return props.memberPolicies ? [...choices.value.values()].find(choice => contains(choice, row)) : undefined
 }
 
 const pendingKey = (scope: Identity, id: string) => `${keyOf(scope)}:member:${id}`
@@ -230,7 +233,7 @@ function choose(row: Row, checked: boolean) {
     choices.value.delete(key)
     return
   }
-  if (row.subject === 'department') {
+  if (props.memberPolicies && row.subject === 'department') {
     for (const [current, choice] of choices.value) {
       if (!contains(row, choice)) continue
       setPending(choice, membersOf(choice).map(member => member.id), false)
@@ -293,7 +296,7 @@ else if (props.editingScope && !props.editingScope.policy.permissions.length) {
   <el-dialog :model-value="true" :title="dialogTitle" width="min(640px, calc(100vw - 24px))"
     class="organization-dialog resource-grant-picker" append-to-body align-center :close-on-click-modal="false"
     @update:model-value="(value: boolean) => { if (!value) emit('close') }">
-    <FilterTabs v-if="!editingScope" :model-value="tab" label="新增授权对象类型" :options="tabs" @update:model-value="changeTab" />
+    <FilterTabs v-if="!editingScope && !memberIds" :model-value="tab" label="新增授权对象类型" :options="tabs" @update:model-value="changeTab" />
     <el-input v-model="search" class="picker-search" clearable :aria-label="searchLabel" :placeholder="searchLabel" />
     <div class="picker-list" tabindex="0" aria-label="授权对象">
       <div class="picker-row picker-head"><span>{{ editingScope ? '成员' : '授权对象' }}</span><span>勾选</span><span>权限等级</span></div>
@@ -313,7 +316,7 @@ else if (props.editingScope && !props.editingScope.policy.permissions.length) {
           :aria-label="`选中 ${row.name}`" @change="choose(row, ($event.target as HTMLInputElement).checked)" />
         <ResourceGrantPermissionSelect v-if="showPermissions" :model-value="mixed(row) ? [] : permissionsFor(row)" :mixed="mixed(row)"
           :label="`${row.name}的权限`" :use-only="useOnly"
-          :allow-individual="isMemberGrantScope(row.subject)" @individual="selectIndividual(row)" @update:model-value="setPermissions(row, $event)" />
+          :allow-individual="memberPolicies && isMemberGrantScope(row.subject)" @individual="selectIndividual(row)" @update:model-value="setPermissions(row, $event)" />
         <small v-else-if="existing.has(keyOf(row))" class="muted">{{ existing.get(keyOf(row)) }}</small>
         <span v-else />
       </div>

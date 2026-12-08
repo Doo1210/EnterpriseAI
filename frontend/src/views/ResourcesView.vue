@@ -27,7 +27,7 @@ const platform = usePlatformStore()
 const copySkill = useCopySkill()
 const typeFilter = computed(() => resourceTypeFromQuery(route.query))
 const tab = computed(() => assetCatalogTab(typeFilter.value, route.query))
-const canAdd = computed(() => tab.value !== 'shared' && !['工具', 'MCP'].includes(typeFilter.value))
+const canAdd = computed(() => tab.value !== 'shared' && !['工具', 'MCP', '知识'].includes(typeFilter.value))
 const addLabel = computed(() => formatTypeLabel(typeFilter.value === '技能' ? '导入' : typeFilter.value === '模型' ? '接入' : '添加', typeFilter.value))
 const addIcon = computed(() => typeFilter.value === '技能' ? Upload : Plus)
 const searchLabel = computed(() => formatTypeLabel('搜索', typeFilter.value))
@@ -82,7 +82,7 @@ watch(() => route.query.edit, edit => {
   if (item?.type === '技能') {
     void router.replace(assetDetailLocation({ kind: 'resource', id: item.id, type: '技能' }, route.query))
   } else {
-    if (item && isOwnResource(item)) open(item)
+    if (item && item.type !== '知识' && item.type !== 'MCP' && isOwnResource(item)) open(item)
     void router.replace(resourceLibraryLocation(route.query, typeFilter.value))
   }
 }, { immediate: true })
@@ -209,12 +209,7 @@ async function removeSkill(resource: Resource, owned: boolean) {
       <template v-else-if="typeFilter === '知识'">
         <AssistantCard v-for="resource in visible" :key="resource.id" :name="resource.name"
           :description="resource.description || '暂无用途说明'" :icon-component="assetTypeIcons.get('知识')"
-          :detail="assetDetailLocation({ kind: 'resource', id: resource.id, type: '知识' }, route.query)"
-          :metadata="source(resource)" :unavailable-reason="resourceUnavailableReason(resource)">
-          <template v-if="isOwnResource(resource)" #more>
-            <el-dropdown-item @click="open(resource)">编辑</el-dropdown-item>
-          </template>
-        </AssistantCard>
+          :metadata="source(resource)" :unavailable-reason="resourceUnavailableReason(resource)" />
       </template>
       <template v-else>
         <AssetCard v-for="resource in visible" :key="resource.id" :type="resource.type" :name="resource.name"
@@ -236,7 +231,7 @@ async function removeSkill(resource: Resource, owned: boolean) {
       </div>
     </template>
 
-    <ResourceEditorDialog v-model="dialogOpen" :type="typeFilter" :resource-id="resourceId" @saved="onSaved" />
+    <ResourceEditorDialog v-if="typeFilter !== '知识'" v-model="dialogOpen" :type="typeFilter" :resource-id="resourceId" @saved="onSaved" />
     <SkillImportDialog v-if="typeFilter === '技能'" v-model="importOpen" @imported="onSkillImported" />
     <ResourceInfoDialog v-if="infoType === '模型'" :id="infoId" @close="closeResourceInfo" />
     <ToolInfoDialog v-if="infoType === '工具'" :id="infoId" @close="closeResourceInfo" />

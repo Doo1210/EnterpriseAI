@@ -4,7 +4,7 @@ import { ElSwitch } from 'element-plus'
 import { usePlatformStore } from '@/stores/platform'
 import { toolCategories, toolPresentation, toolUnavailableReason } from '@/toolPresentation'
 
-const props = defineProps<{ enabledIds: string[]; readOnly?: boolean }>()
+const props = defineProps<{ enabledIds: string[]; readOnly?: boolean; showBoundToolNames?: boolean }>()
 const emit = defineEmits<{ toggle: [id: string, enabled: boolean] }>()
 const platform = usePlatformStore()
 
@@ -17,7 +17,8 @@ const groups = computed(() => {
     const active = enabled.has(item.id)
     if (!active && (props.readOnly || resource?.status !== '可用')) return []
     return [{
-      id: item.id, active, reason: toolUnavailableReason(resource), name: resource?.name ?? '未授权的工具',
+      id: item.id, active, reason: toolUnavailableReason(resource),
+      name: resource?.name ?? (active && props.showBoundToolNames ? item.name : '未授权的工具'),
       description: resource?.description, ...toolPresentation(resource?.id ?? ''),
     }]
   })

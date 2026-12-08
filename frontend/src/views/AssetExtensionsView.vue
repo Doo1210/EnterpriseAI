@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { capabilityExtensionCatalog } from '@/assetAccess'
+import { Puzzle } from 'lucide-vue-next'
 import AssistantCard from '@/components/AssistantCard.vue'
 import AssetCatalog from '@/components/AssetCatalog.vue'
 import { assetDetailLocation, capabilityExtensionIcons, capabilityExtensionLocation, isAssetDiscovery } from '@/resourceNavigation'
@@ -17,7 +17,7 @@ const search = computed({
   get: () => typeof route.query.q === 'string' ? route.query.q : '',
   set: (value: string) => { void router.replace({ query: { ...route.query, q: value || undefined } }) },
 })
-const myExtensions = computed(() => capabilityExtensionCatalog.filter(item => access.hasAccess(item, platform.currentUser.id)
+const myExtensions = computed(() => platform.capabilityExtensions.filter(item => access.hasAccess(item, platform.currentUser.id)
   && `${item.name} ${item.description}`.toLowerCase().includes(search.value.trim().toLowerCase())))
 </script>
 
@@ -25,9 +25,9 @@ const myExtensions = computed(() => capabilityExtensionCatalog.filter(item => ac
   <AssetCatalog v-model:search="search" type="能力扩展" :discover="discover" search-label="搜索能力扩展" :count="myExtensions.length">
     <div v-if="myExtensions.length" class="page-body asset-grid list-scroll">
       <AssistantCard v-for="item in myExtensions" :key="item.id" compact :name="item.name" :description="item.description"
-        :icon-component="capabilityExtensionIcons.get(item.id)" :detail="assetDetailLocation(item, route.query)">
+        :icon-component="capabilityExtensionIcons.get(item.id) ?? Puzzle" :detail="assetDetailLocation(item, route.query)">
         <template #footer-action>
-          <RouterLink class="el-button el-button--primary is-plain is-round" :to="capabilityExtensionLocation(item.id)"
+          <RouterLink v-if="!('deployment' in item)" class="el-button el-button--primary is-plain is-round" :to="capabilityExtensionLocation(item.id)"
             :aria-label="`打开${item.name}`">打开</RouterLink>
         </template>
       </AssistantCard>

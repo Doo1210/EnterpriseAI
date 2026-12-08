@@ -3,7 +3,7 @@ import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from
 import { useRoute, useRouter } from 'vue-router'
 import {
   ArrowLeft, Bot, Boxes, Calculator, Check, ChevronDown, ChevronLeft, ChevronRight, ClipboardList, Clock, CodeXml, Cpu,
-  FileSearch, FolderArchive, FolderOpen, History, LayoutGrid, LibraryBig, ListChecks, Menu, Network,
+  FileSearch, FolderArchive, FolderOpen, LayoutGrid, LibraryBig, ListChecks, Menu, Network,
   Package, PanelsTopLeft, PenTool, Plug, Plus, Puzzle, Settings2, ShieldCheck, Ship, Sparkles, UsersRound, X,
 } from 'lucide-vue-next'
 import EmployeesSidebar from '@/components/EmployeesSidebar.vue'
@@ -63,10 +63,9 @@ const adminNavigation = [
     { name: '用户分组', path: '/admin/groups', icon: Network, route: 'admin-groups' },
   ] },
   { id: 'system', name: '平台管理', items: [
-    { name: '插件管理', path: '/admin/plugins', icon: Package, route: 'admin-plugins' },
-    { name: '业务资产管理', path: '/admin/business-assets', icon: FolderArchive, route: 'admin-business-assets' },
+    { name: '插件包管理', path: '/admin/plugins', icon: Package, route: 'admin-plugins' },
+    { name: '资产包管理', path: '/admin/business-assets', icon: FolderArchive, route: 'admin-business-assets' },
     { name: '资产申请', path: '/admin/asset-requests', icon: ClipboardList, route: 'admin-asset-requests' },
-    { name: '变更记录', path: '/admin/changes', icon: History, route: 'admin-changes' },
   ] },
 ] as const
 const adminHome = computed(() => organization.adminHome)
@@ -100,6 +99,8 @@ const portalHeaderTabs = portalTabs.filter(tab => tab.id !== 'employees')
 const activeResourceType = computed(() => resourceTypeFromQuery(route.query))
 const assetDetailKind = computed(() => route.name === 'asset-detail' ? route.params.kind : undefined)
 const inResourceCatalog = computed(() => route.path === '/work/resources' || assetDetailKind.value === 'resource')
+const resourceNavigationItems = computed(() => assetNavigationItems.filter(item => item.type !== '知识'
+  || assetAccess.hasAccess({ kind: 'extension', id: 'knowledge' }, store.currentUser.id)))
 const assetDirectories = [
   { name: '工作台', route: 'asset-workbenches', kind: 'workbench', icon: LayoutGrid },
   { name: '连接器', route: 'asset-connectors', kind: 'connector', icon: Plug },
@@ -237,7 +238,7 @@ async function switchAccount(id: string) {
         </nav>
         <nav v-else-if="portalTab === 'resources'" class="sidebar-nav" aria-label="资源库">
           <RouterLink
-            v-for="item in assetNavigationItems" :key="item.label"
+            v-for="item in resourceNavigationItems" :key="item.label"
             :to="resourceLibraryLocation(inResourceCatalog ? route.query : {}, item.type)"
             custom v-slot="{ href, navigate }"
           >

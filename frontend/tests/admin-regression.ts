@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict'
 import { createPinia, setActivePinia } from 'pinia'
 import { nextTick } from 'vue'
-import { capabilityExtensionCatalog } from '@/assetAccess'
+import { capabilityExtensionCatalog, defaultWorkbenchIds, demoWorkbenchIds } from '@/assetAccess'
 import { useResourceManagementStore } from '@/stores/resourceManagement'
 import { usePlatformStore } from '@/stores/platform'
 import { capabilityResponsibilities, useOrganizationAdminStore } from '@/stores/organizationAdmin'
-import { activeConfiguration, type OrganizationDepartment } from '@/stores/organizationAdminData'
+import { activeConfiguration, migratePluginPackageContents, pluginManifest, pluginPackageFeatureTypes, type OrganizationDepartment } from '@/stores/organizationAdminData'
+import { addPluginPackageSamples } from '@/stores/pluginPackageSamples'
 import { upgradeSampleOrganizationDepartments } from '@/stores/organizationDepartmentSample'
 import { useAdminRuntimeStore } from '@/stores/adminRuntime'
 import { useAdminOverviewStore } from '@/stores/adminOverview'
@@ -13,7 +14,7 @@ import { hasMeasuredUsage, isWorkbenchAccess, meteringState, useAdminUsageStore,
 import { adminRunMenus, runKinds } from '@/adminRunRoutes'
 import { adminCapabilityLink, adminConnectionLocation, resourceLifecycle } from '@/adminCatalogs'
 import { assistantCatalogSampleIds } from '@/stores/assistantCatalogSample'
-import { capabilityNodes, dependencyIssues } from '@/adminDependencies'
+import { capabilityNodes, dependencyIssues, pluginIssues } from '@/adminDependencies'
 import { useAssetAccessStore } from '@/stores/assetAccess'
 import { makeAssetDiscoverySamples } from '@/stores/assetDiscoverySample'
 import { addResourceCatalogSamples } from '@/stores/resourceCatalogSample'
@@ -159,9 +160,72 @@ assert(!issues.some(item => item.id === 'assistant-org-documents'), 'Affected as
 assert(admin.testConnection(modelConnection))
 assert(get('assistant-org-documents').ready, 'Restoring the same connection must clear transitive dependency issues')
 
+assert(!admin.plugins.some(item => item.id === 'plugin-assistants'))
+const documentPlugin = admin.plugins.find(item => item.id === 'plugin-documents')!
+const documentVersion = { ...documentPlugin, version: '1.2.0' }
+assert(!admin.savePlugin({ ...documentVersion, capabilityIds: ['assistant-org-documents'] }, documentPlugin.id))
+assert(!admin.savePlugin({ ...documentVersion, capabilityIds: ['skill-summary'] }, documentPlugin.id))
+assert(admin.savePlugin({ ...documentVersion, capabilityIds: ['tool-sheet'] }, documentPlugin.id))
+assert.deepEqual(documentPlugin.versionManifests?.['1.2.0']?.capabilityIds, ['tool-sheet'])
+
+const legacyPluginState = makeSampleState()
+const legacyDocumentPlugin = legacyPluginState.organizationPlugins.find(item => item.id === 'plugin-documents')!
+const legacyPluginAssistant = legacyPluginState.assistants.find(item => item.id === 'assistant-org-documents')!
+const savedAssistantContents = JSON.stringify(legacyPluginAssistant)
+const legacyAssistantPluginId = 'plugin-assistants'
+legacyPluginState.organizationPlugins.push({
+  ...legacyDocumentPlugin, id: legacyAssistantPluginId, name: '助理运行组件', capabilityIds: [legacyPluginAssistant.id],
+})
+legacyDocumentPlugin.capabilityIds.push('skill-summary')
+legacyDocumentPlugin.dependencyIds.push(legacyAssistantPluginId)
+legacyDocumentPlugin.versionManifests = {
+  '1.1.0': { dependencyIds: [legacyAssistantPluginId], capabilityIds: [legacyPluginAssistant.id, 'tool-sheet'] },
+}
+assert(migratePluginPackageContents(legacyPluginState))
+assert(!legacyPluginState.organizationPlugins.some(item => item.id === legacyAssistantPluginId))
+assert.deepEqual(legacyDocumentPlugin.capabilityIds, ['tool-sheet'])
+assert.deepEqual(legacyDocumentPlugin.dependencyIds, [])
+assert.deepEqual(legacyDocumentPlugin.versionManifests['1.1.0'], { dependencyIds: [], capabilityIds: ['tool-sheet'] })
+assert.equal(JSON.stringify(legacyPluginState.assistants.find(item => item.id === legacyPluginAssistant.id)), savedAssistantContents)
+assert(!migratePluginPackageContents(legacyPluginState))
+
+const exampleFeatureTypes = new Map<string, string>([
+  ...platform.workbenches.map(item => [item.id, '工作台'] as const),
+  ...platform.organizationConnections.filter(item => item.type !== '模型').map(item => [item.id, '连接器'] as const),
+  ...capabilityExtensionCatalog.map(item => [item.id, '能力扩展'] as const),
+  ...platform.resources.filter(item => item.type === '工具' && item.scope === 'organization').map(item => [item.id, '工具'] as const),
+])
+assert.equal(admin.plugins.length, 17)
+assert(admin.plugins.every(item => item.capabilityIds.every(id => exampleFeatureTypes.has(id))))
+const exampleCombinations = new Set(admin.plugins.map(item => {
+  const types = new Set(item.capabilityIds.map(id => exampleFeatureTypes.get(id)))
+  return pluginPackageFeatureTypes.filter(type => types.has(type)).join('、')
+}))
+assert.equal(exampleCombinations.size, 15)
+const engineeringExample = admin.plugins.find(item => item.id === 'plugin-sample-engineering-delivery')!
+assert.equal(engineeringExample.version, '2.0.0')
+assert.equal(pluginIssues(engineeringExample.id, admin.plugins).length, 0)
+assert(pluginManifest(engineeringExample, '2.1.0').dependencyIds.every(id => !pluginIssues(id, admin.plugins).length))
+assert(!admin.setPluginVersion(engineeringExample.id, '2.2.0', { simulate: true }))
+assert.equal(engineeringExample.version, '2.0.0')
+
+const existingExample = legacyPluginState.organizationPlugins.find(item => item.id === engineeringExample.id)!
+existingExample.version = '1.9.0'
+existingExample.enabled = false
+legacyPluginState.organizationPlugins = legacyPluginState.organizationPlugins.filter(item => item.id !== 'plugin-sample-coding')
+legacyPluginState.pluginPackageSampleVersion = 0
+assert(addPluginPackageSamples(legacyPluginState))
+assert.equal(legacyPluginState.organizationPlugins.length, 17)
+assert.equal(existingExample.version, '1.9.0')
+assert(!existingExample.enabled)
+assert(!addPluginPackageSamples(legacyPluginState))
+
 assert(admin.checkPlugin('plugin-documents', true))
-assert(!get('skill-summary').ready && !get('assistant-org-documents').ready, 'Plugin failures must propagate through resource dependencies')
+assert(!get('tool-sheet').ready && get('skill-summary').ready && get('assistant-org-documents').ready,
+  'A tool plugin failure must not block unrelated skills or assistants')
 assert(admin.checkPlugin('plugin-documents'))
+assert(admin.setCapabilityMembers('workbench-design', ['lin', 'zhou']))
+assert(platform.visibleWorkbenches.some(item => item.id === 'workbench-design'))
 assert(admin.setPluginEnabled('plugin-workbenches', false))
 assert(!platform.visibleWorkbenches.some(item => item.id === 'workbench-design'))
 assert(admin.setPluginEnabled('plugin-workbenches', true))
@@ -396,6 +460,36 @@ assert.equal(reloadedWorkbench.name, '迁移后直接保存')
 assert.equal(reloadedWorkbench.description, '刷新后保留的说明', 'Reloading must preserve the administrator description')
 assert.equal(reloaded.workbenches.find(item => item.id === AO_WORKBENCH_ID)?.name, '产线工艺工作台')
 
+const expectedWorkbenchNavigationIds = [...defaultWorkbenchIds]
+const previousWorkbenchSample = makeSampleState()
+previousWorkbenchSample.assetDiscoverySampleVersion = 8
+previousWorkbenchSample.organizationDirectGrants.lin = [...defaultWorkbenchIds, ...demoWorkbenchIds]
+for (const item of previousWorkbenchSample.workbenches.filter(item => demoWorkbenchIds.has(item.id))) item.allowedUserIds.push('lin')
+const explicitWorkbenchId = 'workbench-trade'
+const auditedWorkbenchId = 'workbench-project'
+previousWorkbenchSample.workbenches.find(item => item.id === explicitWorkbenchId)!.grants = [
+  { subject: 'member', id: 'lin', permission: 'use' }, { subject: 'member', id: 'zhou', permission: 'use' },
+]
+previousWorkbenchSample.organizationChanges.unshift({
+  id: 'previous-workbench-grant', at: '2026-12-08T00:00:00Z', actor: '林知远', action: '分配使用权',
+  target: '项目管理工作台', targetId: auditedWorkbenchId, targetType: 'capability',
+  before: '周可欣', after: '林知远、周可欣', relatedIds: ['lin', 'zhou'],
+})
+storage.set('ai-worker-platform-prototype-v2', JSON.stringify(previousWorkbenchSample))
+setActivePinia(createPinia())
+const upgradedWorkbenchSample = usePlatformStore()
+assert.deepEqual(upgradedWorkbenchSample.workbenchNavigationItems.map(item => item.id), [
+  ...expectedWorkbenchNavigationIds, auditedWorkbenchId, explicitWorkbenchId,
+])
+assert.deepEqual([...(upgradedWorkbenchSample.organizationDirectGrants.lin ?? [])].sort(), [
+  ...expectedWorkbenchNavigationIds, auditedWorkbenchId, explicitWorkbenchId,
+].sort())
+assert.deepEqual(upgradedWorkbenchSample.resourceAssignments('workbench-design'), [{ subject: 'member', id: 'zhou', permission: 'use' }])
+assert(useOrganizationAdminStore().setCapabilityMembers('workbench-design', ['lin', 'zhou']))
+await nextTick()
+setActivePinia(createPinia())
+assert(usePlatformStore().openableWorkbenches.some(item => item.id === 'workbench-design'), 'A new grant must survive sample migration and refresh')
+
 storage.clear()
 setActivePinia(createPinia())
 const requestPlatform = usePlatformStore()
@@ -408,8 +502,7 @@ const connector = { id: 'connection-demo-project-notifications', kind: 'connecto
 assert(requestAdmin.saveRole({ name: '部门管理验收', description: '', kind: 'management', capabilityIds: [], managementPermissions: ['members'] }))
 const departmentRoleId = requestAdmin.roles.find(role => role.name === '部门管理验收')!.id
 assert(updateUserRole(requestAdmin, requestPlatform, 'zhou', departmentRoleId, { managementDepartmentIds: ['department-service'], assignableCapabilityIds: [knowledge.id] }))
-const expectedWorkbenchNavigationIds = [coding.id, 'workbench-eid', 'workbench-ao']
-assert.deepEqual(requestPlatform.workbenchNavigationItems.slice(0, 3).map(item => item.id), expectedWorkbenchNavigationIds)
+assert.deepEqual(requestPlatform.workbenchNavigationItems.map(item => item.id), expectedWorkbenchNavigationIds)
 const additionalWorkbenchId = 'demo-workbench-delivery-checklist'
 assert(requestAdmin.setCapabilityMembers(additionalWorkbenchId, ['lin']))
 assert(requestPlatform.workbenchNavigationItems.some(item => item.id === additionalWorkbenchId))
@@ -460,7 +553,7 @@ assert.equal(usePlatformStore().assetAccessRequests.find(request => request.id =
 assert(!useAssetAccessStore().hasConnectorAccess('demo-connector-quality-results'))
 assert(!useAssetAccessStore().connectorConnections(connector.id).some(connection => connection.id === 'connection-demo-quality-results'))
 usePlatformStore().setCurrentUser('lin')
-assert.deepEqual(usePlatformStore().workbenchNavigationItems.slice(0, 3).map(item => item.id), expectedWorkbenchNavigationIds)
+assert.deepEqual(usePlatformStore().workbenchNavigationItems.map(item => item.id), expectedWorkbenchNavigationIds)
 usePlatformStore().setCurrentUser('song')
 
 const discoveryExamples = makeAssetDiscoverySamples()
@@ -563,7 +656,7 @@ pendingModelRequest.asset.name = '数据表格推理模型'
 storage.set('ai-worker-platform-prototype-v2', JSON.stringify(beforeModelRepair))
 setActivePinia(createPinia())
 const repairedModels = usePlatformStore()
-assert.equal(repairedModels.assetDiscoverySampleVersion, 8)
+assert.equal(repairedModels.assetDiscoverySampleVersion, 9)
 assert.equal(repairedModels.resources.find(item => item.id === 'demo-mine-assigned-model')?.modelIdentifier, 'qwen3.8-27b')
 assert.equal(repairedModels.resources.find(item => item.id === 'model-deepseek')?.modelIdentifier, 'provider/Keep-Exact:V2')
 assert.equal(repairedModels.resources.find(item => item.id === 'model-deepseek')?.versionSnapshots?.['1.0.0'].name, 'DeepSeek-V4.1-Flash-1017')
@@ -782,7 +875,7 @@ assert.deepEqual(groupedAdmin.grantSources('song', groupAssistant), [])
 assert(groupedAdmin.setCapabilityGroups(groupAssistant, []))
 assert.deepEqual(groupedAdmin.grantSources('zhou', groupAssistant), ['直接分配'])
 assert(groupedAdmin.saveGroup(groupDraft, groupId))
-assert.deepEqual(groupedAdmin.previewCapabilityGroups(TENDER_WORKBENCH_ID, [groupId])?.added, ['song'])
+assert.deepEqual(groupedAdmin.previewCapabilityGroups(TENDER_WORKBENCH_ID, [groupId])?.added, ['lin', 'song'])
 assert(groupedAdmin.setCapabilityGroups(TENDER_WORKBENCH_ID, [groupId]))
 const tenderWorkbench = { kind: 'workbench' as const, id: TENDER_WORKBENCH_ID }
 groupedPlatform.setCurrentUser('song')
@@ -1235,3 +1328,5 @@ await import('./portal-assets-regression')
 await import('./assistant-sharing-runtime-regression')
 await import('./personal-automations-regression')
 await import('./organization-import-regression')
+await import('./business-asset-import-regression')
+await import('./plugin-package-import-regression')

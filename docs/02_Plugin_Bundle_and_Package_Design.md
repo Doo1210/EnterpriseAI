@@ -10,7 +10,7 @@
 
 在研发演进与客户现场交付中，平台将**「需要编码编译的功能模块」**与**「声明式配置的业务实例」**解耦为两条独立轨道：
 
-- **功能轨道 —— 代码功能包（`Plugin / Bundle`）**：只承载偏代码实现的功能模块，包括**业务工作台、连接器协议驱动、Agent 能力扩展引擎**（如知识管理、低代码工作流、业务本体引擎）。由研发团队编码构建，低频安装与版本升级。
+- **功能轨道 —— 代码功能包（`Plugin / Bundle`）**：承载业务工作台、连接器协议驱动、Agent 能力扩展引擎和工具的功能实现。由研发团队编码构建，低频安装与版本升级。
 - **资产轨道 —— 业务资产包（`Package`）**：只承载纯声明式的业务配置资产，包括**能力服务实例**与**Agent 实例**（不含可执行系统插件代码）。由交付工程师（FDE）或业务专家在平台上构建调优，支持跨客户环境零编译导出与导入。
 
 ```mermaid
@@ -19,8 +19,10 @@ flowchart TB
         B_Ext["Agent 能力扩展插件<br/>知识管理 · 工作流 · 业务本体等引擎<br/>（同时注册 Agent 实例的新配置维度）"]
         B_WB["业务工作台插件<br/>场景界面与协同交互代码"]
         B_Conn["连接器驱动插件<br/>系统通信协议与读写控制代码"]
+        B_Tool["工具插件<br/>可调用工具的功能实现"]
         B_Ext ~~~ B_WB
         B_WB ~~~ B_Conn
+        B_Conn ~~~ B_Tool
     end
 
     subgraph Track2["轨道二：业务资产包（Package · .zip 声明式配置）"]
@@ -32,7 +34,7 @@ flowchart TB
     end
 
     subgraph Runtime["客户现场平台与 DeepSeek Harness 运行时"]
-        R_Install["1. 插件包中心安装 Bundle<br/>挂载功能模块并解锁对应 Agent 配置维度"]
+        R_Install["1. 通过插件包管理安装 Bundle<br/>挂载功能模块并解锁对应 Agent 配置维度"]
         R_Import["2. 导入业务资产包 Package 并完成插槽映射<br/>包内实例关系自动还原，下拉勾选现场模型/连接器/私有知识库"]
         R_DSH["3. DeepSeek Harness 动态作用域执行<br/>按当前会话/任务实时组装隔离 Scope、注入工具与解析凭据"]
         R_Install --> R_Import
@@ -46,7 +48,7 @@ flowchart TB
     style Track2 fill:#EFF6FF,stroke:#2563EB,stroke-width:1.5px,color:#1E3A8A
     style Runtime fill:#F8FAFC,stroke:#64748B,stroke-width:1.5px,color:#0F172A
     classDef card fill:#FFFFFF,stroke:#CBD5E1,stroke-width:1px,color:#1E293B
-    class B_Ext,B_WB,B_Conn,P_Cap,P_Agent,P_Slot,R_Install,R_Import,R_DSH card
+    class B_Ext,B_WB,B_Conn,B_Tool,P_Cap,P_Agent,P_Slot,R_Install,R_Import,R_DSH card
 ```
 
 ---
@@ -58,7 +60,7 @@ flowchart TB
 | 核心对象 | 所属轨道 | 职责边界与包含内容 | 生命周期与管理入口 |
 | --- | --- | --- | --- |
 | **1. 插件（Plugin）** | 功能轨道 | 单个实现 `Cordis Service` 的后端能力模块或前端视图组件（如某个连接器协议驱动、某个工作流引擎、某个 Agent 维度挂载器），不含客户实例数据。 | 研发编码实现，编译封入 `Bundle` 交付。 |
-| **2. 代码功能包（Bundle）** | 功能轨道 | 打包 1～N 个功能 `Plugin` 的物理安装包（`.tgz`），聚焦承载**业务工作台、连接器驱动、Agent 能力扩展引擎**。每安装启用一个能力扩展 Bundle，自动为 Agent 实例解锁对应的配置维度。 | 后台「插件包中心」统一安装、版本兼容校验与升级。 |
+| **2. 代码功能包（Bundle）** | 功能轨道 | 打包 1～N 个功能 `Plugin` 的物理安装包（`.tgz`），可组合业务工作台、连接器驱动、Agent 能力扩展引擎和工具。每安装启用一个能力扩展 Bundle，自动为 Agent 实例解锁对应的配置维度。 | 后台「插件包管理」统一安装、版本兼容校验与升级。 |
 | **3. 能力服务实例** | 资产轨道 | 基于内置基础能力或已安装的扩展引擎构建出的具体可调用业务资产，如岗位技能（`SKILL.md`）、工具与 MCP 配置模板、已编排工作流、领域业务本体、知识库实例。 | 可在平台界面创建维护，也可通过**业务资产包（Package）**导入导出。 |
 | **4. Agent 实例** | 资产轨道 | 面向业务执行的智能体主体（分 `AI 助理` 与 `AI 员工`）。**其可配置维度不固定写死**，随平台已安装的内置基础能力与能力扩展 Bundle 动态生长，并引用绑定所需的能力服务实例与连接器。 | 可在平台界面创建微调，也可通过**业务资产包（Package）**导入导出。 |
 

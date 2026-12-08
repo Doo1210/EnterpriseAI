@@ -1,7 +1,7 @@
 import { validResourceEndpoint } from '@/resourceGovernance'
 import { validModelProtocol, validModelProvider } from '@/modelConfiguration'
 import { adminCatalogs, adminRunsVisible, adminScenarioRunsVisible } from '@/adminCatalogs'
-import { capabilityNodes, dependencyIssues, pluginIssues } from '@/adminDependencies'
+import { capabilityNodes, dependencyIssues, pluginIssues, pluginRequirementIssues } from '@/adminDependencies'
 import { useAdminUsageStore, filterUsage } from './adminUsage'
 import { isAdminRunRoute } from '@/adminRunRoutes'
 import { computed } from 'vue'
@@ -13,7 +13,7 @@ import { planDepartmentImport, planUserImport, type OrganizationImportKind, type
 import type { ImportSheetRow } from '@/importWorkbook'
 import {
   activeCapabilityVersion, activeConfiguration, capabilityConnectionId, capabilityVersions, captureCapabilityVersion,
-  organizationRoleLabels, type AdminPlugin, type AdminChange, type AdminConnection, type OrganizationDepartment, type OrganizationGroup,
+  organizationRoleLabels, pluginManifest, pluginPackageFeatureIds, type AdminPlugin, type AdminChange, type AdminConnection, type OrganizationDepartment, type OrganizationGroup,
 } from './organizationAdminData'
 
 export type { AdminChange, AdminConnection } from './organizationAdminData'
@@ -94,7 +94,7 @@ function currentVersion(target: Target) {
 
 function isEnabled(target: Target) {
   switch (target.kind) {
-    case 'assistant': return true
+    case 'assistant': return target.item.enabled !== false
     case 'employee': return target.item.status === 'published'
     case 'workbench': return target.item.status === 'active'
     case 'resource': return target.item.status === '可用'
@@ -276,7 +276,8 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
   }
 
   function readyToEnable(target: Target) {
-    return (target.kind === 'workbench' || target.kind === 'assistant' || versionsOf(target).length > 0)
+    return (target.kind === 'workbench' || target.kind === 'assistant' || versionsOf(target).length > 0
+      || (target.kind === 'resource' && target.item.type === '工具' && !!target.item.deployment))
       && capabilityIssues(target.item.id).length === 0
   }
 
@@ -379,6 +380,8 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
 
   function setCapabilityGroups(id: string, groupIds: string[]) {
     if (!canAssignGroups(id) || groupIds.some(groupId => !userGroups.value.some(group => group.id === groupId))) return false
+    if (platform.organizationResourceIssues(id).length
+      && userGroups.value.some(group => groupIds.includes(group.id) && !group.capabilityIds.includes(id))) return false
     const name = capabilities.value.find(item => item.id === id)!.name
     for (const group of userGroups.value) {
       const previous = group.capabilityIds.includes(id)
@@ -526,9 +529,12 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
     const editableIds = new Set(editable.map(member => member.id))
     if (memberIds.some(memberId => !editableIds.has(memberId))) return false
     const added = memberIds.filter(memberId => !previous.includes(memberId))
+    if (added.length && platform.organizationResourceIssues(id).length) return false
     if (editable.some(member => member.status === 'disabled' && added.includes(member.id))) return false
     const counterpart = includePaired && added.length ? pairedTarget(target) : undefined
     if (counterpart && !canEditCapabilityMembers(counterpart.item.id)) return false
+    if (counterpart && platform.organizationResourceIssues(counterpart.item.id).length
+      && added.some(memberId => !directCapabilityIds(memberId).includes(counterpart.item.id))) return false
 
     const next = [...new Set([...previous.filter(memberId => !editableIds.has(memberId)), ...memberIds])]
     updateCapabilityMembers(target, next)
@@ -583,6 +589,8 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
   function canSetMemberCapabilities(memberId: string, capabilityIds: string[]) {
     const member = platform.users.find(user => user.id === memberId)
     if (!member || !canManageMember(member) || capabilityIds.some(id => !findTarget(id))) return false
+    const previous = directCapabilityIds(memberId)
+    if (capabilityIds.some(id => !previous.includes(id) && platform.organizationResourceIssues(id).length)) return false
     const requested = new Set(capabilityIds)
     return targets.value.every(({ item }) =>
       canAssignCapability(item.id) || directCapabilityIds(memberId).includes(item.id) === requested.has(item.id))
@@ -675,7 +683,9 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
 
   function setCapabilityEnabled(id: string, enabled: boolean) {
     const target = findTarget(id)
-    if (!isAdmin.value || !target || target.kind === 'assistant') return false
+    if (!isAdmin.value || !target) return false
+    if (target.kind === 'assistant') return platform.setImportedResourceEnabled(id, enabled)
+    if (enabled && platform.organizationResourceIssues(id, 'enable').length) return false
     if (isEnabled(target) === enabled) return true
     if (enabled && !readyToEnable(target)) return false
     if (enabled && target.kind !== 'workbench' && !currentVersion(target)) target.item.activeVersion = versionsOf(target).at(-1)
@@ -767,12 +777,13 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
     const modelProtocol = draft.type === '模型' ? draft.modelProtocol ?? current?.modelProtocol : undefined
     if ((modelProvider && !validModelProvider(modelProvider)) || (modelProtocol && !validModelProtocol(modelProtocol))) return false
     if (current) {
-      if (current.type !== draft.type && targets.value.some(({ item }) => capabilityConnectionId(item) === current.id)) return false
+      if (current.type !== draft.type && (current.deployment || targets.value.some(({ item }) => capabilityConnectionId(item) === current.id))) return false
       const previous = `${current.name} · ${current.type} · ${current.endpoint} · 凭据方式 ${current.credentialMode ?? 'environment'}`
       const connectionChanged = current.type !== draft.type || current.endpoint !== endpoint
         || (current.modelProvider ?? 'openai-compatible') !== (modelProvider ?? 'openai-compatible')
         || (current.modelProtocol ?? 'openai-chat') !== (modelProtocol ?? 'openai-chat')
       const credentialChanged = (current.credentialMode ?? 'environment') !== mode || !!draft.credentialValue?.trim()
+      if (current.type !== draft.type || current.endpoint !== endpoint) delete current.businessApiOperations
       if (connectionChanged || credentialChanged) {
         current.lastCheckedAt = undefined
         current.lastError = undefined
@@ -810,6 +821,7 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
   function testConnection(id: string, simulateFailure = false) {
     const connection = connections.value.find(item => item.id === id)
     if (!canManagePlatform.value || !connection || connection.status === '已停用' || !validResourceEndpoint(connection.endpoint)) return false
+    if (connection.deployment && platform.organizationResourceIssues(id, 'connect').length) return false
     const previous = connection.status
     const missing = connection.credentialMode === 'organization' && !connection.credentialRef
     connection.lastCheckedAt = nowIso()
@@ -824,6 +836,7 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
   function setConnectionEnabled(id: string, enabled: boolean) {
     const connection = connections.value.find(item => item.id === id)
     if (!canManagePlatform.value || !connection) return false
+    if (enabled && connection.deployment && platform.organizationResourceIssues(id, 'enable').length) return false
     const previous = connection.status
     if (enabled === (previous !== '已停用')) return true
     connection.status = enabled ? '待检测' : '已停用'
@@ -1087,12 +1100,21 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
     || (canViewRuns.value || canManagePlatform.value) && ['capability', 'connection', 'plugin'].includes(change.targetType ?? '')
     || managedDepartmentIds.value.size > 0 && change.targetType === 'member' && visibleMembers.value.some(member => member.id === change.targetId)))
 
-  function affectedByPlugin(id: string) {
+  function affectedByPluginIds(id: string) {
     const ids = new Set([id])
     for (const pluginId of ids) for (const item of plugins.value) if (item.dependencyIds.includes(pluginId)) ids.add(item.id)
     const capabilityIds = new Set(plugins.value.filter(item => ids.has(item.id)).flatMap(item => item.capabilityIds))
-    for (const capabilityId of capabilityIds) for (const item of capabilities.value) if (item.dependencyIds.includes(capabilityId)) capabilityIds.add(item.id)
-    return capabilities.value.filter(item => capabilityIds.has(item.id))
+    for (const item of nodes.value) {
+      if (item.deployment?.plugins?.some(dependency => ids.has(dependency.id))) capabilityIds.add(item.id)
+    }
+    for (const capabilityId of capabilityIds) for (const item of nodes.value) {
+      if (item.dependencies.includes(capabilityId) || item.connectionId === capabilityId) capabilityIds.add(item.id)
+    }
+    return capabilityIds
+  }
+  function affectedByPlugin(id: string) {
+    const ids = affectedByPluginIds(id)
+    return capabilities.value.filter(item => ids.has(item.id))
   }
   function affectedByCapability(id: string) {
     const ids = new Set([id])
@@ -1104,45 +1126,80 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
     for (const dependency of ids) for (const item of capabilities.value) if (item.dependencyIds.includes(dependency)) ids.add(item.id)
     return capabilities.value.filter(item => ids.has(item.id))
   }
-  function savePlugin(draft: Pick<AdminPlugin, 'name' | 'description' | 'version' | 'dependencyIds' | 'capabilityIds'>) {
-    if (!canManagePlatform.value || !draft.name.trim() || !/^\d+\.\d+\.\d+$/.test(draft.version)
-      || plugins.value.some(item => item.name === draft.name.trim())
-      || draft.dependencyIds.some(id => !plugins.value.some(item => item.id === id))
-      || draft.capabilityIds.some(id => !findTarget(id))) return false
-    const item: AdminPlugin = { ...draft, id: makeId('plugin'), name: draft.name.trim(), enabled: false, versions: [draft.version], loadStatus: '未加载' }
+  function savePlugin(draft: Pick<AdminPlugin, 'name' | 'description' | 'version' | 'dependencyIds' | 'capabilityIds' | 'deliveryType' | 'source'>, pluginId?: string) {
+    const current = plugins.value.find(item => item.id === pluginId)
+    const name = draft.name.trim()
+    const version = draft.version.trim()
+    const capabilityIds = [...new Set(draft.capabilityIds)]
+    const dependencyIds = [...new Set(draft.dependencyIds)]
+    const deliveryType = current?.deliveryType ?? draft.deliveryType
+    const featureIds = pluginPackageFeatureIds(platform)
+    if (!canManagePlatform.value || current?.packageManifests || !name || !/^\d+\.\d+\.\d+$/.test(version)
+      || (pluginId && !current)
+      || (current ? current.versions.includes(version) : plugins.value.some(item => item.name === name))
+      || (deliveryType === 'Bundle' && !capabilityIds.length)
+      || dependencyIds.some(id => id === pluginId || !plugins.value.some(item => item.id === id))
+      || capabilityIds.some(id => !featureIds.has(id))) return false
+    const manifest = { source: draft.source?.trim() || undefined, dependencyIds, capabilityIds }
+    if (current) {
+      current.versionManifests = { ...current.versionManifests, [version]: manifest }
+      current.versions.push(version)
+      current.deliveryType = deliveryType
+      record('导入插件版本', { id: current.id, name: current.name, type: 'plugin' }, current.version, version, capabilityIds)
+      return true
+    }
+    const item: AdminPlugin = { ...manifest, id: makeId('plugin'), name, description: draft.description.trim(), version,
+      deliveryType, enabled: false, versions: [version], loadStatus: '未加载' }
     plugins.value.push(item)
-    record('接入插件', { id: item.id, name: item.name, type: 'plugin' }, '无', item.version)
+    record('导入插件', { id: item.id, name: item.name, type: 'plugin' }, '无', version, capabilityIds)
     return true
   }
-  function setPluginEnabled(id: string, enabled: boolean) {
+  function setPluginEnabled(id: string, enabled: boolean, options?: { simulate: boolean }) {
     const item = plugins.value.find(item => item.id === id)
-    if (!canManagePlatform.value || !item) return false
-    const issues = item.dependencyIds.flatMap(dependency => pluginIssues(dependency, plugins.value))
-    if (enabled && issues.length) return false
+    if (!canManagePlatform.value || !item || item.pendingInstallation) return false
+    if (enabled && pluginRequirementIssues(item.packageManifests?.[item.version]?.dependencies ?? item.dependencyIds.map(id => ({ id })),
+      plugins.value, new Set([id])).length) return false
     item.enabled = enabled
-    item.loadStatus = '未加载'
+    item.loadStatus = enabled && options?.simulate ? '已加载' : '未加载'
     item.lastError = undefined
-    record(enabled ? '启用插件' : '停用插件', { id: item.id, name: item.name, type: 'plugin' }, enabled ? '已停用' : '已启用', enabled ? '待检查加载' : '已停用')
+    item.checkedAt = undefined
+    record(enabled ? '启用插件' : '停用插件', { id: item.id, name: item.name, type: 'plugin' }, enabled ? '已停用' : '已启用', enabled ? '已启用' : '已停用')
     return true
   }
   function checkPlugin(id: string, simulateFailure = false) {
     const item = plugins.value.find(item => item.id === id)
     if (!canManagePlatform.value || !item?.enabled) return false
-    const issues = item.dependencyIds.flatMap(dependency => pluginIssues(dependency, plugins.value))
+    const issues = pluginRequirementIssues(item.packageManifests?.[item.version]?.dependencies ?? item.dependencyIds.map(id => ({ id })),
+      plugins.value, new Set([id]))
     item.loadStatus = simulateFailure || issues.length ? '加载失败' : '已加载'
     item.lastError = issues.join('；') || (simulateFailure ? '插件入口加载失败，请核对版本与依赖。' : undefined)
     item.checkedAt = nowIso()
     record('检查插件加载', { id: item.id, name: item.name, type: 'plugin' }, item.version, item.loadStatus + (item.lastError ? ' · ' + item.lastError : ''))
     return true
   }
-  function setPluginVersion(id: string, version: string) {
+  function setPluginVersion(id: string, version: string, options?: { simulate: boolean }) {
     const item = plugins.value.find(item => item.id === id)
-    if (!canManagePlatform.value || !item?.versions.includes(version)) return false
+    if (!canManagePlatform.value || !item?.versions.includes(version) || item.packageManifests) return false
     const previous = item.version
+    if (previous === version) return true
+    const { source, dependencyIds, capabilityIds } = pluginManifest(item, version)
+    const featureIds = pluginPackageFeatureIds(platform)
+    if (capabilityIds.some(id => !featureIds.has(id))) return false
+    if (options?.simulate && dependencyIds.some(dependency => pluginIssues(dependency, plugins.value, new Set([id])).length)) return false
+    item.versionManifests = {
+      ...item.versionManifests,
+      [previous]: { source: item.source, dependencyIds: [...item.dependencyIds], capabilityIds: [...item.capabilityIds] },
+    }
+    const related = [...new Set([...item.capabilityIds, ...capabilityIds])]
+    item.source = source
+    item.dependencyIds = [...dependencyIds]
+    item.capabilityIds = [...capabilityIds]
+    item.previousVersions = [...new Set([...(item.previousVersions ?? []), previous])]
     item.version = version
-    item.loadStatus = '未加载'
+    item.loadStatus = item.enabled && options?.simulate ? '已加载' : '未加载'
     item.lastError = undefined
-    record('切换插件版本', { id: item.id, name: item.name, type: 'plugin' }, previous, version)
+    item.checkedAt = undefined
+    record('切换插件版本', { id: item.id, name: item.name, type: 'plugin' }, previous, version, related)
     return true
   }
   function saveWorkbenchConfiguration(id: string, draft: { name: string; description: string; dependencyIds: string[] }) {
@@ -1161,12 +1218,13 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
   }
 
   function workbenchConfigurationIssues(id: string, dependencyIds: string[]) {
-    return dependencyIssues(id, nodes.value.map(item => item.id === id ? { ...item, dependencies: dependencyIds } : item), connections.value, plugins.value)
+    return dependencyIssues(id, nodes.value.map(item => item.id === id
+      ? { ...item, dependencies: [...new Set([...dependencyIds, ...item.deployment?.requiredIds ?? []])] } : item), connections.value, plugins.value)
   }
 
   return {
     adminHome, canVisitAdmin, resourceMemberFor, assistantForResourceMember, canViewRuns, canManagePlatform, canViewCapabilities, visibleChanges, capabilityIssues,
-    plugins, affectedByPlugin, affectedByCapability, affectedByConnection, savePlugin, setPluginEnabled, checkPlugin, setPluginVersion, saveWorkbenchConfiguration, workbenchConfigurationIssues,
+    plugins, affectedByPlugin, affectedByPluginIds, affectedByCapability, affectedByConnection, savePlugin, setPluginEnabled, checkPlugin, setPluginVersion, saveWorkbenchConfiguration, workbenchConfigurationIssues,
     capabilities, connections, changes, myEmployeeMaintenance,
     canConfigureCapability, canPublishCapability, employeeResponsibles, prepareCapabilityEdit, setCapabilityPublishers, publishCapability,
     setEmployeeConfigurators, createOrganizationResource,

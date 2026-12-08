@@ -2,7 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { assetRequestStatus, capabilityExtensionCatalog, capabilityExtensionDirectories, resourceApplicationsEnabled, type DiscoverableAsset } from '@/assetAccess'
+import { assetRequestStatus, capabilityExtensionDirectories, resourceApplicationsEnabled, type DiscoverableAsset } from '@/assetAccess'
 import { connectorToolSection, knowledgeDirectoryAssets, ownedResourceSections, publicResourceSections, skillResourceSections, type AssetDetailSection } from '@/assetDetailContent'
 import { assetDetailListLocation, assetDetailLocation, capabilityExtensionLocation, isAssetDiscovery, memberResourceBreadcrumbs, resourceTypeFromQuery, type AssetDetailKind } from '@/resourceNavigation'
 import { activeCapabilityVersion } from '@/stores/organizationAdminData'
@@ -56,7 +56,8 @@ const resourceOwner = computed(() => adminSkillDetail.value && resource.value &&
 const connector = computed(() => kind.value === 'connector' && !discover.value && access.hasConnectorAccess(id.value)
   ? access.connectors.find(item => item.id === id.value) : undefined)
 const extension = computed(() => kind.value === 'extension' && !discover.value && access.hasAccess({ id: id.value, kind: 'extension' }, member.value.id)
-  ? capabilityExtensionCatalog.find(item => item.id === id.value) : undefined)
+  ? platform.capabilityExtensions.find(item => item.id === id.value) : undefined)
+const importedExtension = computed(() => extension.value && 'deployment' in extension.value)
 const listing = computed(() => discover.value ? access.discoveryEntries.find(({ asset }) => asset.id === id.value && asset.kind === kind.value) : undefined)
 const asset = computed<DiscoverableAsset | undefined>(() => {
   if (resource.value) return { ...resource.value, kind: 'resource' }
@@ -89,7 +90,7 @@ const credentialOpen = ref(false)
 const editorOpen = ref(false)
 const canBindCredential = computed(() => !!connector.value && connections.value[0]?.credentialMode === 'member')
 const launch = computed(() => {
-  if (kind.value === 'extension' && asset.value && access.hasAccess(asset.value, member.value.id)) return capabilityExtensionLocation(id.value)
+  if (kind.value === 'extension' && !importedExtension.value && asset.value && access.hasAccess(asset.value, member.value.id)) return capabilityExtensionLocation(id.value)
 })
 const description = computed(() => directoryEntry.value?.description ?? asset.value?.description)
 
@@ -161,7 +162,7 @@ const facts = computed(() => {
   if (connector.value) return [type, { label: '接入类型', value: connector.value.type }, { label: '实例标识', value: connector.value.id },
     { label: '本人使用状态', value: platform.connectorAccess(connector.value.id).canBind ? '可用' : platform.connectorAccess(connector.value.id).reason },
     { label: '授权来源', value: platform.connectorAccess(connector.value.id).sources.join('、') || '无' }]
-  return [type, { label: '状态', value: '可用' }, { label: '入口', value: extensionDirectory.value }]
+  return [type, { label: '状态', value: '可用' }, ...(importedExtension.value ? [] : [{ label: '入口', value: extensionDirectory.value }])]
 })
 
 const extensionDirectory = computed(() => capabilityExtensionDirectories.find(item => item.id === id.value)?.directoryName ?? '知识')
@@ -188,6 +189,7 @@ const sections = computed<AssetDetailSection[]>(() => {
       { title: '开通与使用', steps: ['由管理员配置连接、完成检测并开放具体实例的使用权。', '需要成员身份时，通过「绑定本人凭据」补齐本人身份。', '在助理配置中绑定已就绪的实例；具体业务操作仍受原系统权限约束。'] },
     ]
   }
+  if (importedExtension.value) return []
   const extensionAccess = !demo.value ? '由管理员分配使用权，业务内容继续按现有资源权限查阅。'
     : item.id === 'knowledge' ? '知识目录默认开放，内容按组织和个人授权显示。'
       : '从发现页开通后在当前访问期间可用。刷新后可再次开通。'

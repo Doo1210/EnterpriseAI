@@ -11,7 +11,6 @@
 .admin-list-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; padding: 11px 0; border-bottom: 1px solid var(--line); }
 .admin-list-row a, .admin-history-link { color: var(--accent); }.admin-history-link { display: inline-block; margin-top: 18px; }
 .admin-card-heading { display: flex; align-items: center; gap: 9px; }.admin-card-heading h2 { flex: 1; margin: 0; }.admin-card-heading > svg { color: var(--accent); }
-.admin-plugin-card:hover { border-color: #bdccf5; }.admin-plugin-card p { min-height: 45px; }
 .admin-note { margin: 12px 0; font-size: 14px; line-height: 1.65; color: var(--muted); }.admin-demo { color: #526baf; font-size: 13px; background: #edf1ff; padding: 3px 8px; border-radius: 5px; }
 .admin-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 16px 0; }.admin-metrics > div { padding: 16px; }.admin-metrics dt { font-size: 14px; color: var(--muted); }.admin-metrics dd { margin: 7px 0 0; font-size: 26px; font-weight: 650; }
 .admin-filter-grid { display: flex; flex-wrap: wrap; gap: 10px; }.admin-filter-grid .el-input { width: 220px; }

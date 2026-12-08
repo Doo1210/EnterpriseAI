@@ -1,8 +1,32 @@
 import type { ResourceGovernanceFields } from '@/resourceGovernance'
 import type { ModelProtocol, ModelProvider } from '@/modelConfiguration'
+import type { BusinessApiOperation } from '@/businessAssetPackage'
+import type { PackagePluginDependency, PluginPackage } from '@/pluginPackage'
+import { capabilityExtensionCatalog } from '@/assetAccess'
+import type { PlatformState } from './platform'
 import { AO_WORKBENCH_ID, CODING_WORKBENCH_ID, EID_WORKBENCH_ID } from './workbenchScenarios'
 
+export interface PackageDeployment {
+  kind: 'plugin' | 'asset'
+  packageId: string
+  requiredIds?: string[]
+  optionalIds?: string[]
+  plugins?: PackagePluginDependency[]
+}
+
+export interface ImportedCapabilityExtension {
+  id: string
+  name: string
+  description: string
+  kind: 'extension'
+  type: '能力扩展'
+  defaultEnabled: false
+  enabled: boolean
+  deployment: PackageDeployment
+}
+
 export interface OrganizationCapabilityFields extends ResourceGovernanceFields {
+  deployment?: PackageDeployment
   discoverable?: boolean
   maintainerId?: string
   publisherIds?: string[]
@@ -49,6 +73,8 @@ export function activeConfiguration<T extends ConfigurableCapability & { id: str
 }
 
 export interface AdminConnection extends ResourceGovernanceFields {
+  deployment?: PackageDeployment
+  businessApiOperations?: BusinessApiOperation[]
   discoverable?: boolean
   id: string
   name: string
@@ -65,25 +91,82 @@ export interface AdminConnection extends ResourceGovernanceFields {
   checks?: { at: string; status: '正常' | '异常'; message: string }[]
 }
 
-export interface AdminPlugin {
+export type PluginDeliveryType = 'Plugin' | 'Bundle'
+export const pluginPackageFeatureTypes = ['工作台', '连接器', '能力扩展', '工具'] as const
+
+export interface PluginManifest {
+  source?: string
+  dependencyIds: string[]
+  capabilityIds: string[]
+}
+
+export interface AdminPlugin extends PluginManifest {
   id: string
   name: string
   description: string
+  deliveryType?: PluginDeliveryType
   enabled: boolean
   version: string
   versions: string[]
-  dependencyIds: string[]
-  capabilityIds: string[]
+  previousVersions?: string[]
+  versionManifests?: Record<string, PluginManifest>
+  packageManifests?: Record<string, PluginPackage>
+  pendingInstallation?: boolean
   loadStatus: '已加载' | '未加载' | '加载失败'
   lastError?: string
   checkedAt?: string
 }
 
+export function pluginManifest(plugin: AdminPlugin, version: string): PluginManifest {
+  return version !== plugin.version ? plugin.versionManifests?.[version] ?? plugin : plugin
+}
+
+export function pluginPackageFeatureIds(state: Pick<PlatformState, 'workbenches' | 'resources' | 'organizationConnections'> & Partial<Pick<PlatformState, 'organizationExtensions'>>) {
+  return new Set([
+    ...state.workbenches.map(item => item.id),
+    ...state.organizationConnections.filter(item => item.type !== '模型').map(item => item.id),
+    ...capabilityExtensionCatalog.map(item => item.id),
+    ...(state.organizationExtensions ?? []).map(item => item.id),
+    ...state.resources.filter(item => item.type === '工具' && item.scope === 'organization').map(item => item.id),
+  ])
+}
+
+const legacyAssistantPluginId = 'plugin-assistants'
+const documentPluginDescription = '提供表格分析工具，汇总指标、异常与变化。'
+
+export function migratePluginPackageContents(state: PlatformState) {
+  let changed = false
+  const validIds = pluginPackageFeatureIds(state)
+  for (const plugin of state.organizationPlugins) {
+    for (const manifest of [plugin, ...Object.values(plugin.versionManifests ?? {})]) {
+      const featureIds = manifest.capabilityIds.filter(id => validIds.has(id))
+      if (featureIds.length === manifest.capabilityIds.length) continue
+      manifest.capabilityIds = featureIds
+      changed = true
+    }
+  }
+  const legacy = state.organizationPlugins.find(item => item.id === legacyAssistantPluginId)
+  if (legacy && !legacy.capabilityIds.length && !Object.values(legacy.versionManifests ?? {}).some(manifest => manifest.capabilityIds.length)) {
+    state.organizationPlugins = state.organizationPlugins.filter(item => item.id !== legacyAssistantPluginId)
+    for (const plugin of state.organizationPlugins) {
+      for (const manifest of [plugin, ...Object.values(plugin.versionManifests ?? {})]) {
+        manifest.dependencyIds = manifest.dependencyIds.filter(id => id !== legacyAssistantPluginId)
+      }
+    }
+    changed = true
+  }
+  const documents = state.organizationPlugins.find(item => item.id === 'plugin-documents')
+  if (documents?.description === '提供文档总结与表格分析功能。') {
+    documents.description = documentPluginDescription
+    changed = true
+  }
+  return changed
+}
+
 export function makeAdminPlugins(demoWorkbenchIds: readonly string[] = []): AdminPlugin[] {
   return [
-    { id: 'plugin-assistants', name: '助理运行组件', description: '提供组织助理的会话与能力配置。', enabled: true, version: '1.0.0', versions: ['1.0.0', '1.1.0'], dependencyIds: [], capabilityIds: ['assistant-org-documents', 'assistant-org-et-design'], loadStatus: '已加载' },
-    { id: 'plugin-workbenches', name: '业务工作台组件', description: '提供已交付的业务工作台入口。', enabled: true, version: '1.0.0', versions: ['1.0.0', '1.1.0'], dependencyIds: [], capabilityIds: ['workbench-design', 'workbench-project', 'workbench-trade', 'workbench-cost', 'workbench-tender', 'workbench-design-studio', AO_WORKBENCH_ID, EID_WORKBENCH_ID, CODING_WORKBENCH_ID, ...demoWorkbenchIds], loadStatus: '已加载' },
-    { id: 'plugin-documents', name: '文档工具组件', description: '提供文档总结与表格分析功能。', enabled: true, version: '1.0.0', versions: ['1.0.0', '1.1.0'], dependencyIds: ['plugin-assistants'], capabilityIds: ['skill-summary', 'tool-sheet'], loadStatus: '已加载' },
+    { id: 'plugin-workbenches', name: '业务工作台组件', description: '提供已交付的业务工作台入口。', deliveryType: 'Bundle', source: '平台预置', enabled: true, version: '1.0.0', versions: ['1.0.0', '1.1.0'], dependencyIds: [], capabilityIds: ['workbench-design', 'workbench-project', 'workbench-trade', 'workbench-cost', 'workbench-tender', 'workbench-design-studio', AO_WORKBENCH_ID, EID_WORKBENCH_ID, CODING_WORKBENCH_ID, ...demoWorkbenchIds], loadStatus: '已加载' },
+    { id: 'plugin-documents', name: '文档工具组件', description: documentPluginDescription, deliveryType: 'Plugin', source: '平台预置', enabled: true, version: '1.0.0', versions: ['1.0.0', '1.1.0'], dependencyIds: [], capabilityIds: ['tool-sheet'], loadStatus: '已加载' },
   ]
 }
 

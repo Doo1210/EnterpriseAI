@@ -10,7 +10,6 @@ import ModelCatalogCard from '@/components/ModelCatalogCard.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import ResourcePermissionDialog from '@/components/ResourcePermissionDialog.vue'
 import ToolCatalogCard from '@/components/ToolCatalogCard.vue'
-import { capabilityExtensionCatalog } from '@/assetAccess'
 import { isConversationModel, isPortalModel, modelCategories, modelCategoryOf } from '@/modelConfiguration'
 import { resourceUnavailableReason } from '@/resourceAvailability'
 import { effectivePermissionLabels, formatEffectivePermissions, grantSummaryLabels, managedPermissionLabels } from '@/resourceGovernance'
@@ -231,7 +230,7 @@ const entries = computed<ResourceSummary[]>(() => {
         facts: [{ label: '连接类型', value: item.type }] }]
     })
   }
-  return capabilityExtensionCatalog.flatMap(item => {
+  return platform.capabilityExtensions.flatMap(item => {
     if (!access.hasAccess(item, memberId)) return []
     return [{ id: item.id, name: item.name, description: item.description,
       reason: inactive ? '账号已停用。' : '', metadata: authorizationSummary(item.id, memberId, [managedPermissionLabels.use]),

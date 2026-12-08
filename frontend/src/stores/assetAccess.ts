@@ -1,10 +1,10 @@
 import { computed, reactive } from 'vue'
 import { defineStore } from 'pinia'
-import { capabilityExtensionCatalog, isAssetDiscoverable, isDemoWorkbench, resourceApplicationsEnabled, type AssetAccessRequest, type DiscoverableAsset } from '@/assetAccess'
+import { isAssetDiscoverable, isDemoWorkbench, resourceApplicationsEnabled, type AssetAccessRequest, type DiscoverableAsset } from '@/assetAccess'
 import { connectorOperations, mcpOperations, type ConnectorTool } from '@/connectorTools'
 import { makeId, nowIso, usePlatformStore } from './platform'
 import { useOrganizationAdminStore } from './organizationAdmin'
-import { capabilityNodes, dependencyIssues } from '@/adminDependencies'
+import { capabilityNodes, dependencyIssues, pluginIssues } from '@/adminDependencies'
 
 type AssetReference = Pick<DiscoverableAsset, 'id' | 'kind'>
 const assetKey = (asset: AssetReference) => `${asset.kind}:${asset.id}`
@@ -36,7 +36,7 @@ export const useAssetAccessStore = defineStore('asset-access', () => {
       return [{ id: workbench.id, kind: 'workbench', type: '工作台', name: workbench.name, description: workbench.description }]
     }),
     ...connectors.value.filter(item => platform.connectorIsDiscoverable(item.id) && platform.connectorAccess(item.id).ready).map((item): DiscoverableAsset => ({ id: item.id, kind: 'connector', type: '连接器', name: item.name, description: item.description })),
-    ...capabilityExtensionCatalog,
+    ...platform.capabilityExtensions.filter(item => !platform.organizationResourceIssues(item.id).length),
   ])
   const listedAssets = computed(() => new Map(discoverableAssets.value.map(asset => [keyFor(asset), asset])))
   const myRequests = computed(() => {
@@ -86,8 +86,12 @@ export const useAssetAccessStore = defineStore('asset-access', () => {
     const canonical = canonicalAsset(asset)
     if (canonical.kind === 'connector') return platform.connectorAccess(canonical.id, memberId).hasUsePermission
     if (canonical.kind === 'resource') return platform.resourceAccess(canonical.id, memberId).hasUsePermission
-    if (canonical.kind === 'workbench') return capabilities.value.get(canonical.id)?.memberIds.includes(memberId) ?? false
+    if (canonical.kind === 'workbench') return (capabilities.value.get(canonical.id)?.memberIds.includes(memberId) ?? false)
+      && !platform.organizationResourceIssues(canonical.id).length && !platform.memberDeploymentIssues(canonical.id, memberId).length
     if (platform.sharingTarget(canonical.id)?.kind !== 'extension') return false
+    if (platform.organizationResourceIssues(canonical.id).length || platform.memberDeploymentIssues(canonical.id, memberId).length) return false
+    if (platform.organizationPlugins.some(plugin => plugin.capabilityIds.includes(canonical.id)
+      && pluginIssues(plugin.id, platform.organizationPlugins).length)) return false
     const member = platform.users.find(user => user.id === memberId)
     return !!member && member.status !== 'disabled'
       && (platform.matchingAssignments(canonical.id, memberId).length > 0

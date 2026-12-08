@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { useRoute } from 'vue-router'
 import { Search } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox, ElOption, ElSelect } from 'element-plus'
 import { FileText, IdCard, Sparkles, Wrench } from 'lucide-vue-next'
@@ -30,7 +30,6 @@ const sections = [
 type Section = (typeof sections)[number]['id']
 const platform = usePlatformStore()
 const route = useRoute()
-const router = useRouter()
 const section = ref<Section>('information')
 const sectionTitle = computed(() => sections.find(item => item.id === section.value)?.label)
 const sectionDescription = computed(() => {
@@ -77,7 +76,15 @@ const shownAssistant = computed(() => {
   if (inAdmin.value) return assistant.value ?? catalogSummary.value
   return assistant.value ?? catalogSummary.value
 })
-const canCopy = computed(() => !!shownAssistant.value && platform.canCopyAssistant(shownAssistant.value.id))
+const importedAssistant = computed(() => backToAdmin.value && !memberDetail.value && catalogAssistant.value?.deployment
+  ? catalogAssistant.value : undefined)
+const deploymentBlockers = computed(() => importedAssistant.value ? platform.organizationResourceIssues(importedAssistant.value.id) : [])
+const activationBlockers = computed(() => importedAssistant.value ? platform.organizationResourceIssues(importedAssistant.value.id, 'enable') : [])
+function toggleImportedAssistant() {
+  const item = importedAssistant.value
+  if (!item) return
+  if (!platform.setImportedResourceEnabled(item.id, item.enabled === false)) ElMessage.error(activationBlockers.value.join('；') || '无法更新助理状态。')
+}
 const visibleSections = computed(() => catalogSummary.value ? sections.slice(0, 1) : sections)
 const hadOwnership = ref(false)
 const draft = ref<AssistantDraft>(copyDraft())
@@ -103,17 +110,6 @@ const promptError = computed(() => {
 const dirty = computed(() => !!assistant.value && (promptChanged.value || JSON.stringify(draft.value) !== savedDraft.value))
 useUnsavedChanges(dirty, draftStored)
 
-function copyAssistant() {
-  const id = shownAssistant.value?.id
-  const result = id && platform.copyAssistant(id)
-  if (!result) {
-    ElMessage.warning('当前助理无法复制，请检查权限后重试。')
-    return
-  }
-  ElMessage.success(['已复制到我的助理', result.omittedBindings ? `已跳过 ${result.omittedBindings} 个不可用引用` : '',
-    result.usesDefaultModel ? '副本使用你的默认模型' : ''].filter(Boolean).join('，'))
-  if (!dirty.value) void router.push({ name: 'personal-assistant-configuration', params: { id: result.configuration.id }, query: { scope: 'own' } })
-}
 const configurationConflict = computed(() => !!assistant.value && platform.assistantConfigurationRevision(assistant.value) !== savedRevision.value)
 const resourcesById = computed(() => new Map(platform.assistantBindableResources.map(resource => [resource.id, resource])))
 const knownTypes = ref<Record<string, Resource['type']>>({})
@@ -320,10 +316,13 @@ function save() {
 </script>
 
 <template>
-  <section class="page-surface page-with-control-inset assistant-configuration-page" :aria-label="assistant ? '配置助理' : '查看助理配置'">
+  <section class="page-surface page-with-control-inset configuration-page" :aria-label="assistant ? '配置助理' : '查看助理配置'">
     <PageHeader class="assistant-config-header" :title="shownAssistant?.name ?? '配置助理'" :parent="parent">
       <template v-if="shownAssistant" #actions>
-        <el-button v-if="canCopy" @click="copyAssistant">复制为我的助理</el-button>
+        <el-button v-if="importedAssistant && admin.isAdmin"
+          :disabled="importedAssistant.enabled === false && activationBlockers.length > 0" @click="toggleImportedAssistant">
+          {{ importedAssistant.enabled === false ? '启用' : '停用' }}
+        </el-button>
         <template v-if="assistant">
           <span class="save-status muted" :class="{ dirty }" aria-live="polite">{{ dirty ? draftStored ? '个人草稿' : '草稿仅保留在当前页面' : '已生效' }}</span>
           <el-button type="primary" native-type="submit" form="assistant-config-form" :disabled="!dirty || configurationConflict">保存并生效</el-button>
@@ -334,11 +333,11 @@ function save() {
         </template>
       </template>
     </PageHeader>
-    <div v-if="shownAssistant" class="page-body assistant-editor">
-      <nav class="assistant-sections" aria-label="助理配置导航">
-        <ul class="assistant-section-list">
+    <div v-if="shownAssistant" class="page-body configuration-layout">
+      <nav class="configuration-navigation" aria-label="助理配置导航">
+        <ul class="configuration-section-list">
           <li v-for="item in visibleSections" :key="item.id">
-            <button type="button" class="assistant-section-button" :aria-current="section === item.id ? 'true' : undefined"
+            <button type="button" class="configuration-section-button" :aria-current="section === item.id ? 'true' : undefined"
               aria-controls="assistant-config-form" @click="section = item.id">
               <component :is="item.icon" :size="16" :stroke-width="1.75" aria-hidden="true" />
               {{ item.label }}
@@ -346,19 +345,20 @@ function save() {
           </li>
         </ul>
       </nav>
-      <el-form id="assistant-config-form" class="assistant-config-form" label-position="top" @submit.prevent="assistant && save()">
-        <div class="section-header">
+      <el-form id="assistant-config-form" class="configuration-content" label-position="top" @submit.prevent="assistant && save()">
+        <div class="configuration-heading">
           <h2>{{ sectionTitle }}</h2>
           <p v-if="section === 'tools'">{{ assistant ? '保存后用于新会话。' : '调用时按你的权限检查。' }}</p>
           <p v-else-if="assistant && sectionDescription">{{ sectionDescription }}</p>
         </div>
+        <div v-if="deploymentBlockers.length" class="configuration-conflict" role="status">{{ deploymentBlockers.join('；') }}</div>
         <div v-if="configurationConflict" class="configuration-conflict" role="status">
           <p>助理配置已被其他操作更新，当前草稿仍保留。请重新读取后编辑，避免覆盖最新配置。</p>
           <el-button size="small" @click="reviewingLatest = true">核对最新配置</el-button>
           <el-button size="small" @click="reloadConfiguration">重新读取配置</el-button>
         </div>
         <div v-if="section === 'information'" class="profile-fields">
-          <section class="panel assistant-manage-card">
+          <section class="panel configuration-panel">
             <h3>助理资料</h3>
             <div class="profile-identity">
               <el-form-item label="图标"><AssistantIconPicker :model-value="shownDraft.icon" profile :read-only="!assistant"
@@ -379,7 +379,7 @@ function save() {
               </div>
             </div>
           </section>
-          <section v-if="!catalogSummary" class="panel assistant-manage-card model-settings">
+          <section v-if="!catalogSummary" class="panel configuration-panel model-settings">
             <h3>默认模型</h3>
             <p class="muted">跟随使用者的默认模型，或从资源库指定一个模型。会话按使用者的权限和可用额度运行。</p>
             <el-select v-if="assistant" v-model="modelChoice" filterable aria-label="默认模型" placeholder="选择默认模型">
@@ -394,7 +394,7 @@ function save() {
             <p v-if="modelStatus.model" class="muted">当前账号使用时将选用 {{ modelStatus.model.name }}。</p>
           </section>
         </div>
-        <section v-else-if="section === 'instructions'" class="panel assistant-manage-card instructions-layout">
+        <section v-else-if="section === 'instructions'" class="panel configuration-panel instructions-layout">
           <FilterTabs v-model="promptPart" class="prompt-tabs" label="提示词分段" :options="assistantPromptParts" />
           <el-input v-for="part in assistantPromptParts" v-show="promptPart === part.value" :key="part.value"
             :model-value="shownPrompt[part.value]" :readonly="!assistant" :aria-label="part.label" :aria-invalid="!!promptError"
@@ -407,7 +407,8 @@ function save() {
         </section>
         <AssistantSkillSettings v-else-if="section === 'skills'" :skills="installedSkills" :read-only="!assistant" @add="openPicker()"
           @toggle="toggleSkill" @replace="openPicker" @remove="replaceBinding" />
-        <AssistantToolSettings v-else-if="section === 'tools'" :enabled-ids="shownDraft.resourceIds" :read-only="!assistant" @toggle="toggleTool" />
+        <AssistantToolSettings v-else-if="section === 'tools'" :enabled-ids="shownDraft.resourceIds" :read-only="!assistant"
+          :show-bound-tool-names="backToAdmin && !!assistant" @toggle="toggleTool" />
         <div v-if="assistant && unknownBindings.length" class="unavailable-bindings">
           <p class="sharing-note">有 {{ unknownBindings.length }} 项已删除或无法识别的历史引用。</p>
           <el-button v-for="id in unknownBindings" :key="id" link @click="replaceBinding(id)">移除失效引用</el-button>
@@ -458,28 +459,9 @@ function save() {
 </template>
 
 <style scoped>
-.assistant-configuration-page { display: flex; flex-direction: column; }
 .save-status { font-size: 12px; white-space: nowrap; }
 .save-status.dirty { color: var(--el-color-warning-dark-2); }
 .save-status.dirty::before { display: inline-block; width: 6px; height: 6px; margin-inline-end: 6px; border-radius: 50%; background: currentColor; content: ''; }
-.assistant-editor { display: grid; flex: 1; grid-template-columns: 160px minmax(0, 1fr); align-items: start; gap: 20px; }
-.assistant-sections { align-self: stretch; min-width: 0; padding: 12px 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-muted); }
-.assistant-section-list { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
-.assistant-section-button {
-  display: flex; align-items: center; gap: 8px; width: 100%; min-height: 38px; padding: 7px 9px;
-  border: 0; border-inline-start: 3px solid transparent; border-radius: 6px; background: transparent;
-  color: var(--text-secondary); text-align: start; white-space: nowrap; font-size: 13px; font-weight: 550;
-}
-.assistant-section-button svg { flex: none; }
-.assistant-section-button:hover { background: var(--surface-hover); color: var(--text); }
-.assistant-section-button:focus-visible { outline-offset: -2px; }
-.assistant-section-button[aria-current] { border-inline-start-color: var(--accent); background: var(--soft); color: var(--accent); font-weight: 650; }
-.assistant-config-form { min-width: 0; }
-.section-header { margin-bottom: 14px; }
-.section-header h2 { margin: 0; font-size: 15px; font-weight: 700; line-height: 1.4; }
-.section-header p { margin: 3px 0 0; color: var(--muted); font-size: 12px; line-height: 1.5; }
-.assistant-manage-card { min-width: 0; padding: 16px 18px; border-radius: 10px; }
-.assistant-manage-card h3 { margin: 0 0 12px; font-size: 13px; font-weight: 650; }
 .profile-fields, .instructions-layout { display: grid; gap: 12px; }
 .profile-fields :deep(.el-form-item) { margin-bottom: 0; }
 .profile-fields :deep(.el-form-item__label) { color: var(--text-secondary); font-size: 13px; font-weight: 600; }
@@ -521,18 +503,10 @@ function save() {
 .configuration-conflict { margin-bottom: 14px; padding: 12px; border-radius: 8px; background: var(--el-color-warning-light-9); line-height: 1.6; }
 .configuration-conflict p { margin: 0 0 8px; }
 .unavailable-bindings { margin-top: 8px; padding: 0 10px; border-radius: var(--radius-surface); background: var(--el-color-warning-light-9); }
-@container (max-width: 640px) {
-  .assistant-editor { grid-template-columns: minmax(0, 1fr); align-content: start; gap: 14px; }
-  .assistant-sections { padding: 0; border: 0; border-radius: 0; background: transparent; }
-  .assistant-section-button svg { display: none; }
-  .assistant-section-list { display: flex; gap: 0; overflow-x: auto; border-bottom: 1px solid var(--line); scrollbar-width: thin; }
-  .assistant-section-list > li { flex: 1 0 auto; }
-  .assistant-section-button { justify-content: center; min-height: 40px; padding: 6px; border: 0; border-bottom: 2px solid transparent; border-radius: 0; }
-  .assistant-section-button[aria-current] { border-bottom-color: var(--accent); background: transparent; }
-}
 @container (max-width: 440px) {
-  .assistant-manage-card { padding: 12px; }
   .profile-identity { grid-template-columns: minmax(0, 1fr); gap: 12px; }
   .profile-identity > :deep(.el-form-item .el-form-item__content) { justify-content: flex-start; }
 }
 </style>
+
+<style scoped src="../configurationLayout.css"></style>

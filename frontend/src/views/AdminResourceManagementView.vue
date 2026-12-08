@@ -13,7 +13,6 @@ import AdminModelConnectionDialog from '@/components/AdminModelConnectionDialog.
 import PageHeader from '@/components/PageHeader.vue'
 import ResourcePermissionDialog from '@/components/ResourcePermissionDialog.vue'
 import ToolCatalogCard from '@/components/ToolCatalogCard.vue'
-import ToolPermissionDialog from '@/components/ToolPermissionDialog.vue'
 import SkillImportDialog from '@/components/SkillImportDialog.vue'
 import AdminCapabilitiesView from '@/views/AdminCapabilitiesView.vue'
 import { connectionCredentialLabel } from '@/adminDependencies'
@@ -42,7 +41,8 @@ const mode = computed(() => props.module.slice('admin-'.length))
 const canOperate = computed(() => admin.isAdmin)
 const canEditConnectors = computed(() => mode.value === 'connectors' && admin.canManagePlatform)
 const delegatedWorkbench = computed(() => !canOperate.value && mode.value === 'workbenches')
-const legacy = computed(() => delegatedWorkbench.value && !!route.params.id)
+const legacy = computed(() => delegatedWorkbench.value && !!route.params.id
+  && !['authorization', 'sharing', 'members'].includes(String(route.query.tab)))
 const companyCatalog = computed(() => mode.value === 'assistants' || mode.value === 'skills')
 const infrastructureCatalog = computed(() => mode.value === 'workbenches' || mode.value === 'connectors')
 const summaryInDialog = computed(() => infrastructureCatalog.value || mode.value === 'tools')
@@ -78,7 +78,7 @@ const rows = computed<Row[]>(() => {
         detail: plugin ? `v${plugin.version} · ${plugin.loadStatus}` : '未关联插件' }
     })
     case 'assistants': return platform.assistants.filter(item => item.scope === 'organization')
-      .map(item => ({ ...item, ownerId: platform.assistantOwner(item), enabled: true }))
+      .map(item => ({ ...item, ownerId: platform.assistantOwner(item), enabled: item.enabled !== false }))
     case 'skills': return management.skills.filter(item => item.scope === 'organization')
       .map(item => ({ ...item, ownerId: platform.skillOwner(item), enabled: item.status !== '停用' }))
     case 'models': return management.models.map(item => {
@@ -113,7 +113,14 @@ const permissionOpen = ref(false)
 const summaryId = ref<string>()
 const summary = computed(() => rows.value.find(row => row.id === summaryId.value))
 const summaryTool = computed(() => summary.value?.tool)
+const summaryToolConnection = computed(() => management.connectors.find(item => item.id === summaryTool.value?.connectionId))
 const summaryAssistant = computed(() => platform.assistants.find(item => item.id === summary.value?.id))
+const enableBlockers = computed(() => summary.value ? platform.organizationResourceIssues(summary.value.id, 'enable') : [])
+const testBlockers = computed(() => summary.value?.connection?.deployment ? platform.organizationResourceIssues(summary.value.id, 'connect') : [])
+const summaryBlockers = computed(() => summary.value ? [...new Set([
+  ...platform.organizationResourceIssues(summary.value.id), ...testBlockers.value,
+])] : [])
+const optionalIssues = computed(() => summary.value ? platform.optionalDeploymentIssues(summary.value.id) : [])
 const summarySkill = computed(() => management.skills.find(item => item.id === summary.value?.id))
 const summaryBindings = computed(() => summaryAssistant.value?.resourceIds.map(id => {
   const resource = platform.resources.find(item => item.id === id)
@@ -172,13 +179,15 @@ watch([query, () => props.module], () => {
 watch(() => filtered.value.length, count => { page.value = Math.min(page.value, Math.max(1, Math.ceil(count / pageSize))) })
 watch(() => [route.params.id, route.query.tab, props.module], () => {
   if (legacy.value) return
-  if ((!canOperate.value && !admin.canViewCapabilities && !canEditConnectors.value) || typeof route.params.id !== 'string') return
+  if (typeof route.params.id !== 'string') return
   const id = route.params.id
   const row = rows.value.find(item => item.id === id)
-  if (!row || row.personalModel) return
-  if (route.query.tab === 'configuration' && mode.value === 'workbenches') openEditor('workbench', row)
-  else if (platform.canDistributeResource(row.id) && (route.query.tab === 'sharing' || route.query.tab === 'members')) openPermissions(row)
-  else summaryId.value = row.id
+  if (!row) return
+  if (canOpenPermissions(row.id) && ['authorization', 'sharing', 'members'].includes(String(route.query.tab))) openPermissions(row)
+  else if (!row.personalModel && (canOperate.value || admin.canViewCapabilities || canEditConnectors.value)) {
+    if (route.query.tab === 'configuration' && mode.value === 'workbenches') openEditor('workbench', row)
+    else summaryId.value = row.id
+  }
 }, { immediate: true })
 watch(() => [route.query.connection, props.module] as const, ([id]) => {
   if (mode.value !== 'models' || typeof id !== 'string' || !canOperate.value
@@ -215,8 +224,12 @@ function scopeLabel(id: string) {
   return titles.length > 2 ? `${titles.slice(0, 2).join('、')} 等 ${titles.length} 项` : titles.join('、') || '未分配'
 }
 
+function canOpenPermissions(id: string) {
+  return platform.canDistributeResource(id) || (delegatedWorkbench.value && admin.canEditCapabilityMembers(id))
+}
+
 function openPermissions(row: Pick<Row, 'id'>) {
-  if (!platform.canDistributeResource(row.id)) return
+  if (!canOpenPermissions(row.id)) return
   permissionId.value = row.id
   permissionOpen.value = true
 }
@@ -227,10 +240,6 @@ function permissionLabel(row: Row) {
 
 function resourceDirectoryQuery() {
   return { q: query.value || undefined, page: page.value > 1 ? page.value : undefined }
-}
-
-function workbenchAuthorization(row: Row) {
-  return { name: 'admin-workbenches', params: { id: row.id }, query: { ...resourceDirectoryQuery(), tab: 'authorization' } }
 }
 
 function assistantConfiguration(row: Row) {
@@ -292,6 +301,7 @@ function openEditor(kind: NonNullable<typeof editor.value>, row?: Row) {
     Object.assign(form.value, {
       name: row.name, description: row.description, endpoint: connector?.endpoint ?? '', type: connector?.type ?? form.value.type,
       connectionId: connector?.id ?? '', credentialMode: connector?.credentialMode ?? 'environment',
+      risk: row.tool?.risk ?? '常规',
       dependencies: [...(platform.workbenches.find(item => item.id === row.id)?.dependencyIds ?? [])],
       version: management.pluginFor(row.id)?.version ?? '1.0.0',
     })
@@ -312,7 +322,7 @@ function saveEditor() {
   const id = editingId.value
   let saved = false
   if (editor.value === 'connector') saved = management.saveConnector(fields, id)
-  else if (editor.value === 'tool') saved = management.createTool(fields)
+  else if (editor.value === 'tool') saved = management.createTool(fields, id)
   else if (editor.value === 'workbench' && id) saved = admin.saveWorkbenchConfiguration(id, { ...fields, dependencyIds: fields.dependencies })
   else if (editor.value === 'plugin') saved = mode.value === 'connectors'
     ? management.installConnectorPlugin({ ...fields, targetId: id ?? (fields.connectionId || undefined) })
@@ -331,7 +341,7 @@ function saveEditor() {
 
 function test(row: Row) {
   if (!admin.testConnection(row.id)) {
-    ElMessage.error('请先启用连接器并检查目标地址。')
+    ElMessage.error(platform.organizationResourceIssues(row.id, 'connect').join('；') || '请先启用连接器并检查目标地址。')
     return
   }
   const connection = management.connectors.find(item => item.id === row.id)
@@ -348,10 +358,11 @@ async function toggleConnector(row: Row) {
     } catch { return }
   }
   if (admin.setConnectionEnabled(row.id, enabled)) ElMessage.success(enabled ? '已启用，可重新检测' : '已停用连接器')
+  else ElMessage.error(platform.organizationResourceIssues(row.id, 'enable').join('；') || '无法更新连接器状态。')
 }
 
 function toggle(row: Pick<Row, 'id' | 'name'>, enabled: boolean) {
-  if (!management.toggle(row.id, enabled)) ElMessage.error(`无法${enabled ? '启用' : '停用'}「${row.name}」，请检查依赖。`)
+  if (!management.toggle(row.id, enabled)) ElMessage.error(platform.organizationResourceIssues(row.id, 'enable').join('；') || `无法${enabled ? '启用' : '停用'}「${row.name}」，请检查依赖。`)
   else ElMessage.success(enabled ? '已启用' : '已停用')
 }
 
@@ -372,7 +383,7 @@ async function remove(row: Row) {
 const editorTitle = computed(() => {
   if (editor.value === 'plugin') return editingId.value ? '升级插件' : `安装${title.value}插件`
   if (editor.value === 'workbench') return '配置工作台'
-  if (editor.value === 'tool') return '添加工具'
+  if (editor.value === 'tool') return editingId.value ? '配置工具' : '添加工具'
   return editingId.value ? '编辑连接器' : '新建连接器'
 })
 const dependentResources = computed(() => platform.resources.filter(item => item.scope === 'organization'))
@@ -412,7 +423,8 @@ function modelOwnerLabel(id?: string) {
         <div v-if="visible.length" class="admin-resource-grid list-scroll" :aria-label="`${title}目录`">
           <template v-if="mode === 'assistants'">
             <AssistantCard v-for="row in visible" :key="row.id" :name="row.name" :description="row.description"
-              :icon="row.icon" :detail="assistantConfiguration(row)" :authorized-count="platform.assistantAuthorizedMemberCount(row.id)">
+              :icon="row.icon" :detail="assistantConfiguration(row)" :authorized-count="platform.assistantAuthorizedMemberCount(row.id)"
+              :unavailable-reason="platform.organizationResourceIssues(row.id).join('；') || undefined">
               <template #actions>
                 <AssistantCardAction :kind="platform.canEditResourceConfiguration(row.id) ? 'configure' : 'view'" :name="row.name"
                   :text="platform.canEditResourceConfiguration(row.id) ? '配置' : '查看'"
@@ -422,6 +434,9 @@ function modelOwnerLabel(id?: string) {
                   label="在工作门户对话" :to="assistantConversation(row)" />
               </template>
               <template v-if="canOperate" #more>
+                <el-dropdown-item v-if="platform.assistants.some(item => item.id === row.id && item.deployment)" @click="toggle(row, !row.enabled)">
+                  {{ row.enabled ? '停用' : '启用' }}
+                </el-dropdown-item>
                 <el-dropdown-item @click="remove(row)">删除</el-dropdown-item>
               </template>
             </AssistantCard>
@@ -456,7 +471,7 @@ function modelOwnerLabel(id?: string) {
                 <AssistantCardAction v-if="canOperate && !row.personalModel" kind="configure" text="编辑" label="编辑" :name="row.name"
                   @click="openEditor('model', row)" />
                 <AssistantCardAction v-if="platform.canDistributeResource(row.id)" kind="grant"
-                  :text="row.personalModel ? '查看权限' : '授权'" :label="row.personalModel ? '查看权限' : '授权'" :name="row.name"
+                  :text="permissionLabel(row)" :label="permissionLabel(row)" :name="row.name"
                   @click="openPermissions(row)" />
               </template>
               <template v-if="canOperate" #more>
@@ -488,9 +503,7 @@ function modelOwnerLabel(id?: string) {
               </template>
               <template #actions>
                 <AssistantCardAction kind="view" text="查看" label="查看" :name="row.name" @click="summaryId = row.id" />
-                <AssistantCardAction v-if="delegatedWorkbench && admin.canEditCapabilityMembers(row.id)" kind="grant" text="授权" :name="row.name"
-                  :to="workbenchAuthorization(row)" />
-                <AssistantCardAction v-else-if="platform.canDistributeResource(row.id)" kind="grant" text="授权" :name="row.name"
+                <AssistantCardAction v-if="canOpenPermissions(row.id)" kind="grant" text="授权" :name="row.name"
                   @click="openPermissions(row)" />
               </template>
             </AssistantCard>
@@ -502,9 +515,7 @@ function modelOwnerLabel(id?: string) {
       </div>
     </div>
 
-    <ToolPermissionDialog v-if="mode === 'tools'" :open="permissionOpen" :resource-id="permissionId"
-      @update:open="value => { permissionOpen = value; if (!value) clearDetail() }" />
-    <ResourcePermissionDialog v-else :open="permissionOpen" :resource-id="permissionId" via="admin"
+    <ResourcePermissionDialog :open="permissionOpen" :resource-id="permissionId" via="admin"
       @update:open="value => { permissionOpen = value; if (!value) clearDetail() }" />
     <component :is="summaryInDialog ? ElDialog : ElDrawer" :model-value="!!summary" :title="summary?.name ?? '配置摘要'"
       v-bind="summaryInDialog
@@ -512,10 +523,21 @@ function modelOwnerLabel(id?: string) {
         : { size: 'min(520px, 100vw)' }"
       @update:model-value="(value: boolean) => { if (!value) { summaryId = undefined; clearDetail() } }">
       <template v-if="summary">
+        <el-alert v-if="summaryBlockers.length" :title="summaryBlockers.join('；')" type="warning" :closable="false" show-icon />
+        <p v-if="optionalIssues.length" class="muted">可选功能待处理 · {{ optionalIssues.join('；') }}</p>
         <el-descriptions :column="1" border>
           <template v-if="summaryTool">
             <el-descriptions-item label="状态">{{ summaryTool.status === '可用' ? '已启用' : summaryTool.status === '停用' ? '已停用' : '暂不可用' }}</el-descriptions-item>
             <el-descriptions-item label="标识">{{ summaryTool.toolIdentifier?.trim() || summaryTool.id }}</el-descriptions-item>
+            <template v-if="summaryTool.businessApiOperation">
+              <el-descriptions-item label="业务 API 操作">
+                {{ summaryTool.businessApiOperation.method }} {{ summaryTool.businessApiOperation.path }}
+              </el-descriptions-item>
+              <el-descriptions-item label="连接器">
+                <RouterLink v-if="summaryToolConnection" :to="{ name: 'admin-connectors', params: { id: summaryToolConnection.id } }">{{ summaryToolConnection.name }}</RouterLink>
+                <span v-else>连接器已删除</span>
+              </el-descriptions-item>
+            </template>
             <el-descriptions-item label="风险">{{ summaryTool.risk ?? '常规' }}</el-descriptions-item>
             <el-descriptions-item label="获授权人数">{{ platform.capabilityMemberIds(summaryTool.id, summaryTool.allowedUserIds).length }} 人</el-descriptions-item>
           </template>
@@ -527,6 +549,9 @@ function modelOwnerLabel(id?: string) {
           <el-descriptions-item v-if="mode === 'assistants'" label="资源绑定">
             {{ summaryBindings.join('、') || '未绑定资源' }}
           </el-descriptions-item>
+          <el-descriptions-item v-if="summaryAssistant?.deployment" label="助理状态">
+            {{ summary.enabled ? '已启用' : '已停用' }}
+          </el-descriptions-item>
           <el-descriptions-item v-if="instructionPreview" label="指令摘要">{{ instructionPreview }}</el-descriptions-item>
           <el-descriptions-item v-if="mode === 'workbenches' && !limitedWorkbenchSummary" label="插件版本">{{ summary.detail }}</el-descriptions-item>
           <template v-if="mode === 'connectors' && summary.connection && summary.connection.type !== '模型'">
@@ -537,12 +562,15 @@ function modelOwnerLabel(id?: string) {
           <el-descriptions-item v-else-if="summary.connection" label="连接">{{ summary.connection.name }} · {{ summary.connection.status }}</el-descriptions-item>
         </el-descriptions>
         <div class="resource-editor-actions"
-          v-if="canOperate || canEditConnectors || platform.canDistributeResource(summary.id) || (delegatedWorkbench && admin.canEditCapabilityMembers(summary.id))">
-          <el-button v-if="platform.canDistributeResource(summary.id)" type="primary" @click="openPermissions(summary)">{{ permissionLabel(summary) }}</el-button>
-          <RouterLink v-else-if="delegatedWorkbench && admin.canEditCapabilityMembers(summary.id)" :to="workbenchAuthorization(summary)"
-            class="el-button el-button--primary" @click="summaryId = undefined">授权</RouterLink>
-          <el-button v-if="summaryTool && canOperate" @click="toggle(summaryTool, summaryTool.status === '停用')">
+          v-if="canOperate || canEditConnectors || canOpenPermissions(summary.id)">
+          <el-button v-if="canOpenPermissions(summary.id)" type="primary" @click="openPermissions(summary)">{{ permissionLabel(summary) }}</el-button>
+          <el-button v-if="summaryTool?.deployment && canOperate" @click="openEditor('tool', summary)">配置工具</el-button>
+          <el-button v-if="summaryTool && canOperate" :disabled="summaryTool.status === '停用' && enableBlockers.length > 0" @click="toggle(summaryTool, summaryTool.status === '停用')">
             {{ summaryTool.status === '停用' ? '启用' : '停用' }}
+          </el-button>
+          <el-button v-if="summaryAssistant?.deployment && canOperate"
+            :disabled="!summary.enabled && enableBlockers.length > 0" @click="toggle(summary, !summary.enabled)">
+            {{ summary.enabled ? '停用' : '启用' }}
           </el-button>
           <RouterLink v-if="mode === 'assistants' && summary.scope === 'organization' && platform.canEditResourceConfiguration(summary.id)"
             :to="assistantConfiguration(summary)" class="el-button">配置</RouterLink>
@@ -551,11 +579,13 @@ function modelOwnerLabel(id?: string) {
           <RouterLink v-if="mode === 'skills' && summary.scope === 'organization' && platform.canEditResourceConfiguration(summary.id)"
             :to="skillConfiguration(summary)" class="el-button">编辑</RouterLink>
           <el-button v-if="mode === 'workbenches' && canOperate" @click="openEditor('workbench', summary)">配置与升级</el-button>
-          <el-button v-if="mode === 'workbenches' && canOperate" @click="toggle(summary, !summary.enabled)">{{ summary.enabled ? '停用' : '启用' }}</el-button>
+          <el-button v-if="mode === 'workbenches' && canOperate" :disabled="!summary.enabled && enableBlockers.length > 0"
+            @click="toggle(summary, !summary.enabled)">{{ summary.enabled ? '停用' : '启用' }}</el-button>
           <template v-if="canEditConnectors">
-            <el-button :disabled="!summary.enabled" @click="test(summary)">测试连接</el-button>
+            <el-button :disabled="!summary.enabled || testBlockers.length > 0" @click="test(summary)">测试连接</el-button>
             <el-button @click="openEditor('connector', summary)">编辑连接器</el-button>
-            <el-button @click="toggleConnector(summary)">{{ summary.enabled ? '停用' : '启用' }}</el-button>
+            <el-button :disabled="!!summary.connection?.deployment && !summary.enabled && enableBlockers.length > 0"
+              @click="toggleConnector(summary)">{{ summary.enabled ? '停用' : '启用' }}</el-button>
           </template>
           <el-button v-if="resourceApplicationsEnabled && infrastructureCatalog && canOperate"
             @click="platform.setAssetDiscoverable(summary.id, !discoveryOpen(summary.id))">
@@ -603,7 +633,7 @@ function modelOwnerLabel(id?: string) {
               <el-option label="常规" value="常规" /><el-option label="高敏" value="高敏" />
             </el-select>
           </el-form-item>
-          <p class="muted">保存后默认为停用，可在目录启用和授权。</p>
+          <p v-if="!editingId" class="muted">保存后默认为停用，可在目录启用和授权。</p>
         </template>
         <template v-if="editor === 'connector' || (editor === 'plugin' && mode === 'connectors' && !editingId && !form.connectionId)">
           <el-form-item label="类型" required>
@@ -630,7 +660,7 @@ function modelOwnerLabel(id?: string) {
               <el-option v-for="item in dependentResources" :key="item.id" :value="item.id" :label="item.type + ' · ' + item.name" />
             </el-select>
           </el-form-item>
-          <el-button @click="editingId && openEditor('plugin', rows.find(row => row.id === editingId))">上传插件版本</el-button>
+          <el-button v-if="editingId && !management.pluginFor(editingId)?.packageManifests" @click="openEditor('plugin', rows.find(row => row.id === editingId))">上传插件版本</el-button>
         </template>
         <template v-if="editor === 'plugin'">
           <el-form-item v-if="mode === 'connectors' && !editingId" label="关联已有连接器">

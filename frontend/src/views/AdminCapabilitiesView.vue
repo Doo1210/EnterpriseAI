@@ -15,9 +15,9 @@ import { isAssetDiscoverable, resourceApplicationsEnabled } from '@/assetAccess'
 import { useOrganizationAdminStore, type AdminCapability, type AdminConnection } from '@/stores/organizationAdmin'
 import AdminObjectChanges from '@/components/AdminObjectChanges.vue'
 import AdminAssistantConfiguration from '@/components/AdminAssistantConfiguration.vue'
-import AdminCapabilityGroupAccess from '@/components/AdminCapabilityGroupAccess.vue'
 import AdminResourceDirectory from '@/components/AdminResourceDirectory.vue'
 import OrganizationResourceCreateDialog from '@/components/OrganizationResourceCreateDialog.vue'
+import ResourcePermissionDialog from '@/components/ResourcePermissionDialog.vue'
 import { useUnsavedChanges } from '@/useUnsavedChanges'
 import { usePlatformStore } from '@/stores/platform'
 
@@ -50,6 +50,7 @@ const publisherDraft = ref<string[]>([])
 const versionDraft = ref('')
 const connectionDraft = ref('')
 const activationOpen = ref(false)
+const permissionOpen = ref(false)
 const resourceCreateOpen = ref(false)
 
 const catalogName = computed(() => route.name as AdminCatalogName)
@@ -257,6 +258,7 @@ function saveWorkbenchConfiguration() {
 }
 
 watch(() => route.params.id, () => { activationOpen.value = false })
+watch([() => selected.value?.id, () => platform.currentUser.id], () => { permissionOpen.value = false })
 
 watch(newPairedMemberCount, count => { if (!count) includePair.value = true })
 watch([selected, () => platform.currentUser.id, directMemberIds], ([item, userId], [previous, previousUserId]) => {
@@ -417,8 +419,9 @@ function saveActivation() {
         <AdminAssistantConfiguration v-if="detailTab === 'configuration' && assistant" :assistant="assistant" />
         <section v-if="detailTab === 'authorization'" class="panel detail-card personnel-card" aria-labelledby="capability-member-title">
           <h2 id="capability-member-title">{{ authorizationTitle }}</h2>
-          <el-form v-if="canEditMembers" label-position="top" @submit.prevent="savePersonnel">
-            <div class="direct-access-fields">
+          <el-button v-if="canEditMembers && (isWorkbench || assistant)" @click="permissionOpen = true">管理授权</el-button>
+          <el-form v-if="canEditMembers && !isWorkbench" label-position="top" @submit.prevent="savePersonnel">
+            <div v-if="!assistant" class="direct-access-fields">
               <h3>成员使用权</h3>
               <el-form-item label="直接授权成员">
                 <el-select v-model="memberDraft" multiple filterable clearable placeholder="选择成员" aria-label="授权成员">
@@ -448,9 +451,8 @@ function saveActivation() {
             </div>
             <div class="admin-save-bar"><span>{{ personnelDirty ? '有未保存的修改' : `${authorizationTitle}已保存` }}</span><el-button :disabled="!personnelDirty" @click="resetPersonnel">撤销修改</el-button><el-button type="primary" native-type="submit" :disabled="!personnelDirty">保存{{ authorizationTitle }}</el-button></div>
           </el-form>
-          <p v-else-if="isWorkbench" class="muted">工作台由管理员配置和分配使用权。</p>
-          <dl v-else class="admin-facts"><div><dt>维护负责人</dt><dd>{{ memberName(selected.maintainerId) || '未设置' }}</dd></div><div><dt>发布人员</dt><dd>{{ selected.publisherIds.map(id => memberName(id)).join('、') || '未设置' }}</dd></div></dl>
-          <AdminCapabilityGroupAccess v-if="organization.canAssignGroups(selected.id)" :capability="selected" />
+          <p v-else-if="isWorkbench && !canEditMembers" class="muted">工作台由管理员配置和分配使用权。</p>
+          <dl v-else-if="!isWorkbench" class="admin-facts"><div><dt>维护负责人</dt><dd>{{ memberName(selected.maintainerId) || '未设置' }}</dd></div><div><dt>发布人员</dt><dd>{{ selected.publisherIds.map(id => memberName(id)).join('、') || '未设置' }}</dd></div></dl>
           <section v-if="canEditMembers" class="effective-members" aria-label="有效授权来源">
             <h3>有效授权成员 · {{ affectedMembers.length }} 人</h3>
             <div v-for="member in affectedMembers" :key="member.id" class="connection-row"><RouterLink :to="adminDetailLocation('admin-members', member.id)">{{ member.name }}</RouterLink><span class="muted">{{ organization.grantSources(member.id, selected.id).join('、') }}{{ member.status === 'disabled' ? ' · 账号已停用' : '' }}</span></div>
@@ -460,7 +462,7 @@ function saveActivation() {
 
         <section v-if="detailTab === 'configuration' && workbench" class="panel detail-card" aria-labelledby="workbench-configuration-title">
           <h2 id="workbench-configuration-title">工作台配置</h2>
-          <p class="muted">保存配置后立即生效，功能版本可在「插件管理」中维护。</p>
+          <p class="muted">保存配置后立即生效，功能版本可在「插件包管理」中维护。</p>
           <el-form v-if="isAdmin" label-position="top" @submit.prevent="saveWorkbenchConfiguration">
             <el-form-item label="工作台名称" required><el-input v-model="workbenchDraft.name" aria-label="工作台名称" maxlength="60" /></el-form-item>
             <el-form-item label="用途说明"><el-input v-model="workbenchDraft.description" type="textarea" :rows="3" aria-label="工作台用途说明" /></el-form-item>
@@ -575,6 +577,7 @@ function saveActivation() {
         <p>影响 {{ affectedMembers.length }} 位授权成员及 {{ dependents.length }} 项直接依赖能力。切换前将检查目标版本依赖。</p>
         <template #footer><el-button @click="versionOpen = false">取消</el-button><el-button type="primary" @click="saveVersion(); versionOpen = false">确认切换</el-button></template>
       </el-dialog>
+      <ResourcePermissionDialog v-if="isWorkbench || assistant" v-model:open="permissionOpen" :resource-id="selected.id" via="admin" />
       <el-dialog v-if="!assistant" v-model="activationOpen" :title="`${selected.enabled ? '停用' : '启用'}${selected.type}`" width="min(480px, calc(100vw - 28px))" append-to-body>
         <p class="activation-intro">{{ selected.enabled ? '停用' : '启用' }}「{{ selected.name }}」</p>
         <dl class="impact-list">

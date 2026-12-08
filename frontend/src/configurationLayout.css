@@ -1,0 +1,31 @@
+.configuration-page { display: flex; flex-direction: column; }
+.configuration-layout { display: grid; flex: 1; grid-template-columns: 160px minmax(0, 1fr); align-items: start; gap: 20px; }
+.configuration-navigation { align-self: stretch; min-width: 0; padding: 12px 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-muted); }
+.configuration-section-list { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.configuration-section-button {
+  display: flex; align-items: center; gap: 8px; width: 100%; min-height: 38px; padding: 7px 9px;
+  border: 0; border-inline-start: 3px solid transparent; border-radius: 6px; background: transparent;
+  color: var(--text-secondary); text-align: start; white-space: nowrap; font-size: 13px; font-weight: 550;
+}
+.configuration-section-button svg { flex: none; }
+.configuration-section-button:hover { background: var(--surface-hover); color: var(--text); }
+.configuration-section-button:focus-visible { outline-offset: -2px; }
+.configuration-section-button[aria-current] { border-inline-start-color: var(--accent); background: var(--soft); color: var(--accent); font-weight: 650; }
+.configuration-content { min-width: 0; }
+.configuration-heading { margin-bottom: 14px; }
+.configuration-heading h2 { margin: 0; font-size: 15px; font-weight: 700; line-height: 1.4; }
+.configuration-heading p { margin: 3px 0 0; color: var(--muted); font-size: 12px; line-height: 1.5; }
+.configuration-panel { min-width: 0; padding: 16px 18px; border-radius: 10px; }
+.configuration-panel h3 { margin: 0 0 12px; font-size: 13px; font-weight: 650; }
+@container (max-width: 640px) {
+  .configuration-layout { grid-template-columns: minmax(0, 1fr); align-content: start; gap: 14px; }
+  .configuration-navigation { padding: 0; border: 0; border-radius: 0; background: transparent; }
+  .configuration-section-button svg { display: none; }
+  .configuration-section-list { display: flex; gap: 0; overflow-x: auto; border-bottom: 1px solid var(--line); scrollbar-width: thin; }
+  .configuration-section-list > li { flex: 1 0 auto; }
+  .configuration-section-button { justify-content: center; min-height: 40px; padding: 6px; border: 0; border-bottom: 2px solid transparent; border-radius: 0; }
+  .configuration-section-button[aria-current] { border-bottom-color: var(--accent); background: transparent; }
+}
+@container (max-width: 440px) {
+  .configuration-panel { padding: 12px; }
+}

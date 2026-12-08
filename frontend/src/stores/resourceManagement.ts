@@ -119,9 +119,10 @@ export const useResourceManagementStore = defineStore('resource-management', () 
   function toggle(id: string, enabled: boolean) {
     const target = platform.sharingTarget(id)
     if (!allowed() || !target) return false
+    if (enabled && target.kind !== 'connector' && platform.organizationResourceIssues(id, 'enable').length) return false
     if (target.kind === 'workbench') return admin.setCapabilityEnabled(id, enabled)
     if (target.kind === 'connector') return admin.setConnectionEnabled(id, enabled)
-    if (target.kind === 'assistant' || target.kind === 'extension') return false
+    if (target.kind === 'assistant' || target.kind === 'extension') return platform.setImportedResourceEnabled(id, enabled)
     if (target.kind === 'model' && target.item.scope !== 'organization') {
       if (enabled) {
         target.item.status = target.item.statusBeforeSuspension ?? '可用'
@@ -151,13 +152,21 @@ export const useResourceManagementStore = defineStore('resource-management', () 
     return true
   }
 
-  function createTool(fields: Pick<Resource, 'name' | 'description' | 'risk'>) {
+  function createTool(fields: Pick<Resource, 'name' | 'description' | 'risk'>, id?: string) {
     if (!allowed()) return false
+    const imported = id ? tools.value.find(item => item.id === id && item.deployment) : undefined
     const name = fields.name.trim()
     const description = fields.description.trim()
     const risk = fields.risk ?? '常规'
     if (!name || name.length > 60 || description.length > 400 || (risk !== '常规' && risk !== '高敏')
-      || tools.value.some(item => item.name.trim().toLowerCase() === name.toLowerCase())) return false
+      || (id && !imported) || tools.value.some(item => item.id !== id && item.name.trim().toLowerCase() === name.toLowerCase())) return false
+
+    if (imported) {
+      const previous = imported.name
+      Object.assign(imported, { name, description, risk })
+      log(imported, '保存导入工具配置', previous, name)
+      return true
+    }
 
     const tool: Resource = {
       id: makeId('tool'), name, description, risk, type: '工具', scope: 'organization', ownerId: 'org',
@@ -299,8 +308,11 @@ export const useResourceManagementStore = defineStore('resource-management', () 
     if ((id && !target) || (target && target.kind !== fields.kind) || (!target && fields.kind === 'connector')) return false
     const existing = id ? pluginFor(id) : undefined
     if (existing) {
+      if (existing.packageManifests) return false
+      if (existing.versionManifests?.[fields.version]) return admin.setPluginVersion(existing.id, fields.version, { simulate: true })
       if (!existing.versions.includes(fields.version)) existing.versions.push(fields.version)
       const previous = existing.version
+      if (previous !== fields.version) existing.previousVersions = [...new Set([...(existing.previousVersions ?? []), previous])]
       existing.version = fields.version
       existing.loadStatus = existing.enabled ? '已加载' : '未加载'
       existing.lastError = undefined

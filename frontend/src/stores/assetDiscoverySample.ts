@@ -2,7 +2,7 @@ import { defaultWorkbenchIds, discoveryConnectorExamples, isAssetDiscoverable, t
 import type { AdminConnection } from './organizationAdminData'
 import type { Resource, Workbench, WorkbenchRecord } from './platform'
 
-export const assetDiscoverySampleVersion = 8
+export const assetDiscoverySampleVersion = 9
 
 export const previousSampleModelNames: ReadonlyMap<string, readonly string[]> = new Map([
   ['model-deepseek', ['DeepSeek 工作模型']],

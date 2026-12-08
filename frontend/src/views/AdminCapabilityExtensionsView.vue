@@ -1,9 +1,8 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { ElDescriptions, ElDescriptionsItem, ElDialog } from 'element-plus'
-import { Search } from 'lucide-vue-next'
+import { ElDescriptions, ElDescriptionsItem, ElDialog, ElMessage } from 'element-plus'
+import { Puzzle, Search } from 'lucide-vue-next'
 import { useAdminListQuery } from '@/adminListQuery'
-import { capabilityExtensionCatalog } from '@/assetAccess'
 import AssistantCard from '@/components/AssistantCard.vue'
 import AssistantCardAction from '@/components/AssistantCardAction.vue'
 import PageHeader from '@/components/PageHeader.vue'
@@ -16,10 +15,15 @@ const query = field('q')
 const platform = usePlatformStore()
 const permissionId = ref('')
 const permissionOpen = ref(false)
-const viewed = ref<(typeof capabilityExtensionCatalog)[number]>()
+const viewedId = ref<string>()
+const viewed = computed(() => platform.capabilityExtensions.find(item => item.id === viewedId.value))
+const imported = computed(() => viewed.value && 'deployment' in viewed.value ? viewed.value : undefined)
+const blockers = computed(() => viewed.value ? platform.organizationResourceIssues(viewed.value.id) : [])
+const enableBlockers = computed(() => imported.value ? platform.organizationResourceIssues(imported.value.id, 'enable') : [])
+const optionalIssues = computed(() => imported.value ? platform.optionalDeploymentIssues(imported.value.id) : [])
 const filtered = computed(() => {
   const keyword = query.value.trim().toLowerCase()
-  return capabilityExtensionCatalog.filter(item => `${item.name} ${item.description}`.toLowerCase().includes(keyword))
+  return platform.capabilityExtensions.filter(item => `${item.name} ${item.description}`.toLowerCase().includes(keyword))
 })
 
 function openPermissions(id: string) {
@@ -28,7 +32,14 @@ function openPermissions(id: string) {
   permissionOpen.value = true
 }
 
-watch(() => platform.currentUser.id, () => { permissionOpen.value = false; viewed.value = undefined })
+function toggle() {
+  if (!imported.value) return
+  if (!platform.setImportedResourceEnabled(imported.value.id, !imported.value.enabled)) {
+    ElMessage.error(enableBlockers.value.join('；') || '无法更新能力扩展状态。')
+  }
+}
+
+watch(() => platform.currentUser.id, () => { permissionOpen.value = false; viewedId.value = undefined })
 </script>
 
 <template>
@@ -41,10 +52,10 @@ watch(() => platform.currentUser.id, () => { permissionOpen.value = false; viewe
     <div class="page-body list-column">
       <div v-if="filtered.length" class="admin-resource-grid list-scroll" aria-label="能力扩展目录">
         <AssistantCard v-for="item in filtered" :key="item.id" compact opens-dialog :name="item.name" :description="item.description"
-          :icon-component="capabilityExtensionIcons.get(item.id)" :metadata="`已授权 ${platform.capabilityMemberIds(item.id).length} 人`"
-          @open="viewed = item">
+          :icon-component="capabilityExtensionIcons.get(item.id) ?? Puzzle" :metadata="`已授权 ${platform.capabilityMemberIds(item.id).length} 人`"
+          :unavailable-reason="platform.organizationResourceIssues(item.id).join('；') || undefined" @open="viewedId = item.id">
           <template #actions>
-            <AssistantCardAction kind="view" text="查看" label="查看" :name="item.name" @click="viewed = item" />
+            <AssistantCardAction kind="view" text="查看" label="查看" :name="item.name" @click="viewedId = item.id" />
             <AssistantCardAction v-if="platform.canDistributeResource(item.id)" kind="grant" text="授权" :name="item.name"
               @click="openPermissions(item.id)" />
           </template>
@@ -55,12 +66,18 @@ watch(() => platform.currentUser.id, () => { permissionOpen.value = false; viewe
     <ResourcePermissionDialog v-model:open="permissionOpen" :resource-id="permissionId" via="admin" />
     <ElDialog :model-value="!!viewed" :title="viewed?.name ?? '能力扩展'" width="min(560px, calc(100vw - 24px))"
       class="organization-dialog" align-center append-to-body
-      @update:model-value="(value: boolean) => { if (!value) viewed = undefined }">
+      @update:model-value="(value: boolean) => { if (!value) viewedId = undefined }">
       <el-descriptions v-if="viewed" :column="1" border>
         <el-descriptions-item label="用途">{{ viewed.description }}</el-descriptions-item>
-        <el-descriptions-item label="默认状态">{{ viewed.defaultEnabled ? '默认启用' : '默认停用' }}</el-descriptions-item>
+        <el-descriptions-item v-if="imported" label="状态">{{ imported.enabled ? '已启用' : '已停用' }}</el-descriptions-item>
+        <el-descriptions-item v-else label="默认状态">{{ viewed.defaultEnabled ? '默认启用' : '默认停用' }}</el-descriptions-item>
         <el-descriptions-item label="已授权人数">{{ platform.capabilityMemberIds(viewed.id).length }} 人</el-descriptions-item>
       </el-descriptions>
+      <p v-if="blockers.length" role="status">{{ blockers.join('；') }}</p>
+      <p v-if="optionalIssues.length" class="muted">可选依赖：{{ optionalIssues.join('；') }}</p>
+      <template v-if="imported && platform.currentUser.role === 'admin'" #footer>
+        <el-button :disabled="!imported.enabled && enableBlockers.length > 0" @click="toggle">{{ imported.enabled ? '停用' : '启用' }}</el-button>
+      </template>
     </ElDialog>
   </section>
 </template>

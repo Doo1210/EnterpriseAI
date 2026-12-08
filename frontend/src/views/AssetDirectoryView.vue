@@ -17,7 +17,7 @@ const route = useRoute()
 const router = useRouter()
 const isWorkbench = computed(() => props.directory === 'workbench')
 const title = computed(() => isWorkbench.value ? '工作台' : props.mcpOnly ? 'MCP' : '连接器')
-const discover = computed(() => isAssetDiscovery(route.query))
+const discover = computed(() => !props.mcpOnly && isAssetDiscovery(route.query))
 const search = computed({
   get: () => typeof route.query.q === 'string' ? route.query.q : '',
   set: (value: string) => { void router.replace({ query: { ...route.query, q: value || undefined } }) },
@@ -49,7 +49,8 @@ watch(connector, current => { if (!current) connectorId.value = undefined })
       </AssistantCard>
     </div>
     <div v-else-if="!isWorkbench && visibleConnectors.length" class="page-body asset-grid list-scroll">
-      <AssistantCard v-for="item in visibleConnectors" :key="item.id" compact opens-dialog :name="item.name" :description="item.description"
+      <AssistantCard v-for="item in visibleConnectors" :key="item.id" :compact="!mcpOnly" :opens-dialog="!mcpOnly"
+        :name="item.name" :description="item.description"
         :icon-component="assetTypeIcons.get(item.type === 'MCP' ? 'MCP' : '连接器')" :metadata="`共 ${item.tools.length} 个工具`"
         :unavailable-reason="item.unavailableReason" @open="connectorId = item.id" />
     </div>
@@ -57,7 +58,7 @@ watch(connector, current => { if (!current) connectorId.value = undefined })
       <el-button v-if="search.trim()" @click="search = ''">清除搜索</el-button>
     </el-empty>
   </AssetCatalog>
-  <AssetDialog :model-value="!!connector" type="连接器" :title="connector?.name ?? '连接器'"
+  <AssetDialog v-if="!isWorkbench && !mcpOnly" :model-value="!!connector" type="连接器" :title="connector?.name ?? '连接器'"
     :context="connector?.type" :description="connector?.description" @update:model-value="value => { if (!value) connectorId = undefined }">
     <el-alert v-if="connector?.unavailableReason" :title="connector.unavailableReason" type="warning" :closable="false" />
     <DetailBlock :section="tools" />

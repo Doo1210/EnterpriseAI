@@ -34,6 +34,7 @@ const assistantCards = computed(() => [
 ].filter(assistant => matchesSearch(assistant.name, assistant.description)).map(assistant => ({
   ...assistant,
   owned: assistant.scope !== 'organization' && assistant.userId === platform.currentUser.id,
+  canCopy: assistant.scope !== 'organization' && platform.canCopyAssistant(assistant.id),
   canConfigure: platform.canEditResourceConfiguration(assistant.id),
   canShare: platform.canDistributeEditors(assistant.id, 'portal'),
 })))
@@ -102,6 +103,17 @@ function conversationLocation(id: string) {
   return { path: '/work/chat', query: { assistant: id } }
 }
 
+function copyAssistant(id: string) {
+  const result = platform.copyAssistant(id)
+  if (!result) {
+    ElMessage.warning('当前助理无法复制，请检查权限后重试。')
+    return
+  }
+  ElMessage.success(['已复制到我的助理', result.omittedBindings ? `已跳过 ${result.omittedBindings} 个不可用引用` : '',
+    result.usesDefaultModel ? '副本使用你的默认模型' : ''].filter(Boolean).join('，'))
+  void router.push({ name: 'personal-assistant-configuration', params: { id: result.configuration.id }, query: { scope: 'own' } })
+}
+
 async function removeCard(card: Assistant & { owned: boolean }) {
   try {
     await ElMessageBox.confirm(card.owned
@@ -145,7 +157,8 @@ async function removeCard(card: Assistant & { owned: boolean }) {
         :authorized-count="card.owned ? platform.assistantAuthorizedMemberCount(card.id) : undefined"
         :grant="card.owned ? undefined : platform.assistantGrantDetails(card)">
         <template #more>
-          <el-dropdown-item @click="removeCard(card)">{{ card.owned ? '删除' : '移除' }}</el-dropdown-item>
+          <el-dropdown-item v-if="card.canCopy" @click="copyAssistant(card.id)">复制</el-dropdown-item>
+          <el-dropdown-item :divided="card.canCopy" @click="removeCard(card)">{{ card.owned ? '删除' : '移除' }}</el-dropdown-item>
         </template>
         <template #actions>
           <AssistantCardAction kind="chat" text="对话" :name="card.name" :to="conversationLocation(card.id)" />

@@ -17,7 +17,8 @@ const resourceIcons = {
 } satisfies Record<Resource['type'], LucideIcon>
 
 export const resourceTypeItems = resourceTypes.map(type => ({ type, label: type, icon: resourceIcons[type] }))
-export const assetNavigationItems = resourceTypeItems.filter(({ type }) => type === '模型' || type === '技能' || type === '工具')
+export const assetNavigationItems = (['模型', '技能', 'MCP', '知识', '工具'] as const)
+  .map(type => ({ type, label: type, icon: resourceIcons[type] }))
 export const assetTypeIcons = new Map<AssetType, LucideIcon>([
   ...resourceTypeItems.map(({ type, icon }) => [type, icon] as const),
   ['工作台', LayoutGrid], ['连接器', Plug], ['能力扩展', Puzzle],
@@ -35,10 +36,11 @@ export function assetCatalogTabs(type: AssetType) {
   switch (type) {
     case '模型':
     case '技能': return ownershipTabs
-    case '工具': return []
+    case '工具':
+    case 'MCP':
+    case '知识': return []
     case '工作台':
     case '连接器':
-    case 'MCP':
     case '能力扩展': return resourceApplicationsEnabled ? availableTabs : []
     default: return resourceApplicationsEnabled ? legacyTabs : []
   }

@@ -9,6 +9,7 @@ import { addConversationHistorySamples } from './conversationHistorySample'
 import { addOrganizationUserSamples } from './organizationUserSample'
 import { addResourcePermissionSamples } from './resourcePermissionSample'
 import { addResourceCatalogSamples } from './resourceCatalogSample'
+import { addPluginPackageSamples } from './pluginPackageSamples'
 
 const date = (day: number, time = '09:30:00') => `2026-11-${String(day).padStart(2, '0')}T${time}+08:00`
 const memberIds = ['lin', 'zhou', 'song']
@@ -116,7 +117,7 @@ export function makeSampleState(): PlatformState {
   ]
 
   const workbenches: Workbench[] = [
-    { id: ET_DESIGN_WORKBENCH_ID, name: 'ET 设计工作台', description: ET_DESIGN_DESCRIPTION, status: 'active', allowedUserIds: ['lin', 'zhou'], pairedAssistantId: ET_DESIGN_ASSISTANT_ID, icon: 'pen-tool', color: '#7a68be', records: [
+    { id: ET_DESIGN_WORKBENCH_ID, name: 'ET 设计工作台', description: ET_DESIGN_DESCRIPTION, status: 'active', allowedUserIds: ['zhou'], pairedAssistantId: ET_DESIGN_ASSISTANT_ID, icon: 'pen-tool', color: '#7a68be', records: [
       { id: 'ET-052', title: '南区产线 · 电气图纸评审', category: '设计评审', status: '处理中', updatedAt: date(11), detail: '电气图纸第二版已更新，需按评审清单复核接线标识与部件编号。' },
       { id: 'ET-046', title: '远程监控单元 · 交付文件归档', category: '交付归档', status: '待处理', updatedAt: date(10), detail: '需要收集图纸、材料清单、评审记录与版本说明，并确认归档位置。' },
       { id: 'ET-039', title: '自动检测站 · 变更记录核对', category: '设计变更', status: '已完成', updatedAt: date(8), detail: '变更已登记，图纸与材料清单版本一致。' },
@@ -135,9 +136,12 @@ export function makeSampleState(): PlatformState {
     assistantCatalogSampleVersion: 0,
     resourceCatalogSampleVersion: 0,
     conversationHistorySampleVersion: 0,
+    businessAssetImports: [],
     assetAccessRequests: [...makePendingAssetRequests(resources, workbenches, organizationConnections), ...discovery.approvals],
     assetDiscoverySampleVersion,
+    pluginPackageSampleVersion: 0,
     organizationConnections,
+    organizationExtensions: [],
     organizationPlugins: makeAdminPlugins(discovery.workbenches.map(workbench => workbench.id)),
     organizationChanges: makeAdminChanges(),
     organizationRoles: makeOrganizationRoles(),
@@ -168,6 +172,7 @@ export function makeSampleState(): PlatformState {
   addResourceCatalogSamples(state)
   addResourcePermissionSamples(state)
   addConversationHistorySamples(state)
+  addPluginPackageSamples(state)
   for (const resource of state.resources) {
     if (resource.type !== '模型' || resource.modelIdentifier) continue
     resource.modelIdentifier = /^[A-Za-z0-9._-]+$/.test(resource.name) ? resource.name.toLowerCase()
