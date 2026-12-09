@@ -3,7 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { Search } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox, ElOption, ElSelect } from 'element-plus'
-import { FileText, IdCard, Sparkles, Wrench } from 'lucide-vue-next'
+import { BookOpen, FileText, IdCard, Sparkles, Wrench } from 'lucide-vue-next'
 import AssistantIconPicker from '@/components/AssistantIconPicker.vue'
 import AssistantIdField from '@/components/AssistantIdField.vue'
 import AssistantSkillSettings from '@/components/AssistantSkillSettings.vue'
@@ -26,6 +26,7 @@ const sections = [
   { id: 'instructions', label: '系统提示词', icon: FileText, description: '定义助理负责什么、怎么工作、遵守哪些规范。' },
   { id: 'skills', label: '技能', icon: Sparkles, description: '管理助理引用的技能，保存后在新会话生效。' },
   { id: 'tools', label: '工具', icon: Wrench },
+  { id: 'knowledge', label: '知识', icon: BookOpen, description: '选择助理可引用的知识库。实际使用时检查使用者的知识引擎和知识库权限。' },
 ] as const
 type Section = (typeof sections)[number]['id']
 const platform = usePlatformStore()
@@ -120,6 +121,16 @@ const installedSkills = computed(() => attachedIds.value.flatMap(id => {
   if (type !== '技能' && !shownDraft.value.disabledSkillIds?.includes(id)) return []
   return [{ id, resource, active: shownDraft.value.resourceIds.includes(id), reason: resourceUnavailableReason(resource), source: resource ? source(resource) : '' }]
 }))
+const knowledgeOptions = computed(() => {
+  const libraries = platform.assistantBindableResources.filter(item => item.type === '知识')
+  const bound = new Set(shownDraft.value.resourceIds)
+  const ids = new Set([...libraries.map(item => item.id), ...[...bound].filter(id => knownTypes.value[id] === '知识')])
+  return [...ids].map(id => {
+    const resource = resourcesById.value.get(id)
+    const binding = platform.runtimeBinding(id)
+    return { id, resource, name: resource?.name ?? '不可用的知识库', canUse: binding.canUse, reason: binding.reason, bound: bound.has(id) }
+  })
+})
 const unknownBindings = computed(() => draft.value.resourceIds.filter(id => !resourcesById.value.has(id) && !knownTypes.value[id]))
 const models = computed(() => platform.visibleResources.filter(isConversationModel)
   .map(item => ({ item, quota: platform.modelQuota(item.id) })))
@@ -164,7 +175,8 @@ const selectedIds = computed(() => pickerSelection.value.filter(id =>
 watch([() => route.params.id, () => platform.currentUser.id, () => !!assistant.value, () => !!catalogSummary.value, inAdmin], () => {
   const item = assistant.value
   if (item) hadOwnership.value = true
-  const requested = route.query.section === '技能' ? 'skills' : route.query.section === '工具' ? 'tools' : route.query.section
+  const requested = route.query.section === '技能' ? 'skills' : route.query.section === '工具' ? 'tools'
+    : route.query.section === '知识' ? 'knowledge' : route.query.section
   section.value = visibleSections.value.find(item => item.id === requested)?.id ?? 'information'
   promptPart.value = 'responsibility'
   picker.value = undefined
@@ -264,6 +276,17 @@ function toggleTool(id: string, active: boolean) {
     knownTypes.value[id] = '工具'
     draft.value.resourceIds.push(id)
   }
+}
+function toggleKnowledge(id: string, enabled: boolean) {
+  if (!assistant.value) return
+  if (!enabled) {
+    replaceBinding(id)
+    return
+  }
+  const option = knowledgeOptions.value.find(item => item.id === id)
+  if (!option?.canUse || option.bound) return
+  knownTypes.value[id] = '知识'
+  draft.value.resourceIds.push(id)
 }
 function openPicker(replacing?: string) {
   pickerSelection.value = []
@@ -409,6 +432,18 @@ function save() {
           @toggle="toggleSkill" @replace="openPicker" @remove="replaceBinding" />
         <AssistantToolSettings v-else-if="section === 'tools'" :enabled-ids="shownDraft.resourceIds" :read-only="!assistant"
           :show-bound-tool-names="backToAdmin && !!assistant" @toggle="toggleTool" />
+        <section v-else-if="section === 'knowledge'" class="panel configuration-panel" aria-label="配置助理知识库">
+          <div v-for="item in knowledgeOptions" :key="item.id" class="binding-row">
+            <div class="binding-info">
+              <strong>{{ item.name }}</strong>
+              <span v-if="item.resource?.description" class="binding-meta">{{ item.resource.description }}</span>
+              <span v-if="item.reason" class="binding-warning binding-meta">{{ item.reason }}</span>
+            </div>
+            <el-checkbox :model-value="item.bound" :disabled="!assistant || (!item.bound && !item.canUse)"
+              :aria-label="`引用 ${item.name}`" @update:model-value="toggleKnowledge(item.id, Boolean($event))">引用</el-checkbox>
+          </div>
+          <p v-if="!knowledgeOptions.length" class="binding-empty">{{ platform.canUseKnowledgeEngine() ? '暂无已获授权的知识库。' : '当前账号无法使用知识引擎。' }}</p>
+        </section>
         <div v-if="assistant && unknownBindings.length" class="unavailable-bindings">
           <p class="sharing-note">有 {{ unknownBindings.length }} 项已删除或无法识别的历史引用。</p>
           <el-button v-for="id in unknownBindings" :key="id" link @click="replaceBinding(id)">移除失效引用</el-button>

@@ -4,7 +4,7 @@ import { isAssetDiscoverable, isDemoWorkbench, resourceApplicationsEnabled, type
 import { connectorOperations, mcpOperations, type ConnectorTool } from '@/connectorTools'
 import { makeId, nowIso, usePlatformStore } from './platform'
 import { useOrganizationAdminStore } from './organizationAdmin'
-import { capabilityNodes, dependencyIssues, pluginIssues } from '@/adminDependencies'
+import { capabilityNodes, dependencyIssues } from '@/adminDependencies'
 
 type AssetReference = Pick<DiscoverableAsset, 'id' | 'kind'>
 const assetKey = (asset: AssetReference) => `${asset.kind}:${asset.id}`
@@ -73,9 +73,9 @@ export const useAssetAccessStore = defineStore('asset-access', () => {
     return platform.connectorAccess(connectorId).hasUsePermission ? connectionsForConnector(connectorId) : []
   }
 
-  function connectorTools(connectorId: string): ConnectorTool[] {
-    const { id, hasUsePermission } = platform.connectorAccess(connectorId)
-    if (!id || !hasUsePermission) return []
+  function connectorTools(connectorId: string, via: 'portal' | 'admin' = 'portal'): ConnectorTool[] {
+    const id = platform.resolveConnectorId(connectorId)
+    if (!id || (via === 'admin' ? !organization.canVisitAdmin('admin-mcp') : !platform.connectorAccess(id).hasUsePermission)) return []
     const tools = [...(connectorOperations[id] ?? []), ...platform.resources.flatMap(resource =>
       resource.type === 'MCP' && platform.resolveConnectorId(resource.id) === id ? mcpOperations[resource.id] ?? [] : [],
     )]
@@ -88,12 +88,7 @@ export const useAssetAccessStore = defineStore('asset-access', () => {
     if (canonical.kind === 'resource') return platform.resourceAccess(canonical.id, memberId).hasUsePermission
     if (canonical.kind === 'workbench') return (capabilities.value.get(canonical.id)?.memberIds.includes(memberId) ?? false)
       && !platform.organizationResourceIssues(canonical.id).length && !platform.memberDeploymentIssues(canonical.id, memberId).length
-    if (platform.sharingTarget(canonical.id)?.kind !== 'extension') return false
-    if (platform.organizationResourceIssues(canonical.id).length || platform.memberDeploymentIssues(canonical.id, memberId).length) return false
-    if (platform.organizationPlugins.some(plugin => plugin.capabilityIds.includes(canonical.id)
-      && pluginIssues(plugin.id, platform.organizationPlugins).length)) return false
-    const member = platform.users.find(user => user.id === memberId)
-    return !!member && member.status !== 'disabled'
+    return platform.extensionAvailableForMember(canonical.id, memberId)
       && (platform.matchingAssignments(canonical.id, memberId).length > 0
         || (usesDemoActivation(canonical) && demoExtensionsByMember.get(memberId)?.has(canonical.id) === true))
   }

@@ -14,6 +14,8 @@ interface AssetDetailEntry {
   paragraphs?: { heading: string; body: string }[]
 }
 
+export type KnowledgeDocument = AssetDetailEntry
+
 export interface AssetDetailSection {
   title: string
   description?: string
@@ -359,7 +361,17 @@ export function publicResourceSections(asset: DiscoverableAsset): AssetDetailSec
   return topics ? [overview, { title: '主题目录', columns: ['文档', '分类与版本'], rows: topics.map(topic => [topic.title, topic.meta ?? '']) }] : [overview]
 }
 
-export function ownedResourceSections(asset: DiscoverableAsset): AssetDetailSection[] {
+export function knowledgeDocumentsFor(asset: Pick<Resource, 'id' | 'knowledgeDocuments'>): KnowledgeDocument[] {
+  const personalGroup = /^demo-mine-personal-(knowledge(?:-reference|-handover)?)-(?:lin|zhou|song)$/.exec(asset.id)?.[1]
+  return asset.knowledgeDocuments ?? knowledgeDocuments[asset.id] ?? (personalGroup ? personalKnowledgeDocuments[personalGroup] : undefined) ?? []
+}
+
+export function knowledgeIndexStatusFor(asset: Pick<Resource, 'id' | 'knowledgeDocuments' | 'knowledgeIndexStatus'>) {
+  if (!knowledgeDocumentsFor(asset).length) return '待索引'
+  return asset.knowledgeIndexStatus ?? '已就绪'
+}
+
+export function ownedResourceSections(asset: DiscoverableAsset & Pick<Resource, 'knowledgeDocuments'>): AssetDetailSection[] {
   switch (asset.type) {
     case '模型': return [
       ...(modelTasks[asset.id] ? [{ title: '参考任务', entries: [
@@ -386,10 +398,9 @@ export function ownedResourceSections(asset: DiscoverableAsset): AssetDetailSect
       { title: '连接与使用', steps: ['选择可用的 MCP 连接。', '根据已登记的工具说明提供参数。', '核对返回数据是否处于当前账号的业务范围。'] },
     ]
     case '知识': {
-      const personalGroup = /^demo-mine-personal-(knowledge(?:-reference|-handover)?)-(?:lin|zhou|song)$/.exec(asset.id)?.[1]
-      const documents = knowledgeDocuments[asset.id] ?? (personalGroup ? personalKnowledgeDocuments[personalGroup] : undefined)
+      const documents = knowledgeDocumentsFor(asset)
       return [
-        ...(documents ? [{ title: '知识文档', entries: documents }] : []),
+        ...(documents.length ? [{ title: '知识文档', entries: documents }] : []),
         { title: '使用与引用', steps: ['在助理配置中选择此知识库。', '按资料标题、章节或业务关键词检索。', '引用结果时注明来源和版本，遇到冲突按业务流程复核。'] },
       ]
     }

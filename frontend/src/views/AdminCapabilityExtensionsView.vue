@@ -8,11 +8,15 @@ import AssistantCardAction from '@/components/AssistantCardAction.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import ResourcePermissionDialog from '@/components/ResourcePermissionDialog.vue'
 import { capabilityExtensionIcons } from '@/resourceNavigation'
+import { useOrganizationAdminStore } from '@/stores/organizationAdmin'
 import { usePlatformStore } from '@/stores/platform'
 
 const { field } = useAdminListQuery()
 const query = field('q')
 const platform = usePlatformStore()
+const organization = useOrganizationAdminStore()
+const knowledgeLocation = { name: 'admin-knowledge' }
+const canManageKnowledge = computed(() => organization.canVisitAdmin(knowledgeLocation.name))
 const permissionId = ref('')
 const permissionOpen = ref(false)
 const viewedId = ref<string>()
@@ -51,11 +55,15 @@ watch(() => platform.currentUser.id, () => { permissionOpen.value = false; viewe
     </PageHeader>
     <div class="page-body list-column">
       <div v-if="filtered.length" class="admin-resource-grid list-scroll" aria-label="能力扩展目录">
-        <AssistantCard v-for="item in filtered" :key="item.id" compact opens-dialog :name="item.name" :description="item.description"
+        <AssistantCard v-for="item in filtered" :key="item.id" compact :name="item.name" :description="item.description"
+          :detail="item.id === 'knowledge' && canManageKnowledge ? knowledgeLocation : undefined"
+          :opens-dialog="item.id !== 'knowledge' || !canManageKnowledge"
           :icon-component="capabilityExtensionIcons.get(item.id) ?? Puzzle" :metadata="`已授权 ${platform.capabilityMemberIds(item.id).length} 人`"
           :unavailable-reason="platform.organizationResourceIssues(item.id).join('；') || undefined" @open="viewedId = item.id">
           <template #actions>
-            <AssistantCardAction kind="view" text="查看" label="查看" :name="item.name" @click="viewedId = item.id" />
+            <AssistantCardAction v-if="item.id === 'knowledge' && canManageKnowledge" kind="configure" text="管理知识" label="管理知识"
+              :name="item.name" :to="knowledgeLocation" />
+            <AssistantCardAction v-else kind="view" text="查看" label="查看" :name="item.name" @click="viewedId = item.id" />
             <AssistantCardAction v-if="platform.canDistributeResource(item.id)" kind="grant" text="授权" :name="item.name"
               @click="openPermissions(item.id)" />
           </template>
@@ -76,7 +84,8 @@ watch(() => platform.currentUser.id, () => { permissionOpen.value = false; viewe
       <p v-if="blockers.length" role="status">{{ blockers.join('；') }}</p>
       <p v-if="optionalIssues.length" class="muted">可选依赖：{{ optionalIssues.join('；') }}</p>
       <template v-if="imported && platform.currentUser.role === 'admin'" #footer>
-        <el-button :disabled="!imported.enabled && enableBlockers.length > 0" @click="toggle">{{ imported.enabled ? '停用' : '启用' }}</el-button>
+        <el-button :disabled="!imported.enabled && enableBlockers.length > 0"
+          @click="toggle">{{ imported.enabled ? '停用' : '启用' }}</el-button>
       </template>
     </ElDialog>
   </section>

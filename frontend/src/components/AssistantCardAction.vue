@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import { RouterLink, type RouteLocationRaw } from 'vue-router'
 import { ElTooltip } from 'element-plus'
-import { Eye, MessageSquare, Settings, ShieldCheck } from 'lucide-vue-next'
+import { Eye, MessageSquare, Pencil, Settings, ShieldCheck } from 'lucide-vue-next'
 
 const actions = {
   chat: {
@@ -12,6 +12,10 @@ const actions = {
   configure: {
     label: '配置助理', icon: Settings,
     filledPath: 'M10 2h4l.5 2.6 1.6.9 2.5-.9 2 3.5-2 1.7v1.9l2 1.7-2 3.5-2.5-.9-1.6.9L14 20h-4l-.5-2.6-1.6-.9-2.5.9-2-3.5 2-1.7v-1.9l-2-1.7 2-3.5 2.5.9 1.6-.9L10 2Zm2 6a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z',
+  },
+  edit: {
+    label: '编辑技能', icon: Pencil,
+    filledPath: 'M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25Zm17.71-10.21a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83Z',
   },
   view: {
     label: '查看助理', icon: Eye,

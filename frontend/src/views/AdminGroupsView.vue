@@ -22,7 +22,7 @@ const platform = usePlatformStore()
 const resourceKinds = {
   workbench: ['工作台', 'admin-workbenches'], connector: ['连接器', 'admin-connectors'], assistant: ['助理', 'admin-assistants'],
   skill: ['技能', 'admin-skills'], model: ['模型', 'admin-models'], tool: [resourceModules['admin-tools'], 'admin-tools'],
-  extension: ['能力扩展', 'admin-extensions'],
+  extension: ['能力扩展', 'admin-extensions'], knowledge: ['知识', 'admin-knowledge'],
 } as const
 const resourceLink = (item: ReturnType<typeof management.grantsForGroup>[number]) => item.kind === 'extension'
   ? { name: resourceKinds.extension[1], query: { q: item.name } }

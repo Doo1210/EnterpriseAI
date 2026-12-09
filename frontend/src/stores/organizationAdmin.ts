@@ -9,6 +9,7 @@ import { defineStore } from 'pinia'
 import { managementPermissions, managementRoleFor as resolveManagementRole, permissionsForRole, permissionsForSystemRole, roleRequiresDepartmentScope, type ManagementPermission, type OrganizationRole } from './organizationRoles'
 import { makeId, nowIso, usePlatformStore, type Assistant, type Employee, type Resource, type User, type Workbench } from './platform'
 import { isAssetDiscoverable, resourceApplicationsEnabled } from '@/assetAccess'
+import { knowledgeDocumentsFor, knowledgeIndexStatusFor, type KnowledgeDocument } from '@/assetDetailContent'
 import { planDepartmentImport, planUserImport, type OrganizationImportKind, type OrganizationImportPlan } from '@/organizationImport'
 import type { ImportSheetRow } from '@/importWorkbook'
 import {
@@ -17,6 +18,8 @@ import {
 } from './organizationAdminData'
 
 export type { AdminChange, AdminConnection } from './organizationAdminData'
+
+export type KnowledgeLibraryDraft = Pick<Resource, 'name' | 'description'> & { documents: KnowledgeDocument[] }
 
 export interface AdminCapability {
   id: string
@@ -713,6 +716,49 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
     return resource.id
   }
 
+  function organizationKnowledgeLibrary(id?: string) {
+    return platform.resources.find(item => item.id === id && item.type === '知识' && item.scope === 'organization')
+  }
+
+  function saveKnowledgeLibrary(draft: KnowledgeLibraryDraft, id?: string) {
+    const existing = organizationKnowledgeLibrary(id)
+    const name = draft.name.trim()
+    const description = draft.description.trim()
+    if (!isAdmin.value || (id && !existing) || !name || name.length > 60 || description.length > 400
+      || platform.resources.some(item => item.id !== id && item.type === '知识' && item.scope === 'organization' && item.name === name)) return
+    const documents = draft.documents.map(doc => ({ title: doc.title.trim(), text: doc.text.trim(), meta: doc.meta?.trim() || undefined,
+      paragraphs: doc.paragraphs?.map(part => ({ heading: part.heading.trim(), body: part.body.trim() })) }))
+    if (documents.some(doc => !doc.title || !doc.text || doc.paragraphs?.some(part => !part.heading || !part.body))
+      || new Set(documents.map(doc => doc.title)).size !== documents.length) return
+    const target = existing ?? { id: makeId('knowledge'), name, description, type: '知识' as const,
+      scope: 'organization' as const, ownerId: 'org', status: '停用' as const, allowedUserIds: [], grants: [] } satisfies Resource
+    const before = existing ? `${existing.name} · ${knowledgeDocumentsFor(existing).length} 份资料` : '无'
+    const documentsChanged = JSON.stringify(knowledgeDocumentsFor(target)) !== JSON.stringify(documents)
+    Object.assign(target, { name, description, knowledgeDocuments: documents,
+      knowledgeIndexStatus: documentsChanged || !existing ? '待索引' : existing.knowledgeIndexStatus })
+    if (!existing) platform.resources.push(target)
+    record(existing ? '保存知识库' : '新建知识库', { id: target.id, name, type: 'capability' }, before, `${name} · ${documents.length} 份资料`)
+    return target.id
+  }
+
+  function buildKnowledgeIndex(id: string) {
+    const item = organizationKnowledgeLibrary(id)
+    if (!isAdmin.value || !item || !knowledgeDocumentsFor(item).length) return false
+    const before = item.knowledgeIndexStatus ?? '未登记索引'
+    item.knowledgeIndexStatus = '已就绪'
+    record('模拟建立知识库索引', { id, name: item.name, type: 'capability' }, before, '已就绪')
+    return true
+  }
+
+  function setKnowledgeLibraryEnabled(id: string, enabled: boolean) {
+    const item = organizationKnowledgeLibrary(id)
+    if (!isAdmin.value || !item || (enabled && knowledgeIndexStatusFor(item) === '待索引')) return false
+    const before = item.status
+    item.status = enabled ? '可用' : '停用'
+    if (before !== item.status) record(enabled ? '启用知识库' : '停用知识库', { id, name: item.name, type: 'capability' }, before, item.status)
+    return true
+  }
+
   function publishCapability(id: string) {
     const target = findTarget(id)
     if (!target || !canPublishCapability(id)) return false
@@ -1070,8 +1116,8 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
     if (isAdminRunRoute(name)) return adminRunsVisible && canViewRuns.value
       && (name !== 'admin-scenario-runs' || adminScenarioRunsVisible)
     if (isAdmin.value) return true
-    if (name === 'admin-connectors' || name === 'admin-models') return canViewCapabilities.value || canManagePlatform.value
-    if (name === 'admin-extensions') return canViewCapabilities.value
+    if (name === 'admin-connectors' || name === 'admin-models' || name === 'admin-mcp') return canViewCapabilities.value || canManagePlatform.value
+    if (name === 'admin-extensions' || name === 'admin-knowledge') return canViewCapabilities.value
     if (name === 'admin-plugins') return canManagePlatform.value
     if (name === 'admin-changes') return canViewRuns.value || canManagePlatform.value
     if (name === 'admin-assistants') return canViewCapabilities.value
@@ -1227,7 +1273,7 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
     plugins, affectedByPlugin, affectedByPluginIds, affectedByCapability, affectedByConnection, savePlugin, setPluginEnabled, checkPlugin, setPluginVersion, saveWorkbenchConfiguration, workbenchConfigurationIssues,
     capabilities, connections, changes, myEmployeeMaintenance,
     canConfigureCapability, canPublishCapability, employeeResponsibles, prepareCapabilityEdit, setCapabilityPublishers, publishCapability,
-    setEmployeeConfigurators, createOrganizationResource,
+    setEmployeeConfigurators, createOrganizationResource, saveKnowledgeLibrary, buildKnowledgeIndex, setKnowledgeLibraryEnabled,
     setCapabilityMembers, setCapabilityDiscoverable, setCapabilityPersonnel, setCapabilityPair, setMembersCapabilities, setCapabilityEnabled, setCapabilityVersion, setCapabilityMaintainer,
     setCapabilityConnection, saveConnection, saveConnectionRecord, testConnection, setConnectionEnabled, createMember, updateMember,
     departments, visibleDepartments, visibleMembers, isAdmin, canOpenAdmin, canManageMember, canEditMemberRole, canAssignCapability, canEditCapabilityMembers, managementRoleFor, hasManagementPermission,

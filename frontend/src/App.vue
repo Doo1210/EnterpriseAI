@@ -2,7 +2,7 @@
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
-  ArrowLeft, Bot, Boxes, Calculator, Check, ChevronDown, ChevronLeft, ChevronRight, ClipboardList, Clock, CodeXml, Cpu,
+  ArrowLeft, BookOpen, Bot, Boxes, Calculator, Check, ChevronDown, ChevronLeft, ChevronRight, ClipboardList, Clock, CodeXml, Cpu,
   FileSearch, FolderArchive, FolderOpen, LayoutGrid, LibraryBig, ListChecks, Menu, Network,
   Package, PanelsTopLeft, PenTool, Plug, Plus, Puzzle, Settings2, ShieldCheck, Ship, Sparkles, UsersRound, X,
 } from 'lucide-vue-next'
@@ -48,14 +48,18 @@ const lastPortalPage = reactive<Record<PortalTab, string>>({
   resources: portalTabs[2].home,
 })
 const adminNavigation = [
-  { id: 'resources', name: '能力与资源', items: [
+  { id: 'agent-resources', name: 'Agent 资源', items: [
     { name: adminCatalogs['admin-assistants'].title, path: '/admin/assistants', icon: Sparkles, route: 'admin-assistants' },
     { name: '模型', path: '/admin/models', icon: Cpu, route: 'admin-models' },
     { name: '技能', path: '/admin/skills', icon: Puzzle, route: 'admin-skills' },
+    { name: 'MCP', path: '/admin/mcp', icon: Plug, route: 'admin-mcp' },
+    { name: '知识', path: '/admin/knowledge', icon: BookOpen, route: 'admin-knowledge' },
+  ] },
+  { id: 'capabilities', name: '能力应用', items: [
     { name: resourceModules['admin-tools'], path: '/admin/tools', icon: Boxes, route: 'admin-tools' },
-    { name: adminCatalogs['admin-workbenches'].title, path: '/admin/workbenches', icon: LayoutGrid, route: 'admin-workbenches' },
     { name: '连接器', path: '/admin/connectors', icon: Plug, route: 'admin-connectors' },
     { name: '能力扩展', path: '/admin/extensions', icon: Puzzle, route: 'admin-extensions' },
+    { name: adminCatalogs['admin-workbenches'].title, path: '/admin/workbenches', icon: LayoutGrid, route: 'admin-workbenches' },
   ] },
   { id: 'organization', name: '组织与用户', items: [
     { name: '用户管理', path: '/admin/members', icon: UsersRound, route: 'admin-members' },
@@ -101,9 +105,9 @@ const assetDetailKind = computed(() => route.name === 'asset-detail' ? route.par
 const inResourceCatalog = computed(() => route.path === '/work/resources' || assetDetailKind.value === 'resource')
 const resourceNavigationItems = computed(() => assetNavigationItems.filter(item => item.type !== '知识'
   || assetAccess.hasAccess({ kind: 'extension', id: 'knowledge' }, store.currentUser.id)))
-const assetDirectories = [
+const otherAssetDirectories = [
+  { name: '能力扩展', route: 'asset-extensions', kind: 'extension', icon: Puzzle },
   { name: '工作台', route: 'asset-workbenches', kind: 'workbench', icon: LayoutGrid },
-  { name: '连接器', route: 'asset-connectors', kind: 'connector', icon: Plug },
 ] as const
 const activeExtensionDirectories = computed(() => capabilityExtensionDirectories.filter(item => assetAccess.hasAccess(item, store.currentUser.id)))
 const enterAdminLabel = '管理后台'
@@ -237,32 +241,31 @@ async function switchAccount(id: string) {
           </div>
         </nav>
         <nav v-else-if="portalTab === 'resources'" class="sidebar-nav" aria-label="资源库">
-          <RouterLink
-            v-for="item in resourceNavigationItems" :key="item.label"
-            :to="resourceLibraryLocation(inResourceCatalog ? route.query : {}, item.type)"
-            custom v-slot="{ href, navigate }"
-          >
-            <a :href="href" class="side-link" :class="{ active: inResourceCatalog && activeResourceType === item.type }"
-              :aria-current="inResourceCatalog && activeResourceType === item.type ? (assetDetailKind ? 'location' : 'page') : undefined"
-              :aria-label="item.label" :title="isCompact ? item.label : undefined" @click="mobileMenu = false; navigate($event)">
-              <component :is="item.icon" :size="18" :stroke-width="1.8" aria-hidden="true" /><span>{{ item.label }}</span>
-            </a>
+          <template v-for="item in resourceNavigationItems" :key="item.type">
+            <hr v-if="item.type === '工具'" class="asset-nav-divider" />
+            <RouterLink :to="resourceLibraryLocation(inResourceCatalog ? route.query : {}, item.type)"
+              custom v-slot="{ href, navigate }">
+              <a :href="href" class="side-link" :class="{ active: inResourceCatalog && activeResourceType === item.type }"
+                :aria-current="inResourceCatalog && activeResourceType === item.type ? (assetDetailKind ? 'location' : 'page') : undefined"
+                :aria-label="item.label" :title="isCompact ? item.label : undefined" @click="mobileMenu = false; navigate($event)">
+                <component :is="item.icon" :size="18" :stroke-width="1.8" aria-hidden="true" /><span>{{ item.label }}</span>
+              </a>
+            </RouterLink>
+          </template>
+          <RouterLink :to="{ name: 'asset-connectors' }" class="side-link" :class="{ active: assetDetailKind === 'connector' }" exact-active-class="active"
+            aria-label="连接器" :title="isCompact ? '连接器' : undefined" @click="mobileMenu = false">
+            <Plug :size="18" :stroke-width="1.8" aria-hidden="true" /><span>连接器</span>
+          </RouterLink>
+          <hr class="asset-nav-divider" />
+          <RouterLink v-for="item in otherAssetDirectories" :key="item.route" :to="{ name: item.route }"
+            class="side-link" :class="{ active: assetDetailKind === item.kind }" exact-active-class="active" :aria-label="item.name" :title="isCompact ? item.name : undefined"
+            @click="mobileMenu = false">
+            <component :is="item.icon" :size="18" :stroke-width="1.8" aria-hidden="true" /><span>{{ item.name }}</span>
           </RouterLink>
           <RouterLink v-for="extension in activeExtensionDirectories" :key="extension.id" :to="capabilityExtensionLocation(extension.id)"
             class="side-link" :class="{ active: assetDetailKind === extension.id }" exact-active-class="active" :aria-label="extension.directoryName" :title="isCompact ? extension.directoryName : undefined"
             @click="mobileMenu = false">
             <component :is="capabilityExtensionIcons.get(extension.id)" :size="18" :stroke-width="1.8" aria-hidden="true" /><span>{{ extension.directoryName }}</span>
-          </RouterLink>
-          <hr class="asset-nav-divider" />
-          <RouterLink v-for="item in assetDirectories" :key="item.route" :to="{ name: item.route }"
-            class="side-link" :class="{ active: assetDetailKind === item.kind }" exact-active-class="active" :aria-label="item.name" :title="isCompact ? item.name : undefined"
-            @click="mobileMenu = false">
-            <component :is="item.icon" :size="18" :stroke-width="1.8" aria-hidden="true" /><span>{{ item.name }}</span>
-          </RouterLink>
-          <hr class="asset-nav-divider" />
-          <RouterLink :to="{ name: 'asset-extensions' }" class="side-link" :class="{ active: assetDetailKind === 'extension' }" exact-active-class="active"
-            aria-label="能力扩展" :title="isCompact ? '能力扩展' : undefined" @click="mobileMenu = false">
-            <Puzzle :size="18" :stroke-width="1.8" aria-hidden="true" /><span>能力扩展</span>
           </RouterLink>
         </nav>
         <template v-else-if="portalTab === 'employees'">

@@ -40,6 +40,10 @@ export const adminCatalogs = {
     title: '组织资源',
     types: resourceTypes,
   },
+  'admin-knowledge': {
+    title: '知识',
+    types: ['知识'],
+  },
 } satisfies Record<string, AdminCatalog>
 
 export type AdminCatalogName = keyof typeof adminCatalogs
@@ -47,6 +51,7 @@ export type AdminCatalogName = keyof typeof adminCatalogs
 export function catalogForType(type: unknown): AdminCatalogName {
   if (type === '工作台') return 'admin-workbenches'
   if (type === '技能') return 'admin-skills'
+  if (type === '知识') return 'admin-knowledge'
   if (type === '模型') return 'admin-models'
   if (type === '工具') return 'admin-tools'
   if (type === '组织助理') return 'admin-assistants'

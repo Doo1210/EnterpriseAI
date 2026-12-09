@@ -2,6 +2,7 @@
 import AssetCard from '@/components/AssetCard.vue'
 import AssetCatalog from '@/components/AssetCatalog.vue'
 import AssistantCard from '@/components/AssistantCard.vue'
+import AssistantCardAction from '@/components/AssistantCardAction.vue'
 import ModelCatalogCard from '@/components/ModelCatalogCard.vue'
 import ResourcePermissionDialog from '@/components/ResourcePermissionDialog.vue'
 import ResourceEditorDialog from '@/components/ResourceEditorDialog.vue'
@@ -198,10 +199,13 @@ async function removeSkill(resource: Resource, owned: boolean) {
           :description="card.resource.description || '暂无用途说明'" :icon-component="assetTypeIcons.get('技能')"
           :detail="assetDetailLocation({ kind: 'resource', id: card.resource.id, type: '技能' }, route.query)"
           :authorized-count="card.authorizedCount" :grant="card.grant" :unavailable-reason="card.unavailableReason">
+          <template v-if="card.owned" #actions>
+            <AssistantCardAction kind="edit" text="编辑" :name="card.resource.name" @click="open(card.resource)" />
+            <AssistantCardAction kind="grant" :name="card.resource.name" @click="shareSkill(card.resource)" />
+          </template>
           <template #more>
-            <el-dropdown-item v-if="card.owned" @click="shareSkill(card.resource)">授权</el-dropdown-item>
             <el-dropdown-item v-if="card.canCopy" @click="copySkill(card.resource.id)">复制</el-dropdown-item>
-            <el-dropdown-item :divided="card.owned || card.canCopy" @click="removeSkill(card.resource, card.owned)">{{ card.owned ? '删除' : '移除' }}</el-dropdown-item>
+            <el-dropdown-item :divided="card.canCopy" @click="removeSkill(card.resource, card.owned)">{{ card.owned ? '删除' : '移除' }}</el-dropdown-item>
           </template>
         </AssistantCard>
       </template>

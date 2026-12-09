@@ -55,6 +55,8 @@ export function makeRouter(pinia: Pinia) {
       { path: '/employees/:id', name: 'employee-contact', component: () => import('@/views/EmployeesView.vue') },
       { path: '/admin/plugins/:id?', name: 'admin-plugins', component: () => import('@/views/AdminPluginsView.vue') },
       { path: '/admin/extensions', name: 'admin-extensions', component: () => import('@/views/AdminCapabilityExtensionsView.vue') },
+      { path: '/admin/mcp', name: 'admin-mcp', component: () => import('@/views/AdminMcpView.vue') },
+      { path: '/admin/knowledge/:id?', name: 'admin-knowledge', component: () => import('@/views/AdminKnowledgeView.vue') },
       { path: '/admin/activity', name: 'admin-activity', component: adminActivityView },
       { path: adminRunMenus.assistant.path, name: adminRunMenus.assistant.route, component: adminActivityView, props: { kind: 'assistant' } },
       { path: adminRunMenus.workbench.path, name: adminRunMenus.workbench.route, component: adminActivityView, props: { kind: 'workbench' } },
