@@ -16,10 +16,10 @@ import { adminCapabilityLink, adminConnectionLocation, resourceLifecycle } from 
 import { assistantCatalogSampleIds } from '@/stores/assistantCatalogSample'
 import { capabilityNodes, dependencyIssues, pluginIssues } from '@/adminDependencies'
 import { useAssetAccessStore } from '@/stores/assetAccess'
-import { makeAssetDiscoverySamples } from '@/stores/assetDiscoverySample'
+import { assetDiscoverySampleVersion, makeAssetDiscoverySamples } from '@/stores/assetDiscoverySample'
 import { addResourceCatalogSamples } from '@/stores/resourceCatalogSample'
 import { makeSampleState } from '@/stores/sample'
-import { AO_WORKBENCH_ID } from '@/stores/workbenchScenarios'
+import { AO_WORKBENCH_ID, COST_WORKBENCH_ID, linBusinessWorkbenchIds } from '@/stores/workbenchScenarios'
 import { TENDER_WORKBENCH_ID } from '@/stores/tenderSample'
 
 const storage = new Map<string, string>()
@@ -461,12 +461,18 @@ assert.equal(reloadedWorkbench.description, '刷新后保留的说明', 'Reloadi
 assert.equal(reloaded.workbenches.find(item => item.id === AO_WORKBENCH_ID)?.name, '产线工艺工作台')
 
 const expectedWorkbenchNavigationIds = [...defaultWorkbenchIds]
+const expectedLinWorkbenchIds = [...expectedWorkbenchNavigationIds, ...linBusinessWorkbenchIds]
 const previousWorkbenchSample = makeSampleState()
 previousWorkbenchSample.assetDiscoverySampleVersion = 8
-previousWorkbenchSample.organizationDirectGrants.lin = [...defaultWorkbenchIds, ...demoWorkbenchIds]
-for (const item of previousWorkbenchSample.workbenches.filter(item => demoWorkbenchIds.has(item.id))) item.allowedUserIds.push('lin')
+previousWorkbenchSample.organizationDirectGrants.lin = [...defaultWorkbenchIds, ...[...demoWorkbenchIds].filter(id => id !== COST_WORKBENCH_ID)]
+for (const item of previousWorkbenchSample.workbenches.filter(item => demoWorkbenchIds.has(item.id))) {
+  if (!item.allowedUserIds.includes('lin')) item.allowedUserIds.push('lin')
+}
 const explicitWorkbenchId = 'workbench-trade'
 const auditedWorkbenchId = 'workbench-project'
+const costWorkbench = previousWorkbenchSample.workbenches.find(item => item.id === COST_WORKBENCH_ID)!
+costWorkbench.allowedUserIds = ['song']
+costWorkbench.grants = [{ subject: 'member', id: 'song', permission: 'use' }]
 previousWorkbenchSample.workbenches.find(item => item.id === explicitWorkbenchId)!.grants = [
   { subject: 'member', id: 'lin', permission: 'use' }, { subject: 'member', id: 'zhou', permission: 'use' },
 ]
@@ -475,20 +481,41 @@ previousWorkbenchSample.organizationChanges.unshift({
   target: '项目管理工作台', targetId: auditedWorkbenchId, targetType: 'capability',
   before: '周可欣', after: '林知远、周可欣', relatedIds: ['lin', 'zhou'],
 })
+const legacyWorkbenchIds = ['demo-mine-workbench-project-review', 'demo-mine-workbench-service-handover', 'demo-mine-workbench-document-archive']
+for (const id of legacyWorkbenchIds) {
+  previousWorkbenchSample.workbenches.push({
+    id, name: '保留的旧工作台', description: '', status: 'active', allowedUserIds: ['lin', 'song'], icon: 'clipboard-list', color: '#365a96',
+    records: [{ id: `${id}-record`, title: '旧工作台记录', category: '归档', status: '已完成', updatedAt: '2026-12-08', detail: '历史记录' }],
+  })
+  previousWorkbenchSample.organizationDirectGrants.lin.push(id)
+}
 storage.set('ai-worker-platform-prototype-v2', JSON.stringify(previousWorkbenchSample))
 setActivePinia(createPinia())
 const upgradedWorkbenchSample = usePlatformStore()
-assert.deepEqual(upgradedWorkbenchSample.workbenchNavigationItems.map(item => item.id), [
-  ...expectedWorkbenchNavigationIds, auditedWorkbenchId, explicitWorkbenchId,
-])
-assert.deepEqual([...(upgradedWorkbenchSample.organizationDirectGrants.lin ?? [])].sort(), [
-  ...expectedWorkbenchNavigationIds, auditedWorkbenchId, explicitWorkbenchId,
-].sort())
+const expectedMigratedLinWorkbenchIds = expectedLinWorkbenchIds.filter(id => id !== COST_WORKBENCH_ID)
+assert.deepEqual(upgradedWorkbenchSample.workbenchDirectoryItems.map(item => item.id), expectedMigratedLinWorkbenchIds)
+assert.deepEqual(upgradedWorkbenchSample.workbenchNavigationItems.map(item => item.id), expectedWorkbenchNavigationIds)
+assert.deepEqual([...(upgradedWorkbenchSample.organizationDirectGrants.lin ?? [])].sort(), [...expectedMigratedLinWorkbenchIds].sort())
+assert.deepEqual(upgradedWorkbenchSample.resourceAssignments(COST_WORKBENCH_ID), [{ subject: 'member', id: 'song', permission: 'use' }])
+for (const id of legacyWorkbenchIds) {
+  assert.equal(upgradedWorkbenchSample.workbenches.find(item => item.id === id)?.records[0].title, '旧工作台记录')
+  assert.deepEqual(upgradedWorkbenchSample.resourceAssignments(id), [{ subject: 'member', id: 'song', permission: 'use' }])
+}
 assert.deepEqual(upgradedWorkbenchSample.resourceAssignments('workbench-design'), [{ subject: 'member', id: 'zhou', permission: 'use' }])
 assert(useOrganizationAdminStore().setCapabilityMembers('workbench-design', ['lin', 'zhou']))
+assert(upgradedWorkbenchSample.setWorkbenchEntryEnabled(expectedWorkbenchNavigationIds[0], false))
+assert(upgradedWorkbenchSample.setWorkbenchEntryEnabled(explicitWorkbenchId, true))
+upgradedWorkbenchSample.setCurrentUser('zhou')
+assert(upgradedWorkbenchSample.workbenchDirectoryItems.some(item => item.id === explicitWorkbenchId))
+assert(!upgradedWorkbenchSample.workbenchEntryEnabled(explicitWorkbenchId), 'Entry settings are personal even for a shared workbench')
+upgradedWorkbenchSample.setCurrentUser('lin')
 await nextTick()
 setActivePinia(createPinia())
-assert(usePlatformStore().openableWorkbenches.some(item => item.id === 'workbench-design'), 'A new grant must survive sample migration and refresh')
+const persistedWorkbenchEntries = usePlatformStore()
+assert(persistedWorkbenchEntries.openableWorkbenches.some(item => item.id === 'workbench-design'), 'A new grant must survive sample migration and refresh')
+assert(persistedWorkbenchEntries.workbenchDirectoryItems.some(item => item.id === expectedWorkbenchNavigationIds[0]))
+assert(persistedWorkbenchEntries.openableWorkbenches.some(item => item.id === expectedWorkbenchNavigationIds[0]), 'An entry setting preserves use permission and existing business links')
+assert.deepEqual(persistedWorkbenchEntries.workbenchNavigationItems.map(item => item.id), [...expectedWorkbenchNavigationIds.slice(1), explicitWorkbenchId])
 
 storage.clear()
 setActivePinia(createPinia())
@@ -502,11 +529,17 @@ const connector = { id: 'connection-demo-project-notifications', kind: 'connecto
 assert(requestAdmin.saveRole({ name: '部门管理验收', description: '', kind: 'management', capabilityIds: [], managementPermissions: ['members'] }))
 const departmentRoleId = requestAdmin.roles.find(role => role.name === '部门管理验收')!.id
 assert(updateUserRole(requestAdmin, requestPlatform, 'zhou', departmentRoleId, { managementDepartmentIds: ['department-service'], assignableCapabilityIds: [knowledge.id] }))
+assert.deepEqual(requestPlatform.workbenchDirectoryItems.map(item => item.id), expectedLinWorkbenchIds)
 assert.deepEqual(requestPlatform.workbenchNavigationItems.map(item => item.id), expectedWorkbenchNavigationIds)
 const additionalWorkbenchId = 'demo-workbench-delivery-checklist'
 assert(requestAdmin.setCapabilityMembers(additionalWorkbenchId, ['lin']))
+assert(requestPlatform.workbenchDirectoryItems.some(item => item.id === additionalWorkbenchId))
+assert(!requestPlatform.workbenchNavigationItems.some(item => item.id === additionalWorkbenchId))
+assert(requestPlatform.setWorkbenchEntryEnabled(additionalWorkbenchId, true))
 assert(requestPlatform.workbenchNavigationItems.some(item => item.id === additionalWorkbenchId))
 assert(requestAdmin.setCapabilityMembers(additionalWorkbenchId, []))
+assert(!requestPlatform.setWorkbenchEntryEnabled(additionalWorkbenchId, true))
+assert(!requestPlatform.workbenchDirectoryItems.some(item => item.id === additionalWorkbenchId))
 assert(!requestPlatform.workbenchNavigationItems.some(item => item.id === additionalWorkbenchId))
 assert.equal(new Set(assetAccess.connectors.map(item => item.connectionId)).size, assetAccess.connectors.length)
 
@@ -604,7 +637,7 @@ const upgradedVersionThree = usePlatformStore()
 assert(upgradedVersionThree.resources.some(item => item.id === 'demo-expanded-archive-policy'))
 assert(useOrganizationAdminStore().directCapabilityIds('song').includes('demo-mine-assigned-knowledge-reference'))
 assert(upgradedVersionThree.visibleWorkbenches.some(item => item.id === previousWorkbenchId))
-assert(upgradedVersionThree.workbenchNavigationItems.some(item => item.id === previousWorkbenchId), 'Existing formal grants remain visible in the workbench sidebar')
+assert(upgradedVersionThree.workbenchDirectoryItems.some(item => item.id === previousWorkbenchId), 'Existing formal grants remain visible in the workbench directory')
 assert(!upgradedVersionThree.workbenches.some(item => item.id === 'demo-mine-workbench-document-archive'))
 
 const beforeModelRename = JSON.parse(storage.get('ai-worker-platform-prototype-v2')!) as typeof beforeDiscoveryUpgrade
@@ -656,7 +689,7 @@ pendingModelRequest.asset.name = '数据表格推理模型'
 storage.set('ai-worker-platform-prototype-v2', JSON.stringify(beforeModelRepair))
 setActivePinia(createPinia())
 const repairedModels = usePlatformStore()
-assert.equal(repairedModels.assetDiscoverySampleVersion, 9)
+assert.equal(repairedModels.assetDiscoverySampleVersion, assetDiscoverySampleVersion)
 assert.equal(repairedModels.resources.find(item => item.id === 'demo-mine-assigned-model')?.modelIdentifier, 'qwen3.8-27b')
 assert.equal(repairedModels.resources.find(item => item.id === 'model-deepseek')?.modelIdentifier, 'provider/Keep-Exact:V2')
 assert.equal(repairedModels.resources.find(item => item.id === 'model-deepseek')?.versionSnapshots?.['1.0.0'].name, 'DeepSeek-V4.1-Flash-1017')
@@ -709,6 +742,7 @@ const extensionAccess = useAssetAccessStore()
 const [knowledgeEngine, ontology, workflow] = capabilityExtensionCatalog
 backfilledResources.setCurrentUser('song')
 assert(extensionAccess.hasAccess(knowledgeEngine, 'song'))
+assert(extensionAccess.canOpenExtension(knowledgeEngine.id))
 assert(!extensionAccess.activateDemo(knowledgeEngine))
 for (const [{ id, kind, type, name }, status] of [[ontology, 'approved'], [workflow, 'pending']] as const) {
   backfilledResources.assetAccessRequests.push({
@@ -719,7 +753,22 @@ for (const [{ id, kind, type, name }, status] of [[ontology, 'approved'], [workf
 for (const extension of [ontology, workflow]) {
   assert(!extensionAccess.hasAccess(extension, 'song'))
   assert(!extensionAccess.canActivateDemo(extension) && !extensionAccess.activateDemo(extension))
+  extensionAccess.setExtensionEntryEnabled(extension.id, true)
+  assert(!extensionAccess.extensionEntryEnabled(extension.id), 'A switch cannot grant access to an extension')
 }
+backfilledResources.setCurrentUser('lin')
+for (const extension of [ontology, workflow]) {
+  assert(extensionAccess.hasAccess(extension, 'lin'))
+  assert(!extensionAccess.canOpenExtension(extension.id))
+  extensionAccess.setExtensionEntryEnabled(extension.id, true)
+  assert(extensionAccess.canOpenExtension(extension.id))
+}
+extensionAccess.setExtensionEntryEnabled(knowledgeEngine.id, false)
+assert(!extensionAccess.canOpenExtension(knowledgeEngine.id))
+assert(backfilledResources.canUseKnowledgeEngine(), 'Closing the portal entry keeps the knowledge engine available to assistants')
+backfilledResources.setCurrentUser('song')
+assert(extensionAccess.canOpenExtension(knowledgeEngine.id))
+assert(!extensionAccess.canOpenExtension(workflow.id))
 backfilledResources.setCurrentUser('lin')
 assert.deepEqual(extensionAccess.reviewQueue, [])
 assert.match(extensionAccess.reviewRequest('legacy-workflow-request', 'approved', ''), /暂未开放/)
@@ -727,6 +776,12 @@ await nextTick()
 setActivePinia(createPinia())
 assert(useAssetAccessStore().hasAccess(knowledgeEngine, 'song'))
 assert(!useAssetAccessStore().hasAccess(ontology, 'song'))
+assert(!useAssetAccessStore().canOpenExtension(knowledgeEngine.id))
+assert(useAssetAccessStore().canOpenExtension(ontology.id))
+assert(useAssetAccessStore().canOpenExtension(workflow.id))
+useAssetAccessStore().setExtensionEntryEnabled(knowledgeEngine.id, true)
+useAssetAccessStore().setExtensionEntryEnabled(ontology.id, false)
+useAssetAccessStore().setExtensionEntryEnabled(workflow.id, false)
 assert(!useAssetAccessStore().hasAccess(workflow, 'song'))
 assert(!useOrganizationAdminStore().canVisitAdmin('admin-scenario-runs'))
 assert.equal(usePlatformStore().assetAccessRequests.find(item => item.id === 'legacy-workflow-request')?.status, 'pending')
@@ -875,12 +930,13 @@ assert.deepEqual(groupedAdmin.grantSources('song', groupAssistant), [])
 assert(groupedAdmin.setCapabilityGroups(groupAssistant, []))
 assert.deepEqual(groupedAdmin.grantSources('zhou', groupAssistant), ['直接分配'])
 assert(groupedAdmin.saveGroup(groupDraft, groupId))
-assert.deepEqual(groupedAdmin.previewCapabilityGroups(TENDER_WORKBENCH_ID, [groupId])?.added, ['lin', 'song'])
+assert.deepEqual(groupedAdmin.previewCapabilityGroups(TENDER_WORKBENCH_ID, [groupId])?.added, ['song'])
 assert(groupedAdmin.setCapabilityGroups(TENDER_WORKBENCH_ID, [groupId]))
 const tenderWorkbench = { kind: 'workbench' as const, id: TENDER_WORKBENCH_ID }
 groupedPlatform.setCurrentUser('song')
 assert(!groupedAdmin.directCapabilityIds('song').includes(TENDER_WORKBENCH_ID))
 assert(useAssetAccessStore().hasAccess(tenderWorkbench, 'song'))
+assert(groupedPlatform.setWorkbenchEntryEnabled(TENDER_WORKBENCH_ID, true))
 assert(groupedPlatform.workbenchNavigationItems.some(item => item.id === TENDER_WORKBENCH_ID && item.canOpen))
 assert(groupedPlatform.openableWorkbenches.some(item => item.id === TENDER_WORKBENCH_ID))
 groupedPlatform.setCurrentUser('lin')
@@ -903,10 +959,11 @@ assert(groupedAdmin.saveGroup({ ...groupDraft, enabled: false }, groupId))
 groupedPlatform.setCurrentUser('song')
 assert(!useAssetAccessStore().hasAccess(tenderWorkbench, 'song'))
 assert(!groupedPlatform.workbenchNavigationItems.some(item => item.id === TENDER_WORKBENCH_ID))
+assert(!groupedPlatform.workbenchDirectoryItems.some(item => item.id === TENDER_WORKBENCH_ID))
 assert(!groupedPlatform.openableWorkbenches.some(item => item.id === TENDER_WORKBENCH_ID))
 assert(groupedPlatform.sharedAssistants.some(item => item.id === groupAssistant), 'Direct grants survive a group being disabled')
 groupedPlatform.setCurrentUser('zhou')
-assert(groupedPlatform.workbenchNavigationItems.some(item => item.id === TENDER_WORKBENCH_ID && item.canOpen))
+assert(groupedPlatform.workbenchDirectoryItems.some(item => item.id === TENDER_WORKBENCH_ID && item.canOpen))
 groupedPlatform.setCurrentUser('lin')
 assert(groupedAdmin.saveGroup(groupDraft, groupId))
 assert(groupedAdmin.setCapabilityGroups(groupAssistant, [groupId]))
@@ -1101,6 +1158,7 @@ assert(governance.toggle(installed.id, true))
 governancePlatform.setCurrentUser('song')
 assert(accessUnderGovernance.hasConnectorAccess(demoConnection.id))
 assert(governancePlatform.assistantBindableResources.some(item => item.id === demoConnection.id))
+assert(governancePlatform.setWorkbenchEntryEnabled(installed.id, true))
 assert(governancePlatform.workbenchNavigationItems.some(item => item.id === installed.id))
 assert(governancePlatform.visibleResources.some(item => item.id === 'tool-file-read'))
 assert(!governancePlatform.visibleResources.some(item => item.id === 'tool-external-network'))

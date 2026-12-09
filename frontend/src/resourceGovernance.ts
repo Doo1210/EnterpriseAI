@@ -30,6 +30,10 @@ export function formatEffectivePermissions(labels: readonly string[]) {
   return labels.length ? `可${labels.map(label => label.replace(/^可/, '')).join('/')}` : ''
 }
 
+export function formatGrantMemberDetail(member: { id: string; loginName?: string; department: string }) {
+  return [member.loginName ?? member.id, member.department].filter(Boolean).join(' · ')
+}
+
 export function managedPermissionLevel(permissions: readonly ManagedResourcePermission[]) {
   return (['edit', 'copy', 'use'] as const).find(level => permissions.includes(level))
 }

@@ -71,7 +71,9 @@ export function connectionCredentialLabel(connection: AdminConnection, memberId?
   return connection.credentialRef ? '已配置凭据（演示）' : '凭据缺失，调用将失败'
 }
 
-export function dependencyIssues(id: string, nodes: CapabilityNode[], connections: AdminConnection[], plugins: AdminPlugin[], memberId?: string, path = new Set<string>(), checkEnabled = false): string[] {
+export type DependencyMember = (id: string, memberId?: string) => string | undefined
+
+export function dependencyIssues(id: string, nodes: CapabilityNode[], connections: AdminConnection[], plugins: AdminPlugin[], memberId?: string, path = new Set<string>(), checkEnabled = false, memberForDependency?: DependencyMember): string[] {
   const node = nodes.find(item => item.id === id)
   if (!node) return [`缺少功能或资源「${id}」`]
   if (path.has(id)) return [`${node.name}存在循环依赖`]
@@ -96,6 +98,9 @@ export function dependencyIssues(id: string, nodes: CapabilityNode[], connection
   const connectionsIds = new Set([id, node.connectionId])
   for (const plugin of plugins.filter(item => item.capabilityIds.some(id => connectionsIds.has(id)))) issues.push(...pluginIssues(plugin.id, plugins))
   const next = new Set(path).add(id)
-  for (const dependency of node.dependencies) issues.push(...dependencyIssues(dependency, nodes, connections, plugins, memberId, next, true))
+  for (const dependency of node.dependencies) {
+    const dependencyMember = memberForDependency ? memberForDependency(dependency, memberId) : memberId
+    issues.push(...dependencyIssues(dependency, nodes, connections, plugins, dependencyMember, next, true, memberForDependency))
+  }
   return [...new Set(issues)]
 }

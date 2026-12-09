@@ -108,7 +108,7 @@ const modelStatus = computed(() => runtime.value ? { model: runtime.value.model,
   : platform.modelSelectionStatus(modelAssistant.value, composerModelId.value, Math.max(1, Array.from(draft.value.trim()).length)))
 const unavailableBindingDetails = computed(() => runtime.value?.warnings ?? (activeAssistant.value
   ? platform.assistantResourceBindings(activeAssistant.value.id).filter(binding => binding.type !== '模型' && binding.status !== '可用')
-    .map(binding => `${binding.resource?.name ?? binding.type ?? '资源'}：${binding.resource?.unavailableReason ?? binding.status}`) : []))
+    .map(binding => `${binding.resource?.name ?? binding.type ?? '资源'}：${binding.reason || binding.resource?.unavailableReason || binding.status}`) : []))
 const unavailableBindings = computed(() => unavailableBindingDetails.value.length)
 const assistantOptions = computed(() => assistantScope.value === 'mine' ? platform.myAssistants : [
   ...platform.sharedAssistants.filter(assistant => assistant.scope === 'organization'),
@@ -793,7 +793,8 @@ function adoptPlan(message: Message) {
             </div>
             <details v-if="activeAssistant && unavailableBindings" class="binding-issue" role="status"><summary>本轮将跳过 {{ unavailableBindings }} 项不可用资源</summary>
               <ul><li v-for="warning in unavailableBindingDetails" :key="warning">{{ warning }}</li></ul>
-              <RouterLink v-if="platform.assistantOwner(activeAssistant) === platform.currentUser.id" :to="{ name: 'personal-assistant-configuration', params: { id: activeAssistant.id }, query: { scope: 'own' } }">查看助理当前配置</RouterLink>
+              <RouterLink v-if="activeAssistant.scope !== 'organization' && activeAssistant.userId === platform.currentUser.id"
+                :to="{ name: 'personal-assistant-configuration', params: { id: activeAssistant.id }, query: { scope: 'own' } }">查看助理当前配置</RouterLink>
             </details>
             <p v-if="!automationMode && (modelStatus.reason || modelStatus.notice)" class="binding-issue" role="status">
               {{ modelStatus.reason || modelStatus.notice }}<RouterLink v-if="modelStatus.reason" to="/work/resources">查看模型资产</RouterLink>

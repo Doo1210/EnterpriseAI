@@ -10,8 +10,12 @@ export const AO_WORKBENCH_NAME = '工艺编制工作台'
 export const EID_WORKBENCH_ID = 'workbench-eid'
 export const CODING_WORKBENCH_ID = 'workbench-coding'
 
+export const linBusinessWorkbenchIds = new Set([
+  PROJECT_WORKBENCH_ID, TRADE_WORKBENCH_ID, COST_WORKBENCH_ID, TENDER_WORKBENCH_ID, DESIGN_STUDIO_WORKBENCH_ID,
+])
+
 export function makeScenarioWorkbenches(): Workbench[] {
-  return [
+  const workbenches: Workbench[] = [
     {
       id: CODING_WORKBENCH_ID, name: 'AI Coding 工作台',
       description: '浏览和编辑项目文件，结合代码上下文提问，审阅并应用助理改动。',
@@ -61,4 +65,8 @@ export function makeScenarioWorkbenches(): Workbench[] {
       records: [],
     },
   ]
+  for (const workbench of workbenches) {
+    if (linBusinessWorkbenchIds.has(workbench.id)) workbench.allowedUserIds.unshift('lin')
+  }
+  return workbenches
 }

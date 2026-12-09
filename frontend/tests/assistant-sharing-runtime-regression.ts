@@ -118,6 +118,56 @@ toggledSkill.status = '可用'
 assert(platform.savePersonalAssistant({ ...toggledAssistant, resourceIds: [toggledSkill.id, toolId] }, toggledAssistant.id))
 assert.deepEqual(toggledAssistant.disabledSkillIds, [])
 
+const creatorToolId = 'creator-authorized-tool'
+const directLin: ResourceGrant = { subject: 'member', id: 'lin', permission: 'use' }
+platform.resources.push({ id: creatorToolId, name: '创建人权限验收工具', description: '', type: '工具', scope: 'organization',
+  ownerId: 'org', status: '可用', allowedUserIds: [] })
+assert(share(creatorToolId, [directLin], 'admin'))
+const creatorSkill = skill('creator-tool-dependent-skill', 'lin', [creatorToolId])
+assert(share(creatorSkill.id, [directZhou]))
+const creatorAssistant = assistant('创建人工具权限验收', [creatorToolId, creatorSkill.id])
+assert.equal(creatorAssistant.creatorId, 'lin')
+assert(share(creatorAssistant.id, [directZhou]))
+platform.setCurrentUser('zhou')
+assert(!platform.resourceAccess(creatorToolId).hasUsePermission)
+const creatorChat = platform.createConversation(creatorAssistant.id)!
+const sharedSession = platform.personalConversations.find(item => item.id === creatorChat)!
+assert.equal(sharedSession.assistantId, creatorAssistant.id)
+assert.equal(sharedSession.userId, 'zhou')
+assert(platform.assistantResourceBindings(creatorAssistant.id).every(binding => binding.status === '可用'))
+const toolBinding = () => platform.conversationRuntime(creatorChat)!.bindings.find(binding => binding.id === creatorToolId)!
+assert(toolBinding().canUse)
+assert.equal(toolBinding().name, undefined)
+await platform.sendConversationMessage(creatorChat, '使用原助理已配置的工具')
+assert.equal(sharedSession.assistantConfiguration?.instructions, creatorAssistant.instructions)
+assert.deepEqual(sharedSession.messages[0]!.execution?.resourceIds, [creatorToolId, creatorSkill.id])
+assert(sharedSession.messages[0]!.execution?.skillMarkers?.[creatorSkill.id])
+
+const pendingCreatorTool = platform.sendConversationMessage(creatorChat, '发送中撤回创建人工具授权')
+platform.setCurrentUser('lin')
+assert(share(creatorToolId, [directZhou], 'admin'))
+platform.setCurrentUser('zhou')
+await pendingCreatorTool
+assert(platform.resourceAccess(creatorToolId).canUse)
+assert(!toolBinding().canUse)
+assert.match(toolBinding().reason, /创建人未获得/)
+assert.deepEqual(sharedSession.messages.at(-2)!.execution?.resourceIds, [])
+
+platform.setCurrentUser('lin')
+assert(share(creatorToolId, [directLin], 'admin'))
+assert(platform.transferResourceOwnership([creatorAssistant.id], 'zhou', false))
+platform.setCurrentUser('zhou')
+assert.equal(creatorAssistant.userId, 'zhou')
+assert.equal(creatorAssistant.creatorId, 'lin')
+assert(toolBinding().canUse)
+const creatorAccount = platform.users.find(user => user.id === 'lin')!
+const originalCreatorStatus = creatorAccount.status
+creatorAccount.status = 'disabled'
+assert.match(toolBinding().reason, /创建人不可用/)
+creatorAccount.status = originalCreatorStatus
+assert(toolBinding().canUse)
+platform.setCurrentUser('lin')
+
 const owned = skill('phase56-owned')
 const shared = assistant('共享助理权限隔离验收', [owned.id])
 const expectedGrants = JSON.stringify(platform.resourceAssignments(shared.id))

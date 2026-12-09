@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import AssistantCard from '@/components/AssistantCard.vue'
 import AssetCatalog from '@/components/AssetCatalog.vue'
 import AssetDialog from '@/components/AssetDialog.vue'
+import PortalEntrySwitch from '@/components/PortalEntrySwitch.vue'
 import DetailBlock from '@/components/asset-details/DetailBlock.vue'
 import { connectorToolSection } from '@/assetDetailContent'
 import { assetDetailLocation, assetTypeIcons, isAssetDiscovery } from '@/resourceNavigation'
@@ -23,7 +24,8 @@ const search = computed({
   set: (value: string) => { void router.replace({ query: { ...route.query, q: value || undefined } }) },
 })
 const matches = (name: string, description: string) => `${name} ${description}`.toLowerCase().includes(search.value.trim().toLowerCase())
-const visibleWorkbenches = computed(() => platform.workbenchNavigationItems.filter(item => matches(item.name, item.description)))
+const visibleWorkbenches = computed(() => platform.workbenchDirectoryItems.filter(item => matches(item.name, item.description))
+  .map(item => ({ ...item, entryEnabled: platform.workbenchEntryEnabled(item.id) })))
 const visibleConnectors = computed(() => access.connectors.flatMap(item => {
   if ((props.mcpOnly && item.type !== 'MCP') || !matches(item.name, item.description)) return []
   const rights = platform.connectorAccess(item.id)
@@ -41,10 +43,10 @@ watch(connector, current => { if (!current) connectorId.value = undefined })
   <AssetCatalog v-model:search="search" :type="title" :discover="discover" :search-label="`搜索${title}`" :count="isWorkbench ? visibleWorkbenches.length : visibleConnectors.length">
     <div v-if="isWorkbench && visibleWorkbenches.length" class="page-body asset-grid list-scroll">
       <AssistantCard v-for="item in visibleWorkbenches" :key="item.id" compact :name="item.name" :description="item.description"
+        :detail="item.canOpen && item.entryEnabled ? { name: 'workbench', params: { id: item.id } } : undefined"
         :icon-component="assetTypeIcons.get('工作台')" :metadata="item.canOpen ? undefined : '审核中'">
         <template v-if="item.canOpen" #footer-action>
-          <RouterLink class="el-button el-button--primary is-plain is-round" :to="{ name: 'workbench', params: { id: item.id } }"
-            :aria-label="`打开${item.name}`">打开</RouterLink>
+          <PortalEntrySwitch :enabled="item.entryEnabled" :label="`${item.name}入口`" @change="platform.setWorkbenchEntryEnabled(item.id, $event)" />
         </template>
       </AssistantCard>
     </div>

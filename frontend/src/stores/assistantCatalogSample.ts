@@ -163,7 +163,7 @@ export function addAssistantCatalogSamples(state: PlatformState) {
     if (saved || state.assistantCatalogSampleVersion >= 1) continue
     const allowedUserIds = sample.allowedUserIds?.filter(id => activeMembers.has(id)) ?? []
     const assistant: Assistant = {
-      ...sample, scope: 'organization', userId: 'org', allowedUserIds, instructions: config.instructions,
+      ...sample, scope: 'organization', userId: 'org', creatorId: sample.maintainerId, allowedUserIds, instructions: config.instructions,
       resourceIds: [...config.resourceIds], availableVersions: sample.availableVersions && [...sample.availableVersions],
       maintainerId: sample.maintainerId && activeMembers.has(sample.maintainerId) ? sample.maintainerId : undefined,
       publisherIds: sample.publisherIds?.filter(id => activeMembers.has(id)),

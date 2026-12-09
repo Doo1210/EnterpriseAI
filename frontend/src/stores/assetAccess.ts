@@ -1,6 +1,6 @@
 import { computed, reactive } from 'vue'
 import { defineStore } from 'pinia'
-import { isAssetDiscoverable, isDemoWorkbench, resourceApplicationsEnabled, type AssetAccessRequest, type DiscoverableAsset } from '@/assetAccess'
+import { capabilityExtensionCatalog, isAssetDiscoverable, isDemoWorkbench, resourceApplicationsEnabled, type AssetAccessRequest, type DiscoverableAsset } from '@/assetAccess'
 import { connectorOperations, mcpOperations, type ConnectorTool } from '@/connectorTools'
 import { makeId, nowIso, usePlatformStore } from './platform'
 import { useOrganizationAdminStore } from './organizationAdmin'
@@ -93,6 +93,21 @@ export const useAssetAccessStore = defineStore('asset-access', () => {
         || (usesDemoActivation(canonical) && demoExtensionsByMember.get(memberId)?.has(canonical.id) === true))
   }
 
+  function extensionEntryEnabled(id: string) {
+    return platform.currentUser.extensionEntrySettings?.[id]
+      ?? capabilityExtensionCatalog.find(item => item.id === id)?.defaultEnabled ?? false
+  }
+
+  function canOpenExtension(id: string) {
+    return extensionEntryEnabled(id) && hasAccess({ kind: 'extension', id }, platform.currentUser.id)
+  }
+
+  function setExtensionEntryEnabled(id: string, enabled: boolean) {
+    const member = platform.currentUser
+    if (!hasAccess({ kind: 'extension', id }, member.id)) return
+    member.extensionEntrySettings = { ...member.extensionEntrySettings, [id]: enabled }
+  }
+
   function latestRequest(asset: AssetReference) {
     return resourceApplicationsEnabled ? myRequests.value.get(keyFor(asset)) : undefined
   }
@@ -115,7 +130,7 @@ export const useAssetAccessStore = defineStore('asset-access', () => {
     if (!usesDemoActivation(asset) || !listedAssets.value.has(keyFor(asset)) || platform.currentUser.status === 'disabled') return false
     return asset.kind === 'extension'
       ? !hasAccess(asset, platform.currentUser.id)
-      : !platform.workbenchNavigationItems.some(item => item.id === asset.id)
+      : !platform.workbenchDirectoryItems.some(item => item.id === asset.id)
   }
 
   function activateDemo(asset: AssetReference) {
@@ -126,6 +141,7 @@ export const useAssetAccessStore = defineStore('asset-access', () => {
       demoExtensionsByMember.set(memberId, new Set([...active, asset.id]))
     } else {
       platform.rememberWorkbenchShortcut(asset.id)
+      platform.setWorkbenchEntryEnabled(asset.id, true)
     }
     return true
   }
@@ -189,5 +205,7 @@ export const useAssetAccessStore = defineStore('asset-access', () => {
     return ''
   }
 
-  return { canonicalAsset, isMcpAsset, connectors, usesDemoActivation, discoveryEntries, reviewQueue, latestRequest, hasAccess, hasConnectorAccess, connectorConnections, connectorTools, canRequest, canActivateDemo, activateDemo, submitRequest, reviewRequest }
+  return { canonicalAsset, isMcpAsset, connectors, usesDemoActivation, discoveryEntries, reviewQueue, latestRequest,
+    hasAccess, extensionEntryEnabled, canOpenExtension, setExtensionEntryEnabled,
+    hasConnectorAccess, connectorConnections, connectorTools, canRequest, canActivateDemo, activateDemo, submitRequest, reviewRequest }
 })

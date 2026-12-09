@@ -1,13 +1,14 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
-import { ElDrawer, ElInputNumber, ElMessage, ElMessageBox } from 'element-plus'
+import { computed, nextTick, ref, useId, watch } from 'vue'
+import { ElDrawer, ElInputNumber, ElMessage, ElMessageBox, type InputInstance } from 'element-plus'
+import { Search } from '@element-plus/icons-vue'
 import { isConversationModel, isPortalModel } from '@/modelConfiguration'
 import {
-  isMemberGrantScope, managedPermissionLabels, managedPermissionLevel, memberGrantPermissions, memberGrantPolicy,
+  formatGrantMemberDetail, isMemberGrantScope, managedPermissionLabels, managedPermissionLevel, memberGrantPermissions, memberGrantPolicy,
   type ManagedResourcePermission, type MemberGrantPolicy,
   type MemberGrantScope, type ResourceGrant,
 } from '@/resourceGovernance'
-import { usePlatformStore } from '@/stores/platform'
+import { usePlatformStore, type User } from '@/stores/platform'
 import { useOrganizationAdminStore } from '@/stores/organizationAdmin'
 import { useUnsavedChanges } from '@/useUnsavedChanges'
 import AdminGroupAccessImpact from './AdminGroupAccessImpact.vue'
@@ -29,6 +30,11 @@ const snapshot = ref('')
 const revision = ref('')
 const editorIds = computed(() => platform.resourceEditorIds(props.resourceId))
 const selectedGrantKeys = ref<string[]>([])
+const searchOpen = ref(false)
+const searchInput = ref<InputInstance>()
+const searchId = useId()
+const search = ref('')
+const searchTerm = computed(() => search.value.trim().toLocaleLowerCase())
 const dirty = computed(() => props.open && JSON.stringify(draft.value) !== snapshot.value)
 const { beforeClose, confirmDiscard } = useUnsavedChanges(dirty)
 const target = computed(() => platform.sharingTarget(props.resourceId))
@@ -87,6 +93,7 @@ function permissionText(permissions: ManagedResourcePermission[], mixed = false)
   return level ? managedPermissionLabels[level] : '无授权'
 }
 const permissionKey = managedPermissionLevel
+const membersById = computed(() => new Map(platform.users.map(user => [user.id, user])))
 
 function grantProfile(grant: ResourceGrant | undefined) {
   if (!grant || !isMemberGrantScope(grant.subject)) {
@@ -120,6 +127,7 @@ const grantRows = computed(() => {
     const currentMembers = memberGrantPolicy(grant)?.members ?? []
     return {
       ...subject, key, ...platform.resourceAssignmentSubject({ ...subject, permission: 'use' }),
+      member: subject.subject === 'member' ? membersById.value.get(subject.id) : undefined,
       current, grant,
       wasActive: !!original || !!before.permissions.length,
       active: !!grant || !!current.permissions.length,
@@ -148,9 +156,24 @@ const workbenchGroupImpact = computed(() => {
   }]
 })
 const currentRows = computed(() => grantRows.value.filter(row => row.active))
+const matchesSearch = (value: string) => value.toLocaleLowerCase().includes(searchTerm.value)
+
+function memberMatchesSearch(member: User | undefined) {
+  return !!member && (matchesSearch(member.name) || matchesSearch(formatGrantMemberDetail(member)))
+}
+
+const visibleRows = computed(() => searchTerm.value
+  ? currentRows.value.filter(row => row.member ? memberMatchesSearch(row.member) : matchesSearch(row.name))
+  : currentRows.value)
+const visibleDismissedMembers = computed(() => {
+  const directMemberIds = new Set(currentRows.value.filter(row => row.subject === 'member').map(row => row.id))
+  return dismissedMembers.value.filter(member => !directMemberIds.has(member.id)
+    && (!searchTerm.value || memberMatchesSearch(member)))
+})
 const deletableRows = computed(() => currentRows.value.filter(row => row.canDelete))
-const selectedRows = computed(() => deletableRows.value.filter(row => selectedGrantKeys.value.includes(row.key)))
-const selectAllGrants = computed(() => Boolean(deletableRows.value.length) && selectedRows.value.length === deletableRows.value.length)
+const visibleDeletableRows = computed(() => visibleRows.value.filter(row => row.canDelete))
+const selectedRows = computed(() => visibleDeletableRows.value.filter(row => selectedGrantKeys.value.includes(row.key)))
+const selectAllGrants = computed(() => Boolean(visibleDeletableRows.value.length) && selectedRows.value.length === visibleDeletableRows.value.length)
 const partialGrantSelection = computed(() => selectedRows.value.length > 0 && !selectAllGrants.value)
 const pickerExisting = computed(() => new Map(currentRows.value.map(row => [
   row.key, permissionText(row.current.permissions, row.current.mixed),
@@ -174,7 +197,19 @@ function restoreDismissed(memberId: string) {
   else ElMessage.warning('该成员当前没有可恢复的授权，请重新分配')
 }
 
+function toggleSearch() {
+  searchOpen.value = !searchOpen.value
+  if (searchOpen.value) void nextTick(() => searchInput.value?.focus())
+  else search.value = ''
+}
+
+watch(searchTerm, () => {
+  selectedGrantKeys.value = selectedRows.value.map(row => row.key)
+})
+
 watch(() => [props.open, props.resourceId, platform.currentUser.id], () => {
+  searchOpen.value = false
+  search.value = ''
   if (!props.open) return
   draft.value = savedGrants.value.map(grant => ({ ...grant }))
   snapshot.value = JSON.stringify(draft.value)
@@ -244,7 +279,7 @@ async function cancel() {
 }
 
 function selectAll(checked: boolean) {
-  selectedGrantKeys.value = checked ? deletableRows.value.map(row => row.key) : []
+  selectedGrantKeys.value = checked ? visibleDeletableRows.value.map(row => row.key) : []
 }
 
 async function deleteGrants(rows: { key: string; name: string }[]) {
@@ -304,9 +339,14 @@ function save() {
           <span class="muted">{{ currentRows.length }} 项授权 · {{ effectiveCount }} 人可使用</span>
         </div>
         <div class="permission-toolbar-actions">
+          <el-button :icon="Search" :aria-expanded="searchOpen" :aria-controls="searchId" @click="toggleSearch">搜索</el-button>
           <el-button :disabled="!selectedRows.length" @click="deleteGrants(selectedRows)">批量删除</el-button>
           <el-button type="primary" :disabled="!!assignmentBlockers.length" @click="showPicker = true">新增授权</el-button>
         </div>
+      </div>
+      <div v-show="searchOpen" :id="searchId" class="permission-search">
+        <el-input ref="searchInput" v-model="search" :prefix-icon="Search" aria-label="搜索授权记录"
+          placeholder="搜索部门、用户名或姓名" clearable />
       </div>
       <p v-if="delegatedMemberIds" class="resource-authorize-hint permission-legacy-note">可为管理范围内的成员添加或撤回个人授权。</p>
       <p v-if="legacyRoles.length" class="resource-authorize-hint permission-legacy-note">同时保留历史角色授权 {{ legacyRoles.map(role => role.name).join('、') }}。</p>
@@ -317,13 +357,13 @@ function save() {
           <thead><tr>
             <th scope="col" class="permission-checkbox">
               <input type="checkbox" aria-label="全选可删除的授权" :checked="selectAllGrants"
-                :indeterminate.prop="partialGrantSelection" :disabled="!deletableRows.length"
+                :indeterminate.prop="partialGrantSelection" :disabled="!visibleDeletableRows.length"
                 @change="selectAll(($event.target as HTMLInputElement).checked)" />
             </th>
             <th scope="col">授权对象</th><th scope="col">权限等级</th><th scope="col">操作</th>
           </tr></thead>
           <tbody>
-            <tr v-for="row in currentRows" :key="row.key" :class="{ 'is-selected': selectedGrantKeys.includes(row.key) }">
+            <tr v-for="row in visibleRows" :key="row.key" :class="{ 'is-selected': selectedGrantKeys.includes(row.key) }">
               <td class="permission-checkbox">
                 <input v-model="selectedGrantKeys" type="checkbox" :value="row.key" :disabled="!row.canDelete"
                   :aria-label="`选择 ${row.name}的授权`" />
@@ -336,7 +376,7 @@ function save() {
                   </span>
                   <span v-if="row.subject === 'member' && dismissedMembers.some(member => member.id === row.id)" class="permission-row-status">已移除</span>
                 </div>
-                <small class="permission-object-detail">{{ row.detail }}</small>
+                <small class="permission-object-detail">{{ row.member ? formatGrantMemberDetail(row.member) : row.detail }}</small>
               </td>
               <td>
                 <ResourceGrantPermissionSelect v-if="memberPolicies && !row.locked && row.subject !== 'everyone'
@@ -367,13 +407,15 @@ function save() {
                 </div>
               </td>
             </tr>
-            <tr v-for="member in dismissedMembers.filter(user => !currentRows.some(row => row.subject === 'member' && row.id === user.id))" :key="`dismissed:${member.id}`">
+            <tr v-for="member in visibleDismissedMembers" :key="`dismissed:${member.id}`">
               <td />
-              <td><strong>{{ member.name }}</strong><small class="permission-object-detail">{{ member.department }}</small></td>
+              <td><strong>{{ member.name }}</strong><small class="permission-object-detail">{{ formatGrantMemberDetail(member) }}</small></td>
               <td>已移除</td>
               <td><el-button link type="primary" :disabled="dirty" @click="restoreDismissed(member.id)">恢复授权</el-button></td>
             </tr>
-            <tr v-if="!currentRows.length && !dismissedMembers.length"><td colspan="4" class="resource-permission-empty">暂无授权</td></tr>
+            <tr v-if="!visibleRows.length && !visibleDismissedMembers.length">
+              <td colspan="4" class="resource-permission-empty">{{ searchTerm ? '没有符合条件的授权记录' : '暂无授权' }}</td>
+            </tr>
           </tbody>
         </table>
       </div>
@@ -422,6 +464,7 @@ function save() {
   justify-content: space-between; gap: 8px; padding-block: 4px 14px; background: var(--surface);
 }
 .permission-legacy-note { flex: none; }
+.permission-search { flex: none; margin-bottom: 12px; }
 .resource-permission-table { min-height: 0; overflow: auto; overscroll-behavior: contain; border: 1px solid var(--line); border-radius: 10px; }
 .resource-permission-table table { width: 100%; table-layout: fixed; border-spacing: 0; font-size: 13px; }
 .resource-permission-table th:nth-child(3) { width: 174px; }

@@ -31,13 +31,16 @@ const showSharedAssistants = computed(() => scope.value === 'all' || scope.value
 const assistantCards = computed(() => [
   ...(showPersonalAssistants.value ? platform.myAssistants : []),
   ...(showSharedAssistants.value ? platform.sharedAssistants : []),
-].filter(assistant => matchesSearch(assistant.name, assistant.description)).map(assistant => ({
-  ...assistant,
-  owned: assistant.scope !== 'organization' && assistant.userId === platform.currentUser.id,
-  canCopy: assistant.scope !== 'organization' && platform.canCopyAssistant(assistant.id),
-  canConfigure: platform.canEditResourceConfiguration(assistant.id),
-  canShare: platform.canDistributeEditors(assistant.id, 'portal'),
-})))
+].filter(assistant => matchesSearch(assistant.name, assistant.description)).map(assistant => {
+  const owned = assistant.scope !== 'organization' && assistant.userId === platform.currentUser.id
+  return {
+    ...assistant,
+    owned,
+    canCopy: assistant.scope !== 'organization' && platform.canCopyAssistant(assistant.id),
+    canConfigure: owned && platform.canEditResourceConfiguration(assistant.id),
+    canShare: platform.canDistributeEditors(assistant.id, 'portal'),
+  }
+}))
 const creating = ref(false)
 const name = ref('')
 const description = ref('')

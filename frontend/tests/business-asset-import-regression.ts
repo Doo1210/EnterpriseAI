@@ -53,7 +53,7 @@ try {
 } finally {
   localStorage.setItem = previousWrite
 }
-const createResult = imports.importPackage(createPack, create, 'lin')
+const createResult = imports.importPackage(createPack, create, 'zhou')
 const connectionId = createResult.connectors[0]!.id
 const toolId = createResult.tools[0]!.id
 const assistantId = createResult.agents[0]!.id
@@ -67,10 +67,12 @@ assert.deepEqual(tool.businessApiOperation, createPack.tools[0]?.operation)
 assert.equal(tool.status, '停用')
 assert.equal(tool.connectionId, connectionId)
 assert.deepEqual(platform.assistants.find(agent => agent.id === assistantId)?.resourceIds, [toolId])
+assert.equal(platform.assistants.find(agent => agent.id === assistantId)?.creatorId, 'lin')
 assert.equal(platform.assistants.find(agent => agent.id === assistantId)?.enabled, false)
-assert.deepEqual(platform.resourceEditorIds(assistantId), ['lin'])
+assert.deepEqual(platform.resourceEditorIds(assistantId), ['zhou'])
 
 const grant = [{ subject: 'member' as const, id: 'zhou', permission: 'use' as const }]
+const creatorGrant = [{ ...grant[0]!, id: 'lin' }]
 assert(!management.toggle(assistantId, true))
 assert(!platform.saveResourceAssignments(connectionId, grant, 'admin'))
 assert(admin.setConnectionEnabled(connectionId, true))
@@ -78,13 +80,23 @@ assert(admin.testConnection(connectionId))
 assert(management.toggle(toolId, true))
 assert(management.toggle(assistantId, true))
 assert(platform.saveResourceAssignments(assistantId, grant, 'admin'))
-assert.match(platform.conversationAssistantIssue(assistantId, 'zhou'), /备件核对.*工具/)
+assert.match(platform.conversationAssistantIssue(assistantId, 'zhou'), /创建人未获得.*工具/)
 assert(platform.saveResourceAssignments(toolId, grant, 'admin'))
 assert.equal(platform.runtimeBinding(toolId, 'zhou').canUse, false)
+assert.match(platform.conversationAssistantIssue(assistantId, 'zhou'), /创建人未获得.*工具/)
+assert(platform.saveResourceAssignments(toolId, creatorGrant, 'admin'))
 assert.match(platform.conversationAssistantIssue(assistantId, 'zhou'), /验收 API/)
-assert(platform.saveResourceAssignments(connectionId, grant, 'admin'))
-assert.equal(platform.runtimeBinding(toolId, 'zhou').canUse, true)
+assert(platform.saveResourceAssignments(connectionId, creatorGrant, 'admin'))
+connection.credentialMode = 'member'
+assert.match(platform.conversationAssistantIssue(assistantId, 'zhou'), /缺少本人凭据/)
+assert(platform.saveMyConnectorCredential(connectionId, 'test-creator-credential'))
+assert.equal(platform.runtimeBinding(toolId, 'zhou').canUse, false)
 assert.equal(platform.conversationAssistantIssue(assistantId, 'zhou'), '')
+platform.setCurrentUser('zhou')
+assert(platform.sharedAssistants.some(item => item.id === assistantId))
+const conversationId = platform.createConversation(assistantId)!
+assert(platform.conversationRuntime(conversationId)?.bindings.some(binding => binding.id === toolId && binding.canUse))
+platform.setCurrentUser('lin')
 assert(admin.setConnectionEnabled(connectionId, false))
 assert.equal(platform.runtimeBinding(toolId, 'zhou').canUse, false)
 
@@ -95,5 +107,9 @@ setActivePinia(createPinia())
 const restored = usePlatformStore()
 assert.equal(restored.businessAssetImports.length, 2)
 assert.deepEqual(restored.assistants.find(item => item.id === assistantId)?.resourceIds, [toolId])
+assert.equal(restored.assistants.find(item => item.id === assistantId)?.creatorId, 'lin')
 assert.equal(restored.resources.find(item => item.id === toolId)?.connectionId, connectionId)
+const historicalAgent = restored.assistants.find(item => item.id === assistantId)!
+delete historicalAgent.creatorId
+assert.match(restored.runtimeBinding(toolId, 'zhou', undefined, historicalAgent).reason, /创建人不可用/)
 console.log('Business asset import passed: reuse, template creation, bound resources, rollback, duplicate import, permissions and persistence.')

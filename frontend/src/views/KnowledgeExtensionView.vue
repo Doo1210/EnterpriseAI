@@ -3,18 +3,16 @@ import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { capabilityExtensionDirectories } from '@/assetAccess'
 import { knowledgeDirectoryAssets } from '@/assetDetailContent'
-import AssetCard from '@/components/AssetCard.vue'
+import AssistantCard from '@/components/AssistantCard.vue'
 import AssetCatalog from '@/components/AssetCatalog.vue'
 import { assetDetailLocation, capabilityExtensionIcons, isAssetDiscovery } from '@/resourceNavigation'
 import { useAssetAccessStore } from '@/stores/assetAccess'
-import { usePlatformStore } from '@/stores/platform'
 
 const route = useRoute()
 const router = useRouter()
 const access = useAssetAccessStore()
-const platform = usePlatformStore()
 const extension = computed(() => capabilityExtensionDirectories.find(item => item.id === route.params.id
-  && access.hasAccess({ kind: 'extension', id: item.id }, platform.currentUser.id)))
+  && access.canOpenExtension(item.id)))
 const discover = computed(() => isAssetDiscovery(route.query))
 const search = computed({
   get: () => typeof route.query.q === 'string' ? route.query.q : '',
@@ -23,7 +21,8 @@ const search = computed({
 const visible = computed(() => {
   if (!extension.value) return []
   const term = search.value.trim().toLowerCase()
-  return knowledgeDirectoryAssets[extension.value.id].filter(item => {
+  const kind = extension.value.id
+  return knowledgeDirectoryAssets[kind].filter(item => {
     if (!!item.discover !== discover.value) return false
     if (!term) return true
     const values = [...item.overview, ...item.sections].flatMap(section => [
@@ -31,6 +30,15 @@ const visible = computed(() => {
       ...(section.entries ?? []).flatMap(entry => [entry.title, entry.text, entry.meta]),
     ])
     return [item.name, item.description, ...values].join(' ').toLowerCase().includes(term)
+  }).map(item => {
+    if (item.discover) return { ...item, summary: '目录模板' }
+    if (kind === 'workflow') {
+      const steps = item.sections.find(section => section.title === '流程步骤')?.rows?.length ?? 0
+      return { ...item, summary: `${steps} 个步骤` }
+    }
+    const objects = item.sections.find(section => section.title === '对象类型')?.rows?.length ?? 0
+    const relations = item.sections.find(section => section.title === '关联关系')?.rows?.length ?? 0
+    return { ...item, summary: `${objects} 类对象 · ${relations} 种关系` }
   })
 })
 </script>
@@ -39,9 +47,9 @@ const visible = computed(() => {
   <AssetCatalog v-if="extension" v-model:search="search" type="能力扩展" :title="extension.directoryName" :discover="discover"
     :search-label="`搜索${extension.directoryName}`" :count="visible.length" custom-discovery>
     <div v-if="visible.length" class="page-body asset-grid list-scroll">
-      <AssetCard v-for="item in visible" :key="item.id" type="能力扩展" :name="item.name" :description="item.description"
-        :icon="capabilityExtensionIcons.get(extension.id)" :status="discover ? undefined : '可用'" :metadata="discover ? '目录模板' : '平台内置'"
-        :detail="assetDetailLocation({ kind: extension.id, id: item.id }, route.query)" detail-label="查看详情" />
+      <AssistantCard v-for="item in visible" :key="item.id" compact :name="item.name" :description="item.description"
+        :icon-component="capabilityExtensionIcons.get(extension.id)" :metadata="item.summary"
+        :detail="assetDetailLocation({ kind: extension.id, id: item.id }, route.query)" />
     </div>
     <el-empty v-else class="asset-empty" :description="`没有符合搜索条件的${extension.directoryName}`" :image-size="80">
       <el-button @click="search = ''">清除搜索</el-button>

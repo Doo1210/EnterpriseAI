@@ -44,7 +44,7 @@ export function addResourcePermissionSamples(state: SampleState) {
 
   const assistantId = 'sample-assistant-delivery-permissions'
   if (!state.assistants.some(assistant => assistant.id === assistantId)) {
-    state.assistants.push({ id: assistantId, userId: 'org', scope: 'organization',
+    state.assistants.push({ id: assistantId, userId: 'org', creatorId: 'lin', scope: 'organization',
       name: '交付协作助理（授权演示）', description: '汇总交付进度、风险和待办，可查看整组授权及成员例外。',
       instructions: '按进度、风险和下一步汇总交付情况。', resourceIds: [], grants: assistantGrants, editorIds: users.has('lin') ? ['lin'] : [] })
   }

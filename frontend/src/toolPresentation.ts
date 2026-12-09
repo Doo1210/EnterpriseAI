@@ -17,7 +17,7 @@ export function toolPresentation(id: string) {
 }
 
 const toolGuidance: Record<string, { scope: string; limit: string }> = {
-  'tool-file-read': { scope: '查找和读取当前工作目录内可访问的文件。', limit: '沿用当前会话的工作目录和本人文件权限。' },
+  'tool-file-read': { scope: '查找和读取当前工作目录内可访问的文件。', limit: '沿用当前会话的工作目录和文件访问权限。' },
   'tool-file-write': { scope: '在当前工作目录中创建或更新有写入权限的文件。', limit: '成员须有目标目录的写入权限，并遵循当前会话的操作审批策略。' },
   'tool-external-network': { scope: '按当前任务读取组织允许访问的外部网页。', limit: '访问范围受组织网络策略约束。' },
   'tool-sheet': { scope: '读取已授权的表格并按任务要求生成汇总。', limit: '仅处理当前会话有权访问的文件。' },
@@ -26,7 +26,7 @@ const toolGuidance: Record<string, { scope: string; limit: string }> = {
 export function toolUsage(tool: Resource) {
   return toolGuidance[tool.id] ?? {
     scope: tool.description || '使用范围以平台提供的工具说明为准。',
-    limit: '工具须在当前助理中启用，调用按实际使用者权限和会话策略校验。',
+    limit: '工具须在当前助理中启用，调用时校验助理创建人的工具权限和当前会话策略。',
   }
 }
 

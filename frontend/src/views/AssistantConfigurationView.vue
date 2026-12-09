@@ -3,7 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { Search } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox, ElOption, ElSelect } from 'element-plus'
-import { BookOpen, FileText, IdCard, Sparkles, Wrench } from 'lucide-vue-next'
+import { BookOpen, FileText, IdCard, Link2, Sparkles, Wrench } from 'lucide-vue-next'
 import AssistantIconPicker from '@/components/AssistantIconPicker.vue'
 import AssistantIdField from '@/components/AssistantIdField.vue'
 import AssistantSkillSettings from '@/components/AssistantSkillSettings.vue'
@@ -28,11 +28,12 @@ const sections = [
   { id: 'tools', label: '工具', icon: Wrench },
   { id: 'knowledge', label: '知识', icon: BookOpen, description: '选择助理可引用的知识库。实际使用时检查使用者的知识引擎和知识库权限。' },
 ] as const
-type Section = (typeof sections)[number]['id']
+const referencesSection = { id: 'references', label: '连接器与其他引用', icon: Link2 } as const
+type Section = (typeof sections)[number]['id'] | typeof referencesSection.id
 const platform = usePlatformStore()
 const route = useRoute()
 const section = ref<Section>('information')
-const sectionTitle = computed(() => sections.find(item => item.id === section.value)?.label)
+const sectionTitle = computed(() => visibleSections.value.find(item => item.id === section.value)?.label)
 const sectionDescription = computed(() => {
   const item = sections.find(item => item.id === section.value)
   return item && 'description' in item ? item.description : ''
@@ -67,16 +68,14 @@ const assistant = computed(() => {
   return item
 })
 const usable = computed(() => platform.visibleAssistants.find(item => item.id === route.params.id))
+const viewedAssistant = computed(() => !inAdmin.value && route.query.view === '1' ? usable.value : undefined)
 const catalogSummary = computed<Assistant | undefined>(() => {
-  const item = inAdmin.value ? catalogAssistant.value : route.query.view === '1' ? usable.value : undefined
+  const item = catalogAssistant.value
   if (!item || assistant.value) return
   return { id: item.id, userId: item.userId, scope: item.scope, name: item.name, description: item.description, icon: item.icon,
     instructions: '', resourceIds: [] }
 })
-const shownAssistant = computed(() => {
-  if (inAdmin.value) return assistant.value ?? catalogSummary.value
-  return assistant.value ?? catalogSummary.value
-})
+const shownAssistant = computed(() => assistant.value ?? viewedAssistant.value ?? catalogSummary.value)
 const importedAssistant = computed(() => backToAdmin.value && !memberDetail.value && catalogAssistant.value?.deployment
   ? catalogAssistant.value : undefined)
 const deploymentBlockers = computed(() => importedAssistant.value ? platform.organizationResourceIssues(importedAssistant.value.id) : [])
@@ -86,10 +85,16 @@ function toggleImportedAssistant() {
   if (!item) return
   if (!platform.setImportedResourceEnabled(item.id, item.enabled === false)) ElMessage.error(activationBlockers.value.join('；') || '无法更新助理状态。')
 }
-const visibleSections = computed(() => catalogSummary.value ? sections.slice(0, 1) : sections)
 const hadOwnership = ref(false)
 const draft = ref<AssistantDraft>(copyDraft())
 const shownDraft = computed(() => assistant.value ? draft.value : copyDraft(shownAssistant.value))
+const otherReferences = computed(() => viewedAssistant.value ? shownDraft.value.resourceIds.flatMap(id => {
+  const type = resourceType(id)
+  if (type === '技能' || type === '工具' || type === '知识' || shownDraft.value.disabledSkillIds?.includes(id)) return []
+  return [platform.runtimeBinding(id)]
+}) : [])
+const visibleSections = computed(() => catalogSummary.value ? sections.slice(0, 1)
+  : viewedAssistant.value ? [...sections, referencesSection] : sections)
 const savedDraft = ref('')
 const savedRevision = ref('')
 const draftKey = computed(() => assistant.value && `ai-worker-draft:assistant:${platform.currentUser.id}:${assistant.value.id}`)
@@ -119,16 +124,20 @@ const installedSkills = computed(() => attachedIds.value.flatMap(id => {
   const resource = resourcesById.value.get(id)
   const type = resource?.type ?? (assistant.value ? knownTypes.value[id] : resourceType(id))
   if (type !== '技能' && !shownDraft.value.disabledSkillIds?.includes(id)) return []
-  return [{ id, resource, active: shownDraft.value.resourceIds.includes(id), reason: resourceUnavailableReason(resource), source: resource ? source(resource) : '' }]
+  const reason = viewedAssistant.value && type === '技能'
+    ? platform.runtimeBinding(id, platform.currentUser.id, undefined, viewedAssistant.value).reason
+    : resourceUnavailableReason(resource)
+  return [{ id, resource, active: shownDraft.value.resourceIds.includes(id), reason, source: resource ? source(resource) : '' }]
 }))
 const knowledgeOptions = computed(() => {
   const libraries = platform.assistantBindableResources.filter(item => item.type === '知识')
   const bound = new Set(shownDraft.value.resourceIds)
-  const ids = new Set([...libraries.map(item => item.id), ...[...bound].filter(id => knownTypes.value[id] === '知识')])
+  const boundLibraries = [...bound].filter(id => (assistant.value ? knownTypes.value[id] : resourceType(id)) === '知识')
+  const ids = new Set(assistant.value ? [...libraries.map(item => item.id), ...boundLibraries] : boundLibraries)
   return [...ids].map(id => {
     const resource = resourcesById.value.get(id)
     const binding = platform.runtimeBinding(id)
-    return { id, resource, name: resource?.name ?? '不可用的知识库', canUse: binding.canUse, reason: binding.reason, bound: bound.has(id) }
+    return { id, resource, name: resource?.name ?? binding.name ?? '不可用的知识库', canUse: binding.canUse, reason: binding.reason, bound: bound.has(id) }
   })
 })
 const unknownBindings = computed(() => draft.value.resourceIds.filter(id => !resourcesById.value.has(id) && !knownTypes.value[id]))
@@ -144,6 +153,11 @@ const modelChoice = computed({
 })
 const invalidModelReference = computed(() => draft.value.modelSelection === 'specified' && !!draft.value.modelId
   && !models.value.some(({ item }) => item.id === draft.value.modelId))
+const savedModelLabel = computed(() => {
+  if (shownDraft.value.modelSelection !== 'specified') return '跟随使用者默认模型'
+  const model = resourcesById.value.get(shownDraft.value.modelId ?? '')
+  return model ? `指定模型 · ${model.name}` : '指定模型 · 当前不可查看'
+})
 const modelStatus = computed(() => platform.modelSelectionStatus(assistant.value ? draft.value : shownAssistant.value))
 const picker = ref<{ replacing?: string }>()
 const pickerSelection = ref<string[]>([])
@@ -172,7 +186,7 @@ const filteredPickerOptions = computed(() => {
 const selectedIds = computed(() => pickerSelection.value.filter(id =>
   pickerOptions.value.some(option => option.resource.id === id && option.selectable)))
 
-watch([() => route.params.id, () => platform.currentUser.id, () => !!assistant.value, () => !!catalogSummary.value, inAdmin], () => {
+watch([() => route.params.id, () => platform.currentUser.id, () => !!assistant.value, () => !!viewedAssistant.value, () => !!catalogSummary.value, inAdmin], () => {
   const item = assistant.value
   if (item) hadOwnership.value = true
   const requested = route.query.section === '技能' ? 'skills' : route.query.section === '工具' ? 'tools'
@@ -371,7 +385,7 @@ function save() {
       <el-form id="assistant-config-form" class="configuration-content" label-position="top" @submit.prevent="assistant && save()">
         <div class="configuration-heading">
           <h2>{{ sectionTitle }}</h2>
-          <p v-if="section === 'tools'">{{ assistant ? '保存后用于新会话。' : '调用时按你的权限检查。' }}</p>
+          <p v-if="section === 'tools'">{{ assistant ? '工具按助理创建人的权限调用。启停设置保存后用于新会话。' : '此助理按创建人的权限调用已启用的工具。' }}</p>
           <p v-else-if="assistant && sectionDescription">{{ sectionDescription }}</p>
         </div>
         <div v-if="deploymentBlockers.length" class="configuration-conflict" role="status">{{ deploymentBlockers.join('；') }}</div>
@@ -404,7 +418,7 @@ function save() {
           </section>
           <section v-if="!catalogSummary" class="panel configuration-panel model-settings">
             <h3>默认模型</h3>
-            <p class="muted">跟随使用者的默认模型，或从资源库指定一个模型。会话按使用者的权限和可用额度运行。</p>
+            <p v-if="assistant" class="muted">跟随使用者的默认模型，或从资源库指定一个模型。会话按使用者的权限和可用额度运行。</p>
             <el-select v-if="assistant" v-model="modelChoice" filterable aria-label="默认模型" placeholder="选择默认模型">
               <el-option :value="defaultModel" label="跟随使用者默认模型" />
               <el-option v-if="invalidModelReference && draft.modelId" :value="draft.modelId" label="原指定模型已无权查看或已删除" disabled />
@@ -412,6 +426,7 @@ function save() {
                 <span class="model-option"><span>{{ item.name }}</span><small>{{ quota.reason || quota.summary }}</small></span>
               </el-option>
             </el-select>
+            <p v-else>{{ savedModelLabel }}</p>
             <p v-if="modelStatus.notice" class="binding-warning" role="status">{{ modelStatus.notice }}</p>
             <p v-if="modelStatus.reason" class="binding-warning" role="status">{{ modelStatus.reason }}</p>
             <p v-if="modelStatus.model" class="muted">当前账号使用时将选用 {{ modelStatus.model.name }}。</p>
@@ -430,19 +445,30 @@ function save() {
         </section>
         <AssistantSkillSettings v-else-if="section === 'skills'" :skills="installedSkills" :read-only="!assistant" @add="openPicker()"
           @toggle="toggleSkill" @replace="openPicker" @remove="replaceBinding" />
-        <AssistantToolSettings v-else-if="section === 'tools'" :enabled-ids="shownDraft.resourceIds" :read-only="!assistant"
+        <AssistantToolSettings v-else-if="section === 'tools' && shownAssistant" :assistant="shownAssistant" :enabled-ids="shownDraft.resourceIds" :read-only="!assistant"
           :show-bound-tool-names="backToAdmin && !!assistant" @toggle="toggleTool" />
-        <section v-else-if="section === 'knowledge'" class="panel configuration-panel" aria-label="配置助理知识库">
+        <section v-else-if="section === 'knowledge'" class="panel configuration-panel" aria-label="助理知识库">
           <div v-for="item in knowledgeOptions" :key="item.id" class="binding-row">
             <div class="binding-info">
               <strong>{{ item.name }}</strong>
               <span v-if="item.resource?.description" class="binding-meta">{{ item.resource.description }}</span>
               <span v-if="item.reason" class="binding-warning binding-meta">{{ item.reason }}</span>
             </div>
-            <el-checkbox :model-value="item.bound" :disabled="!assistant || (!item.bound && !item.canUse)"
+            <el-checkbox v-if="assistant" :model-value="item.bound" :disabled="!item.bound && !item.canUse"
               :aria-label="`引用 ${item.name}`" @update:model-value="toggleKnowledge(item.id, Boolean($event))">引用</el-checkbox>
+            <el-tag v-else size="small" effect="plain">已引用</el-tag>
           </div>
-          <p v-if="!knowledgeOptions.length" class="binding-empty">{{ platform.canUseKnowledgeEngine() ? '暂无已获授权的知识库。' : '当前账号无法使用知识引擎。' }}</p>
+          <p v-if="!knowledgeOptions.length" class="binding-empty">{{ !assistant ? '尚未引用知识库。' : platform.canUseKnowledgeEngine() ? '暂无已获授权的知识库。' : '当前账号无法使用知识引擎。' }}</p>
+        </section>
+        <section v-else-if="section === 'references'" class="panel configuration-panel" aria-label="连接器与其他引用">
+          <div v-for="item in otherReferences" :key="item.id" class="binding-row">
+            <div class="binding-info">
+              <strong>{{ item.name ?? (item.status === '已删除' ? '失效的资源引用' : `未授权的${item.type ?? '资源'}`) }}</strong>
+              <span v-if="item.reason" class="binding-warning binding-meta">{{ item.reason }}</span>
+            </div>
+            <el-tag size="small" effect="plain" :type="item.canUse ? 'success' : 'warning'">{{ item.status }}</el-tag>
+          </div>
+          <p v-if="!otherReferences.length" class="binding-empty">尚未配置连接器或其他引用。</p>
         </section>
         <div v-if="assistant && unknownBindings.length" class="unavailable-bindings">
           <p class="sharing-note">有 {{ unknownBindings.length }} 项已删除或无法识别的历史引用。</p>

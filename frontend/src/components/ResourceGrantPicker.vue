@@ -2,7 +2,10 @@
 import { computed, ref } from 'vue'
 import { ChevronDown, ChevronRight } from 'lucide-vue-next'
 import { usePlatformStore, type User } from '@/stores/platform'
-import { isMemberGrantScope, managedPermissionLevel, type GrantSubject, type ManagedResourcePermission, type MemberGrantPolicy, type MemberGrantScope } from '@/resourceGovernance'
+import {
+  formatGrantMemberDetail, isMemberGrantScope, managedPermissionLevel,
+  type GrantSubject, type ManagedResourcePermission, type MemberGrantPolicy, type MemberGrantScope,
+} from '@/resourceGovernance'
 import FilterTabs from './FilterTabs.vue'
 import ResourceGrantPermissionSelect from './ResourceGrantPermissionSelect.vue'
 
@@ -57,11 +60,11 @@ const rows = computed<Row[]>(() => {
   const departments = platform.organizationDepartments
   const organizationName = (user: User) => departments.find(department => department.id === user.departmentId)?.name
     ?? (user.department || '未分配组织')
-  const matchesPerson = (user: User) => match(`${user.name} ${user.loginName} ${user.email ?? ''} ${organizationName(user)}`)
+  const matchesPerson = (user: User) => match(`${user.name} ${user.loginName ?? user.id} ${user.email ?? ''} ${organizationName(user)}`)
   if (props.editingScope) {
     const scope = props.editingScope
     return membersOf(scope).filter(matchesPerson).map(user => ({
-      ...memberIdentity(scope, user.id), name: user.name, detail: organizationName(user), depth: 0,
+      ...memberIdentity(scope, user.id), name: user.name, detail: formatGrantMemberDetail(user), depth: 0,
     }))
   }
   if (tab.value === 'groups') {
@@ -75,14 +78,14 @@ const rows = computed<Row[]>(() => {
         detail: group.enabled ? `${people.length} 人` : '已停用', expandable: visiblePeople.length > 0, disabled: unavailable }
       if (!expandedGroups.value.has(group.id)) return [groupRow]
       return [groupRow, ...visiblePeople.map((user): Row => ({
-        subject: 'member', id: user.id, groupId: group.id, name: user.name, detail: organizationName(user), depth: 1,
+        subject: 'member', id: user.id, groupId: group.id, name: user.name, detail: formatGrantMemberDetail(user), depth: 1,
         disabled: unavailable || user.status === 'disabled' || user.id === props.excludeId,
       }))]
     })
   }
   const departmentIds = new Set(departments.map(department => department.id))
   const personRow = (user: User, depth: number): Row => ({
-    subject: 'member', id: user.id, name: user.name, detail: user.loginName, depth,
+    subject: 'member', id: user.id, name: user.name, detail: formatGrantMemberDetail(user), depth,
   })
   function branch(parentId: string | undefined, depth: number, parentMatches: boolean): Row[] {
     return departments.filter(department => (department.parentId || undefined) === parentId).flatMap(department => {

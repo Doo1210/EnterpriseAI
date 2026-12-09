@@ -107,12 +107,13 @@ export function makeRouter(pinia: Pinia) {
       return { name: 'employee-tasks', replace: true }
     }
 
+    const store = usePlatformStore(pinia)
     if (to.name === 'workbench' && !to.params.id) {
-      const first = usePlatformStore(pinia).workbenchNavigationItems[0]
-      return first ? { name: 'workbench', params: { id: first.id }, replace: true } : true
+      const first = store.workbenchNavigationItems[0]
+      if (first) return { name: 'workbench', params: { id: first.id }, replace: true }
+      if (store.workbenchDirectoryItems.length) return { name: 'asset-workbenches', replace: true }
     }
 
-    const store = usePlatformStore(pinia)
     if (!resourceApplicationsEnabled && typeof to.name === 'string' && to.name.startsWith('asset-')
       && (to.query.tab === 'discover' || to.query.preview !== undefined)) {
       const { preview: _preview, ...query } = to.query
@@ -126,9 +127,10 @@ export function makeRouter(pinia: Pinia) {
       if (type === '模型' || type === '工具') return { ...resourceInfoLocation(type, id, to.query), replace: true }
       if (type === '知识') extensionId = 'knowledge'
     }
+    if (to.name === 'asset-detail' && (to.params.kind === 'ontology' || to.params.kind === 'workflow')) extensionId = to.params.kind
     if (to.name === 'asset-resources' && to.query.type === '知识') extensionId = 'knowledge'
     if (to.name === 'asset-knowledge-extension') extensionId = String(to.params.id)
-    if (extensionId && !useAssetAccessStore(pinia).hasAccess({ id: extensionId, kind: 'extension' }, store.currentUser.id)) {
+    if (extensionId && !useAssetAccessStore(pinia).canOpenExtension(extensionId)) {
       return { name: 'asset-extensions', query: resourceApplicationsEnabled ? { tab: 'discover' } : {}, replace: true }
     }
     if (to.name === 'personal-assistants' && 'configure' in to.query) {
@@ -159,16 +161,18 @@ export function makeRouter(pinia: Pinia) {
       const id = store.resolveAssistantId(originalId)
       if (id !== originalId) return { name: 'personal-assistant-configuration', params: { id }, query: to.query, replace: true }
       const { section, ...query } = to.query
-      if (section === 'sharing') {
-        return { name: 'personal-assistants', query: { scope: query.scope, q: query.q, sharing: id }, replace: true }
+      if (store.myAssistants.some(item => item.id === id)) {
+        return section === 'sharing'
+          ? { name: 'personal-assistants', query: { scope: query.scope, q: query.q, sharing: id }, replace: true }
+          : true
       }
-      if (query.view !== '1' && store.assistants.some(item => item.id === id && item.scope === 'organization')
-        && store.canEditResourceConfiguration(id)) {
-        return { name: 'admin-assistant-configuration', params: { id }, query: { section, scope: query.scope, q: query.q, from: 'portal' }, replace: true }
-      }
-      if (query.view === '1' && store.visibleAssistants.some(item => item.id === id)) return true
-      if (!store.myAssistants.some(item => item.id === id)) {
+      if (!store.sharedAssistants.some(item => item.id === id)) {
         return { name: 'personal-assistants', query: { scope: 'shared', q: query.q }, replace: true }
+      }
+      if (query.view === '1') return true
+      return {
+        name: 'personal-assistant-configuration', params: { id },
+        query: { ...to.query, scope: query.scope === 'own' ? 'shared' : query.scope, view: '1' }, replace: true,
       }
     }
     const assistantDirectory = to.name === 'admin-assistants' || to.name === 'admin-assistant-configuration'

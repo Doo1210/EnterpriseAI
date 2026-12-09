@@ -42,7 +42,7 @@ const member = computed(() => platform.currentUser)
 const localKind = computed(() => kind.value === 'ontology' || kind.value === 'workflow' ? kind.value : undefined)
 const directoryEntry = computed(() => {
   const category = localKind.value
-  if (!category || !access.hasAccess({ id: category, kind: 'extension' }, member.value.id)) return
+  if (!category || !access.canOpenExtension(category)) return
   return knowledgeDirectoryAssets[category].find(item => item.id === id.value && !!item.discover === discover.value)
 })
 const resource = computed(() => {
@@ -90,7 +90,7 @@ const credentialOpen = ref(false)
 const editorOpen = ref(false)
 const canBindCredential = computed(() => !!connector.value && connections.value[0]?.credentialMode === 'member')
 const launch = computed(() => {
-  if (kind.value === 'extension' && !importedExtension.value && asset.value && access.hasAccess(asset.value, member.value.id)) return capabilityExtensionLocation(id.value)
+  if (kind.value === 'extension' && !importedExtension.value && access.canOpenExtension(id.value)) return capabilityExtensionLocation(id.value)
 })
 const description = computed(() => directoryEntry.value?.description ?? asset.value?.description)
 
@@ -162,7 +162,8 @@ const facts = computed(() => {
   if (connector.value) return [type, { label: '接入类型', value: connector.value.type }, { label: '实例标识', value: connector.value.id },
     { label: '本人使用状态', value: platform.connectorAccess(connector.value.id).canBind ? '可用' : platform.connectorAccess(connector.value.id).reason },
     { label: '授权来源', value: platform.connectorAccess(connector.value.id).sources.join('、') || '无' }]
-  return [type, { label: '状态', value: '可用' }, ...(importedExtension.value ? [] : [{ label: '入口', value: extensionDirectory.value }])]
+  return [type, { label: '我的入口', value: access.extensionEntryEnabled(id.value) ? '已启用' : '已停用' },
+    ...(importedExtension.value ? [] : [{ label: '入口', value: extensionDirectory.value }])]
 })
 
 const extensionDirectory = computed(() => capabilityExtensionDirectories.find(item => item.id === id.value)?.directoryName ?? '知识')

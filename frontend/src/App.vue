@@ -11,7 +11,6 @@ import EmployeeRecentContacts from '@/components/EmployeeRecentContacts.vue'
 import ConversationHistory from '@/components/ConversationHistory.vue'
 import { adminCatalogs } from '@/adminCatalogs'
 import { resourceModules } from '@/resourceGovernance'
-import { capabilityExtensionDirectories } from '@/assetAccess'
 import { assetNavigationItems, capabilityExtensionIcons, capabilityExtensionLocation, resourceLibraryLocation, resourceTypeFromQuery } from '@/resourceNavigation'
 import { useAssetAccessStore } from '@/stores/assetAccess'
 import { usePlatformStore } from '@/stores/platform'
@@ -104,12 +103,22 @@ const activeResourceType = computed(() => resourceTypeFromQuery(route.query))
 const assetDetailKind = computed(() => route.name === 'asset-detail' ? route.params.kind : undefined)
 const inResourceCatalog = computed(() => route.path === '/work/resources' || assetDetailKind.value === 'resource')
 const resourceNavigationItems = computed(() => assetNavigationItems.filter(item => item.type !== '知识'
-  || assetAccess.hasAccess({ kind: 'extension', id: 'knowledge' }, store.currentUser.id)))
+  || assetAccess.canOpenExtension('knowledge')))
 const otherAssetDirectories = [
   { name: '能力扩展', route: 'asset-extensions', kind: 'extension', icon: Puzzle },
   { name: '工作台', route: 'asset-workbenches', kind: 'workbench', icon: LayoutGrid },
 ] as const
-const activeExtensionDirectories = computed(() => capabilityExtensionDirectories.filter(item => assetAccess.hasAccess(item, store.currentUser.id)))
+const activeExtensionDirectories = computed(() => store.capabilityExtensions
+  .filter(item => item.id !== 'knowledge' && assetAccess.canOpenExtension(item.id))
+  .map(item => ({
+    id: item.id,
+    label: 'directoryName' in item ? item.directoryName : item.name,
+    to: capabilityExtensionLocation(item.id),
+    icon: capabilityExtensionIcons.get(item.id) ?? Puzzle,
+    activeDetail: assetDetailKind.value === item.id || ('deployment' in item
+      && assetDetailKind.value === 'extension' && route.params.id === item.id),
+  })))
+const activeDirectoryDetail = computed(() => activeExtensionDirectories.value.some(item => item.activeDetail) ? undefined : assetDetailKind.value)
 const enterAdminLabel = '管理后台'
 const returnToPortalLabel = '返回工作门户'
 
@@ -242,7 +251,14 @@ async function switchAccount(id: string) {
         </nav>
         <nav v-else-if="portalTab === 'resources'" class="sidebar-nav" aria-label="资源库">
           <template v-for="item in resourceNavigationItems" :key="item.type">
-            <hr v-if="item.type === '工具'" class="asset-nav-divider" />
+            <template v-if="item.type === '工具'">
+              <RouterLink v-for="extension in activeExtensionDirectories" :key="extension.id" :to="extension.to"
+                class="side-link" :class="{ active: extension.activeDetail }" exact-active-class="active"
+                :aria-label="extension.label" :title="isCompact ? extension.label : undefined" @click="mobileMenu = false">
+                <component :is="extension.icon" :size="18" :stroke-width="1.8" aria-hidden="true" /><span>{{ extension.label }}</span>
+              </RouterLink>
+              <hr class="asset-nav-divider" />
+            </template>
             <RouterLink :to="resourceLibraryLocation(inResourceCatalog ? route.query : {}, item.type)"
               custom v-slot="{ href, navigate }">
               <a :href="href" class="side-link" :class="{ active: inResourceCatalog && activeResourceType === item.type }"
@@ -258,14 +274,9 @@ async function switchAccount(id: string) {
           </RouterLink>
           <hr class="asset-nav-divider" />
           <RouterLink v-for="item in otherAssetDirectories" :key="item.route" :to="{ name: item.route }"
-            class="side-link" :class="{ active: assetDetailKind === item.kind }" exact-active-class="active" :aria-label="item.name" :title="isCompact ? item.name : undefined"
+            class="side-link" :class="{ active: activeDirectoryDetail === item.kind }" exact-active-class="active" :aria-label="item.name" :title="isCompact ? item.name : undefined"
             @click="mobileMenu = false">
             <component :is="item.icon" :size="18" :stroke-width="1.8" aria-hidden="true" /><span>{{ item.name }}</span>
-          </RouterLink>
-          <RouterLink v-for="extension in activeExtensionDirectories" :key="extension.id" :to="capabilityExtensionLocation(extension.id)"
-            class="side-link" :class="{ active: assetDetailKind === extension.id }" exact-active-class="active" :aria-label="extension.directoryName" :title="isCompact ? extension.directoryName : undefined"
-            @click="mobileMenu = false">
-            <component :is="capabilityExtensionIcons.get(extension.id)" :size="18" :stroke-width="1.8" aria-hidden="true" /><span>{{ extension.directoryName }}</span>
           </RouterLink>
         </nav>
         <template v-else-if="portalTab === 'employees'">
@@ -302,7 +313,7 @@ async function switchAccount(id: string) {
                   <span>{{ workbench.name }}</span>
                 </RouterLink>
               </nav>
-              <p v-else class="history-empty">暂无可用工作台</p>
+              <p v-else class="history-empty">{{ store.workbenchDirectoryItems.length ? '暂无已启用的工作台' : '暂无可用工作台' }}</p>
             </div>
           </section>
 

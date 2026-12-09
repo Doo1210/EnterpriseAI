@@ -19,7 +19,7 @@ export const ET_DESIGN_DESCRIPTION = '查看 CAD 图纸、转换格式，并针�
 
 export function makeSampleTenderAssistant(): Assistant {
   return {
-    id: 'assistant-org-tender-review', userId: 'org', scope: 'organization', allowedUserIds: ['lin', 'zhou'],
+    id: 'assistant-org-tender-review', userId: 'org', creatorId: 'lin', scope: 'organization', allowedUserIds: ['lin', 'zhou'],
     name: '招投标合规审查助理', description: '梳理招标要求、资格材料和需复核的投标条款。',
     instructions: '按资质、截止时间和响应材料核对招标要求，列出缺项和待复核条款。',
     resourceIds: ['model-deepseek', 'skill-summary'], maintainerId: 'lin', publisherIds: ['lin'],
@@ -28,7 +28,7 @@ export function makeSampleTenderAssistant(): Assistant {
 
 export function makeSampleEtDesignAssistant(): Assistant {
   return {
-    id: ET_DESIGN_ASSISTANT_ID, userId: 'org', scope: 'organization', allowedUserIds: ['lin', 'zhou'],
+    id: ET_DESIGN_ASSISTANT_ID, userId: 'org', creatorId: 'lin', scope: 'organization', allowedUserIds: ['lin', 'zhou'],
     name: 'ET 设计助理', description: '协助核对设计图纸、整理评审意见和交付检查项。',
     instructions: '结合成员提供的图纸资料和已授权的设计交付规范，列出核对结果与待确认事项。',
     resourceIds: ['knowledge-design', 'model-deepseek'], maintainerId: 'lin',
@@ -39,7 +39,7 @@ export function makeSampleSharedAssistants(): Assistant[] {
   return [
     { id: 'assistant-customer-writing', userId: 'zhou', scope: 'personal', allowedUserIds: ['lin'], name: '客户沟通助理', description: '起草客户回复和服务跟进说明。', instructions: '用简明措辞说明当前进展、下一步和需要客户补充的信息。', resourceIds: ['knowledge-writing', 'model-deepseek'] },
     { id: 'assistant-shared-handover', userId: 'lin', scope: 'personal', allowedUserIds: ['zhou'], name: '交付准备助理', description: '整理交付材料并生成交接清单。', instructions: '核对交付对象、材料版本和需要确认的事项，整理成清单。', resourceIds: ['knowledge-design', 'model-deepseek'] },
-    { id: 'assistant-org-documents', userId: 'org', scope: 'organization', allowedUserIds: ['lin', 'zhou'], name: '文档整理助理', description: '整理工作资料，提炼结论和后续事项。', instructions: '优先使用会话引用及当前成员获准使用的文档资源。', resourceIds: ['model-deepseek', 'skill-summary', 'mcp-files'] },
+    { id: 'assistant-org-documents', userId: 'org', creatorId: 'lin', scope: 'organization', allowedUserIds: ['lin', 'zhou'], name: '文档整理助理', description: '整理工作资料，提炼结论和后续事项。', instructions: '优先使用会话引用及当前成员获准使用的文档资源。', resourceIds: ['model-deepseek', 'skill-summary', 'mcp-files'] },
   ]
 }
 
@@ -147,7 +147,16 @@ export function makeSampleState(): PlatformState {
     organizationRoles: makeOrganizationRoles(),
     organizationRoleAssignments: [],
     organizationDirectGrants: {},
-    organizationExtensionGrants: {},
+    organizationExtensionGrants: {
+      ontology: [
+        { subject: 'member', id: 'lin', permission: 'use' },
+        { subject: 'member', id: 'zhou', permission: 'use' },
+      ],
+      workflow: [
+        { subject: 'member', id: 'lin', permission: 'use' },
+        { subject: 'member', id: 'zhou', permission: 'use' },
+      ],
+    },
     organizationGroups: [],
     organizationDepartments: makeSampleOrganizationDepartments(),
     organizationDepartmentSampleVersion,

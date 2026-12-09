@@ -50,8 +50,10 @@ export function assetCatalogTab(type: AssetType, query: LocationQueryRaw) {
   return assetCatalogTabs(type).find(option => option.value === query.tab)?.value ?? ''
 }
 
-export function capabilityExtensionLocation(id: string) {
-  return id === 'knowledge' ? resourceLibraryLocation({}, '知识') : { name: 'asset-knowledge-extension', params: { id } }
+export function capabilityExtensionLocation(id: string, query: LocationQueryRaw = {}): RouteLocationRaw {
+  if (id === 'knowledge') return resourceLibraryLocation({}, '知识')
+  if (id === 'ontology' || id === 'workflow') return { name: 'asset-knowledge-extension', params: { id } }
+  return assetDetailLocation({ kind: 'extension', id }, query)
 }
 
 export function resourceTypeFromQuery(query: LocationQueryRaw) {
