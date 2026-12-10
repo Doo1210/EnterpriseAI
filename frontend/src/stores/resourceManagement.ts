@@ -25,7 +25,7 @@ export const useResourceManagementStore = defineStore('resource-management', () 
   const connectors = computed(() => platform.organizationConnections.filter(item => item.type !== '模型'))
   const skills = computed(() => platform.resources.filter(item => item.type === '技能'))
   const models = computed(() => platform.resources.filter(item => item.type === '模型'))
-  const tools = computed(() => platform.resources.filter(item => item.type === '工具'))
+  const tools = computed(() => platform.resources.filter(item => item.type === '工具' && item.scope === 'organization'))
 
   function log(target: { id: string; name: string }, action: string, before: string, after: string, targetType: AdminChange['targetType'] = 'capability') {
     platform.organizationChanges.unshift({
@@ -36,6 +36,20 @@ export const useResourceManagementStore = defineStore('resource-management', () 
 
   function pluginFor(id: string) {
     return platform.organizationPlugins.find(item => item.capabilityIds.includes(id))
+  }
+
+  function sourcePluginsFor(id: string) {
+    const target = platform.sharingTarget(id)?.item
+    if (!target) return []
+    const deployment = 'deployment' in target ? target.deployment : undefined
+    const sourceId = deployment?.kind === 'plugin' ? deployment.packageId : undefined
+    return platform.organizationPlugins.filter(plugin =>
+      !plugin.pendingInstallation && plugin.capabilityIds.includes(id) && (!sourceId || plugin.id === sourceId))
+  }
+
+  function sourceBundleFor(id: string) {
+    const bundles = sourcePluginsFor(id)
+    return bundles.length === 1 ? bundles[0] : undefined
   }
 
   function grantsForGroup(groupId: string) {
@@ -352,7 +366,7 @@ export const useResourceManagementStore = defineStore('resource-management', () 
     return installPlugin({ ...plugin, targetId: connector.id })
   }
 
-  return { connectors, skills, models, tools, pluginFor, grantsForGroup, previewPackage, importPackage, transfer, toggle,
+  return { connectors, skills, models, tools, pluginFor, sourcePluginsFor, sourceBundleFor, grantsForGroup, previewPackage, importPackage, transfer, toggle,
     remove, createTool, savePublicModel, publicModelTestIssue, savePublicModelAccess, publicModelAccessIssue,
     modelCalls, installPlugin, installConnectorPlugin, saveConnector }
 })

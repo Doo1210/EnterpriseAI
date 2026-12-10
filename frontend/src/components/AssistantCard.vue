@@ -38,6 +38,7 @@ const emit = defineEmits<{ open: [] }>()
       <slot name="content">
         <p class="assistant-card-description" :title="description">{{ description }}</p>
       </slot>
+      <div v-if="$slots.source" class="assistant-card-source"><slot name="source" /></div>
       <p v-if="unavailableReason" class="assistant-card-notice">暂不可用 · {{ unavailableReason }}</p>
     </div>
     <footer v-if="$slots['footer-action']" class="assistant-card-footer">
@@ -89,6 +90,7 @@ button.assistant-card-link {
   display: -webkit-box; overflow: hidden; block-size: 3em; margin: 8px 0 0; -webkit-box-orient: vertical;
   -webkit-line-clamp: 2; color: var(--text-secondary); font-size: 13px; line-height: 1.5;
 }
+.assistant-card-source { margin-top: 6px; }
 .assistant-more-menu { flex: none; align-self: start; }
 .assistant-card-footer-action, .assistant-more-menu, .assistant-card-actions :deep(.assistant-card-action) { position: relative; z-index: 1; }
 .assistant-more {

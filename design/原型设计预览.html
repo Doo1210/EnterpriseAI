@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>原型设计模板预览</title>
+  <link rel="stylesheet" href="../frontend/src/scrollbars.css">
   <style>
     :root {
       --text:#201f20; --muted:#606060; --line:#e0e0df; --stroke:#dbe3ef;
@@ -65,7 +66,7 @@
     .swatch { padding:9px; border:1px solid var(--line); border-radius:var(--radius); font-size:12px }
     .swatch::before { display:block; height:21px; margin-bottom:5px; border:1px solid var(--line); border-radius:4px; background:var(--swatch); content:'' }
     .swatch code { color:var(--muted) }
-    .segments { display:flex; max-width:100%; width:fit-content; overflow-x:auto; scrollbar-width:thin; gap:2px; padding:2px; border-radius:11px; background:#f3f4f5 }
+    .segments { display:flex; max-width:100%; width:fit-content; overflow-x:auto; gap:2px; padding:2px; border-radius:11px; background:#f3f4f5 }
     .segments.two { width:min(244px,100%) }
     .segments.two .segment { flex:1 0 0 }
     .segment { position:relative; display:inline-flex; align-items:center; justify-content:center; gap:5px; flex:0 0 auto; white-space:nowrap; cursor:pointer; min-height:30px; padding:4px 12px; border:1px solid transparent; border-radius:9px; font-size:13px; color:var(--muted) }
@@ -224,7 +225,7 @@
     .resource-samples { gap:18px }
     .resource-samples .card-comparison {
       grid-template-columns:repeat(3,minmax(228px,1fr)); gap:12px; min-width:0;
-      margin:-4px; padding:4px; overflow-x:auto; scroll-padding-inline:4px; scrollbar-width:thin;
+      margin:-4px; padding:4px; overflow-x:auto; scroll-padding-inline:4px;
     }
     .resource-sample-toolbar { gap:8px 12px }
     .resource-sample-toolbar .segments { min-width:0 }
@@ -533,7 +534,7 @@
     .back-origin { padding:2px 7px; border-radius:999px; background:#f3f4f5; color:var(--muted); font-size:12px }
     .directory-path {
       display:flex; align-items:center; gap:4px; min-width:0; padding-block:2px;
-      overflow-x:auto; white-space:nowrap; scrollbar-width:thin; font-size:13px;
+      overflow-x:auto; white-space:nowrap; font-size:13px;
     }
     .directory-path-item { display:block; flex:none; max-width:100%; margin:0; overflow:hidden; color:var(--muted); font:inherit; line-height:22px; text-overflow:ellipsis }
     button.directory-path-item { padding:0 4px; border:0; border-radius:4px; background:transparent }

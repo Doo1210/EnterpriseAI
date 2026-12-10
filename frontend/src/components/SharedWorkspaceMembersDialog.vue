@@ -2,7 +2,8 @@
 import { computed, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { usePlatformStore } from '@/stores/platform'
-import { useSharedWorkspacesStore, type SharedWorkspacePermission } from '@/stores/sharedWorkspaces'
+import { useSharedWorkspacesStore, type SharedWorkspace, type SharedWorkspacePermission } from '@/stores/sharedWorkspaces'
+import SharedWorkspaceMemberPicker from './SharedWorkspaceMemberPicker.vue'
 import WorkspaceDialog from './WorkspaceDialog.vue'
 
 const props = defineProps<{ spaceId: string }>()
@@ -26,27 +27,24 @@ const candidates = computed(() => {
   return platform.users.filter(person => person.status !== 'disabled'
     && person.id !== space.value?.creatorId && !assigned.has(person.id))
 })
-const inviteId = ref('')
-const invitePermission = ref<SharedWorkspacePermission>('view')
-const invitee = computed(() => candidates.value.find(person => person.id === inviteId.value))
+const invitation = ref<SharedWorkspace['members']>([])
 
 watch(() => props.spaceId, () => { open.value = false })
 watch(canManage, (allowed) => { if (!allowed) open.value = false })
-watch(visible, () => {
-  inviteId.value = ''
-  invitePermission.value = 'view'
-})
+watch(visible, () => { invitation.value = [] })
 
-function inviteMember() {
-  const person = invitee.value
-  if (!person || !visible.value) return
-  if (!sharedWorkspaces.setMember(props.spaceId, person.id, invitePermission.value)) {
-    ElMessage.error('暂时无法邀请该成员')
+function inviteMembers() {
+  const selected = invitation.value
+  if (!visible.value || !selected.length) return
+  if (!sharedWorkspaces.inviteMembers(props.spaceId, selected)) {
+    const available = new Set(candidates.value.map(person => person.id))
+    invitation.value = selected.filter(member => available.has(member.userId))
+    ElMessage.error(invitation.value.length < selected.length
+      ? '部分成员已不可邀请，请核对后重试' : '暂时无法邀请所选成员')
     return
   }
-  inviteId.value = ''
-  invitePermission.value = 'view'
-  ElMessage.success(`已邀请 ${person.name}`)
+  invitation.value = []
+  ElMessage.success(`已邀请 ${selected.length} 位成员`)
 }
 
 function updatePermission(userId: string, previous: SharedWorkspacePermission, event: Event) {
@@ -69,67 +67,50 @@ function removeMember(userId: string) {
 </script>
 
 <template>
-  <WorkspaceDialog v-model="visible" title="成员管理" :context="space?.name" :width="586" destroy-on-close>
+  <WorkspaceDialog v-model="visible" title="成员管理" :context="space?.name" :width="640" destroy-on-close>
     <div v-if="space && canManage" class="members-content">
-      <form v-if="candidates.length" class="invite-form" @submit.prevent="inviteMember">
-        <label>
-          <span>选择成员</span>
-          <select v-model="inviteId" class="workspace-dialog-select">
-            <option value="" disabled>请选择成员</option>
-            <option v-for="person in candidates" :key="person.id" :value="person.id">
-              {{ person.name }}{{ person.department ? ' · ' + person.department : '' }}
-            </option>
-          </select>
-        </label>
-        <label>
-          <span>权限</span>
-          <select v-model="invitePermission" class="workspace-dialog-select">
-            <option value="view">可查看</option>
-            <option value="edit">可编辑</option>
-          </select>
-        </label>
-        <el-button native-type="submit" type="primary" :disabled="!invitee">邀请成员</el-button>
-      </form>
+      <SharedWorkspaceMemberPicker v-if="candidates.length" v-model="invitation" title="邀请成员" :candidates="candidates" />
       <p v-else class="members-muted">暂无可邀请成员</p>
 
-      <ul class="members-list" aria-label="空间成员">
-        <li class="member-row">
-          <div class="member-person">
-            <strong>{{ creator?.name ?? '创建者' }}</strong>
-            <span v-if="creator?.department">{{ creator.department }}</span>
-          </div>
-          <span class="creator-role">创建者</span>
-        </li>
-        <li v-for="member in members" :key="member.userId" class="member-row">
-          <div class="member-person">
-            <strong>{{ member.person?.name ?? '成员已停用' }}</strong>
-            <span v-if="member.person?.status === 'disabled'">已停用</span>
-            <span v-else-if="member.person?.department">{{ member.person.department }}</span>
-          </div>
-          <select class="workspace-dialog-select" :aria-label="`${member.person?.name ?? member.userId}的权限`" :value="member.permission"
-            :disabled="!member.person || member.person.status === 'disabled'"
-            @change="updatePermission(member.userId, member.permission, $event)">
-            <option value="view">可查看</option>
-            <option value="edit">可编辑</option>
-          </select>
-          <button type="button" class="workspace-dialog-remove" :aria-label="`移除${member.person?.name ?? member.userId}`"
-            @click="removeMember(member.userId)">移除</button>
-        </li>
-      </ul>
+      <div>
+        <h3 class="members-heading">当前成员</h3>
+        <ul class="members-list" aria-label="空间成员">
+          <li class="member-row">
+            <div class="member-person">
+              <strong>{{ creator?.name ?? '创建者' }}</strong>
+              <span v-if="creator?.department">{{ creator.department }}</span>
+            </div>
+            <span class="creator-role">创建者</span>
+          </li>
+          <li v-for="member in members" :key="member.userId" class="member-row">
+            <div class="member-person">
+              <strong>{{ member.person?.name ?? '成员已停用' }}</strong>
+              <span v-if="member.person?.status === 'disabled'">已停用</span>
+              <span v-else-if="member.person?.department">{{ member.person.department }}</span>
+            </div>
+            <select class="workspace-dialog-select" :aria-label="`${member.person?.name ?? member.userId}的权限`" :value="member.permission"
+              :disabled="!member.person || member.person.status === 'disabled'"
+              @change="updatePermission(member.userId, member.permission, $event)">
+              <option value="view">可查看</option>
+              <option value="edit">可编辑</option>
+            </select>
+            <button type="button" class="workspace-dialog-remove" :aria-label="`移除${member.person?.name ?? member.userId}`"
+              @click="removeMember(member.userId)">移除</button>
+          </li>
+        </ul>
+      </div>
     </div>
-    <template #footer><el-button @click="visible = false">关闭</el-button></template>
+    <template #footer>
+      <el-button @click="visible = false">关闭</el-button>
+      <el-button type="primary" :disabled="!invitation.length" @click="inviteMembers">邀请成员</el-button>
+    </template>
   </WorkspaceDialog>
 </template>
 
 <style scoped>
 .members-content { container-type: inline-size; display: grid; gap: 15px; }
 .members-muted { margin: 0; color: var(--muted); font-size: 12px; }
-.invite-form {
-  display: grid; grid-template-columns: minmax(0, 1fr) 88px auto; align-items: end; gap: 9px;
-}
-.invite-form label { display: grid; gap: 5px; min-width: 0; font-size: 13px; }
-.invite-form label > span { font-weight: 600; }
-.invite-form .el-button { margin: 0; min-height: 34px; border-radius: 7px; }
+.members-heading { margin: 0; font-size: 14px; font-weight: 600; }
 .members-list { margin: 0; padding: 0; list-style: none; }
 .member-row { display: grid; grid-template-columns: minmax(0, 1fr) 88px 34px; align-items: center; gap: 8px; padding-block: 8px; }
 .member-row + .member-row { border-top: 1px solid var(--line); }
@@ -139,8 +120,6 @@ function removeMember(userId: string) {
 .member-person strong, .member-person span { overflow-wrap: anywhere; }
 .creator-role { color: var(--accent); font-size: 12px; }
 @container (max-width: 360px) {
-  .invite-form { grid-template-columns: minmax(0, 1fr) 86px; gap: 8px; }
-  .invite-form .el-button { justify-self: start; }
   .member-row { grid-template-columns: minmax(0, 1fr) 76px 34px; gap: 6px; }
 }
 </style>

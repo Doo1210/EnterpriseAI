@@ -155,6 +155,14 @@ export interface Conversation {
   updatedAt: string
 }
 
+interface OrganizationAssistantDebugSession {
+  assistantId: string
+  userId: string
+  configuration: AssistantRuntimeConfiguration
+  directory: ResolvedWorkspaceDirectory
+  messages: Message[]
+}
+
 export interface WorkspaceFolder {
   id: string
   userId: string
@@ -572,7 +580,11 @@ function migrateAssetDiscoverySamples(state: PlatformState, sampleResources: rea
   }
   state.resources.push(...newResources)
   state.workbenches.push(...newWorkbenches)
-  state.organizationConnections.push(...connections.filter(example => !state.organizationConnections.some(item => item.id === example.id)))
+  for (const connection of connections) {
+    if (state.organizationConnections.some(item => item.id === connection.id)) continue
+    if (connection.grants) connection.grants = connection.grants.filter(grant => grant.subject !== 'member' || activeMembers.has(grant.id))
+    state.organizationConnections.push(connection)
+  }
   const newRequests = [
     ...approvals,
     ...makePendingAssetRequests(state.resources, state.workbenches, state.organizationConnections),
@@ -582,10 +594,6 @@ function migrateAssetDiscoverySamples(state: PlatformState, sampleResources: rea
       && request.asset.kind === example.asset.kind && request.asset.id === example.asset.id)))
   state.assetAccessRequests.push(...newRequests)
   state.assetAccessRequests.sort((left, right) => Date.parse(right.submittedAt) - Date.parse(left.submittedAt))
-  const workbenchPlugin = state.organizationPlugins.find(item => item.id === 'plugin-workbenches')
-  if (workbenchPlugin && newWorkbenches.length) {
-    workbenchPlugin.capabilityIds = [...new Set([...workbenchPlugin.capabilityIds, ...newWorkbenches.map(item => item.id)])]
-  }
   if (installedVersion < 5) migrateSampleModelNames(state, sampleResources)
   if (installedVersion < 9) retireLinWorkbenchSampleGrants(state)
   if (installedVersion < 10) updateLinWorkbenchSamples(state)
@@ -707,9 +715,7 @@ function loadState(): PlatformState {
           .filter(item => [AO_WORKBENCH_ID, EID_WORKBENCH_ID, CODING_WORKBENCH_ID, COST_WORKBENCH_ID, TENDER_WORKBENCH_ID, TRADE_WORKBENCH_ID, DESIGN_STUDIO_WORKBENCH_ID, PROJECT_WORKBENCH_ID].includes(item.id) && !workbenchIds.has(item.id))
           .map(item => ({ ...item, allowedUserIds: item.allowedUserIds.filter(id => userIds.has(id)) }))
         state.workbenches = [...existingWorkbenches, ...newWorkbenches]
-        const workbenchPlugin = state.organizationPlugins.find(item => item.id === 'plugin-workbenches')
         for (const workbench of newWorkbenches.filter(item => [AO_WORKBENCH_ID, EID_WORKBENCH_ID, CODING_WORKBENCH_ID].includes(item.id))) {
-          if (workbenchPlugin && !workbenchPlugin.capabilityIds.includes(workbench.id)) workbenchPlugin.capabilityIds.push(workbench.id)
           for (const userId of workbench.allowedUserIds) {
             const grants = state.organizationDirectGrants[userId]
             if (Array.isArray(grants) && !grants.includes(workbench.id)) grants.push(workbench.id)
@@ -860,10 +866,13 @@ export const usePlatformStore = defineStore('platform', () => {
   const workbenchShortcuts = reactive(new Map<string, string[]>())
   const etDrawingLaunch = shallowRef<{ id: string; userId: string; context: EtDrawingContext }>()
   const pendingConversations = new Map<string, AbortController>()
+  // Each key identifies an empty, in-memory work directory owned by this debug session.
+  const debugSessionsByDirectory = reactive(new Map<string, OrganizationAssistantDebugSession>())
   const pendingThreads = new Set<string>()
   const timers = new Map<string, ReturnType<typeof setTimeout>>()
   const currentUser = computed(() => state.users.find(user => user.id === state.currentUserId && user.status !== 'disabled')
     ?? state.users.find(user => user.status !== 'disabled') ?? state.users[0]!)
+  watch(() => currentUser.value.id, () => debugSessionsByDirectory.clear(), { flush: 'sync' })
   const nodes = computed(() => capabilityNodes(state))
   const capabilityExtensions = computed(() => [...capabilityExtensionCatalog, ...state.organizationExtensions])
   const isReady = (id: string) => !dependencyIssues(id, nodes.value, state.organizationConnections, state.organizationPlugins, currentUser.value.id).length
@@ -989,6 +998,13 @@ export const usePlatformStore = defineStore('platform', () => {
         || ((target.kind === 'skill' || target.item.scope === 'organization')
           && (resourceEditorIds(id).includes(memberId) || target.item.grants?.some(grant => memberGrantPolicy(grant)
             && memberInGrantScope(grant, memberId) && memberGrantPermissions(grant, memberId).includes('edit')) === true)))
+  }
+
+  function canDebugOrganizationAssistant(id: string) {
+    const target = sharingTarget(id)
+    const actor = currentUser.value
+    return target?.kind === 'assistant' && target.item.scope === 'organization' && activeMemberIds.value.has(actor.id)
+      && (actor.role === 'admin' || (canDistributeResource(id) && canEditResourceConfiguration(id)))
   }
 
   function validEditorChange(id: string, via: 'admin' | 'portal', edit: ResourceAssignmentOptions['editors']) {
@@ -2437,12 +2453,13 @@ export const usePlatformStore = defineStore('platform', () => {
     if (launch?.id === id && launch.userId === currentUser.value.id && canUseEtDrawingContext(launch.context)) return launch.context
   }
 
-  function runtimeConfiguration(assistant: Assistant, existing?: AssistantRuntimeConfiguration, legacy = false, recordedModelId?: string): AssistantRuntimeConfiguration {
+  function runtimeConfiguration(assistant: Assistant, existing?: AssistantRuntimeConfiguration, legacy = false,
+    recordedModelId?: string, preferredModelId?: string): AssistantRuntimeConfiguration {
     if (existing?.snapshotVersion === 1) return existing
     const source = existing ?? { instructions: assistant.instructions, resourceIds: assistant.resourceIds,
       modelSelection: assistant.modelSelection, modelId: assistant.modelId }
     // Older records stored the selected model among resource IDs, even when it has since been deleted.
-    const personalModelId = !existing && !legacy ? sharedAssistantModelId(assistant.id) : undefined
+    const personalModelId = !existing && !legacy ? preferredModelId : undefined
     const legacyModelId = source.modelSelection === undefined && !source.modelId && recordedModelId && source.resourceIds.includes(recordedModelId)
       ? recordedModelId : undefined
     const specifiedModelId = personalModelId ?? legacyModelId
@@ -2482,17 +2499,69 @@ export const usePlatformStore = defineStore('platform', () => {
     const hasAccess = (assistant.scope !== 'organization' && assistant.userId === memberId)
       || capabilityMemberIds(assistant.id, assistant.allowedUserIds).includes(memberId)
     if (!hasAccess) return '当前账号已无法使用此会话的助理，请联系助理归属人或管理员恢复使用权限。'
+    return assistantRunIssues(assistant, memberId).join('；')
+  }
+
+  function assistantRunIssues(assistant: Assistant, memberId: string) {
     if (assistant.deployment) {
       const memberForDependency: DependencyMember = (dependencyId, parentMemberId) =>
         sharingTarget(dependencyId)?.kind === 'tool' ? assistantCreatorId(assistant) : parentMemberId
       return [
         ...dependencyIssues(assistant.id, nodes.value, state.organizationConnections, state.organizationPlugins, memberId, new Set(), true, memberForDependency),
         ...memberDeploymentIssues(assistant.id, memberId, memberForDependency),
-      ].join('；')
+      ]
     }
     const root = { id: assistant.id, name: assistant.name, enabled: true, dependencies: [] as string[], connectionId: capabilityConnectionId(assistant) }
     return dependencyIssues(assistant.id, [root], state.organizationConnections, state.organizationPlugins, memberId).length
-      ? '原助理的运行接入或插件未就绪。' : ''
+      ? ['原助理的运行接入或插件未就绪。'] : []
+  }
+
+  function startOrganizationAssistantDebug(assistantId: string) {
+    if (!canDebugOrganizationAssistant(assistantId)) return
+    const assistant = state.assistants.find(item => item.id === assistantId)
+    if (!assistant) return
+    const directoryId = makeId('assistant-debug')
+    debugSessionsByDirectory.set(directoryId, {
+      assistantId, userId: currentUser.value.id, configuration: runtimeConfiguration(assistant),
+      directory: { label: '临时工作目录', path: directoryId, folderId: directoryId, folders: [], files: [], canWrite: false },
+      messages: [],
+    })
+    return directoryId
+  }
+
+  function readOrganizationAssistantDebug(directoryId: string, desired = 1, modelId?: string) {
+    const session = debugSessionsByDirectory.get(directoryId)
+    if (!session || session.userId !== currentUser.value.id || !canDebugOrganizationAssistant(session.assistantId)) return
+    const assistant = state.assistants.find(item => item.id === session.assistantId)
+    if (!assistant) return
+    const configuration = session.configuration
+    const defaultSelection = configurationModelStatus(configuration, session.userId, undefined, desired)
+    const selection = modelId ? configurationModelStatus(configuration, session.userId, modelId, desired) : defaultSelection
+    const model = !modelId || selection.model?.id === modelId ? selection.model : undefined
+    const modelIssue = model ? '' : selection.reason || '原选模型已不可用，请重新选择。'
+    const runIssues = assistant.enabled === false ? ['助理已停用。'] : assistantRunIssues(assistant, session.userId)
+    const blockers = [...new Set([...runIssues, modelIssue].filter(Boolean))]
+    const warnings = configuration.resourceIds
+      .map(id => runtimeBinding(id, session.userId, configuration, assistant))
+      .filter(binding => !binding.canUse)
+      .map(binding => `${binding.name ?? binding.type ?? '资源'}：${binding.reason}`)
+    return { directory: session.directory, messages: session.messages, model, defaultSelection,
+      modelNotice: modelId ? '' : selection.notice, blockers, warnings }
+  }
+
+  function sendOrganizationAssistantDebug(directoryId: string, text: string, modelId?: string) {
+    const content = text.trim()
+    const session = debugSessionsByDirectory.get(directoryId)
+    if (!session || !content) return false
+    const context = readOrganizationAssistantDebug(directoryId, Array.from(content).length, modelId)
+    if (!context?.model || context.blockers.length) return false
+    const reply = draftReply(content, session.configuration.assistantName ?? '组织助理', [], []).text
+    session.messages.push(newMessage('user', content), newMessage('assistant', reply, { model: context.model }))
+    return true
+  }
+
+  function endOrganizationAssistantDebug(directoryId: string) {
+    if (debugSessionsByDirectory.get(directoryId)?.userId === currentUser.value.id) debugSessionsByDirectory.delete(directoryId)
   }
 
   function conversationDirectoryIssue(directory: WorkspaceDirectory = {}) {
@@ -2519,7 +2588,7 @@ export const usePlatformStore = defineStore('platform', () => {
     const bindingIssue = Object.values(bindingIssues).filter(Boolean).join(' ')
     const configuration = conversation.assistantConfiguration?.snapshotVersion === 1 ? conversation.assistantConfiguration
       : assistant ? runtimeConfiguration(assistant, conversation.assistantConfiguration, conversation.messages.length > 0,
-        conversation.messages.find(message => message.model)?.model?.id) : conversation.assistantConfiguration
+        conversation.messages.find(message => message.model)?.model?.id, sharedAssistantModelId(conversation.assistantId)) : conversation.assistantConfiguration
     const bindings = configuration?.resourceIds.map(resourceId => runtimeBinding(resourceId, memberId, configuration, assistant ?? null)) ?? []
     const model = configuration ? configurationModelStatus(configuration, memberId, override ?? conversation.modelId, desired)
       : { model: undefined, reason: '无法恢复会话配置，请新建会话。', notice: '' }
@@ -2893,6 +2962,7 @@ export const usePlatformStore = defineStore('platform', () => {
     ...toRefs(state), currentUser, myAssistants, sharedAssistants, editableAssistants, organizationAssistants, memberGroupGrants, capabilityMemberIds, catalogResources, capabilityExtensions,
     organizationResourceIssues, optionalDeploymentIssues, memberDeploymentIssues, setImportedResourceEnabled, commitPluginRegistration,
     canDistributeResource, canDistributeEditors, canEditResourceConfiguration, resourceEditorIds,
+    canDebugOrganizationAssistant, startOrganizationAssistantDebug, readOrganizationAssistantDebug, sendOrganizationAssistantDebug, endOrganizationAssistantDebug,
     preferredAssistantId, resolveAssistantId, assistantGrantDetails, assistantAuthorizedMemberCount, assistantDismissedForMember,
     dismissSharedAssistant, restoreDismissedAssistant, removeAssistant, visibleAssistants, myFiles, myFolders,
     sharingTarget, departmentContains, resourceAssignmentSubject, resourceAssignments, saveResourceAssignments, skillGrantImpact,

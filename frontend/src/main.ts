@@ -11,6 +11,7 @@ import '@fontsource-variable/instrument-sans'
 import App from './App.vue'
 import { makeRouter } from './router'
 import './styles.css'
+import './scrollbars.css'
 import './adminExtensions.css'
 
 const pinia = createPinia()

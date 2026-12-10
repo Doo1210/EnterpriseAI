@@ -1,193 +1,302 @@
 <script setup lang="ts">
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ElMessage, ElOptionGroup } from 'element-plus'
-import { Boxes, History, ListTree, Network, Package, Search, Settings2, Upload } from 'lucide-vue-next'
+import { ElMessage } from 'element-plus'
+import { BookOpen, Cable, FileText, LayoutGrid, Package, Puzzle, Search, Upload, Wrench } from 'lucide-vue-next'
 import AssistantCard from '@/components/AssistantCard.vue'
-import AssistantCardAction from '@/components/AssistantCardAction.vue'
+import DetailBreadcrumbs from '@/components/DetailBreadcrumbs.vue'
 import PageHeader from '@/components/PageHeader.vue'
-import AdminObjectChanges from '@/components/AdminObjectChanges.vue'
 import { adminCapabilityLink, adminConnectionLocation } from '@/adminCatalogs'
-import { pluginIssues, pluginRequirementIssues } from '@/adminDependencies'
+import { pluginRequirementIssues } from '@/adminDependencies'
 import { useAdminListQuery } from '@/adminListQuery'
 import { isAdminRunLocation } from '@/adminRunRoutes'
+import { pluginImportExample, pluginPackageSizeLimit, readPluginPackage, type PluginPackage } from '@/pluginPackage'
 import { useOrganizationAdminStore } from '@/stores/organizationAdmin'
+import { pluginPackageFeatureTypes, type AdminPlugin } from '@/stores/organizationAdminData'
 import { usePlatformStore } from '@/stores/platform'
 import { usePluginPackageImportsStore } from '@/stores/pluginPackageImports'
-import { pluginFeatureId, pluginImportExample, pluginPackageSizeLimit, readPluginPackage, type PluginPackage } from '@/pluginPackage'
-import { pluginManifest, pluginPackageFeatureTypes, type PluginDeliveryType } from '@/stores/organizationAdminData'
+import { pluginDeliverySamples } from '@/stores/pluginPackageSamples'
+import { useResourceManagementStore } from '@/stores/resourceManagement'
 import { useUnsavedChanges } from '@/useUnsavedChanges'
-
-const sections = [
-  { id: 'overview', label: '启停与版本', icon: Settings2 },
-  { id: 'contents', label: '包含功能', icon: ListTree },
-  { id: 'dependencies', label: '依赖与影响', icon: Network },
-  { id: 'changes', label: '变更记录', icon: History },
-] as const
-const deliveryTypes = ['Plugin', 'Bundle'] as const
 
 const admin = useOrganizationAdminStore()
 const platform = usePlatformStore()
+const management = useResourceManagementStore()
 const packageImports = usePluginPackageImportsStore()
 const route = useRoute()
 const router = useRouter()
 const { field } = useAdminListQuery()
 const query = field('q')
-const deliveryFilter = field('delivery')
+const statusFilter = field('status')
 const featureFilter = field('feature')
-const detailTab = field('tab', 'overview')
-const section = computed(() => sections.find(item => item.id === detailTab.value) ?? sections[0])
-const selected = computed(() => admin.plugins.find(item => item.id === route.params.id))
+const statuses = ['已安装', '待安装', '安装失败', '未加载'] as const
+const featureIcons = { 工具: Wrench, 连接器: Cable, 能力扩展: Puzzle, 工作台: LayoutGrid }
+const projectMemberIds = new Set(pluginDeliverySamples.flatMap(project => project.members.map(member => member.id)))
+const versionActions = new Set(['安装并登记插件包', '覆盖升级插件包', '登记插件包功能', '切换插件版本'])
+const versionTime = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Asia/Shanghai', hourCycle: 'h23' })
+const example = readPluginPackage(pluginImportExample)
+
+function formatVersionTime(value: string) {
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? value : versionTime.format(date)
+}
+
+const pluginById = computed(() => new Map(admin.plugins.map(item => [item.id, item])))
+const selected = computed(() => typeof route.params.id === 'string' ? pluginById.value.get(route.params.id) : undefined)
+const selectedManifest = computed(() => selected.value?.packageManifests?.[selected.value.version])
+const selectedPlugins = computed(() => selectedManifest.value?.plugins ?? selected.value?.plugins ?? [])
+const pluginEntryNames = computed(() => new Map(selectedPlugins.value.map(entry => [entry.id, entry.name])))
+const requiredPackages = computed(() => (selected.value?.dependencyIds ?? []).map(id => ({
+  id, package: pluginById.value.get(id),
+})))
 const listLocation = computed(() => ({
   name: 'admin-plugins',
   params: { id: '' },
-  query: { q: route.query.q, delivery: route.query.delivery, feature: route.query.feature },
+  query: { q: route.query.q, status: route.query.status, feature: route.query.feature },
 }))
+const projectLocation = (id: string) => ({
+  ...listLocation.value,
+  query: { ...listLocation.value.query, project: id },
+})
+const activeProject = computed(() => pluginDeliverySamples.find(item => item.id === route.query.project))
+const projectOpen = computed(() => Boolean(activeProject.value && !route.params.id))
+const directoryOpen = computed(() => !route.params.id && !projectOpen.value)
+const pageParents = computed(() => {
+  if (directoryOpen.value) return undefined
+  const parents = [{ label: '插件包管理', to: listLocation.value }]
+  const project = activeProject.value
+  if (project && selected.value && project.members.some(item => item.id === selected.value?.id)) {
+    parents.push({ label: project.name, to: projectLocation(project.id) })
+  }
+  return parents
+})
+
+function pluginLocation(id: string, fromProject = false) {
+  const project = activeProject.value
+  return { ...(fromProject && project?.members.some(item => item.id === id) ? projectLocation(project.id) : listLocation.value), params: { id } }
+}
+
 const features = computed(() => [
-  ...admin.capabilities.map(item => ({
-    id: item.id, name: item.name, description: item.description,
-    type: item.type,
-    detail: adminCapabilityLink(item),
-    readiness: !item.enabled ? '已停用' : item.ready ? '可用' : '依赖待处理',
+  ...[...platform.workbenches.map(item => ({ ...item, type: '工作台' as const })), ...management.tools].map(item => ({
+    id: item.id, name: item.name, description: item.description, type: item.type,
+    detail: { ...adminCapabilityLink(item), query: { q: item.name } }, needsSetup: false,
   })),
-  ...admin.connections.filter(item => item.type !== '模型').map(item => ({
+  ...management.connectors.map(item => ({
     id: item.id, name: item.name, description: item.type, type: '连接器' as const,
-    detail: adminConnectionLocation(item),
-    readiness: item.status,
+    detail: { ...adminConnectionLocation(item), query: { q: item.name } }, needsSetup: !item.endpoint?.trim(),
   })),
   ...platform.capabilityExtensions.map(item => ({
     id: item.id, name: item.name, description: item.description, type: '能力扩展' as const,
-    detail: { name: 'admin-extensions', query: { q: item.name } },
-    readiness: 'enabled' in item ? item.enabled ? '已启用' : '已停用' : '',
+    detail: { name: 'admin-extensions', query: { detail: item.id, q: item.name } }, needsSetup: false,
   })),
 ])
-const importFeatureGroups = computed(() => pluginPackageFeatureTypes.map(type => ({
-  type,
-  items: features.value.filter(item => item.type === type),
-})).filter(group => group.items.length))
-const featureById = computed(() => new Map(importFeatureGroups.value.flatMap(group => group.items.map(item => [item.id, item] as const))))
-const pluginById = computed(() => new Map(admin.plugins.map(item => [item.id, item])))
-const groupedFeatures = computed(() => {
-  if (!selected.value) return []
-  const included = selected.value.capabilityIds.flatMap(id => {
-    const item = featureById.value.get(id)
-    return item ? [item] : []
+const featureById = computed(() => new Map(features.value.map(item => [item.id, item])))
+
+function installationStatus(item: AdminPlugin) {
+  if (item.pendingInstallation) return '待安装'
+  if (item.loadStatus === '加载失败') return '安装失败'
+  return item.loadStatus === '已加载' && item.enabled ? '已安装' : '未加载'
+}
+
+function includedFeatures(item: AdminPlugin) {
+  const manifest = item.packageManifests?.[item.version]
+  if (manifest) {
+    return manifest.features.map(feature => {
+      const id = packageImports.featureId(item.id, feature.id)
+      const registered = item.capabilityIds.includes(id) ? featureById.value.get(id) : undefined
+      return { ...feature, id, entryId: feature.id, name: registered?.name ?? feature.name, registered }
+    })
+  }
+  return item.capabilityIds.flatMap(id => {
+    const registered = featureById.value.get(id)
+    return registered ? [{ ...registered, entryId: id, registered }] : []
   })
-  return pluginPackageFeatureTypes.map(type => ({
-    type, items: included.filter(item => item.type === type),
-  })).filter(group => group.items.length)
-})
-const filtered = computed(() => {
-  const keyword = query.value.trim().toLocaleLowerCase()
-  return admin.plugins.flatMap(item => {
-    if (deliveryFilter.value && item.deliveryType !== deliveryFilter.value) return []
-    const included = item.capabilityIds.flatMap(id => {
-      const feature = featureById.value.get(id)
-      return feature ? [feature] : []
-    })
-    if (featureFilter.value && !included.some(feature => feature.type === featureFilter.value)) return []
-    const matches = [item.name, item.description, item.id, ...included.map(feature => feature.name)]
-      .some(value => value.toLocaleLowerCase().includes(keyword))
-    if (!matches) return []
-    const counts = pluginPackageFeatureTypes.flatMap(type => {
-      const count = included.filter(feature => feature.type === type).length
-      return count ? [`${type} ${count} 项`] : []
-    })
-    return [{ item, summary: counts.join(' · '), candidates: item.versions.filter(version =>
-      version !== item.version && !item.previousVersions?.includes(version)) }]
+}
+
+const selectedFeatures = computed(() => {
+  const bundle = selected.value
+  if (!bundle) return []
+  return includedFeatures(bundle).map(item => {
+    const registered = management.sourcePluginsFor(item.id).some(source => source.id === bundle.id) ? item.registered : undefined
+    return { ...item, registered, actionLocation: registered?.detail }
   })
 })
-const affected = computed(() => {
-  if (!selected.value) return []
-  const ids = admin.affectedByPluginIds(selected.value.id)
-  return features.value.filter(item => ids.has(item.id))
-})
-const affectedOutsidePackage = computed(() => affected.value.filter(item => !selected.value?.capabilityIds.includes(item.id)))
-const selectedManifest = computed(() => selected.value?.packageManifests?.[selected.value.version])
-const packageBlockers = computed(() => selectedManifest.value ? packageImports.dependencyIssues(selectedManifest.value) : [])
-const dependencies = computed(() => {
+
+function installationSuccessMessage(item: AdminPlugin, upgraded = false) {
+  const count = includedFeatures(item).filter(feature => feature.registered).length
+  return upgraded ? `覆盖升级成功 · 已同步 ${count} 项能力到「能力应用」`
+    : `安装成功 · ${count} 项能力已自动登记到「能力应用」`
+}
+
+function bundleCard(item: AdminPlugin, deliveredVersion?: string) {
+  const included = includedFeatures(item)
+  const type = included[0]?.type as keyof typeof featureIcons | undefined
+  const icon = item.id === 'plugin-documents' ? FileText
+    : item.id === 'plugin-sample-knowledge' ? BookOpen : type ? featureIcons[type] : Package
+  return {
+    item, included, type, icon, deliveredVersion,
+    status: installationStatus(item),
+  }
+}
+
+const selectedBundle = computed(() => selected.value ? bundleCard(selected.value) : undefined)
+
+function bundlesInProject(project: typeof pluginDeliverySamples[number]) {
+  return project.members.flatMap(member => {
+    const item = pluginById.value.get(member.id)
+    return item ? [bundleCard(item, member.deliveredVersion)] : []
+  })
+}
+const projectMembers = computed(() => activeProject.value ? bundlesInProject(activeProject.value) : [])
+const projectHasVersionDifference = computed(() => projectMembers.value.some(card => card.item.version !== card.deliveredVersion))
+const keyword = computed(() => query.value.trim().toLocaleLowerCase())
+
+function matchesKeyword(values: string[]) {
+  return values.some(value => value.toLocaleLowerCase().includes(keyword.value))
+}
+
+function matchesFilters(card: ReturnType<typeof bundleCard>) {
+  return (!statusFilter.value || card.status === statusFilter.value)
+    && (!featureFilter.value || card.included.some(feature => feature.type === featureFilter.value))
+}
+
+function matchesBundle(card: ReturnType<typeof bundleCard>) {
+  return matchesKeyword([card.item.name, card.item.description, card.item.id, ...card.included.map(feature => feature.name)])
+}
+
+const directoryBundles = computed(() => admin.plugins
+  .filter(item => !projectMemberIds.has(item.id))
+  .map(item => bundleCard(item))
+  .filter(card => matchesFilters(card) && matchesBundle(card)))
+const directoryProjects = computed(() => pluginDeliverySamples.flatMap(project => {
+  const members = bundlesInProject(project)
+  const matchesProject = matchesKeyword([project.name, project.description])
+  return members.some(card => matchesFilters(card) && (matchesProject || matchesBundle(card))) ? [{ ...project, members }] : []
+}))
+const directoryCount = computed(() => directoryBundles.value.length + directoryProjects.value.length)
+const displayedBundles = computed(() => projectOpen.value ? projectMembers.value : directoryBundles.value)
+
+const packageBlockers = computed(() => {
   const item = selected.value
   if (!item) return []
   const requirements = selectedManifest.value?.dependencies ?? item.dependencyIds.map(id => ({ id }))
-  return requirements.map(requirement => ({
-    id: requirement.id, name: pluginById.value.get(requirement.id)?.name ?? requirement.id,
-    issues: pluginRequirementIssues([requirement], admin.plugins, new Set([item.id])),
-    exists: pluginById.value.has(requirement.id),
-  }))
+  return pluginRequirementIssues(requirements, admin.plugins, new Set([item.id]))
 })
+const versionChanges = computed(() => {
+  const id = selected.value?.id
+  if (!id) return []
+  return admin.visibleChanges.filter(item => item.targetId === id && item.targetType === 'plugin'
+    && versionActions.has(item.action) && (item.before !== item.after || item.action === '登记插件包功能'))
+    .sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
+    .map(item => ({
+      ...item,
+      label: item.before && item.before !== '无' && item.before !== item.after
+        ? `v${item.before} → v${item.after}` : `首次安装 v${item.after}`,
+    }))
+})
+const canRetry = computed(() => selectedManifest.value && selectedBundle.value?.status !== '已安装')
 
 const editor = ref(false)
 const importTarget = ref('')
+const movingImport = ref(false)
 const manifestFile = ref<HTMLInputElement>()
 const importManifest = ref<PluginPackage>()
+const sourceFile = ref('')
 const manifestError = ref('')
 let manifestRead = 0
-const draft = reactive({
-  name: '', description: '', version: '', source: '', deliveryType: 'Plugin' as PluginDeliveryType,
-  dependencyIds: [] as string[], capabilityIds: [] as string[],
+const { beforeClose, confirmDiscard } = useUnsavedChanges(computed(() => editor.value && !movingImport.value && Boolean(importManifest.value)))
+const existing = computed(() => importManifest.value ? pluginById.value.get(importManifest.value.id) : undefined)
+const upgrading = computed(() => Boolean(existing.value && !existing.value.pendingInstallation
+  && existing.value.version !== importManifest.value?.version))
+const importInDetail = computed(() => Boolean(selected.value && selected.value.id === importTarget.value))
+const needsUpgradeDetail = computed(() => upgrading.value && !importInDetail.value)
+const upgradeDialog = computed(() => importInDetail.value && (upgrading.value
+  || (selected.value && installationStatus(selected.value) === '已安装')))
+const alreadyInstalled = computed(() => existing.value && existing.value.version === importManifest.value?.version
+  && installationStatus(existing.value) === '已安装')
+const manifestConflict = computed(() => {
+  const pack = importManifest.value
+  if (!pack) return ''
+  if (importTarget.value && pack.id !== importTarget.value) return '所选清单的包标识与当前插件包不一致。'
+  return packageImports.registrationIssue(pack)
 })
-const editorDirty = ref(false)
-const { beforeClose, confirmDiscard } = useUnsavedChanges(computed(() => editor.value && editorDirty.value))
-const importingVersion = computed(() => pluginById.value.get(importTarget.value))
-const manifestConflict = computed(() => importManifest.value
-  ? (importTarget.value && importManifest.value.id !== importTarget.value ? '清单的插件标识须与当前交付件一致。' : packageImports.registrationIssue(importManifest.value)) : '')
-const importReady = computed(() => importManifest.value ? !manifestConflict.value && !manifestError.value : !manifestError.value && !importingVersion.value?.packageManifests
-  && draft.name.trim() && /^\d+\.\d+\.\d+$/.test(draft.version.trim()) && (draft.deliveryType !== 'Bundle' || draft.capabilityIds.length > 0))
-const confirmation = ref<{ action: 'state' } | { action: 'version'; version: string }>()
-const versionPreview = computed(() => {
-  const item = selected.value
-  if (!item || confirmation.value?.action !== 'version') return
-  const pack = item.packageManifests?.[confirmation.value.version]
-  const manifest = pluginManifest(item, confirmation.value.version)
-  const currentIds = item.capabilityIds
-  const proposed = pack ? pack.features.map(feature => pluginFeatureId(pack.id, feature.id)) : manifest.capabilityIds
-  return {
-    added: proposed.filter(id => !currentIds.includes(id)).map(id =>
-      pack?.features.find(feature => pluginFeatureId(pack.id, feature.id) === id)?.name ?? featureById.value.get(id)?.name ?? id),
-    removed: currentIds.filter(id => !proposed.includes(id)).map(id => featureById.value.get(id)?.name ?? id),
-    retained: proposed.filter(id => currentIds.includes(id)).length,
-    missingFeatures: pack ? [] : proposed.filter(id => !featureById.value.has(id)),
-    unavailable: pack ? packageImports.dependencyIssues(pack) : manifest.dependencyIds.flatMap(id => pluginIssues(id, admin.plugins, new Set([item.id]))),
-  }
+const importBlockers = computed(() => importManifest.value ? packageImports.dependencyIssues(importManifest.value) : [])
+const importReady = computed(() => importManifest.value && !manifestConflict.value && !needsUpgradeDetail.value
+  && (!upgrading.value || !importBlockers.value.length))
+const importLabel = computed(() => {
+  if (upgrading.value) return '确认覆盖'
+  if (alreadyInstalled.value) return '查看安装结果'
+  return importBlockers.value.length ? '保存待安装' : '导入并安装'
 })
-
-watch(() => selected.value?.id, () => { confirmation.value = undefined })
-
-function pluginLocation(id: string, tab?: string) {
-  return { ...listLocation.value, params: { id }, query: { ...listLocation.value.query, ...(tab ? { tab } : {}) } }
-}
-
-function selectImportTarget(id: string) {
-  const item = pluginById.value.get(id)
-  importTarget.value = item?.id ?? ''
-  Object.assign(draft, {
-    name: item?.name ?? '', description: item?.description ?? '', version: '', source: item?.source ?? '',
-    deliveryType: item?.deliveryType ?? 'Plugin',
-    dependencyIds: [...(item?.dependencyIds ?? [])], capabilityIds: (item?.capabilityIds ?? []).filter(id => featureById.value.has(id)),
-  })
-}
-
-function openImport(id = '') {
-  clearManifest()
-  selectImportTarget(id)
-  editorDirty.value = false
-  editor.value = true
-}
+const importFeatures = computed(() => {
+  const pack = importManifest.value
+  if (!pack) return []
+  const retained = new Set(existing.value?.capabilityIds)
+  return pack.features.map(feature => ({
+    ...feature, retained: retained.has(packageImports.featureId(pack.id, feature.id)),
+  }))
+})
+const removedFeatures = computed(() => {
+  const pack = importManifest.value
+  if (!pack || !existing.value || !upgrading.value) return []
+  const nextIds = new Set(pack.features.map(item => packageImports.featureId(pack.id, item.id)))
+  return existing.value.capabilityIds.filter(id => !nextIds.has(id)).map(id => featureById.value.get(id)?.name ?? id)
+})
+const impactOfUpgrade = computed(() => {
+  if (!upgrading.value || !existing.value) return []
+  const ids = admin.affectedByPluginIds(existing.value.id)
+  const included = existing.value.capabilityIds
+  return features.value.filter(item => ids.has(item.id) && !included.includes(item.id))
+})
 
 function clearManifest() {
   manifestRead++
   importManifest.value = undefined
+  sourceFile.value = ''
   manifestError.value = ''
 }
 
-function previewManifest(contents: string) {
+function openImport(id = '') {
+  clearManifest()
+  importTarget.value = id
+  editor.value = true
+}
+
+async function goToUpgradeDetail() {
+  const item = existing.value
+  if (!item || !needsUpgradeDetail.value || manifestConflict.value || movingImport.value) return
+  movingImport.value = true
+  try {
+    await router.push(pluginLocation(item.id, true))
+    if (selected.value?.id === item.id) importTarget.value = item.id
+  } finally {
+    movingImport.value = false
+  }
+}
+
+function previewManifest(contents: string, fileName: string) {
   clearManifest()
   try {
     importManifest.value = readPluginPackage(contents)
-    editorDirty.value = true
+    sourceFile.value = fileName
   } catch (error) {
     manifestError.value = error instanceof Error ? error.message : '无法读取插件清单。'
   }
+}
+
+function useExample() {
+  const current = pluginById.value.get(example.id)
+  if (!importTarget.value || !current) {
+    previewManifest(pluginImportExample, '交付检查工作台插件-1.0.0.json')
+    return
+  }
+  const manifest = current.packageManifests?.[current.version] ?? example
+  const [major, minor, patch] = current.version.split('.').map(Number)
+  const version = [major, minor, patch + 1].join('.')
+  const notification = { id: 'delivery-notification', name: '交付结果通知', requires: ['delivery-rules'] }
+  const plugins = example.plugins ?? []
+  previewManifest(JSON.stringify({ ...manifest, name: example.name, description: example.description,
+    version, features: example.features, plugins: [...plugins, notification] }), `交付检查工作台插件-${version}.json`)
 }
 
 async function readManifestFile(event: Event) {
@@ -200,16 +309,10 @@ async function readManifestFile(event: Event) {
   if (file.size > pluginPackageSizeLimit) { manifestError.value = '插件清单不能超过 256 KB。'; return }
   try {
     const contents = await file.text()
-    if (editor.value && reading === manifestRead) previewManifest(contents)
+    if (editor.value && reading === manifestRead) previewManifest(contents, file.name)
   } catch {
     if (editor.value && reading === manifestRead) manifestError.value = '读取插件文件失败。'
   }
-}
-
-async function changeImportTarget(id: string) {
-  if (!await confirmDiscard()) return
-  selectImportTarget(id)
-  editorDirty.value = false
 }
 
 async function cancelEditor() {
@@ -217,295 +320,376 @@ async function cancelEditor() {
 }
 
 function save() {
-  if (!importReady.value) return
-  if (importManifest.value) {
-    const pack = importManifest.value
-    try {
-      const result = packageImports.importPackage(pack)
-      editorDirty.value = false
-      editor.value = false
-      void router.push(pluginLocation(result.id, result.pendingInstallation || result.version !== pack.version ? undefined : 'contents'))
-      ElMessage.success(result.pendingInstallation ? '已暂存插件包，请补齐必需插件后继续安装'
-        : result.version === pack.version ? '插件功能已进入能力与资源' : '已登记候选版本')
-    } catch (error) { manifestError.value = error instanceof Error ? error.message : '无法导入插件包。' }
-    return
+  const pack = importManifest.value
+  if (!pack || !importReady.value) return
+  const isUpgrade = upgrading.value
+  const wasInstalled = alreadyInstalled.value
+  try {
+    const result = packageImports.importPackage(pack, sourceFile.value)
+    clearManifest()
+    editor.value = false
+    void router.push(pluginLocation(result.id, true))
+    const message = result.pendingInstallation ? '已保存待安装插件包'
+      : wasInstalled ? '已打开原安装结果' : installationSuccessMessage(result, isUpgrade)
+    ElMessage.success(message)
+  } catch (error) {
+    manifestError.value = error instanceof Error ? error.message : '无法安装插件包。'
   }
-  const current = importingVersion.value
-  if (current?.versions.includes(draft.version.trim())) return void ElMessage.warning('该版本已登记，请输入其他版本号。')
-  if (!admin.savePlugin(draft, current?.id)) return void ElMessage.warning('请核对名称、版本号及所选功能和依赖。')
-  const created = current ?? admin.plugins.find(item => item.name === draft.name.trim())
-  editorDirty.value = false
-  editor.value = false
-  if (created) void router.push(pluginLocation(created.id))
-  ElMessage.success(current ? '已登记候选版本' : '已登记演示插件')
 }
 
-function confirm() {
-  const item = selected.value
-  const action = confirmation.value
-  if (!item || !action) return
-  if (action.action === 'version' && item.packageManifests?.[action.version]) {
-    try {
-      packageImports.activateVersion(item.id, action.version)
-      confirmation.value = undefined
-      if (item.pendingInstallation) detailTab.value = 'contents'
-      ElMessage.success(item.pendingInstallation ? '插件功能已进入能力与资源' : '已切换版本')
-    } catch (error) { ElMessage.error(error instanceof Error ? error.message : '版本切换失败。') }
-    return
+function retryInstallation() {
+  if (!selected.value || packageBlockers.value.length) return
+  try {
+    const result = packageImports.retryInstallation(selected.value.id)
+    ElMessage.success(installationSuccessMessage(result))
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '无法安装插件包。')
   }
-  const saved = action.action === 'version'
-    ? admin.setPluginVersion(item.id, action.version, { simulate: true })
-    : admin.setPluginEnabled(item.id, !item.enabled, { simulate: true })
-  if (!saved) return void ElMessage.warning((versionPreview.value?.unavailable ?? packageBlockers.value).join('；') || '依赖未就绪，请查看依赖与影响。')
-  confirmation.value = undefined
-  ElMessage.success(action.action === 'version' ? '已切换版本' : item.enabled ? '已启用插件' : '已停用插件')
 }
 </script>
 
 <template>
-  <section class="page-surface page-with-control-inset" :class="route.params.id ? 'configuration-page' : 'list-page'" aria-label="插件包管理">
-    <PageHeader :title="selected?.name ?? (route.params.id ? '插件详情' : '插件包管理')"
-      :parent="route.params.id ? { label: '插件包管理', to: listLocation } : undefined">
+  <section class="page-surface page-with-control-inset plugin-page" :class="{ 'list-page': directoryOpen || projectOpen }" aria-label="插件包管理">
+    <PageHeader v-if="!selected" :title="projectOpen ? activeProject?.name ?? '项目交付包' : directoryOpen ? '插件包管理' : '插件包详情'"
+      :parent="pageParents">
       <template #actions>
-        <RouterLink v-if="selected && admin.canVisitAdmin('admin-activity') && isAdminRunLocation(route.query.returnTo)"
-          class="el-button" :to="route.query.returnTo">查看原运行记录</RouterLink>
-        <el-button v-if="selected" :icon="Upload" @click="openImport(selected.id)">导入新版本</el-button>
-        <el-button v-else-if="!route.params.id" type="primary" :icon="Upload" @click="openImport()">导入插件</el-button>
+        <el-button v-if="directoryOpen && admin.canManagePlatform" type="primary" :icon="Upload" @click="openImport()">导入插件包</el-button>
       </template>
-      <div v-if="!route.params.id" class="page-toolbar page-tab-toolbar admin-list-toolbar plugin-filter-toolbar">
+      <div v-if="directoryOpen" class="page-toolbar page-tab-toolbar admin-list-toolbar plugin-filter-toolbar">
         <el-input v-model="query" class="filter-field admin-list-search" :prefix-icon="Search"
-          placeholder="搜索插件或包含的功能" aria-label="搜索插件" clearable />
-        <el-select v-model="deliveryFilter" class="filter-field admin-list-select" placeholder="交付类型"
-          aria-label="交付类型" clearable :value-on-clear="''">
-          <el-option v-for="type in deliveryTypes" :key="type" :label="type" :value="type" />
+          placeholder="搜索插件包或包内功能" aria-label="搜索插件包" clearable />
+        <el-select v-model="statusFilter" class="filter-field admin-list-select" placeholder="安装状态"
+          aria-label="安装状态筛选" clearable :value-on-clear="''">
+          <el-option v-for="status in statuses" :key="status" :label="status" :value="status" />
         </el-select>
-        <el-select v-model="featureFilter" class="filter-field admin-list-select" placeholder="包含功能"
-          aria-label="包含功能筛选" clearable :value-on-clear="''">
+        <el-select v-model="featureFilter" class="filter-field admin-list-select" placeholder="包含能力"
+          aria-label="包含能力筛选" clearable :value-on-clear="''">
           <el-option v-for="type in pluginPackageFeatureTypes" :key="type" :label="type" :value="type" />
         </el-select>
-        <span class="admin-list-count" aria-live="polite">{{ filtered.length }} 个插件包</span>
+        <span class="admin-list-count" aria-live="polite">{{ directoryCount }} 个交付件</span>
       </div>
     </PageHeader>
 
-    <div v-if="selected" class="page-body configuration-layout">
-      <nav class="configuration-navigation" aria-label="插件详情导航">
-        <ul class="configuration-section-list">
-          <li v-for="item in sections" :key="item.id">
-            <button type="button" class="configuration-section-button"
-              :aria-current="section.id === item.id ? 'true' : undefined" aria-controls="plugin-detail-content"
-              @click="detailTab = item.id">
-              <component :is="item.icon" :size="16" :stroke-width="1.75" aria-hidden="true" />
-              {{ item.label }}
-            </button>
-          </li>
-        </ul>
-      </nav>
-      <div id="plugin-detail-content" class="configuration-content">
-        <div class="configuration-heading"><h2>{{ section.label }}</h2></div>
+    <div v-if="selected && selectedBundle" class="page-body plugin-detail">
+      <header class="bundle-detail-header">
+        <DetailBreadcrumbs v-if="pageParents" class="bundle-breadcrumbs" :parent="pageParents" :title="selected.name" />
+        <div class="page-title-row bundle-detail-toolbar">
+          <span class="bundle-detail-icon" :data-bundle-type="selectedBundle.type" aria-hidden="true">
+            <component :is="selectedBundle.icon" :size="24" :stroke-width="1.65" />
+          </span>
+          <div class="page-toolbar-controls">
+            <RouterLink v-if="admin.canVisitAdmin('admin-activity') && isAdminRunLocation(route.query.returnTo)"
+              class="el-button" :to="route.query.returnTo">查看原运行记录</RouterLink>
+            <template v-if="admin.canManagePlatform">
+              <el-button v-if="canRetry" type="primary" :disabled="!!packageBlockers.length" @click="retryInstallation">重试安装</el-button>
+              <el-button v-else type="primary" :icon="Upload" @click="openImport(selected.id)">
+                {{ selectedBundle.status === '已安装' ? '升级' : '导入安装包' }}
+              </el-button>
+            </template>
+          </div>
+        </div>
+        <div class="bundle-detail-title">
+          <h1>{{ selected.name }}</h1>
+          <span class="bundle-detail-version">{{ selected.pendingInstallation ? '待安装 ' : '' }}v{{ selected.version }}</span>
+          <span v-if="selectedBundle.type" class="bundle-detail-type">{{ selectedBundle.type }}</span>
+        </div>
+        <code class="bundle-identifier">{{ selected.id }}</code>
+        <p v-if="selected.description" class="bundle-detail-description">{{ selected.description }}</p>
+      </header>
+      <el-alert v-if="selectedBundle.status !== '已安装'" class="bundle-install-alert" :title="selectedBundle.status"
+        :description="packageBlockers.join('；') || selected.lastError || '导入后可重试安装并登记包内能力。'"
+        type="warning" :closable="false" show-icon />
 
-        <div v-if="section.id === 'overview'" class="plugin-panels">
-          <el-alert v-if="packageBlockers.length" :title="packageBlockers.join('；')" type="warning" :closable="false" show-icon />
-          <section class="panel configuration-panel">
-            <h3>基本信息</h3>
-            <dl class="admin-facts plugin-facts">
-              <div><dt>交付类型</dt><dd>{{ selected.deliveryType ?? '未登记' }}</dd></div>
-              <div><dt>插件 ID</dt><dd>{{ selected.id }}</dd></div>
-              <div><dt>来源</dt><dd>{{ selected.source || '未登记' }}</dd></div>
-              <div v-if="selected.description"><dt>说明</dt><dd>{{ selected.description }}</dd></div>
-              <div><dt>组织状态</dt><dd class="plugin-row">
-                <span>{{ selected.pendingInstallation ? '待安装' : selected.enabled ? '已启用' : '已停用' }}</span>
-                <el-button v-if="selected.pendingInstallation" size="small" :disabled="!!packageBlockers.length"
-                  @click="confirmation = { action: 'version', version: selected.version }">继续安装</el-button>
-                <el-button v-else size="small" :disabled="!selected.enabled && !!packageBlockers.length"
-                  @click="confirmation = { action: 'state' }">{{ selected.enabled ? '停用插件' : '启用插件' }}</el-button>
-              </dd></div>
+      <div class="plugin-detail-layout">
+        <section aria-labelledby="plugin-contents-heading" class="plugin-section plugin-detail-main">
+          <div class="plugin-section-title"><h2 id="plugin-contents-heading">包含的组件</h2><span class="muted">{{ selectedPlugins.length }} 个</span></div>
+          <ul v-if="selectedPlugins.length" class="plugin-entries">
+            <li v-for="entry in selectedPlugins" :key="entry.id" class="plugin-runtime-entry">
+              <span class="plugin-entry-icon plugin-component-icon" aria-hidden="true"><Puzzle :size="15" :stroke-width="1.7" /></span>
+              <div class="plugin-entry-info">
+                <strong>{{ entry.name }}</strong>
+                <code v-if="entry.id !== entry.name" class="bundle-identifier">{{ entry.id }}</code>
+                <span v-if="entry.requires.length" class="muted">依赖 {{ entry.requires.map(id => pluginEntryNames.get(id) ?? id).join('、') }}</span>
+              </div>
+            </li>
+          </ul>
+          <p v-else class="muted plugin-empty">暂无组件清单</p>
+          <div class="plugin-section-title plugin-instance-title"><h2>能力应用实例</h2></div>
+          <ul v-if="selectedFeatures.length" class="plugin-entries">
+            <li v-for="item in selectedFeatures" :key="item.id" class="plugin-entry">
+              <span class="plugin-entry-icon" aria-hidden="true">
+                <component :is="featureIcons[item.type as keyof typeof featureIcons] ?? Puzzle" :size="17" :stroke-width="1.7" />
+              </span>
+              <div class="plugin-entry-info">
+                <strong>{{ item.name }}</strong>
+                <span class="muted">{{ item.type }} · {{ item.entryId }}</span>
+              </div>
+              <div class="plugin-entry-actions">
+                <span class="plugin-entry-status" :class="{ 'needs-setup': item.registered?.needsSetup }">
+                  {{ !item.registered ? '待登记' : item.registered.needsSetup ? '已登记 · 待配置' : '已登记' }}
+                </span>
+                <RouterLink v-if="item.actionLocation && admin.canVisitAdmin(item.actionLocation.name)" class="el-button el-button--small"
+                  :to="item.actionLocation" :aria-label="`查看实例：${item.name}`">查看实例</RouterLink>
+              </div>
+            </li>
+          </ul>
+          <p v-else class="muted plugin-empty">暂无能力应用实例</p>
+        </section>
+        <aside class="plugin-detail-side" aria-label="来源与版本变更">
+          <section aria-labelledby="plugin-source-heading" class="plugin-section">
+            <h2 id="plugin-source-heading">来源信息</h2>
+            <dl class="plugin-source">
+              <div><dt>交付来源</dt><dd>{{ selected.source || '未登记' }}</dd></div>
+              <div v-if="selected.sourceFile"><dt>安装清单</dt><dd>{{ selected.sourceFile }}</dd></div>
             </dl>
           </section>
-          <section class="panel configuration-panel">
-            <h3>版本</h3>
-            <div v-for="version in [selected.version, ...selected.versions.filter(item => item !== selected?.version).reverse()]" :key="version" class="plugin-row">
-              <div class="plugin-row-text">
-                <strong>v{{ version }}</strong>
-                <span class="muted">{{ version === selected.version ? selected.pendingInstallation ? '待安装版本' : '当前版本' : selected.previousVersions?.includes(version) ? '历史版本' : '候选版本' }}</span>
-              </div>
-              <el-button v-if="version !== selected.version" size="small" :aria-label="`预览切换至 v${version}`"
-                @click="confirmation = { action: 'version', version }">预览切换</el-button>
-            </div>
+          <section v-if="requiredPackages.length" aria-labelledby="plugin-dependencies-heading" class="plugin-section plugin-history">
+            <h2 id="plugin-dependencies-heading">依赖插件包</h2>
+            <ul class="plugin-history-list">
+              <li v-for="dependency in requiredPackages" :key="dependency.id">
+                <RouterLink v-if="dependency.package" :to="pluginLocation(dependency.id)">
+                  {{ dependency.package.name }} v{{ dependency.package.version }}
+                </RouterLink>
+                <span v-else class="muted">{{ dependency.id }} · 缺少插件包</span>
+              </li>
+            </ul>
           </section>
-        </div>
-
-        <div v-else-if="section.id === 'contents'" class="plugin-panels">
-          <section v-for="group in groupedFeatures" :key="group.type" class="panel configuration-panel">
-            <h3>{{ group.type }} · {{ group.items.length }} 项</h3>
-            <div v-for="item in group.items" :key="item.id" class="plugin-row">
-              <div class="plugin-row-text">
-                <strong>{{ item.name }}</strong>
-                <span v-if="item.description" class="muted">{{ item.description }}</span>
-              </div>
-              <el-tag v-if="item.readiness" size="small" effect="plain" type="info">{{ item.readiness }}</el-tag>
-              <RouterLink v-if="admin.canVisitAdmin(item.detail.name)" class="el-button el-button--small" :to="item.detail"
-                :aria-label="`查看配置：${item.name}`">查看配置</RouterLink>
-            </div>
+          <section aria-labelledby="plugin-history-heading" class="plugin-section plugin-history">
+            <h2 id="plugin-history-heading">版本变更记录</h2>
+            <ol v-if="versionChanges.length" class="plugin-history-list">
+              <li v-for="item in versionChanges" :key="item.id">
+                <strong>{{ item.label }}</strong>
+                <span class="muted">{{ item.actor }} · <time :datetime="item.at">{{ formatVersionTime(item.at) }}</time></span>
+              </li>
+            </ol>
+            <p v-else class="muted plugin-empty">暂无版本变更记录</p>
           </section>
-          <el-empty v-if="!groupedFeatures.length" description="暂无已登记功能" :image-size="72" />
-        </div>
-
-        <div v-else-if="section.id === 'dependencies'" class="plugin-panels">
-          <section class="panel configuration-panel">
-            <h3>依赖插件</h3>
-            <div v-for="item in dependencies" :key="item.id" class="plugin-row">
-              <RouterLink v-if="item.exists" :to="pluginLocation(item.id)">{{ item.name }}</RouterLink>
-              <span v-else>{{ item.name }}</span>
-              <span class="muted">{{ item.issues.join('；') || '依赖就绪' }}</span>
-            </div>
-            <p v-if="!dependencies.length" class="plugin-empty muted">无其他插件依赖</p>
-          </section>
-          <section class="panel configuration-panel">
-            <h3>包外受影响功能 · {{ affectedOutsidePackage.length }} 项</h3>
-            <div v-for="item in affectedOutsidePackage" :key="item.id" class="plugin-row">
-              <RouterLink v-if="admin.canVisitAdmin(item.detail.name)" :to="item.detail">{{ item.name }}</RouterLink>
-              <span v-else>{{ item.name }}</span>
-              <span class="muted">{{ item.type }}</span>
-            </div>
-            <p v-if="!affectedOutsidePackage.length" class="plugin-empty muted">暂无包外受影响功能</p>
-          </section>
-        </div>
-
-        <section v-else class="panel configuration-panel"><AdminObjectChanges :target-id="selected.id" /></section>
+        </aside>
       </div>
     </div>
 
-    <el-empty v-else-if="route.params.id" description="插件不存在" :image-size="80" />
-    <div v-else-if="filtered.length" class="page-body admin-resource-grid plugin-grid list-scroll">
-      <AssistantCard v-for="{ item, summary, candidates } in filtered" :key="item.id" :name="item.name" :description="item.description"
-        :icon-component="item.deliveryType === 'Bundle' ? Boxes : Package" :detail="pluginLocation(item.id)"
-        :metadata="summary || undefined">
-        <template #subtitle>
-          <div class="plugin-card-meta muted">
-            <span>{{ item.deliveryType ?? '类型未登记' }} · v{{ item.version }}</span>
-            <span v-if="candidates.length">{{ candidates.length }} 个候选版本</span>
+    <el-empty v-else-if="route.params.id" description="插件包不存在" :image-size="80" />
+    <section v-else-if="projectOpen || directoryCount" class="page-body plugin-section list-scroll" :aria-label="projectOpen ? '包内 Bundle' : '交付件目录'">
+      <div v-if="projectOpen && activeProject" class="plugin-project-summary">
+        <p class="plugin-description">{{ activeProject.description }}</p>
+        <div class="plugin-section-title">
+          <h2>包内 Bundle</h2><span class="muted">{{ projectMembers.length }} 个</span>
+          <el-tag v-if="projectHasVersionDifference" type="warning" size="small" effect="plain">包内 Bundle 有版本差异</el-tag>
+        </div>
+      </div>
+      <div v-if="!projectOpen || projectMembers.length" class="admin-resource-grid plugin-grid">
+        <RouterLink v-for="project in directoryOpen ? directoryProjects : []" :key="project.id" :to="projectLocation(project.id)" class="plugin-folder">
+          <div class="plugin-folder-heading">
+            <span class="plugin-folder-cover" aria-hidden="true">
+              <span v-for="{ item, icon, type } in project.members.slice(0, 3)" :key="item.id" class="plugin-folder-tile" :data-bundle-type="type">
+                <component :is="icon" :size="13" :stroke-width="1.7" />
+              </span>
+            </span>
+            <div>
+              <h2>{{ project.name }}</h2>
+              <span class="plugin-folder-count">{{ project.members.length }} 个 Bundle</span>
+            </div>
           </div>
-        </template>
-        <template #actions>
-          <AssistantCardAction kind="view" label="查看插件" text="查看详情" :name="item.name" :to="pluginLocation(item.id)" />
-        </template>
-      </AssistantCard>
-    </div>
-    <el-empty v-else description="没有符合条件的插件" :image-size="80" />
-
-    <el-dialog v-model="editor" :before-close="beforeClose" title="导入插件" class="organization-dialog"
-      width="min(540px, calc(100vw - 28px))" align-center append-to-body>
-      <div class="page-toolbar">
-        <input ref="manifestFile" type="file" hidden accept=".json,application/json" aria-label="插件清单 JSON 文件" @change="readManifestFile">
-        <el-button :icon="Upload" @click="manifestFile?.click()">选择 JSON 清单</el-button>
-        <el-button v-if="!importTarget" @click="previewManifest(pluginImportExample)">使用交付检查示例</el-button>
-        <el-button v-if="importManifest || manifestError" text @click="clearManifest">清除清单</el-button>
+          <p>{{ project.description }}</p>
+        </RouterLink>
+        <AssistantCard v-for="{ item, status, icon, type, deliveredVersion } in displayedBundles" :key="item.id"
+          :name="item.name" :description="item.description" :icon-component="icon" :data-bundle-type="type"
+          :detail="pluginLocation(item.id, projectOpen)"
+          :metadata="type" compact>
+          <template #subtitle>
+            <div class="plugin-card-meta muted">
+              <span>Bundle · v{{ item.version }}</span>
+              <el-tag v-if="status !== '已安装'" size="small" effect="plain" type="warning">{{ status }}</el-tag>
+              <el-tag v-if="deliveredVersion && item.version !== deliveredVersion" size="small" effect="plain" type="warning">
+                交付 v{{ deliveredVersion }}
+              </el-tag>
+            </div>
+          </template>
+        </AssistantCard>
       </div>
-      <el-alert v-if="manifestError || manifestConflict" :title="manifestError || manifestConflict" type="error" :closable="false" show-icon />
-      <template v-if="importManifest">
-        <p><strong>{{ importManifest.name }}</strong> · {{ importManifest.deliveryType }} · v{{ importManifest.version }}</p>
-        <ul><li v-for="feature in importManifest.features" :key="feature.id">{{ feature.type }} · {{ feature.name }}</li></ul>
-        <el-alert v-if="packageImports.dependencyIssues(importManifest).length" :title="packageImports.dependencyIssues(importManifest).join('；')"
-          description="当前可暂存清单。必需插件就绪后才登记组织功能。" type="warning" :closable="false" show-icon />
-      </template>
-      <p v-else-if="importingVersion?.packageManifests" class="plugin-dialog-note muted">请选择同一交付件的新版本清单。</p>
-      <el-form v-else label-position="top" @submit.prevent="save" @input="editorDirty = true">
-        <p class="plugin-dialog-note muted">也可登记已有功能的插件关联。</p>
-        <el-form-item label="导入到">
-          <el-select :model-value="importTarget" aria-label="导入到" @update:model-value="changeImportTarget">
-            <el-option label="新插件" value="" />
-            <el-option v-for="item in admin.plugins" :key="item.id" :label="item.name" :value="item.id" />
-          </el-select>
-        </el-form-item>
-        <div class="plugin-import-fields">
-          <el-form-item label="交付类型" required>
-            <el-select v-model="draft.deliveryType" aria-label="插件交付类型" :disabled="!!importingVersion?.deliveryType"
-              @change="editorDirty = true">
-              <el-option v-for="type in deliveryTypes" :key="type" :label="type" :value="type" />
-            </el-select>
-          </el-form-item>
-          <el-form-item label="版本" required>
-            <el-input v-model="draft.version" aria-label="版本" placeholder="例如 1.2.0" />
-          </el-form-item>
+      <p v-else class="muted plugin-empty">暂无包内 Bundle</p>
+    </section>
+    <el-empty v-else description="没有符合条件的交付件" :image-size="80" />
+
+    <el-dialog v-model="editor" :before-close="beforeClose" :title="upgradeDialog ? '覆盖升级插件包' : '导入插件包'" class="organization-dialog"
+      width="min(580px, calc(100vw - 28px))" align-center append-to-body>
+      <p class="plugin-dialog-note muted">上传插件包 JSON 清单，原型根据清单模拟安装和能力登记。</p>
+      <div class="page-toolbar plugin-file-toolbar">
+        <input ref="manifestFile" type="file" hidden accept=".json,application/json" aria-label="插件包 JSON 清单" @change="readManifestFile">
+        <el-button :icon="Upload" @click="manifestFile?.click()">{{ importManifest ? '重新选择清单' : '选择 JSON 清单' }}</el-button>
+        <el-button v-if="!importInDetail || importTarget === example.id" @click="useExample">
+          {{ upgradeDialog ? '使用覆盖升级示例' : '使用交付检查示例' }}
+        </el-button>
+      </div>
+      <el-alert v-if="manifestConflict || manifestError" :title="manifestConflict || manifestError" type="error" :closable="false" show-icon />
+      <el-alert v-else-if="needsUpgradeDetail" title="此 Bundle 已存在，请在 Bundle 详情页覆盖升级。"
+        type="info" :closable="false" show-icon />
+      <template v-if="importManifest && !needsUpgradeDetail">
+        <div class="plugin-import-identity">
+          <strong>{{ importManifest.name }}</strong>
+          <span v-if="upgrading && existing">v{{ existing.version }} → v{{ importManifest.version }}</span>
+          <span v-else>v{{ importManifest.version }}</span>
         </div>
-        <template v-if="!importingVersion">
-          <el-form-item label="名称" required><el-input v-model="draft.name" aria-label="插件名称" maxlength="60" /></el-form-item>
-          <el-form-item label="说明"><el-input v-model="draft.description" aria-label="插件说明" type="textarea" :rows="2" /></el-form-item>
+        <p class="muted plugin-file-name">{{ sourceFile }}</p>
+        <el-alert v-if="importBlockers.length" :title="importBlockers.join('；')"
+          :description="upgrading ? '依赖就绪后可覆盖升级。' : '可保存清单，依赖就绪后在详情重试安装。'"
+          type="warning" :closable="false" show-icon />
+        <h3 class="plugin-import-heading">安装后登记的能力应用实例</h3>
+        <ul v-if="importFeatures.length" class="plugin-spaced-list">
+          <li v-for="item in importFeatures" :key="item.id">
+            {{ item.type }} · {{ item.name }}<span v-if="upgrading" class="muted"> · {{ item.retained ? '更新已有能力' : '新增' }}</span>
+          </li>
+        </ul>
+        <p v-else class="muted plugin-empty">清单未声明可登记的能力</p>
+        <template v-if="importManifest.plugins?.length">
+          <h3 class="plugin-import-heading">包含的组件</h3>
+          <ul class="plugin-spaced-list"><li v-for="entry in importManifest.plugins" :key="entry.id">{{ entry.name }}</li></ul>
         </template>
-        <el-form-item label="来源"><el-input v-model="draft.source" aria-label="插件来源" maxlength="80" /></el-form-item>
-        <el-form-item label="包含功能" :required="draft.deliveryType === 'Bundle'">
-          <el-select v-model="draft.capabilityIds" multiple filterable collapse-tags collapse-tags-tooltip
-            aria-label="插件包含功能" placeholder="选择包含的功能" @change="editorDirty = true">
-            <el-option-group v-for="group in importFeatureGroups" :key="group.type" :label="group.type">
-              <el-option v-for="item in group.items" :key="item.id" :value="item.id" :label="item.name" />
-            </el-option-group>
-          </el-select>
-        </el-form-item>
-        <el-form-item label="依赖插件">
-          <el-select v-model="draft.dependencyIds" multiple filterable aria-label="依赖插件" @change="editorDirty = true">
-            <el-option v-for="item in admin.plugins.filter(item => item.id !== importTarget)" :key="item.id" :value="item.id" :label="item.name" />
-          </el-select>
-        </el-form-item>
-      </el-form>
+        <p v-if="removedFeatures.length" class="plugin-impact">新版移除：{{ removedFeatures.join('、') }}</p>
+        <p v-if="impactOfUpgrade.length" class="plugin-impact">包外受影响能力：{{ impactOfUpgrade.map(item => item.name).join('、') }}</p>
+      </template>
       <template #footer>
         <el-button @click="cancelEditor">取消</el-button>
-        <el-button type="primary" :disabled="!importReady" @click="save">确认导入</el-button>
-      </template>
-    </el-dialog>
-
-    <el-dialog :model-value="!!confirmation" :title="confirmation?.action === 'version' ? '确认版本切换' : '确认插件启停'"
-      class="organization-dialog" width="min(500px, calc(100vw - 28px))" align-center append-to-body
-      @update:model-value="(value: boolean) => { if (!value) confirmation = undefined }">
-      <template v-if="selected && confirmation?.action === 'version' && versionPreview">
-        <p v-if="selected.pendingInstallation">安装「{{ selected.name }}」v{{ confirmation.version }} 并登记组织功能。</p>
-        <p v-else>「{{ selected.name }}」从 v{{ selected.version }} 切换到 v{{ confirmation.version }}。</p>
-        <dl class="admin-facts">
-          <div><dt>新增功能</dt><dd>{{ versionPreview.added.join('、') || '无' }}</dd></div>
-          <div><dt>移除功能</dt><dd>{{ versionPreview.removed.join('、') || '无' }}</dd></div>
-          <div><dt>保留功能</dt><dd>{{ versionPreview.retained }} 项</dd></div>
-          <div v-if="affectedOutsidePackage.length">
-            <dt>包外受影响功能</dt><dd>{{ affectedOutsidePackage.map(item => item.name).join('、') }}</dd>
-          </div>
-          <div v-if="versionPreview.unavailable.length">
-            <dt>依赖未就绪</dt><dd>{{ versionPreview.unavailable.join('；') }}</dd>
-          </div>
-          <div v-if="versionPreview.missingFeatures.length">
-            <dt>缺少功能</dt><dd>{{ versionPreview.missingFeatures.join('、') }}</dd>
-          </div>
-        </dl>
-      </template>
-      <template v-else-if="selected">
-        <p>{{ selected.enabled ? '停用' : '启用' }}「{{ selected.name }}」，涉及 {{ affected.length }} 项功能。已有使用授权保留。</p>
-        <ul v-if="affected.length" class="plugin-impact-list"><li v-for="item in affected" :key="item.id">{{ item.name }}</li></ul>
-      </template>
-      <template #footer>
-        <el-button @click="confirmation = undefined">取消</el-button>
-        <el-button type="primary" :disabled="Boolean(versionPreview && (versionPreview.unavailable.length || versionPreview.missingFeatures.length))"
-          @click="confirm">确认变更</el-button>
+        <el-button v-if="needsUpgradeDetail" type="primary" :disabled="!!manifestConflict" :loading="movingImport"
+          @click="goToUpgradeDetail">前往 Bundle 详情</el-button>
+        <el-button v-else type="primary" :disabled="!importReady" @click="save">{{ importLabel }}</el-button>
       </template>
     </el-dialog>
   </section>
 </template>
 
-<style scoped src="../configurationLayout.css"></style>
 <style scoped>
 .plugin-grid { grid-auto-rows: 1fr; }
-.plugin-card-meta { display: flex; flex-wrap: wrap; gap: 2px 8px; margin-top: 3px; font-size: 12px; }
-.plugin-panels { display: grid; gap: 12px; }
-.plugin-facts { margin: 0; }
-.plugin-facts > div:last-child { border-bottom: 0; }
-.plugin-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; padding-block: 9px; }
-.plugin-row + .plugin-row { border-top: 1px solid var(--line); }
-.plugin-row-text { display: grid; flex: 1 1 140px; min-width: 0; gap: 4px; overflow-wrap: anywhere; }
-.plugin-row-text .muted, .plugin-empty { font-size: 13px; }
-.plugin-facts .plugin-row { padding: 0; }
-.plugin-dialog-note { margin: 0 0 12px; }
-.plugin-import-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-.plugin-impact-list { max-height: 11rem; overflow: auto; }
-@container (max-width: 640px) { .plugin-grid { grid-auto-rows: auto; } }
+.plugin-grid :deep(.assistant-card) { background: var(--surface); border: 1px solid var(--line); box-shadow: none; }
+.plugin-grid :deep(.assistant-card-description), .plugin-card-meta { overflow-wrap: anywhere; }
+.plugin-card-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 9px; margin-top: 4px; font-size: 12px; }
+.plugin-project-summary { display: grid; justify-items: start; gap: 10px; margin-bottom: 10px; }
+.plugin-project-summary .plugin-description { margin: 0; overflow-wrap: anywhere; }
+.plugin-grid:has(> .plugin-folder) { padding-top: 8px; }
+.plugin-folder {
+  --folder-fill: #fff7e6;
+  --folder-border: #dfc08a;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+  padding: 12px 14px 10px;
+  border: 1px solid var(--folder-border);
+  border-radius: 4px 12px 12px 12px;
+  background: var(--folder-fill);
+}
+.plugin-folder::before {
+  content: '';
+  position: absolute;
+  inset-block-start: -9px;
+  inset-inline-start: -1px;
+  inline-size: 78px;
+  block-size: 9px;
+  border: 1px solid var(--folder-border);
+  border-block-end: 0;
+  border-radius: 7px 10px 0 0;
+  background: var(--folder-fill);
+}
+.plugin-folder:hover { --folder-fill: #fff1d4; --folder-border: #c89548; }
+.plugin-folder-heading { display: flex; align-items: center; gap: 10px; }
+.plugin-section .plugin-folder h2 { font-size: 18px; line-height: 1.35; overflow-wrap: anywhere; }
+.plugin-folder-count, .plugin-folder p { color: #68532f; }
+.plugin-folder-count { display: block; margin-top: 4px; font-size: 12px; }
+.plugin-folder p { margin: 0; font-size: 13px; line-height: 1.5; }
+.plugin-folder-cover {
+  display: grid;
+  grid-template: repeat(2, minmax(0, 1fr)) / repeat(2, minmax(0, 1fr));
+  flex: none;
+  gap: 2px;
+  width: 42px;
+  height: 42px;
+  padding: 3px;
+  border: 1px solid var(--folder-border);
+  border-radius: 9px;
+  background: var(--surface);
+}
+.plugin-folder-tile { display: grid; place-items: center; min-width: 0; border-radius: 4px; }
+.plugin-folder-tile:first-child { grid-row: span 2; }
+.plugin-folder-tile:nth-child(2):last-child { grid-row: span 2; }
+.plugin-folder-tile:only-child { grid-column: span 2; }
+.plugin-page [data-bundle-type="连接器"] { --bundle-icon-bg: #e5f4ef; --bundle-icon-fg: #1d6b58; }
+.plugin-page [data-bundle-type="工具"] { --bundle-icon-bg: #efecfb; --bundle-icon-fg: #5a46a0; }
+.plugin-page [data-bundle-type="能力扩展"] { --bundle-icon-bg: #e5f3f4; --bundle-icon-fg: #276b73; }
+.plugin-folder-tile, .plugin-grid :deep(.assistant-avatar), .bundle-detail-icon {
+  background: var(--bundle-icon-bg, var(--soft));
+  color: var(--bundle-icon-fg, var(--accent));
+}
+.plugin-detail { overflow-wrap: anywhere; }
+.plugin-detail :deep(.el-alert__title) { color: var(--text); }
+.bundle-detail-header { padding-block: 6px 22px; border-bottom: 1px solid var(--line); }
+.bundle-breadcrumbs { margin-bottom: 16px; }
+.bundle-breadcrumbs :deep(.directory-path) { flex-wrap: wrap; gap: 2px 4px; font-size: 13px; }
+.bundle-breadcrumbs :deep(.directory-path li) { flex: 0 1 auto; }
+.bundle-breadcrumbs :deep(.directory-path-item) { flex: 0 1 auto; min-width: 0; }
+.bundle-breadcrumbs :deep(a.directory-path-item) { padding-inline: 0; }
+.bundle-detail-toolbar { min-height: 0; padding: 0; align-items: flex-start; }
+.bundle-detail-icon, .plugin-entry-icon { display: grid; place-items: center; flex: none; }
+.bundle-detail-icon { width: 48px; height: 48px; border-radius: 12px; }
+.plugin-entry-icon { width: 32px; height: 32px; border-radius: 8px; background: var(--soft); color: var(--accent); }
+.bundle-detail-title { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 12px; }
+.bundle-detail-title h1 { min-width: 0; margin: 0; font-size: 24px; font-weight: 650; line-height: 1.3; }
+.bundle-detail-version {
+  padding: 1px 8px; border-radius: var(--radius-pill); background: var(--surface-hover);
+  color: var(--text-secondary); font-size: 12px; font-variant-numeric: tabular-nums;
+}
+.bundle-detail-type { color: var(--text-secondary); font-size: 12px; }
+.bundle-identifier { color: var(--text-secondary); font: 12px/1.5 ui-monospace, monospace; }
+.bundle-detail-header > .bundle-identifier { display: block; margin-top: 5px; }
+.bundle-detail-description { margin: 7px 0 0; color: var(--text-secondary); font-size: 14px; line-height: 1.6; white-space: pre-line; }
+.bundle-install-alert { margin-top: 16px; }
+.plugin-section-title, .plugin-entry-actions, .plugin-import-identity { display: flex; align-items: center; flex-wrap: wrap; gap: 5px 10px; }
+.plugin-description { margin: 12px 0 0; font-size: 14px; }
+.plugin-detail-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(240px, 29%); align-items: start; gap: 24px; margin-top: 20px; }
+.plugin-detail-main, .plugin-detail-side { min-width: 0; }
+.plugin-detail-side { border-inline-start: 1px solid var(--line); padding-inline-start: 18px; }
+.plugin-section h2 { margin: 0; font-size: 15px; }
+.plugin-section-title .muted { font-size: 12px; }
+.plugin-entries { margin: 7px 0 0; padding: 0; list-style: none; border-block: 1px solid var(--line); }
+.plugin-entry { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 6px 10px; padding: 9px 0; }
+.plugin-entry + .plugin-entry, .plugin-runtime-entry + .plugin-runtime-entry { border-top: 1px solid var(--line); }
+.plugin-runtime-entry { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 10px; padding: 10px 0; }
+.plugin-component-icon { background: var(--surface-hover); color: var(--text-secondary); }
+.plugin-instance-title { margin-top: 16px; }
+.plugin-entry-info { display: grid; gap: 2px; min-width: 0; font-size: 13px; }
+.plugin-entry-info .muted, .plugin-entry-status { font-size: 12px; }
+.plugin-entry-actions { justify-content: end; }
+.plugin-entry-status { color: var(--text-secondary); }
+.plugin-entry-status.needs-setup { color: var(--el-color-warning-dark-2); }
+.plugin-source { display: grid; gap: 5px; margin: 8px 0 0; font-size: 13px; }
+.plugin-source div { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 8px; }
+.plugin-source dt { color: var(--text-secondary); }
+.plugin-source dd { margin: 0; }
+.plugin-history { border-top: 1px solid var(--line); margin-top: 16px; padding-top: 12px; }
+.plugin-history-list { margin: 5px 0 0; padding: 0; list-style: none; font-size: 13px; }
+.plugin-history-list li { display: grid; gap: 2px; padding: 7px 0; }
+.plugin-history-list li + li { border-top: 1px solid var(--line); }
+.plugin-history-list .muted { font-size: 12px; }
+.plugin-import-heading { margin: 8px 0 5px; font-size: 13px; }
+.plugin-empty, .plugin-spaced-list, .plugin-impact { margin: 5px 0; }
+.plugin-spaced-list { padding-inline-start: 20px; }
+.plugin-dialog-note { margin: 0 0 10px; }
+.plugin-file-toolbar { justify-content: start; }
+.plugin-import-identity { margin-top: 10px; }
+.plugin-file-name { margin: 4px 0 10px; overflow-wrap: anywhere; }
+@container (max-width: 640px) {
+  .plugin-grid { grid-auto-rows: auto; }
+}
+@container (max-width: 810px) {
+  .plugin-detail-layout { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .plugin-detail-side { padding: 16px 0 0; border-inline-start: 0; border-top: 1px solid var(--line); }
+}
 @container (max-width: 520px) {
+  .bundle-detail-title h1 { font-size: 21px; }
   .plugin-filter-toolbar > .admin-list-search { flex-basis: calc(100% - 92px); }
   .plugin-filter-toolbar > .admin-list-count { order: 1; }
   .plugin-filter-toolbar > .admin-list-select { flex: 1 1 min(110px, 100%); order: 2; }
+  .plugin-entry { grid-template-columns: auto minmax(0, 1fr); }
+  .plugin-entry-actions { grid-column: 2; justify-content: start; }
 }
 </style>

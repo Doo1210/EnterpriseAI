@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { ElDescriptions, ElDescriptionsItem, ElDialog, ElMessage } from 'element-plus'
 import { Puzzle, Search } from 'lucide-vue-next'
 import { useAdminListQuery } from '@/adminListQuery'
+import AdminBundleSource from '@/components/AdminBundleSource.vue'
 import AssistantCard from '@/components/AssistantCard.vue'
 import AssistantCardAction from '@/components/AssistantCardAction.vue'
 import PageHeader from '@/components/PageHeader.vue'
@@ -10,30 +11,40 @@ import ResourcePermissionDialog from '@/components/ResourcePermissionDialog.vue'
 import { capabilityExtensionIcons } from '@/resourceNavigation'
 import { useOrganizationAdminStore } from '@/stores/organizationAdmin'
 import { usePlatformStore } from '@/stores/platform'
+import { useResourceManagementStore } from '@/stores/resourceManagement'
 
 const { field } = useAdminListQuery()
 const query = field('q')
+const authorization = field('authorization')
+const viewedId = field('detail')
 const platform = usePlatformStore()
 const organization = useOrganizationAdminStore()
+const management = useResourceManagementStore()
 const knowledgeLocation = { name: 'admin-knowledge' }
 const canManageKnowledge = computed(() => organization.canVisitAdmin(knowledgeLocation.name))
 const permissionId = ref('')
 const permissionOpen = ref(false)
-const viewedId = ref<string>()
 const viewed = computed(() => platform.capabilityExtensions.find(item => item.id === viewedId.value))
+const viewedBundle = computed(() => viewed.value ? management.sourceBundleFor(viewed.value.id) : undefined)
 const imported = computed(() => viewed.value && 'deployment' in viewed.value ? viewed.value : undefined)
 const blockers = computed(() => viewed.value ? platform.organizationResourceIssues(viewed.value.id) : [])
 const enableBlockers = computed(() => imported.value ? platform.organizationResourceIssues(imported.value.id, 'enable') : [])
 const optionalIssues = computed(() => imported.value ? platform.optionalDeploymentIssues(imported.value.id) : [])
 const filtered = computed(() => {
   const keyword = query.value.trim().toLowerCase()
-  return platform.capabilityExtensions.filter(item => `${item.name} ${item.description}`.toLowerCase().includes(keyword))
+  return platform.capabilityExtensions.map(item => ({ ...item, bundle: management.sourceBundleFor(item.id) }))
+    .filter(item => [item.name, item.description, item.bundle?.name, item.bundle?.id].some(value => value?.toLowerCase().includes(keyword)))
 })
 
 function openPermissions(id: string) {
-  if (!platform.canDistributeResource(id)) return
+  if (!platform.capabilityExtensions.some(item => item.id === id) || !platform.canDistributeResource(id)) return
   permissionId.value = id
   permissionOpen.value = true
+}
+
+function updatePermissionOpen(open: boolean) {
+  permissionOpen.value = open
+  if (!open && authorization.value) authorization.value = ''
 }
 
 function toggle() {
@@ -43,7 +54,14 @@ function toggle() {
   }
 }
 
-watch(() => platform.currentUser.id, () => { permissionOpen.value = false; viewedId.value = undefined })
+watch(() => platform.currentUser.id, () => {
+  permissionOpen.value = false
+  if (viewedId.value) viewedId.value = ''
+})
+watch(authorization, id => {
+  permissionOpen.value = false
+  if (id) openPermissions(id)
+}, { immediate: true })
 </script>
 
 <template>
@@ -60,6 +78,7 @@ watch(() => platform.currentUser.id, () => { permissionOpen.value = false; viewe
           :opens-dialog="item.id !== 'knowledge' || !canManageKnowledge"
           :icon-component="capabilityExtensionIcons.get(item.id) ?? Puzzle" :metadata="`已授权 ${platform.capabilityMemberIds(item.id).length} 人`"
           :unavailable-reason="platform.organizationResourceIssues(item.id).join('；') || undefined" @open="viewedId = item.id">
+          <template v-if="item.bundle" #source><AdminBundleSource :bundle="item.bundle" compact /></template>
           <template #actions>
             <AssistantCardAction v-if="item.id === 'knowledge' && canManageKnowledge" kind="configure" text="管理知识" label="管理知识"
               :name="item.name" :to="knowledgeLocation" />
@@ -71,20 +90,23 @@ watch(() => platform.currentUser.id, () => { permissionOpen.value = false; viewe
       </div>
       <el-empty v-else class="list-scroll" description="暂无符合条件的能力扩展" :image-size="80" />
     </div>
-    <ResourcePermissionDialog v-model:open="permissionOpen" :resource-id="permissionId" via="admin" />
+    <ResourcePermissionDialog :open="permissionOpen" :resource-id="permissionId" via="admin" @update:open="updatePermissionOpen" />
     <ElDialog :model-value="!!viewed" :title="viewed?.name ?? '能力扩展'" width="min(560px, calc(100vw - 24px))"
       class="organization-dialog" align-center append-to-body
-      @update:model-value="(value: boolean) => { if (!value) viewedId = undefined }">
+      @update:model-value="(value: boolean) => { if (!value) viewedId = '' }">
       <el-descriptions v-if="viewed" :column="1" border>
         <el-descriptions-item label="用途">{{ viewed.description }}</el-descriptions-item>
         <el-descriptions-item v-if="imported" label="状态">{{ imported.enabled ? '已启用' : '已停用' }}</el-descriptions-item>
         <el-descriptions-item v-else label="默认状态">{{ viewed.defaultEnabled ? '默认启用' : '默认停用' }}</el-descriptions-item>
+        <el-descriptions-item v-if="viewedBundle" label="来源 Bundle"><AdminBundleSource :bundle="viewedBundle" /></el-descriptions-item>
         <el-descriptions-item label="已授权人数">{{ platform.capabilityMemberIds(viewed.id).length }} 人</el-descriptions-item>
       </el-descriptions>
       <p v-if="blockers.length" role="status">{{ blockers.join('；') }}</p>
       <p v-if="optionalIssues.length" class="muted">可选依赖：{{ optionalIssues.join('；') }}</p>
-      <template v-if="imported && platform.currentUser.role === 'admin'" #footer>
-        <el-button :disabled="!imported.enabled && enableBlockers.length > 0"
+      <template v-if="viewed && (platform.canDistributeResource(viewed.id) || (viewed.id === 'knowledge' && canManageKnowledge))" #footer>
+        <el-button v-if="platform.canDistributeResource(viewed.id)" type="primary" @click="openPermissions(viewed.id); viewedId = ''">授权</el-button>
+        <RouterLink v-if="viewed.id === 'knowledge' && canManageKnowledge" :to="knowledgeLocation" class="el-button">管理知识</RouterLink>
+        <el-button v-if="imported && platform.currentUser.role === 'admin'" :disabled="!imported.enabled && enableBlockers.length > 0"
           @click="toggle">{{ imported.enabled ? '停用' : '启用' }}</el-button>
       </template>
     </ElDialog>

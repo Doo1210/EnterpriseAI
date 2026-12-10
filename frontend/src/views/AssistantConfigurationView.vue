@@ -4,6 +4,7 @@ import { useRoute } from 'vue-router'
 import { Search } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox, ElOption, ElSelect } from 'element-plus'
 import { BookOpen, FileText, IdCard, Link2, Puzzle, Sparkles, Wrench, type LucideIcon } from 'lucide-vue-next'
+import AdminAssistantConversation from '@/components/AdminAssistantConversation.vue'
 import AssistantIconPicker from '@/components/AssistantIconPicker.vue'
 import AssistantIdField from '@/components/AssistantIdField.vue'
 import AssistantSkillSettings from '@/components/AssistantSkillSettings.vue'
@@ -393,6 +394,7 @@ function save() {
   <section class="page-surface page-with-control-inset configuration-page" :aria-label="assistant ? '配置助理' : '查看助理配置'">
     <PageHeader class="assistant-config-header" :title="shownAssistant?.name ?? '配置助理'" :parent="parent">
       <template v-if="shownAssistant" #actions>
+        <AdminAssistantConversation v-if="inAdmin && shownAssistant.scope === 'organization'" :assistant-id="shownAssistant.id" :name="shownAssistant.name" />
         <el-button v-if="importedAssistant && admin.isAdmin"
           :disabled="importedAssistant.enabled === false && activationBlockers.length > 0" @click="toggleImportedAssistant">
           {{ importedAssistant.enabled === false ? '启用' : '停用' }}
@@ -403,7 +405,8 @@ function save() {
         </template>
         <template v-else>
           <span class="save-status muted">{{ catalogSummary ? '配置摘要' : '只读配置' }}</span>
-          <RouterLink v-if="usable" :to="{ path: '/work/chat', query: { assistant: shownAssistant.id } }" class="el-button el-button--primary">对话</RouterLink>
+          <RouterLink v-if="usable && (!inAdmin || shownAssistant.scope !== 'organization')"
+            :to="{ path: '/work/chat', query: { assistant: shownAssistant.id } }" class="el-button el-button--primary">对话</RouterLink>
         </template>
       </template>
     </PageHeader>

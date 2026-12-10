@@ -13,7 +13,7 @@
 .studio-store { display: flex; align-items: center; gap: 1px; color: #756657; font-size: 7px; white-space: nowrap; }
 .studio-capsule { display: flex; flex: none; align-items: center; gap: 4px; margin-left: auto; padding: 2px 4px; border: 1px solid #e5dbcd; border-radius: 10px; background: #fffaf4; color: #382b23; letter-spacing: .5px; }
 .studio-capsule i { width: 7px; height: 7px; border: 1.5px solid currentColor; border-radius: 50%; }
-.studio-menu-body, .studio-cart-body, .studio-orders-body { flex: 1; min-height: 0; overflow: auto; scrollbar-width: none; }
+.studio-menu-body, .studio-cart-body, .studio-orders-body { flex: 1; min-height: 0; overflow: auto; }
 .studio-menu-body { padding: 2px 8px 4px; }
 .studio-menu-hero { display: flex; align-items: center; gap: 2px; min-height: 76px; padding: 7px; border: 1px solid #ecd9c5; border-radius: var(--phone-radius); background: #f9e7d7; }
 .studio-menu-hero-copy { display: grid; flex: 1; min-width: 0; gap: 3px; }

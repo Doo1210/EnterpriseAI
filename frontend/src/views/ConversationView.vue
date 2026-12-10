@@ -646,7 +646,7 @@ function adoptPlan(message: Message) {
         </button>
       </header>
 
-      <div ref="scrollport" class="conversation-page" :class="{ 'with-thread': conversation, 'is-new-chat': !requestedConversation && !automationMode }"
+      <div ref="scrollport" class="conversation-page conversation-surface" :class="{ 'with-thread': conversation, 'is-new-chat': !requestedConversation && !automationMode }"
         @scroll.passive="onTranscriptScroll">
         <section v-if="!conversation" class="welcome">
           <Bot v-if="automationMode" :size="30" :stroke-width="1.7" aria-hidden="true" />
@@ -878,6 +878,7 @@ function adoptPlan(message: Message) {
   </div>
 </template>
 
+<style scoped src="../conversationSurface.css"></style>
 <style scoped>
 .conversation-layout { height: 100%; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); }
 .conversation-layout.has-sidebar { grid-template-columns: minmax(0, 1fr) clamp(300px, var(--sidebar-width), min(70vw, max(300px, calc(100% - 400px)))); }
@@ -905,9 +906,6 @@ function adoptPlan(message: Message) {
 .sidebar-toggle { display: grid; flex: none; place-items: center; width: 32px; height: 32px; color: var(--muted); }
 
 .conversation-page {
-  --reply-width: clamp(680px, 64cqi, 920px);
-  --composer-width: calc(var(--reply-width) + 32px);
-  --composer-gutter: 16px;
   display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0;
   overflow: auto; color: var(--text); scrollbar-gutter: stable both-edges; overscroll-behavior: contain;
 }
@@ -924,14 +922,6 @@ function adoptPlan(message: Message) {
 }
 .is-new-chat .welcome h1 { font-size: clamp(24px, 4.2cqi, 28px); line-height: 1.25; }
 
-.thread { flex: 1 0 auto; width: min(var(--reply-width), calc(100% - 2 * var(--composer-gutter) - 32px)); margin-inline: auto; padding: 20px 0 12px; }
-.message { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin-bottom: 22px; }
-.message-body { min-width: 0; max-width: 100%; }
-.is-user { align-items: flex-end; }
-.is-user .message-body { max-width: 75%; padding: 9px 13px; border-radius: 12px; background: var(--surface-muted); }
-.message-text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.7; font-size: 15px; }
-.assistant-response { font-size: 15px; }
-.message-actions { display: flex; align-items: center; gap: 7px; min-height: 28px; color: var(--muted); font-size: 11px; }
 .message-actions button { display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 6px; background: transparent; color: inherit; }
 .message-actions button:hover { background: var(--surface-hover); color: var(--text); }
 @media (hover: hover) {
@@ -966,7 +956,7 @@ function adoptPlan(message: Message) {
   position: sticky; z-index: 3; bottom: 0; padding-block: 22px 12px;
   background: linear-gradient(transparent, var(--canvas) 32px);
 }
-.composer, .composer-bindings, .composer-section > .binding-issue { width: min(100%, var(--composer-width)); margin-inline: auto; }
+.composer-bindings, .composer-section > .binding-issue { width: min(100%, var(--composer-width)); margin-inline: auto; }
 .composer-bindings { display: flex; align-items: center; gap: 4px; margin-bottom: 8px; padding-inline: 8px; }
 .composer-bindings :deep(.directory-trigger), .composer-bindings :deep(.el-select__wrapper) {
   gap: 6px; min-height: 29px; padding-inline: 8px; border-radius: 6px; box-shadow: none; background: transparent; font-size: 13px;
@@ -982,36 +972,16 @@ function adoptPlan(message: Message) {
 :global(.conversation-binding-options .el-select-dropdown__header) { padding: 8px; }
 .assistant-picker-tabs { width: 100%; }
 .assistant-picker-tabs :deep(.page-segment) { flex: 1; }
-.composer {
-  position: relative; padding: 8px 8px 6px; border: 1px solid var(--line-strong); border-radius: 12px;
-  background: var(--surface);
-}
-.composer:focus-within { border-color: var(--accent); }
-.composer textarea {
-  display: block; field-sizing: content; width: 100%; min-height: 38px; max-height: min(34dvh, 336px); padding: 5px 7px;
-  border: 0; outline: none; resize: none; background: transparent; color: var(--text); font: inherit; font-size: 14px; line-height: 24px;
-}
 .conversation-page:not(.with-thread) textarea { min-height: 57px; }
-.composer textarea::placeholder { color: var(--muted); }
-.composer-toolbar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; margin-top: 9px; }
-.composer-tools, .composer-trailing { display: flex; align-items: center; flex-wrap: wrap; min-width: 0; gap: 8px; }
-.composer-trailing { margin-inline-start: auto; }
-.composer-trailing .conversation-model-select { border: 0; background: transparent; }
-.composer-trailing .conversation-model-select:not(.is-disabled):hover { color: var(--accent); }
-.composer-mode { display: inline-flex; align-items: center; gap: 5px; min-height: 29px; padding: 3px 7px; border: 0; border-radius: 6px; background: transparent; color: var(--text-secondary); font-size: 12px; }
-.composer-mode:hover, .composer-mode[aria-pressed='true'] { background: var(--soft); color: var(--accent); }
+.composer-tools { display: flex; align-items: center; flex-wrap: wrap; min-width: 0; gap: 8px; }
 .permission-check { margin-inline-start: auto; color: var(--accent); }
 .conversation-turn + .conversation-turn { margin-top: 18px; }
 .turn-process { width: fit-content; max-width: 100%; margin: 4px 0 8px; color: var(--muted); font-size: 12px; }
 .turn-process summary { cursor: pointer; }
 .turn-process ul { display: flex; flex-wrap: wrap; gap: 3px 15px; margin: 6px 0; padding-inline-start: 16px; }
-.message-model { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.attach-button, .send-button, .latest-button { display: grid; flex: none; place-items: center; border: 0; border-radius: 50%; }
+.attach-button, .latest-button { display: grid; flex: none; place-items: center; border: 0; border-radius: 50%; }
 .attach-button { width: 30px; height: 30px; background: var(--surface-muted); color: var(--text); }
 .attach-button:is(:hover, [aria-expanded='true']) { background: var(--surface-hover); }
-.send-button { width: 34px; height: 34px; background: var(--accent); color: var(--on-accent); }
-.send-button:enabled:hover { background: var(--accent-hover); }
-.send-button:disabled { background: var(--surface-hover); color: var(--muted); }
 .latest-button {
   position: absolute; z-index: 1; inset: -11px auto auto 50%; translate: -50% 0; width: 30px; height: 30px;
   border: 1px solid var(--line); background: var(--surface); color: var(--text-secondary);
@@ -1071,11 +1041,7 @@ function adoptPlan(message: Message) {
   .conversation-header { padding-inline: 10px; }
   .session-heading, .session-bindings { gap: 8px; }
   .session-heading h1 { max-width: 42%; }
-  .conversation-page { --composer-gutter: 7px; }
   .conversation-page.is-new-chat { --composer-gutter: 12px; }
-  .thread { width: calc(100% - 24px); padding-top: 12px; }
-  .is-user .message-body { max-width: 88%; }
 }
-@media (pointer: coarse) { .composer textarea { font-size: 16px; } }
 @media (prefers-reduced-motion: reduce) { .reply-status svg, .send-button svg { animation: none; } }
 </style>

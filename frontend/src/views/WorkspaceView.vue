@@ -10,6 +10,7 @@ import { ElMessage, ElTooltip } from 'element-plus'
 import ConversationMarkdown from '@/components/ConversationMarkdown.vue'
 import EtReviewFindings from '@/components/EtReviewFindings.vue'
 import SharedWorkspaceCards from '@/components/SharedWorkspaceCards.vue'
+import SharedWorkspaceMemberPicker from '@/components/SharedWorkspaceMemberPicker.vue'
 import SharedWorkspaceMembersDialog from '@/components/SharedWorkspaceMembersDialog.vue'
 import WorkspaceDialog from '@/components/WorkspaceDialog.vue'
 import {
@@ -149,17 +150,6 @@ const spaceError = ref('')
 const initialSpaceMembers = ref<SharedWorkspace['members']>([])
 const spaceMemberOptions = computed(() => platform.users.filter(user =>
   user.id !== platform.currentUser.id && user.status !== 'disabled'))
-const selectedSpaceMemberIds = computed({
-  get: () => initialSpaceMembers.value.map(member => member.userId),
-  set: (ids: string[]) => {
-    const previous = initialSpaceMembers.value
-    initialSpaceMembers.value = ids.map(userId => ({
-      userId, permission: previous.find(member => member.userId === userId)?.permission ?? 'view',
-    }))
-    spaceError.value = ''
-  },
-})
-const initialMemberNames = computed(() => Object.fromEntries(platform.users.map(user => [user.id, user.name])))
 const folderDialog = ref(false)
 const folderName = ref('')
 const folderError = ref('')
@@ -416,8 +406,10 @@ function submitSpaceAction() {
   const action = spaceAction.value
   if (!isSharedList.value || !action || action.kind === 'members') return
   switch (action.kind) {
-    case 'create':
-      if (initialSpaceMembers.value.some(member => !spaceMemberOptions.value.some(user => user.id === member.userId))) {
+    case 'create': {
+      const availableMembers = initialSpaceMembers.value.filter(member => spaceMemberOptions.value.some(user => user.id === member.userId))
+      if (availableMembers.length !== initialSpaceMembers.value.length) {
+        initialSpaceMembers.value = availableMembers
         spaceError.value = '部分成员已不可用，请重新选择'
         return
       }
@@ -429,6 +421,7 @@ function submitSpaceAction() {
       void router.push({ path: workspacePath, query: { scope: 'shared', group: 'created' } })
       ElMessage.success('共享空间已创建')
       break
+    }
     case 'rename':
       if (!shared.renameWorkspace(action.spaceId, spaceName.value)) {
         spaceError.value = '无法重命名，请检查空间名称和权限'
@@ -760,7 +753,8 @@ function displaySize(bytes: number) {
 
     <template v-if="isSharedList">
       <SharedWorkspaceMembersDialog v-if="spaceAction?.kind === 'members'" v-model="spaceDialogOpen" :space-id="spaceAction.spaceId" />
-      <WorkspaceDialog v-else v-model="spaceDialogOpen" :title="spaceAction ? spaceActionTitles[spaceAction.kind] : ''">
+      <WorkspaceDialog v-else v-model="spaceDialogOpen" :title="spaceAction ? spaceActionTitles[spaceAction.kind] : ''"
+        :width="spaceAction?.kind === 'create' ? 640 : undefined">
         <el-form v-if="spaceAction" id="workspace-space-form" class="workspace-dialog-form" label-position="top" @submit.prevent="submitSpaceAction">
           <el-form-item v-if="spaceAction.kind === 'create' || spaceAction.kind === 'rename'" label="空间名称">
             <el-input v-model="spaceName" placeholder="请输入空间名称" aria-label="空间名称" @input="spaceError = ''" />
@@ -770,26 +764,8 @@ function displaySize(bytes: number) {
             <p v-if="spaceAction.kind === 'delete'" class="workspace-dialog-warning">空间中的文件和文件夹将一并删除，所有成员将失去访问权限。</p>
             <p v-else class="workspace-dialog-note">再次访问需要创建者重新邀请。你上传的文件会留在空间内。</p>
           </template>
-          <div v-if="spaceAction.kind === 'create'">
-            <el-form-item label="空间成员（可选）">
-              <el-select v-model="selectedSpaceMemberIds" multiple filterable clearable collapse-tags :reserve-keyword="false"
-                placement="top-start" placeholder="按姓名或部门选择成员" aria-label="选择空间成员" no-data-text="暂无可选成员">
-                <el-option v-for="user in spaceMemberOptions" :key="user.id" :value="user.id"
-                  :label="user.department ? user.name + ' · ' + user.department : user.name" />
-              </el-select>
-            </el-form-item>
-            <ul v-if="initialSpaceMembers.length" class="space-member-list" aria-label="已选成员及权限">
-              <li v-for="member in initialSpaceMembers" :key="member.userId">
-                <span>{{ initialMemberNames[member.userId] ?? '不可用成员' }}</span>
-                <select v-model="member.permission" class="workspace-dialog-select" :aria-label="(initialMemberNames[member.userId] ?? member.userId) + '的权限'">
-                  <option value="view">可查看</option>
-                  <option value="edit">可编辑</option>
-                </select>
-                <button type="button" class="workspace-dialog-remove" :aria-label="'移除' + (initialMemberNames[member.userId] ?? member.userId)"
-                  @click="selectedSpaceMemberIds = selectedSpaceMemberIds.filter(id => id !== member.userId)">移除</button>
-              </li>
-            </ul>
-          </div>
+          <SharedWorkspaceMemberPicker v-if="spaceAction.kind === 'create'" v-model="initialSpaceMembers"
+            title="空间成员（可选）" :candidates="spaceMemberOptions" @update:model-value="spaceError = ''" />
           <p v-if="spaceError" class="workspace-dialog-error" role="alert">{{ spaceError }}</p>
         </el-form>
         <template v-if="spaceAction" #footer>
@@ -958,16 +934,6 @@ function displaySize(bytes: number) {
 .workspace-dialog-form { display: grid; gap: 13px; }
 .workspace-dialog-form :deep(.el-form-item) { margin-bottom: 0; }
 .workspace-dialog-form :deep(.el-form-item__label), .workspace-dialog-field > span { color: var(--text); font-weight: 600; }
-.workspace-dialog-form :deep(.el-select) { width: 100%; }
-.space-member-list {
-  width: 100%; max-height: min(200px, 30dvh); overflow: auto; margin: 8px 0 0; padding: 0;
-  list-style: none;
-}
-.space-member-list li {
-  display: grid; grid-template-columns: minmax(0, 1fr) 88px auto; align-items: center; gap: 8px; padding-block: 6px;
-}
-.space-member-list li + li { border-top: 1px solid var(--line); }
-.space-member-list li > span { overflow-wrap: anywhere; line-height: 1.4; }
 .workspace-dialog-field { display: grid; gap: 6px; }
 .workspace-dialog-subject, .workspace-dialog-warning, .workspace-dialog-error, .workspace-dialog-note { margin: 0; overflow-wrap: anywhere; }
 .workspace-dialog-subject { font-weight: 600; }

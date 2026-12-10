@@ -180,6 +180,11 @@ export const useSharedWorkspacesStore = defineStore('shared-workspaces', () => {
     return creatorId !== userId && isActive(userId) && (permission === 'view' || permission === 'edit')
   }
 
+  function canAssignMembers(creatorId: string, members: SharedWorkspace['members']) {
+    const ids = new Set(members.map(member => member.userId))
+    return ids.size === members.length && members.every(member => canAssignMember(creatorId, member.userId, member.permission))
+  }
+
   function roleFor(workspace: SharedWorkspace | undefined, userId: string): WorkspaceRole | undefined {
     if (!workspace || !isActive(userId)) return
     if (workspace.creatorId === userId) return 'owner'
@@ -240,9 +245,7 @@ export const useSharedWorkspacesStore = defineStore('shared-workspaces', () => {
   function createWorkspace(name: string, members: SharedWorkspace['members'] = []): string | undefined {
     const userId = platform.currentUser.id
     const trimmed = name.trim()
-    if (!isActive(userId) || !validEntryName(trimmed)) return
-    const memberIds = new Set(members.map(member => member.userId))
-    if (memberIds.size !== members.length || members.some(member => !canAssignMember(userId, member.userId, member.permission))) return
+    if (!isActive(userId) || !validEntryName(trimmed) || !canAssignMembers(userId, members)) return
     const existing = loadLatest()
     if (workspaceNameTaken(existing, userId, trimmed)) return
     const id = makeId('shared-space')
@@ -274,6 +277,15 @@ export const useSharedWorkspacesStore = defineStore('shared-workspaces', () => {
     return changeWorkspace(id, 'member', workspace => ({
       members: workspace.members.filter(member => member.userId !== userId),
     }))
+  }
+
+  function inviteMembers(id: string, members: SharedWorkspace['members']) {
+    if (!members.length) return false
+    return changeWorkspace(id, 'owner', workspace => {
+      const existing = new Set(workspace.members.map(member => member.userId))
+      if (!canAssignMembers(workspace.creatorId, members) || members.some(member => existing.has(member.userId))) return
+      return { members: [...workspace.members, ...members.map(({ userId, permission }) => ({ userId, permission }))] }
+    })
   }
 
   function setMember(id: string, userId: string, permission: SharedWorkspacePermission) {
@@ -420,7 +432,7 @@ export const useSharedWorkspacesStore = defineStore('shared-workspaces', () => {
 
   return {
     workspaces, canAccess, canEdit, canManage, createWorkspace, renameWorkspace, deleteWorkspace, leaveWorkspace,
-    setMember, removeMember, createFolder, addFile, saveArtifact, writeWorkspaceTextFile,
+    inviteMembers, setMember, removeMember, createFolder, addFile, saveArtifact, writeWorkspaceTextFile,
     renameEntry, moveEntry, deleteEntry,
   }
 })

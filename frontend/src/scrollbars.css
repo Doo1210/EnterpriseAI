@@ -1,0 +1,33 @@
+:root {
+  --scrollbar-size: 6px;
+  --scrollbar-thumb: #7e8a9b66;
+  --scrollbar-thumb-hover: #7e8a9b99;
+}
+
+@media not (forced-colors: active) {
+  @supports (scrollbar-width: thin) and (scrollbar-color: auto) {
+    :root { scrollbar-color: var(--scrollbar-thumb) transparent; }
+    :where(*) { scrollbar-width: thin; }
+  }
+
+  @supports not ((scrollbar-width: thin) and (scrollbar-color: auto)) {
+    ::-webkit-scrollbar {
+      width: var(--scrollbar-size);
+      height: var(--scrollbar-size);
+    }
+    ::-webkit-scrollbar-thumb {
+      border-radius: var(--scrollbar-size);
+      background: var(--scrollbar-thumb);
+    }
+    ::-webkit-scrollbar-thumb:hover { background: var(--scrollbar-thumb-hover); }
+    ::-webkit-scrollbar-track,
+    ::-webkit-scrollbar-corner { background: transparent; }
+  }
+
+  .el-scrollbar {
+    --el-scrollbar-bg-color: var(--scrollbar-thumb);
+    --el-scrollbar-hover-bg-color: var(--scrollbar-thumb-hover);
+    --el-scrollbar-opacity: 1;
+    --el-scrollbar-hover-opacity: 1;
+  }
+}

@@ -17,7 +17,36 @@ interface ConnectorExample extends ConnectorCatalogEntry {
   endpoint: string
   sampleVersion: number
   preapproved?: boolean
+  members?: readonly string[]
 }
+
+const allConnectorDemoMembers = ['lin', 'zhou', 'song'] as const
+const enterpriseConnectorExamples: (Pick<ConnectorExample, 'type' | 'name' | 'description' | 'members'> & { key: string })[] = [
+  { key: 'office-approvals', type: '业务系统', name: 'OA 办公审批', members: allConnectorDemoMembers,
+    description: '查询请假、用印和采购申请的审批进度及当前待办。' },
+  { key: 'erp-procurement', type: '业务系统', name: 'ERP 采购与库存', members: ['lin', 'zhou'],
+    description: '查询采购订单、供应商交期和物料可用库存。' },
+  { key: 'crm-sales', type: '业务系统', name: 'CRM 客户与销售', members: ['lin', 'song'],
+    description: '查看客户档案、销售机会阶段和最近的跟进记录。' },
+  { key: 'plm-engineering', type: '业务系统', name: 'PLM 图纸与变更', members: ['lin', 'zhou'],
+    description: '按图号查阅已发布版本、物料清单和工程变更记录。' },
+  { key: 'mes-production', type: '业务系统', name: 'MES 生产执行', members: ['lin', 'zhou'],
+    description: '按生产工单跟踪工序进度、报工数量与产线异常。' },
+  { key: 'wms-warehouse', type: '业务系统', name: 'WMS 仓储管理', members: ['lin', 'zhou'],
+    description: '按物料或批次查找库位、可用数量及出入库流水。' },
+  { key: 'qms-quality', type: '业务系统', name: 'QMS 质量管理', members: ['lin', 'zhou'],
+    description: '查阅批次检验报告及不合格项的整改和复核进度。' },
+  { key: 'hr-employee', type: '业务系统', name: 'HR 人事自助', members: allConnectorDemoMembers,
+    description: '查询本人假期余额、考勤记录和人事申请进度。' },
+  { key: 'finance-expenses', type: '业务系统', name: '财务费控与报销', members: allConnectorDemoMembers,
+    description: '查询本人报销单、费用审批和付款进度。' },
+  { key: 'it-service-desk', type: '业务系统', name: 'IT 服务台', members: allConnectorDemoMembers,
+    description: '查阅本人报修、账号权限申请及其处理进度。' },
+  { key: 'after-sales', type: '业务系统', name: '售后服务工单', members: ['lin', 'song'],
+    description: '查询客户服务工单、处理节点和回访记录。' },
+  { key: 'wecom-notifications', type: '企业消息', name: '企业微信业务通知', members: allConnectorDemoMembers,
+    description: '从企业微信接收审批待办、工单派发和异常提醒。' },
+]
 
 export const discoveryConnectorExamples: readonly ConnectorExample[] = [
   {
@@ -65,6 +94,10 @@ export const discoveryConnectorExamples: readonly ConnectorExample[] = [
     description: '接收服务工单的派发、待复核和结案提醒。',
     connectionId: 'connection-demo-ticket-alerts', connectionName: '工单通知渠道（演示）', endpoint: 'https://ticket-alerts.example.com/api', sampleVersion: 2,
   },
+  ...enterpriseConnectorExamples.map(({ key, ...example }) => ({
+    ...example, id: `demo-connector-${key}`, connectionId: `connection-demo-${key}`,
+    connectionName: `${example.name}（演示）`, endpoint: `https://${key}.example.com/api`, sampleVersion: 11,
+  })),
 ]
 
 export const connectorCatalog: readonly ConnectorCatalogEntry[] = [

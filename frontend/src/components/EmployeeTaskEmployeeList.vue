@@ -109,7 +109,7 @@ const filteredEmployees = computed(() => {
 .visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 @container (max-width: 820px) {
-  .employee-options { display: flex; gap: 6px; padding-bottom: 3px; overflow-x: auto; scrollbar-width: thin; }
+  .employee-options { display: flex; gap: 6px; padding-bottom: 3px; overflow-x: auto; }
   .employee-options li { flex: none; max-width: 100%; }
   .employee-option { grid-template-columns: 30px minmax(0, max-content) auto; min-height: 42px; border-color: var(--line); }
   .employee-info { max-width: 150px; }

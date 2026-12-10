@@ -21,7 +21,7 @@
   .configuration-layout { grid-template-columns: minmax(0, 1fr); align-content: start; gap: 14px; }
   .configuration-navigation { padding: 0; border: 0; border-radius: 0; background: transparent; }
   .configuration-section-button svg { display: none; }
-  .configuration-section-list { display: flex; gap: 0; overflow-x: auto; border-bottom: 1px solid var(--line); scrollbar-width: thin; }
+  .configuration-section-list { display: flex; gap: 0; overflow-x: auto; border-bottom: 1px solid var(--line); }
   .configuration-section-list > li { flex: 1 0 auto; }
   .configuration-section-button { justify-content: center; min-height: 40px; padding: 6px; border: 0; border-bottom: 2px solid transparent; border-radius: 0; }
   .configuration-section-button[aria-current] { border-bottom-color: var(--accent); background: transparent; }

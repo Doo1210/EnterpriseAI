@@ -256,23 +256,14 @@ defineExpose({ openTab, openFile, openArtifact, focusClose })
   </aside>
 </template>
 
+<style scoped src="../conversationSidebar.css"></style>
 <style scoped>
-.right-sidebar { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; min-height: 0; overflow: hidden; background: var(--canvas); container-type: inline-size; }
 .right-sidebar.is-split { grid-template-columns: minmax(0, var(--split-ratio)) minmax(0, 1fr); }
-.sidebar-pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .sidebar-pane + .sidebar-pane { border-inline-start: 1px solid var(--line); }
-.sidebar-toolbar { display: flex; flex: none; align-items: center; gap: 4px; min-width: 0; padding: 6px; border-bottom: 1px solid var(--line); }
-.sidebar-tabs { display: flex; flex: 1; align-items: center; gap: 3px; min-width: 0; overflow: auto; scrollbar-width: thin; }
-.sidebar-tab { display: flex; align-items: center; flex: 0 0 auto; min-width: 0; border-radius: 6px; color: var(--muted); }
-.sidebar-tab.selected { color: var(--accent); background: var(--soft); }
 .sidebar-tab.drop-target { box-shadow: inset 2px 0 var(--accent); }
-.sidebar-tab button, .toolbar-button { display: flex; align-items: center; border: 0; background: transparent; color: inherit; }
-.sidebar-tab button { gap: 5px; min-height: 30px; padding: 5px 6px; font-size: 12px; cursor: grab; }
-.sidebar-tab button span { max-width: 132px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sidebar-tab button { cursor: grab; }
 .sidebar-tab .tab-close { padding-inline: 3px 5px; cursor: pointer; }
-.sidebar-tab button:focus-visible { outline-offset: -2px; }
-.toolbar-button { flex: none; justify-content: center; width: 28px; height: 30px; border-radius: 6px; color: var(--muted); }
-.toolbar-button:enabled:hover, .tab-close:hover { color: var(--accent); background: var(--soft); }
+.tab-close:hover { color: var(--accent); background: var(--soft); }
 .toolbar-button:disabled { opacity: .4; }
 .sidebar-divider, .sidebar-resize { position: absolute; z-index: 2; inset-block: 0; width: 7px; cursor: col-resize; touch-action: none; }
 .sidebar-divider { inset-inline-start: calc(var(--split-ratio) - 3px); }

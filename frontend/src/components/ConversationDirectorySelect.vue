@@ -128,7 +128,7 @@ function selectDirectory(node: DirectoryNode) {
 .directory-picker { display: grid; gap: 7px; min-width: 0; }
 .directory-picker .directory-scope-tabs { width: 100%; }
 .directory-scope-tabs :deep(.page-segment) { flex: 1; }
-.directory-tree-scroll { max-height: min(291px, 44dvh); overflow: auto; scrollbar-width: thin; }
+.directory-tree-scroll { max-height: min(291px, 44dvh); overflow: auto; }
 .directory-tree-scroll :deep(.el-tree-node__content) { height: 29px; border-radius: 5px; }
 .directory-tree-scroll :deep(.el-tree-node.is-current > .el-tree-node__content) { background: var(--soft); color: var(--accent); }
 .directory-tree-scroll :deep(.el-tree-node:focus-visible > .el-tree-node__content) { outline: 1px solid var(--accent); outline-offset: -1px; }

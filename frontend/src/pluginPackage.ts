@@ -14,6 +14,12 @@ export interface PluginPackageFeature {
   optional: string[]
 }
 
+export interface BundlePluginEntry {
+  id: string
+  name: string
+  requires: string[]
+}
+
 export interface PluginPackage {
   format: 'ai-worker-plugin/v1'
   id: string
@@ -23,6 +29,7 @@ export interface PluginPackage {
   version: string
   dependencies: PackagePluginDependency[]
   features: PluginPackageFeature[]
+  plugins?: BundlePluginEntry[]
 }
 
 const versionPattern = /^\d+\.\d+\.\d+$/
@@ -67,7 +74,7 @@ export function dependencyDeclarations(value: unknown): PackagePluginDependency[
 export function readPluginPackage(text: string): PluginPackage {
   let parsed: unknown
   try { parsed = JSON.parse(text) } catch { throw new Error('无法读取插件清单，请选择有效的 JSON 文件。') }
-  const pack = object(parsed, ['format', 'id', 'name', 'description', 'deliveryType', 'version', 'dependencies', 'features'], '插件清单')
+  const pack = object(parsed, ['format', 'id', 'name', 'description', 'deliveryType', 'version', 'dependencies', 'features', 'plugins'], '插件清单')
   if (pack.format !== 'ai-worker-plugin/v1') throw new Error('插件清单格式版本不受支持。')
   if (pack.deliveryType !== 'Plugin' && pack.deliveryType !== 'Bundle') throw new Error('交付类型须为 Plugin 或 Bundle。')
   const id = string(pack.id, '插件标识', 80, idPattern)
@@ -101,19 +108,34 @@ export function readPluginPackage(text: string): PluginPackage {
     complete.add(feature.id)
   }
   features.forEach(visit)
+  const plugins = list(pack.plugins, '包内 Plugin').map(entry => {
+    const item = object(entry, ['id', 'name', 'requires'], '包内 Plugin')
+    return { id: string(item.id, 'Plugin 标识', 80, idPattern), name: string(item.name, 'Plugin 名称', 100),
+      requires: unique(list(item.requires, 'Plugin 依赖').map(ref => string(ref, 'Plugin 依赖标识', 80, idPattern)), 'Plugin 依赖') }
+  })
+  const pluginIds = new Set(unique(plugins.map(item => item.id), '包内 Plugin'))
+  if (plugins.some(item => item.requires.some(ref => ref === item.id || !pluginIds.has(ref)))) throw new Error('包内 Plugin 依赖须指向包内其他条目。')
+  const resolved = new Set<string>()
+  for (let index = 0; index < plugins.length; index++) {
+    for (const item of plugins) if (item.requires.every(ref => resolved.has(ref))) resolved.add(item.id)
+  }
+  if (resolved.size !== plugins.length) throw new Error('包内 Plugin 存在循环依赖。')
   return { format: pack.format, id, name: string(pack.name, '插件名称', 100), description: string(pack.description, '插件说明', 500),
-    deliveryType: pack.deliveryType, version: string(pack.version, '插件版本', 32, versionPattern), dependencies, features }
+    deliveryType: pack.deliveryType, version: string(pack.version, '插件版本', 32, versionPattern), dependencies, features,
+    ...(plugins.length ? { plugins } : {}) }
 }
 
 export const pluginFeatureId = (packageId: string, featureId: string) => `plugin-feature:${packageId}:${featureId}`
 
 export const pluginImportExample = JSON.stringify({
-  format: 'ai-worker-plugin/v1', id: 'project-delivery-demo', name: '交付检查功能包', description: '登记交付工作台、连接器、检查工具和资料扩展。',
+  format: 'ai-worker-plugin/v1', id: 'project-delivery-demo', name: '交付检查工作台插件', description: '在交付检查工作台核对项目交付清单。',
   deliveryType: 'Bundle', version: '1.0.0',
   features: [
-    { id: 'project-api', type: '连接器', name: '交付项目 API', description: '配置并检测目标环境的项目服务连接。' },
-    { id: 'delivery-check', type: '工具', name: '交付清单检查工具', description: '按项目服务所提供的数据检查交付清单。', requires: ['project-api'] },
-    { id: 'delivery-workbench', type: '工作台', name: '交付检查工作台', description: '查看项目交付检查记录。', requires: ['delivery-check'], optional: ['delivery-extension'] },
-    { id: 'delivery-extension', type: '能力扩展', name: '交付资料扩展', description: '供门户查阅交付资料能力配置。' },
+    { id: 'delivery-workbench', type: '工作台', name: '交付检查工作台', description: '查看项目交付检查记录。' },
+  ],
+  plugins: [
+    { id: 'delivery-host', name: '交付检查服务' },
+    { id: 'delivery-rules', name: '交付清单校验', requires: ['delivery-host'] },
+    { id: 'delivery-ui', name: '交付检查工作台界面', requires: ['delivery-host', 'delivery-rules'] },
   ],
 }, null, 2)

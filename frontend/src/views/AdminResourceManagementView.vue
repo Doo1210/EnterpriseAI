@@ -6,6 +6,8 @@ import {
   ElDescriptions, ElDescriptionsItem, ElDialog, ElDrawer, ElMessage, ElMessageBox, ElPagination,
 } from 'element-plus'
 import { Plus, Search } from 'lucide-vue-next'
+import AdminAssistantConversation from '@/components/AdminAssistantConversation.vue'
+import AdminBundleSource from '@/components/AdminBundleSource.vue'
 import AssistantCard from '@/components/AssistantCard.vue'
 import AssistantCardAction from '@/components/AssistantCardAction.vue'
 import AdminModelAccessDialog from '@/components/AdminModelAccessDialog.vue'
@@ -18,10 +20,11 @@ import AdminCapabilitiesView from '@/views/AdminCapabilitiesView.vue'
 import { connectionCredentialLabel } from '@/adminDependencies'
 import { adminEnabledStatus } from '@/adminCatalogs'
 import { isPortalModel, modelCategories, modelCategoryOf, type ModelCategory } from '@/modelConfiguration'
+import { pluginFeatureId } from '@/pluginPackage'
 import { assetTypeIcons } from '@/resourceNavigation'
 import { resourceModules, type ResourceModule } from '@/resourceGovernance'
 import { useOrganizationAdminStore } from '@/stores/organizationAdmin'
-import { capabilityConnectionId, type AdminConnection } from '@/stores/organizationAdminData'
+import { capabilityConnectionId, type AdminConnection, type AdminPlugin } from '@/stores/organizationAdminData'
 import { usePlatformStore, type Resource } from '@/stores/platform'
 import { useResourceManagementStore } from '@/stores/resourceManagement'
 import { isAssetDiscoverable, resourceApplicationsEnabled } from '@/assetAccess'
@@ -47,7 +50,7 @@ const companyCatalog = computed(() => mode.value === 'assistants' || mode.value 
 const infrastructureCatalog = computed(() => mode.value === 'workbenches' || mode.value === 'connectors')
 const summaryInDialog = computed(() => infrastructureCatalog.value || mode.value === 'tools')
 const limitedWorkbenchSummary = computed(() => delegatedWorkbench.value && !admin.canViewCapabilities)
-const query = ref((companyCatalog.value || delegatedWorkbench.value) && typeof route.query.q === 'string' ? route.query.q : '')
+const query = ref(typeof route.query.q === 'string' ? route.query.q : '')
 const pageSize = 12
 const page = ref(1)
 
@@ -65,17 +68,16 @@ interface Row {
   allowedUserIds?: Resource['allowedUserIds']
   ownerId?: string
   scope?: 'organization' | 'personal' | 'shared'
-  detail?: string
+  bundle?: AdminPlugin
   connection?: AdminConnection
   tool?: Resource
 }
 const rows = computed<Row[]>(() => {
   switch (mode.value) {
     case 'workbenches': return platform.workbenches.filter(item => admin.canViewCapabilities || admin.canEditCapabilityMembers(item.id)).map(item => {
-      const plugin = management.pluginFor(item.id)
       const enabled = item.status === 'active'
       return { ...item, enabled, status: adminEnabledStatus(enabled),
-        detail: plugin ? `v${plugin.version} · ${plugin.loadStatus}` : '未关联插件' }
+        bundle: management.sourceBundleFor(item.id) }
     })
     case 'assistants': return platform.assistants.filter(item => item.scope === 'organization')
       .map(item => ({ ...item, ownerId: platform.assistantOwner(item), enabled: item.enabled !== false }))
@@ -90,10 +92,16 @@ const rows = computed<Row[]>(() => {
       }
       return { ...item, status, enabled: item.status !== '停用', connection }
     })
-    case 'tools': return management.tools.map(tool => ({ ...tool, enabled: tool.status !== '停用', tool }))
-    case 'connectors': return management.connectors.map(item => ({ ...item,
-      description: management.pluginFor(item.id)?.description || platform.portalConnectors.find(connector => connector.id === item.id)?.description || '',
-      enabled: item.status !== '已停用', detail: item.type, connection: item }))
+    case 'tools': return management.tools.map(tool => ({
+      ...tool, enabled: tool.status !== '停用', tool, bundle: management.sourceBundleFor(tool.id),
+    }))
+    case 'connectors': return management.connectors.map(item => {
+      const bundle = management.sourceBundleFor(item.id)
+      const feature = bundle?.packageManifests?.[bundle.version]?.features.find(feature =>
+        feature.id === item.id || pluginFeatureId(bundle.id, feature.id) === item.id)
+      const description = feature?.description || platform.portalConnectors.find(connector => connector.id === item.id)?.description || ''
+      return { ...item, description, enabled: item.status !== '已停用', bundle, connection: item }
+    })
     default: return []
   }
 })
@@ -101,7 +109,8 @@ const owner = (id?: string) => platform.users.find(user => user.id === id)
 const filtered = computed(() => rows.value.filter(row => {
   const term = query.value.trim().toLowerCase()
   const user = owner(row.ownerId)
-  return !term || [row.name, row.description, row.modelIdentifier, user?.name, row.connection?.endpoint, row.tool?.id, row.tool?.toolIdentifier].some(value => value?.toLowerCase().includes(term))
+  return !term || [row.name, row.description, row.bundle?.name, row.bundle?.id, row.modelIdentifier, user?.name,
+    row.connection?.endpoint, row.tool?.id, row.tool?.toolIdentifier].some(value => value?.toLowerCase().includes(term))
 }))
 
 const visible = computed(() => filtered.value.slice((page.value - 1) * pageSize, page.value * pageSize))
@@ -133,30 +142,14 @@ const instructionPreview = computed(() => {
   const text = (summaryAssistant.value?.instructions ?? summarySkill.value?.skillInstructions ?? '').trim()
   return text.length > 120 ? text.slice(0, 120) + '…' : text
 })
-const bundleOpen = ref(false)
 const skillImportOpen = ref(false)
-const bundle = ref('')
-const overwrite = ref(true)
-const bundleError = ref('')
-const initialEditor = ref('')
-const activeMembers = computed(() => platform.users.filter(user => user.status !== 'disabled'))
-const bundlePlan = computed(() => {
-  if (!bundle.value.trim()) return []
-  try { return management.previewPackage(bundle.value, 'organization') } catch { return [] }
-})
-const example = JSON.stringify({
-  resources: [
-    { key: 'brief', type: '助理', name: '会议纪要助理', instructions: '整理讨论要点和待办事项。', resourceIds: ['summary'] },
-    { key: 'summary', type: '技能', name: '要点提取', description: '提取结论和待办。' },
-  ],
-}, null, 2)
-const editor = ref<'connector' | 'model' | 'workbench' | 'plugin' | 'tool'>()
+const editor = ref<'connector' | 'model' | 'workbench' | 'tool'>()
 const editingId = ref<string>()
 const editorError = ref('')
 const connectorTypes = ['业务系统', '业务 API', 'MCP', '企业消息'] as const
 const connectorLabels = { 业务系统: '业务系统', '业务 API': 'API', MCP: '公共 MCP', 企业消息: '消息渠道' } as const
 const fresh = () => ({
-  name: '', description: '', endpoint: '', type: '业务系统' as AdminConnection['type'], version: '1.0.0', file: '', connectionId: '',
+  name: '', description: '', endpoint: '', type: '业务系统' as AdminConnection['type'],
   risk: '常规' as NonNullable<Resource['risk']>,
   credentialMode: 'none' as NonNullable<AdminConnection['credentialMode']>, credentialValue: '', credentialMemberId: '', dependencies: [] as string[],
 })
@@ -165,12 +158,14 @@ const modelDraftConnectionId = ref<string>()
 const modelConnectionOpen = ref(false)
 const modelConnectionId = ref('')
 watch(() => props.module, () => {
-  query.value = ''
+  query.value = typeof route.query.q === 'string' ? route.query.q : ''
   permissionOpen.value = false
   summaryId.value = undefined
   editor.value = undefined
   modelConnectionOpen.value = false
-  bundleOpen.value = false
+})
+watch(() => route.query.q, value => {
+  if (summaryInDialog.value) query.value = typeof value === 'string' ? value : ''
 })
 watch(() => platform.currentUser.id, () => { permissionOpen.value = false; summaryId.value = undefined })
 watch([query, () => props.module], () => {
@@ -208,7 +203,7 @@ watch(() => [route.query.modelConnection, props.module] as const, ([id]) => {
 }, { immediate: true })
 
 function clearDetail() {
-  if (route.params.id) void router.replace({ name: props.module })
+  if (route.params.id) void router.replace({ name: props.module, query: summaryInDialog.value ? resourceDirectoryQuery() : undefined })
 }
 
 function scopeLabel(id: string) {
@@ -254,43 +249,6 @@ function skillDetail(row: Row) {
   return { name: 'admin-skill-detail', params: { id: row.id }, query: resourceDirectoryQuery() }
 }
 
-function assistantConversation(row: Row) {
-  return { path: '/work/chat', query: { assistant: row.id } }
-}
-
-function openBundle() {
-  bundle.value = ''
-  initialEditor.value = ''
-  overwrite.value = false
-  bundleError.value = ''
-  bundleOpen.value = true
-}
-
-async function loadBundle(event: Event) {
-  const input = event.target as HTMLInputElement
-  const file = input.files?.[0]
-  if (!file) return
-  bundleError.value = ''
-  if (file.size > 1024 * 1024) {
-    bundleError.value = '资源包大小不能超过 1 MB。'
-    input.value = ''
-    return
-  }
-  bundle.value = await file.text()
-  input.value = ''
-}
-
-function importBundle() {
-  try {
-    const count = management.importPackage(bundle.value, overwrite.value, 'organization', initialEditor.value || undefined)
-    ElMessage.success(`已导入 ${count} 项资源`)
-    bundleOpen.value = false
-    if (count) { query.value = ''; page.value = 1 }
-  } catch (error) {
-    bundleError.value = error instanceof SyntaxError ? '请输入有效的 JSON 资源包。' : (error as Error).message
-  }
-}
-
 function openEditor(kind: NonNullable<typeof editor.value>, row?: Row) {
   form.value = fresh()
   modelDraftConnectionId.value = undefined
@@ -300,10 +258,9 @@ function openEditor(kind: NonNullable<typeof editor.value>, row?: Row) {
     const connector = row.connection
     Object.assign(form.value, {
       name: row.name, description: row.description, endpoint: connector?.endpoint ?? '', type: connector?.type ?? form.value.type,
-      connectionId: connector?.id ?? '', credentialMode: connector?.credentialMode ?? 'environment',
+      credentialMode: connector?.credentialMode ?? 'environment',
       risk: row.tool?.risk ?? '常规',
       dependencies: [...(platform.workbenches.find(item => item.id === row.id)?.dependencyIds ?? [])],
-      version: management.pluginFor(row.id)?.version ?? '1.0.0',
     })
   }
   editor.value = kind
@@ -324,15 +281,11 @@ function saveEditor() {
   if (editor.value === 'connector') saved = management.saveConnector(fields, id)
   else if (editor.value === 'tool') saved = management.createTool(fields, id)
   else if (editor.value === 'workbench' && id) saved = admin.saveWorkbenchConfiguration(id, { ...fields, dependencyIds: fields.dependencies })
-  else if (editor.value === 'plugin') saved = mode.value === 'connectors'
-    ? management.installConnectorPlugin({ ...fields, targetId: id ?? (fields.connectionId || undefined) })
-    : management.installPlugin({ ...fields, kind: 'workbench', targetId: id })
   if (!saved) {
     editorError.value = editor.value === 'tool' ? '请检查工具名称是否已填写或重复。' : '请检查必填项、名称是否重复及关联配置。'
     return
   }
-  if (!id && (editor.value === 'connector' || editor.value === 'tool'
-    || (editor.value === 'plugin' && !fields.connectionId))) query.value = fields.name.trim()
+  if (!id && (editor.value === 'connector' || editor.value === 'tool')) query.value = fields.name.trim()
   fields.credentialValue = ''
   editor.value = undefined
   clearDetail()
@@ -381,7 +334,6 @@ async function remove(row: Row) {
 }
 
 const editorTitle = computed(() => {
-  if (editor.value === 'plugin') return editingId.value ? '升级插件' : `安装${title.value}插件`
   if (editor.value === 'workbench') return '配置工作台'
   if (editor.value === 'tool') return editingId.value ? '配置工具' : '添加工具'
   return editingId.value ? '编辑连接器' : '新建连接器'
@@ -403,14 +355,9 @@ function modelOwnerLabel(id?: string) {
   <AdminCapabilitiesView v-if="legacy" />
   <section v-else class="page-surface page-with-control-inset list-page" :aria-label="title">
     <PageHeader :title="title">
-      <template #actions>
-        <el-button v-if="canOperate && mode === 'connectors'" @click="openEditor('plugin')">安装连接器插件</el-button>
-        <el-button v-if="canOperate && mode === 'workbenches'" type="primary" :icon="Plus" @click="openEditor('plugin')">安装工作台插件</el-button>
-        <el-button v-if="canEditConnectors" type="primary" :icon="Plus" @click="openEditor('connector')">新建连接器</el-button>
-        <el-button v-if="canOperate && mode === 'assistants'" type="primary" :icon="Plus" @click="openBundle">导入多资源包</el-button>
-        <el-button v-if="canOperate && mode === 'skills'" type="primary" :icon="Plus" @click="skillImportOpen = true">导入技能</el-button>
-        <el-button v-if="canOperate && mode === 'models'" type="primary" :icon="Plus" @click="openEditor('model')">接入模型</el-button>
-        <el-button v-if="canOperate && mode === 'tools'" type="primary" :icon="Plus" @click="openEditor('tool')">添加工具</el-button>
+      <template v-if="canOperate && (mode === 'skills' || mode === 'models')" #actions>
+        <el-button v-if="mode === 'skills'" type="primary" :icon="Plus" @click="skillImportOpen = true">导入技能</el-button>
+        <el-button v-else type="primary" :icon="Plus" @click="openEditor('model')">接入模型</el-button>
       </template>
       <div class="page-toolbar page-tab-toolbar admin-list-toolbar">
         <el-input v-model="query" class="filter-field admin-list-search" :prefix-icon="Search" :aria-label="`搜索${title}`"
@@ -430,8 +377,7 @@ function modelOwnerLabel(id?: string) {
                   :text="platform.canEditResourceConfiguration(row.id) ? '配置' : '查看'"
                   :to="assistantConfiguration(row)" />
                 <AssistantCardAction v-if="platform.canDistributeResource(row.id)" kind="grant" text="授权" :name="row.name" @click="openPermissions(row)" />
-                <AssistantCardAction v-if="platform.visibleAssistants.some(item => item.id === row.id)" kind="chat" :name="row.name"
-                  label="在工作门户对话" :to="assistantConversation(row)" />
+                <AdminAssistantConversation :assistant-id="row.id" :name="row.name" icon-only />
               </template>
               <template v-if="canOperate" #more>
                 <el-dropdown-item v-if="platform.assistants.some(item => item.id === row.id && item.deployment)" @click="toggle(row, !row.enabled)">
@@ -486,6 +432,7 @@ function modelOwnerLabel(id?: string) {
             <template v-for="row in visible" :key="row.id">
               <ToolCatalogCard v-if="row.tool" :tool="row.tool"
                 :authorized-count="platform.capabilityMemberIds(row.id, row.tool.allowedUserIds).length">
+                <template v-if="row.bundle" #source><AdminBundleSource :bundle="row.bundle" compact /></template>
                 <template #actions>
                   <AssistantCardAction kind="view" text="查看" label="查看" :name="row.name" @click="summaryId = row.id" />
                   <AssistantCardAction v-if="platform.canDistributeResource(row.id)" kind="grant" text="授权" :name="row.name"
@@ -501,6 +448,7 @@ function modelOwnerLabel(id?: string) {
               <template v-if="!row.enabled || (row.connection && row.connection.status !== '正常')" #subtitle>
                 <small class="muted">{{ row.status }}</small>
               </template>
+              <template v-if="row.bundle" #source><AdminBundleSource :bundle="row.bundle" compact /></template>
               <template #actions>
                 <AssistantCardAction kind="view" text="查看" label="查看" :name="row.name" @click="summaryId = row.id" />
                 <AssistantCardAction v-if="canOpenPermissions(row.id)" kind="grant" text="授权" :name="row.name"
@@ -553,7 +501,9 @@ function modelOwnerLabel(id?: string) {
             {{ summary.enabled ? '已启用' : '已停用' }}
           </el-descriptions-item>
           <el-descriptions-item v-if="instructionPreview" label="指令摘要">{{ instructionPreview }}</el-descriptions-item>
-          <el-descriptions-item v-if="mode === 'workbenches' && !limitedWorkbenchSummary" label="插件版本">{{ summary.detail }}</el-descriptions-item>
+          <el-descriptions-item v-if="summary.bundle && !limitedWorkbenchSummary" label="来源 Bundle">
+            <AdminBundleSource :bundle="summary.bundle" />
+          </el-descriptions-item>
           <template v-if="mode === 'connectors' && summary.connection && summary.connection.type !== '模型'">
             <el-descriptions-item label="连接类型">{{ connectorLabels[summary.connection.type] }}</el-descriptions-item>
             <el-descriptions-item label="目标地址">{{ summary.connection.endpoint }}</el-descriptions-item>
@@ -574,11 +524,10 @@ function modelOwnerLabel(id?: string) {
           </el-button>
           <RouterLink v-if="mode === 'assistants' && summary.scope === 'organization' && platform.canEditResourceConfiguration(summary.id)"
             :to="assistantConfiguration(summary)" class="el-button">配置</RouterLink>
-          <RouterLink v-if="mode === 'assistants' && platform.visibleAssistants.some(item => item.id === summary?.id)"
-            :to="assistantConversation(summary)" class="el-button">在工作门户对话</RouterLink>
+          <AdminAssistantConversation v-if="mode === 'assistants'" :assistant-id="summary.id" :name="summary.name" />
           <RouterLink v-if="mode === 'skills' && summary.scope === 'organization' && platform.canEditResourceConfiguration(summary.id)"
             :to="skillConfiguration(summary)" class="el-button">编辑</RouterLink>
-          <el-button v-if="mode === 'workbenches' && canOperate" @click="openEditor('workbench', summary)">配置与升级</el-button>
+          <el-button v-if="mode === 'workbenches' && canOperate" @click="openEditor('workbench', summary)">配置工作台</el-button>
           <el-button v-if="mode === 'workbenches' && canOperate" :disabled="!summary.enabled && enableBlockers.length > 0"
             @click="toggle(summary, !summary.enabled)">{{ summary.enabled ? '停用' : '启用' }}</el-button>
           <template v-if="canEditConnectors">
@@ -596,24 +545,6 @@ function modelOwnerLabel(id?: string) {
       </template>
     </component>
 
-    <el-dialog v-if="canOperate && mode === 'assistants'" v-model="bundleOpen" title="导入多资源包" width="min(620px, 94vw)" destroy-on-close>
-      <el-form label-position="top">
-        <el-form-item v-if="!bundlePlan.length || bundlePlan.some(item => !item.existing)" label="初始编辑者" required>
-          <el-select v-model="initialEditor" filterable aria-label="初始编辑者" placeholder="选择启用成员">
-            <el-option v-for="user in activeMembers" :key="user.id" :value="user.id" :label="user.name + ' · ' + user.department" />
-          </el-select>
-        </el-form-item>
-      </el-form>
-      <div class="resource-editor-actions">
-        <label class="el-button resource-file-button">选择 JSON 文件<input type="file" accept=".json,application/json" @change="loadBundle" /></label>
-        <el-button text type="primary" @click="bundle = example; bundleError = ''">填入示例</el-button>
-      </div>
-      <el-input v-model="bundle" type="textarea" :rows="9" aria-label="资源包内容" placeholder="也可粘贴 JSON 资源包内容" @input="bundleError = ''" />
-      <el-checkbox v-model="overwrite">覆盖同归属、同标识且有编辑权的资源配置</el-checkbox>
-      <p v-if="bundlePlan.length" class="muted" aria-live="polite">{{ bundlePlan.length }} 项资源 · {{ bundlePlan.filter(item => item.existing).length }} 项标识已存在</p>
-      <p v-if="bundleError" class="resource-form-error" role="alert">{{ bundleError }}</p>
-      <template #footer><el-button @click="bundleOpen = false">取消</el-button><el-button type="primary" :disabled="!bundle.trim()" @click="importBundle">确认导入</el-button></template>
-    </el-dialog>
     <SkillImportDialog v-if="canOperate && mode === 'skills'" v-model="skillImportOpen" via="admin"
       @imported="query = ''; page = 1" />
 
@@ -623,7 +554,7 @@ function modelOwnerLabel(id?: string) {
     <el-dialog :model-value="!!editor && editor !== 'model'" :title="editorTitle" width="min(550px, 94vw)" destroy-on-close
       @update:model-value="(value: boolean) => { if (!value) { editor = undefined; form.credentialValue = ''; clearDetail() } }">
       <el-form label-position="top" @submit.prevent="saveEditor">
-        <el-form-item :label="editor === 'tool' ? '工具名称' : editor === 'plugin' ? '插件名称' : '名称'" required>
+        <el-form-item :label="editor === 'tool' ? '工具名称' : '名称'" required>
           <el-input v-model="form.name" maxlength="60" placeholder="输入名称" />
         </el-form-item>
         <template v-if="editor === 'tool'">
@@ -635,7 +566,7 @@ function modelOwnerLabel(id?: string) {
           </el-form-item>
           <p v-if="!editingId" class="muted">保存后默认为停用，可在目录启用和授权。</p>
         </template>
-        <template v-if="editor === 'connector' || (editor === 'plugin' && mode === 'connectors' && !editingId && !form.connectionId)">
+        <template v-if="editor === 'connector'">
           <el-form-item label="类型" required>
             <el-select v-model="form.type"><el-option v-for="type in connectorTypes" :key="type" :value="type" :label="connectorLabels[type]" /></el-select>
           </el-form-item>
@@ -660,23 +591,12 @@ function modelOwnerLabel(id?: string) {
               <el-option v-for="item in dependentResources" :key="item.id" :value="item.id" :label="item.type + ' · ' + item.name" />
             </el-select>
           </el-form-item>
-          <el-button v-if="editingId && !management.pluginFor(editingId)?.packageManifests" @click="openEditor('plugin', rows.find(row => row.id === editingId))">上传插件版本</el-button>
-        </template>
-        <template v-if="editor === 'plugin'">
-          <el-form-item v-if="mode === 'connectors' && !editingId" label="关联已有连接器">
-            <el-select v-model="form.connectionId" filterable clearable placeholder="留空时新建连接器"><el-option v-for="item in management.connectors" :key="item.id" :value="item.id" :label="item.name" /></el-select>
-          </el-form-item>
-          <el-form-item label="插件版本" required><el-input v-model="form.version" placeholder="1.0.0" /></el-form-item>
-          <el-form-item label="插件包" required>
-            <input type="file" accept=".tgz" aria-label="插件包" @change="form.file = ($event.target as HTMLInputElement).files?.[0]?.name ?? ''" />
-          </el-form-item>
-          <p class="muted">原型登记安装包和版本，模拟加载状态。</p>
         </template>
         <p v-if="editorError" role="alert" class="resource-form-error">{{ editorError }}</p>
       </el-form>
       <template #footer>
         <el-button @click="editor = undefined; form.credentialValue = ''; clearDetail()">取消</el-button>
-        <el-button type="primary" @click="saveEditor">{{ editor === 'plugin' ? '确认安装' : '保存' }}</el-button>
+        <el-button type="primary" @click="saveEditor">保存</el-button>
       </template>
     </el-dialog>
     <AdminModelConnectionDialog v-if="mode === 'models' && admin.canManagePlatform" v-model="modelConnectionOpen"
@@ -694,8 +614,5 @@ function modelOwnerLabel(id?: string) {
   background-color: var(--el-color-danger-light-9);
 }
 .resource-editor-actions { margin: 12px 0; }
-.resource-file-button { position: relative; overflow: hidden; }
-.resource-file-button input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; }
-.resource-file-button:focus-within { outline: 2px solid var(--el-color-primary); }
 .resource-form-error { color: var(--el-color-danger); }
 </style>

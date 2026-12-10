@@ -28,6 +28,7 @@ const identifier = computed(() => props.tool.toolIdentifier?.trim() || props.too
         </div>
       </div>
       <p class="tool-catalog-description" :title="tool.description">{{ tool.description || '暂无用途说明' }}</p>
+      <slot name="source" />
     </div>
     <p v-if="unavailableReason" class="tool-catalog-notice">{{ unavailableReason }}</p>
     <footer v-if="$slots.actions || authorizedCount !== undefined" class="tool-catalog-footer">

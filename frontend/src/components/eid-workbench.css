@@ -102,7 +102,7 @@
 .eid-breadcrumb { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; flex: none; min-height: 34px; margin-inline: 10px; padding-block: 4px; border-bottom: 1px solid var(--eid-line); color: var(--eid-muted); font-size: 12px; }
 .eid-breadcrumb button { padding: 2px 3px; border: 0; border-radius: 4px; background: transparent; color: #c4dbff; font-weight: 620; }
 .eid-breadcrumb button:hover { background: #264166; }
-.eid-inspector-body { display: grid; align-content: start; gap: 9px; min-height: 0; padding: 10px; overflow: auto; scrollbar-width: thin; }
+.eid-inspector-body { display: grid; align-content: start; gap: 9px; min-height: 0; padding: 10px; overflow: auto; }
 .eid-inspector h2 { font-size: 15px; font-weight: 650; overflow-wrap: anywhere; }
 .eid-object-title { display: grid; gap: 3px; padding: 8px; border: 1px solid #354b6c; border-radius: 6px; background: #1c2e49; }
 .eid-object-title span, .eid-object-title small { color: #aac0de; font-size: 11px; }

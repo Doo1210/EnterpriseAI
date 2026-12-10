@@ -1,10 +1,9 @@
 import type { ResourceGovernanceFields } from '@/resourceGovernance'
 import type { ModelProtocol, ModelProvider } from '@/modelConfiguration'
 import type { BusinessApiOperation } from '@/businessAssetPackage'
-import type { PackagePluginDependency, PluginPackage } from '@/pluginPackage'
+import type { BundlePluginEntry, PackagePluginDependency, PluginPackage } from '@/pluginPackage'
 import { capabilityExtensionCatalog } from '@/assetAccess'
 import type { PlatformState } from './platform'
-import { AO_WORKBENCH_ID, CODING_WORKBENCH_ID, EID_WORKBENCH_ID } from './workbenchScenarios'
 
 export interface PackageDeployment {
   kind: 'plugin' | 'asset'
@@ -111,6 +110,8 @@ export interface AdminPlugin extends PluginManifest {
   previousVersions?: string[]
   versionManifests?: Record<string, PluginManifest>
   packageManifests?: Record<string, PluginPackage>
+  plugins?: BundlePluginEntry[]
+  sourceFile?: string
   pendingInstallation?: boolean
   loadStatus: '已加载' | '未加载' | '加载失败'
   lastError?: string
@@ -163,9 +164,14 @@ export function migratePluginPackageContents(state: PlatformState) {
   return changed
 }
 
-export function makeAdminPlugins(demoWorkbenchIds: readonly string[] = []): AdminPlugin[] {
+export function makeAdminPlugins(): AdminPlugin[] {
   return [
-    { id: 'plugin-workbenches', name: '业务工作台组件', description: '提供已交付的业务工作台入口。', deliveryType: 'Bundle', source: '平台预置', enabled: true, version: '1.0.0', versions: ['1.0.0', '1.1.0'], dependencyIds: [], capabilityIds: ['workbench-design', 'workbench-project', 'workbench-trade', 'workbench-cost', 'workbench-tender', 'workbench-design-studio', AO_WORKBENCH_ID, EID_WORKBENCH_ID, CODING_WORKBENCH_ID, ...demoWorkbenchIds], loadStatus: '已加载' },
+    { id: 'plugin-workbenches', name: '业务工作台组件', description: '提供设计、外贸、物料及质量等预置工作台。', deliveryType: 'Bundle', source: '平台预置', enabled: true, version: '1.0.0', versions: ['1.0.0', '1.1.0'], dependencyIds: [],
+      capabilityIds: [
+        'workbench-design', 'workbench-trade', 'demo-workbench-material-reconciliation', 'demo-workbench-quality-followup', 'demo-workbench-engineering-change',
+        // Include workbenches retained by older browser profiles during migration.
+        'demo-mine-workbench-project-review', 'demo-mine-workbench-service-handover', 'demo-mine-workbench-document-archive',
+      ], loadStatus: '已加载' },
     { id: 'plugin-documents', name: '文档工具组件', description: documentPluginDescription, deliveryType: 'Plugin', source: '平台预置', enabled: true, version: '1.0.0', versions: ['1.0.0', '1.1.0'], dependencyIds: [], capabilityIds: ['tool-sheet'], loadStatus: '已加载' },
   ]
 }

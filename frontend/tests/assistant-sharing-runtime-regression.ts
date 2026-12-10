@@ -348,6 +348,20 @@ assert(platform.conversationRuntime(privateChatId)!.model)
 assert(!JSON.stringify(platform.conversationRuntime(privateChatId)!.model).includes('不可向接收者展示'))
 
 platform.setCurrentUser('lin')
+const invitationSpace = sharedWorkspaces.createWorkspace('批量邀请验收空间', [{ userId: 'zhou', permission: 'view' }])!
+const candidate = { userId: 'song', permission: 'view' } as const
+assert(!sharedWorkspaces.inviteMembers(invitationSpace, [candidate, { userId: 'zhou', permission: 'edit' }]))
+assert(!sharedWorkspaces.inviteMembers(invitationSpace, [candidate, candidate]))
+assert(!sharedWorkspaces.canAccess(invitationSpace, 'song'))
+assert(!sharedWorkspaces.canEdit(invitationSpace, 'zhou'))
+platform.setCurrentUser('zhou')
+assert(!sharedWorkspaces.inviteMembers(invitationSpace, [candidate]))
+platform.setCurrentUser('lin')
+assert(sharedWorkspaces.inviteMembers(invitationSpace, [candidate, { userId: 'sample-user-design-1', permission: 'edit' }]))
+assert(sharedWorkspaces.canAccess(invitationSpace, 'song') && !sharedWorkspaces.canEdit(invitationSpace, 'song'))
+assert(sharedWorkspaces.canEdit(invitationSpace, 'sample-user-design-1'))
+assert(sharedWorkspaces.deleteWorkspace(invitationSpace))
+
 const recoveryAssistant = assistant('异常恢复测试助理')
 assert(share(recoveryAssistant.id, [directZhou]))
 const recoverySpace = sharedWorkspaces.createWorkspace('异常恢复共享空间', [{ userId: 'zhou', permission: 'edit' }])!

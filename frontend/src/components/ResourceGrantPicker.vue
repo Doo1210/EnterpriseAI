@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { ChevronDown, ChevronRight } from 'lucide-vue-next'
+import { organizationPickerRows } from '@/organizationPicker'
 import { usePlatformStore, type User } from '@/stores/platform'
 import {
   formatGrantMemberDetail, isMemberGrantScope, managedPermissionLevel,
   type GrantSubject, type ManagedResourcePermission, type MemberGrantPolicy, type MemberGrantScope,
 } from '@/resourceGovernance'
 import FilterTabs from './FilterTabs.vue'
+import OrganizationPickerList from './OrganizationPickerList.vue'
 import ResourceGrantPermissionSelect from './ResourceGrantPermissionSelect.vue'
 
 type Identity = { subject: GrantSubject; id: string; groupId?: string }
@@ -83,28 +84,9 @@ const rows = computed<Row[]>(() => {
       }))]
     })
   }
-  const departmentIds = new Set(departments.map(department => department.id))
-  const personRow = (user: User, depth: number): Row => ({
-    subject: 'member', id: user.id, name: user.name, detail: formatGrantMemberDetail(user), depth,
-  })
-  function branch(parentId: string | undefined, depth: number, parentMatches: boolean): Row[] {
-    return departments.filter(department => (department.parentId || undefined) === parentId).flatMap(department => {
-      const ownMatch = parentMatches || match(department.name)
-      const children = branch(department.id, depth + 1, ownMatch)
-      const people = active.value.filter(user => user.departmentId === department.id && (ownMatch || matchesPerson(user)))
-      if (props.memberIds && !people.length && !children.length) return []
-      if (!ownMatch && !people.length && !children.length) return []
-      const row: Row = {
-        subject: 'department', id: department.id, name: department.name, depth,
-        expandable: !!(children.length || people.length), disabled: !!props.memberIds,
-      }
-      return query || !collapsed.value.has(department.id) ? [row, ...children, ...people.map(user => personRow(user, depth + 1))] : [row]
-    })
-  }
   return [
     ...(props.allowEveryone && match('全员 全部启用账号') ? [{ subject: 'everyone' as const, id: '*', name: '全员', detail: '全部启用账号', depth: 0 }] : []),
-    ...branch(undefined, 0, false),
-    ...active.value.filter(user => (!user.departmentId || !departmentIds.has(user.departmentId)) && matchesPerson(user)).map(user => personRow(user, 0)),
+    ...organizationPickerRows(departments, active.value, query, collapsed.value, !!props.memberIds),
   ]
 })
 
@@ -186,13 +168,19 @@ function selected(row: Row) {
 }
 
 const pickerRows = computed(() => rows.value.map(row => {
+  const key = keyOf(row)
   const showPermissions = selected(row)
   const scope = isMemberGrantScope(row.subject) && covering(row)
-  if (!scope || row.disabled) return { row, showPermissions, checked: showPermissions, partial: false }
-  const members = membersOf(row)
-  if (!members.length) return { row, showPermissions, checked: showPermissions, partial: false }
-  const count = members.filter(member => memberSelected(scope, memberIdentity(row, member.id))).length
-  return { row, showPermissions, checked: count === members.length, partial: count > 0 && count < members.length }
+  const members = scope && !row.disabled ? membersOf(row) : []
+  const count = scope ? members.filter(member => memberSelected(scope, memberIdentity(row, member.id))).length : 0
+  return {
+    key, row, showPermissions,
+    expanded: row.expandable && (row.subject === 'group' || !normalized.value) ? expanded(row) : undefined,
+    groupId: row.groupId ?? (row.subject === 'group' ? row.id : undefined),
+    checked: members.length ? count === members.length : showPermissions,
+    partial: count > 0 && count < members.length,
+    disabled: row.disabled || ((!!row.groupId || props.existing.has(key)) && !covering(row)),
+  }
 }))
 const selectedCountLabel = computed(() => {
   const scope = props.editingScope
@@ -300,31 +288,17 @@ else if (props.editingScope && !props.editingScope.policy.permissions.length) {
     class="organization-dialog resource-grant-picker" append-to-body align-center :close-on-click-modal="false"
     @update:model-value="(value: boolean) => { if (!value) emit('close') }">
     <FilterTabs v-if="!editingScope && !memberIds" :model-value="tab" label="新增授权对象类型" :options="tabs" @update:model-value="changeTab" />
-    <el-input v-model="search" class="picker-search" clearable :aria-label="searchLabel" :placeholder="searchLabel" />
-    <div class="picker-list" tabindex="0" aria-label="授权对象">
-      <div class="picker-row picker-head"><span>{{ editingScope ? '成员' : '授权对象' }}</span><span>勾选</span><span>权限等级</span></div>
-      <div v-for="{ row, showPermissions, checked, partial } in pickerRows" :key="keyOf(row)" class="picker-row"
-        :class="{ selected: checked || partial }" :data-group-id="row.groupId ?? (row.subject === 'group' ? row.id : undefined)">
-        <div class="picker-identity" :style="{ '--picker-depth': Math.min(row.depth, 4) }">
-          <button v-if="row.expandable && (row.subject === 'group' || !normalized)" type="button" class="tree-toggle"
-            :aria-label="(expanded(row) ? '收起 ' : '展开 ') + row.name"
-            :aria-expanded="expanded(row)" @click="toggle(row)">
-            <component :is="expanded(row) ? ChevronDown : ChevronRight" :size="14" aria-hidden="true" />
-          </button>
-          <span v-else-if="!editingScope" class="tree-spacer" />
-          <div class="picker-name"><strong>{{ row.name }}</strong><small v-if="row.detail">{{ row.detail }}</small></div>
-        </div>
-        <input class="picker-check" type="checkbox" :checked="checked" :indeterminate.prop="partial"
-          :disabled="row.disabled || ((!!row.groupId || existing.has(keyOf(row))) && !covering(row))"
-          :aria-label="`选中 ${row.name}`" @change="choose(row, ($event.target as HTMLInputElement).checked)" />
+    <OrganizationPickerList v-model="search" :items="pickerRows" :search-label="searchLabel" list-label="授权对象"
+      :object-label="editingScope ? '成员' : '授权对象'" empty-text="没有匹配的授权对象" :flat="!!editingScope"
+      @toggle="item => toggle(item.row)" @choose="(item, checked) => choose(item.row, checked)">
+      <template #permission="{ item: { row, key, showPermissions } }">
         <ResourceGrantPermissionSelect v-if="showPermissions" :model-value="mixed(row) ? [] : permissionsFor(row)" :mixed="mixed(row)"
           :label="`${row.name}的权限`" :use-only="useOnly"
           :allow-individual="memberPolicies && isMemberGrantScope(row.subject)" @individual="selectIndividual(row)" @update:model-value="setPermissions(row, $event)" />
-        <small v-else-if="existing.has(keyOf(row))" class="muted">{{ existing.get(keyOf(row)) }}</small>
+        <small v-else-if="existing.has(key)" class="muted">{{ existing.get(key) }}</small>
         <span v-else />
-      </div>
-      <el-empty v-if="!rows.length" description="没有匹配的授权对象" :image-size="58" />
-    </div>
+      </template>
+    </OrganizationPickerList>
     <template #footer>
       <div class="picker-footer">
         <span class="muted" aria-live="polite">{{ selectedCountLabel }}</span>
@@ -339,22 +313,5 @@ else if (props.editingScope && !props.editingScope.policy.permissions.length) {
 </template>
 
 <style scoped>
-.picker-search { margin-block: 10px; }
-.picker-list { max-height: min(350px, 48dvh); overflow: auto; border: 1px solid var(--line); border-radius: 8px; }
-.picker-row { display: grid; grid-template-columns: minmax(0, 1fr) 34px clamp(108px, 29%, 164px); align-items: center;
-  gap: 5px; min-height: 39px; padding: 4px 8px; border-bottom: 1px solid var(--line); font-size: 13px; }
-.picker-row:last-child { border-bottom: 0; }
-.picker-head { position: sticky; top: 0; z-index: 1; min-height: 32px; background: var(--surface-muted); color: var(--muted); font-size: 12px; }
-.picker-row.selected { background: var(--soft); }
-.picker-check { justify-self: center; width: 16px; height: 16px; margin: 4px; accent-color: var(--accent); cursor: pointer; }
-.picker-check:disabled { cursor: default; }
-.picker-row small { font-size: 12px; }
-.picker-identity { display: flex; align-items: center; min-width: 0; gap: 4px; padding-inline-start: calc(var(--picker-depth) * clamp(5px, 1.8vw, 12px)); }
-.picker-name { min-width: 0; overflow-wrap: anywhere; }
-.picker-name small { display: block; color: var(--muted); }
-.picker-name strong { font-weight: 600; }
-.tree-toggle, .tree-spacer { display: grid; place-items: center; flex: 0 0 20px; width: 20px; height: 24px; }
-.tree-toggle { padding: 0; border: 0; border-radius: 4px; background: transparent; color: var(--muted); }
-.tree-toggle:hover { background: var(--surface-hover); }
 .picker-footer { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; }
 </style>

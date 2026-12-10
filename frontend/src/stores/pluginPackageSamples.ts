@@ -1,12 +1,15 @@
-import { pluginIssues } from '@/adminDependencies'
-import { pluginPackageFeatureIds, type AdminPlugin } from './organizationAdminData'
+import { capabilityExtensionCatalog } from '@/assetAccess'
+import type { BundlePluginEntry } from '@/pluginPackage'
+import { makeAdminPlugins, pluginManifest, pluginPackageFeatureIds, type AdminPlugin } from './organizationAdminData'
 import type { PlatformState } from './platform'
 
-const pluginPackageSampleVersion = 1
+const pluginPackageSampleVersion = 4
 const inventoryTrialId = 'plugin-sample-inventory-trial'
+const splitBundleId = (capabilityId: string) => `plugin-sample-${capabilityId}`
 const engineeringFeatures = [
-  'workbench-eid', 'demo-workbench-delivery-checklist', 'connection-demo-contract-archive',
-  'knowledge', 'workflow', 'tool-file-read', 'tool-sheet',
+  'workbench-eid', 'demo-workbench-acceptance-review', 'connection-demo-contract-archive',
+  'workflow', 'demo-tool-file-name-check', 'demo-tool-document-checksum',
+  'demo-expanded-dxf-layer-list', 'sample-catalog-tool-delivery-document-check',
 ]
 
 type PluginPackageSample = Pick<AdminPlugin, 'id' | 'name' | 'description' | 'capabilityIds'>
@@ -36,62 +39,67 @@ const samples: PluginPackageSample[] = [
   },
   {
     id: 'plugin-sample-design-knowledge', name: '设计知识复用包', deliveryType: 'Bundle', source: '企业自研（演示）',
-    description: '在界面设计工作台开展评审，并通过知识引擎查阅设计规范。',
-    capabilityIds: ['workbench-design-studio', 'knowledge'],
+    description: '提供界面设计工作台和图片尺寸核对工具，评审时引用知识引擎中的设计规范。',
+    capabilityIds: ['workbench-design-studio', 'demo-expanded-image-size'],
     dependencyIds: ['plugin-sample-knowledge'],
   },
   {
     id: 'plugin-sample-bid-data', name: '招投标数据整理包', deliveryType: 'Bundle', source: '项目定制（演示）',
-    description: '在招投标工作台整理报价材料，用表格工具汇总和复核数据。',
-    capabilityIds: ['workbench-tender', 'tool-sheet'],
+    description: '在招投标工作台整理报价材料，换算报价税额并复核金额合计。',
+    capabilityIds: ['workbench-tender', 'demo-expanded-tax-quote', 'demo-expanded-amount-reconciliation'],
   },
   {
-    id: 'plugin-sample-project-notification', name: '项目通知与流程包', deliveryType: 'Bundle', source: '项目定制（演示）',
-    description: '通过项目通知连接器接收交付消息，以工作流处理审核和提醒。',
-    capabilityIds: ['connection-demo-project-notifications', 'workflow'],
+    id: 'plugin-sample-project-notification', name: '项目通知与工单包', deliveryType: 'Bundle', source: '项目定制（演示）',
+    description: '接收项目通知和工单提醒，在工单复核工作台核对处理记录。',
+    capabilityIds: ['connection-demo-project-notifications', 'connection-demo-ticket-alerts', 'demo-workbench-ticket-review', 'sample-catalog-tool-service-ticket-check'],
   },
   {
     id: 'plugin-sample-quality-reports', name: '质检报表接入包', deliveryType: 'Bundle', source: '企业自研（演示）',
-    description: '查询质检结果接口并汇总抽检结论。',
-    capabilityIds: ['connection-demo-quality-results', 'tool-sheet'],
+    description: '查询质检记录，并核对尺寸容差、批次和签收字段。',
+    capabilityIds: ['connection-demo-quality-results', 'connection-demo-qms-quality', 'demo-expanded-dimension-tolerance', 'sample-catalog-tool-inspection-table-check'],
   },
   {
     id: 'plugin-sample-knowledge-files', name: '知识资料整理包', deliveryType: 'Bundle', source: '标准插件库（演示）',
-    description: '读取授权工作目录的资料，并在知识引擎中维护归档后的参考内容。',
-    capabilityIds: ['knowledge', 'tool-file-read'],
-  },
-  {
-    id: 'plugin-sample-production-delivery', name: '生产交付跟踪包', deliveryType: 'Bundle', source: '项目定制（演示）',
-    description: '在交付清单工作台核对节点，结合生产进度接口和工作流跟进审核。',
-    capabilityIds: ['demo-workbench-delivery-checklist', 'connection-demo-production-progress', 'workflow'],
-  },
-  {
-    id: 'plugin-sample-supplier-comparison', name: '供应商比选包', deliveryType: 'Bundle', source: '企业自研（演示）',
-    description: '在工程造价工作台对比报价，查询供应商档案并分析比选表。',
-    capabilityIds: ['workbench-cost', 'connection-demo-supplier-directory', 'tool-sheet'],
-  },
-  {
-    id: 'plugin-sample-process-review', name: '工艺文件校核包', deliveryType: 'Bundle', source: '项目定制（演示）',
-    description: '编制工艺文件时读取授权资料，结合知识引擎核对作业规范。',
-    capabilityIds: ['workbench-ao', 'knowledge', 'tool-file-read'],
+    description: '提供工作目录、文档整理工具和资料连接器，归档资料可在知识引擎查阅。',
+    capabilityIds: [
+      'tool-file-read', 'tool-file-write', 'demo-expanded-document-page-count', 'demo-expanded-version-sort',
+      'demo-expanded-ocr-fields', 'demo-expanded-file-inventory', 'demo-mine-assigned-tool-files', 'sample-catalog-tool-archive-file-check',
+      'connection-mcp-files', 'connection-demo-discovery-mcp',
+    ],
     dependencyIds: ['plugin-sample-knowledge'],
   },
   {
+    id: 'plugin-sample-production-delivery', name: '生产交付跟踪包', deliveryType: 'Bundle', source: '项目定制（演示）',
+    description: '在交付清单工作台跟进生产、工时差异和交付节点。',
+    capabilityIds: ['demo-workbench-delivery-checklist', 'connection-demo-production-progress', 'connection-demo-mes-production', 'demo-expanded-work-hours'],
+  },
+  {
+    id: 'plugin-sample-supplier-comparison', name: '供应商比选包', deliveryType: 'Bundle', source: '企业自研（演示）',
+    description: '在工程造价和供应商评审工作台核对报价、供应商档案和采购台账。',
+    capabilityIds: ['demo-workbench-supplier-review', 'workbench-cost', 'connection-demo-supplier-directory', 'connection-demo-erp-procurement', 'demo-expanded-ledger-join'],
+  },
+  {
+    id: 'plugin-sample-process-review', name: '工艺文件校核包', deliveryType: 'Bundle', source: '项目定制（演示）',
+    description: '编制工艺文件时汇总物料、换算单位并校验工程编码，引用已授权的作业规范。',
+    capabilityIds: ['workbench-ao', 'demo-tool-unit-conversion', 'demo-expanded-bom-frequency', 'demo-expanded-engineering-code'],
+    dependencyIds: ['plugin-sample-knowledge-files'],
+  },
+  {
     id: 'plugin-sample-material-governance', name: '物料主数据校核包', deliveryType: 'Bundle', source: '企业自研（演示）',
-    description: '通过物料编码接口查询主数据，用本体梳理分类关系并分析差异表。',
-    capabilityIds: ['connection-demo-material-lookup', 'ontology', 'tool-sheet'],
+    description: '通过物料编码接口查询主数据，用本体梳理分类关系并筛查台账差异。',
+    capabilityIds: ['connection-demo-material-lookup', 'ontology', 'demo-expanded-difference-filter', 'demo-mine-assigned-tool'],
   },
   {
     id: 'plugin-sample-engineering-delivery', name: '工程交付综合包', deliveryType: 'Bundle', source: '项目定制（演示）',
-    description: '组合辅助设计和交付清单工作台、归档连接、知识与流程能力及资料工具。',
+    description: '提供辅助设计、阶段验收、合同档案连接、工作流与交付文档核对工具。',
     version: '2.0.0', capabilityIds: engineeringFeatures, previousVersions: ['1.9.0'],
     versionManifests: {
-      '1.9.0': { dependencyIds: [], capabilityIds: ['workbench-eid', 'connection-demo-contract-archive', 'knowledge', 'tool-file-read'] },
+      '1.9.0': { dependencyIds: [], capabilityIds: engineeringFeatures.filter(id => id !== 'demo-tool-document-checksum') },
       '2.1.0': {
         dependencyIds: ['plugin-sample-project-notification'],
-        capabilityIds: [...engineeringFeatures.filter(id => id !== 'tool-file-read'), 'connection-demo-project-notifications', 'workbench-ao'],
+        capabilityIds: engineeringFeatures.filter(id => id !== 'demo-tool-file-name-check'),
       },
-      '2.2.0': { dependencyIds: [inventoryTrialId], capabilityIds: [...engineeringFeatures, 'workbench-inventory'] },
+      '2.2.0': { dependencyIds: [inventoryTrialId], capabilityIds: engineeringFeatures },
     },
   },
   {
@@ -99,25 +107,129 @@ const samples: PluginPackageSample[] = [
     description: '登记库存协同工作台，供库存盘点试点启用前核对配置。',
     capabilityIds: ['workbench-inventory'], enabled: false,
   },
+  {
+    id: 'plugin-sample-office-tools', name: '通用办公工具包', deliveryType: 'Bundle', source: '平台预置',
+    description: '提供联网访问、办公台账、字段校验及日程计算工具。',
+    capabilityIds: [
+      'tool-external-network', 'demo-tool-table-deduplication', 'demo-tool-ledger-columns', 'demo-tool-date-interval',
+      'demo-expanded-csv-format', 'demo-expanded-workday-counter', 'demo-expanded-table-mask', 'demo-mine-assigned-tool-tables',
+      'sample-catalog-tool-collaboration-ids', 'sample-catalog-tool-meeting-document-check', 'sample-catalog-tool-budget-ledger-check',
+      'sample-catalog-tool-table-column-order', 'sample-catalog-tool-date-format-audit',
+    ],
+  },
+  {
+    id: 'plugin-sample-enterprise-connectors', name: '企业系统连接包', deliveryType: 'Bundle', source: '标准插件库（演示）',
+    description: '提供企业办公、服务、仓储、图纸和消息等系统的连接器。',
+    capabilityIds: [
+      'connection-demo-discovery-services', 'connection-demo-department-bulletins', 'connection-demo-office-approvals',
+      'connection-demo-crm-sales', 'connection-demo-plm-engineering', 'connection-demo-wms-warehouse',
+      'connection-demo-hr-employee', 'connection-demo-finance-expenses', 'connection-demo-it-service-desk',
+      'connection-demo-after-sales', 'connection-demo-wecom-notifications',
+    ],
+  },
 ]
+
+export const pluginDeliverySamples = [
+  { id: 'procurement', name: '采购协同项目交付包', description: '查询 ERP 物料、核对供应商档案，在供应商评审工作台完成采购比选。',
+    members: [{ id: 'plugin-sample-erp-material', deliveredVersion: '1.0.0' }, { id: splitBundleId('connection-demo-supplier-directory'), deliveredVersion: '1.0.0' }, { id: 'plugin-sample-supplier-comparison', deliveredVersion: '1.0.0' }] },
+  { id: 'engineering-delivery', name: '工程交付项目包', description: '串起辅助设计、阶段验收和合同归档。',
+    members: [{ id: 'plugin-sample-engineering-delivery', deliveredVersion: '1.9.0' }, { id: splitBundleId('demo-workbench-acceptance-review'), deliveredVersion: '1.0.0' }, { id: splitBundleId('connection-demo-contract-archive'), deliveredVersion: '1.0.0' }] },
+  { id: 'production-tracking', name: '生产跟踪项目交付包', description: '从生产系统查进度，在交付清单工作台核对节点与工时。',
+    members: [{ id: 'plugin-sample-production-delivery', deliveredVersion: '1.0.0' }, { id: splitBundleId('connection-demo-mes-production'), deliveredVersion: '1.0.0' }, { id: splitBundleId('demo-expanded-work-hours'), deliveredVersion: '1.0.0' }] },
+  { id: 'process-planning', name: '工艺编制项目交付包', description: '在工艺编制工作台使用物料数据、换算单位并查阅工艺规范。',
+    members: [{ id: 'plugin-sample-process-review', deliveredVersion: '1.0.0' }, { id: 'plugin-sample-erp-material', deliveredVersion: '1.0.0' }, { id: splitBundleId('demo-tool-unit-conversion'), deliveredVersion: '1.0.0' }, { id: 'plugin-sample-knowledge', deliveredVersion: '1.0.0' }] },
+  { id: 'quality-followup', name: '质量跟进项目交付包', description: '接入质检结果，复核尺寸容差，在质量跟进工作台办理异常。',
+    members: [{ id: 'plugin-sample-quality-reports', deliveredVersion: '1.0.0' }, { id: splitBundleId('demo-expanded-dimension-tolerance'), deliveredVersion: '1.0.0' }, { id: splitBundleId('demo-workbench-quality-followup'), deliveredVersion: '1.0.0' }] },
+]
+
+const runtimeRoles = {
+  工作台: ['工作台服务', '业务界面'],
+  连接器: ['连接配置与身份', '业务接口适配'],
+  工具: ['参数校验', '工具执行'],
+  能力扩展: ['引擎服务', '实例管理'],
+} as const
+
+function sampleRuntimePlugins(capability: { name: string; type: keyof typeof runtimeRoles }): BundlePluginEntry[] {
+  const [service, client] = runtimeRoles[capability.type]
+  return [
+    { id: 'service', name: `${capability.name} · ${service}`, requires: [] },
+    { id: 'entry', name: `${capability.name} · ${client}`, requires: ['service'] },
+  ]
+}
 
 export function addPluginPackageSamples(state: PlatformState) {
   if (state.pluginPackageSampleVersion >= pluginPackageSampleVersion) return false
 
-  const ids = new Set(state.organizationPlugins.map(item => item.id))
+  const groups = [...makeAdminPlugins(), ...samples.map((sample): AdminPlugin => {
+    const { version = '1.0.0', enabled = true, dependencyIds = [], ...details } = structuredClone(sample)
+    return {
+      ...details, version, versions: [version, ...Object.keys(details.versionManifests ?? {})],
+      dependencyIds, enabled, loadStatus: enabled ? '已加载' : '未加载',
+    }
+  })]
+  const existing = new Map(state.organizationPlugins.map(item => [item.id, item]))
   const names = new Set(state.organizationPlugins.map(item => item.name))
-  const featureIds = pluginPackageFeatureIds(state)
-  for (const sample of samples) {
-    if (ids.has(sample.id) || names.has(sample.name) || sample.capabilityIds.some(id => !featureIds.has(id))) continue
-    const { version = '1.0.0', enabled = true, dependencyIds = [], ...details } = sample
-    if (enabled && dependencyIds.some(id => pluginIssues(id, state.organizationPlugins).length)) continue
-    state.organizationPlugins.push({
-      ...structuredClone(details),
-      version, versions: [version, ...Object.keys(details.versionManifests ?? {})],
-      dependencyIds: [...dependencyIds], enabled, loadStatus: enabled ? '已加载' : '未加载',
-    })
-    ids.add(sample.id)
-    names.add(sample.name)
+  const validFeatures = pluginPackageFeatureIds(state)
+  const presetFeatures = new Set(groups.flatMap(preset => preset.capabilityIds))
+  const capabilities = new Map([
+    ...state.workbenches.map(item => ({ ...item, type: '工作台' as const })),
+    ...state.organizationConnections.filter(item => item.type !== '模型').map(item => ({ ...item, type: '连接器' as const, description: '' })),
+    ...state.resources.flatMap(item => item.type === '工具' ? [{ ...item, type: '工具' as const }] : []),
+    ...capabilityExtensionCatalog,
+    ...(state.organizationExtensions ?? []),
+  ].map(item => [item.id, item]))
+  const presets = groups.flatMap(group => group.capabilityIds.flatMap((id, index) => {
+    const capability = capabilities.get(id)
+    if (!capability || !validFeatures.has(id)) return []
+    const name = `${capability.name}插件`
+    const bundle: AdminPlugin = {
+      ...group, id: index === 0 ? group.id : splitBundleId(id), name,
+      description: capability.description || `提供${capability.name}的企业连接能力。`,
+      capabilityIds: [id], deliveryType: 'Bundle', plugins: sampleRuntimePlugins(capability),
+      version: index === 0 ? group.version : '1.0.0',
+      versions: index === 0 ? group.versions : ['1.0.0'],
+      previousVersions: index === 0 ? group.previousVersions : undefined,
+      versionManifests: index === 0 && group.versionManifests ? Object.fromEntries(Object.entries(group.versionManifests)
+        .map(([version, manifest]) => [version, { ...manifest, capabilityIds: [id] }])) : undefined,
+    }
+    return [{ bundle, group }]
+  }))
+  const presetById = new Map(presets.map(({ bundle }) => [bundle.id, bundle]))
+  const isManagedSample = (item: AdminPlugin) => !item.packageManifests && presetById.get(item.id)?.versions.includes(item.version)
+    && item.capabilityIds.every(id => !validFeatures.has(id) || presetFeatures.has(id))
+  const registeredFeatures = new Set(state.organizationPlugins
+    .filter(item => !isManagedSample(item))
+    .flatMap(item => item.capabilityIds))
+
+  for (const { bundle: preset, group } of presets) {
+    const saved = existing.get(preset.id)
+    if (saved ? !isManagedSample(saved) : names.has(preset.name)) continue
+    if (!saved && registeredFeatures.has(preset.capabilityIds[0]!)) continue
+    const plugin = saved ?? preset
+    const originalGroup = !saved && existing.get(group.id)
+    if (originalGroup && isManagedSample(originalGroup)) {
+      plugin.enabled = originalGroup.enabled
+      plugin.loadStatus = originalGroup.loadStatus
+    }
+    if ((plugin.name === group.name || plugin.name === '项目通知与流程包') && !names.has(preset.name)) {
+      names.delete(plugin.name)
+      names.add(preset.name)
+      plugin.name = preset.name
+      plugin.description = preset.description
+    }
+    plugin.deliveryType = 'Bundle'
+    plugin.plugins = preset.plugins
+    const manifests = [[plugin.version, plugin] as const, ...Object.entries(plugin.versionManifests ?? {})]
+    for (const [version, manifest] of manifests) {
+      if (!preset.versions.includes(version)) continue
+      const defaults = pluginManifest(preset, version)
+      manifest.capabilityIds = defaults.capabilityIds.filter(id => !registeredFeatures.has(id))
+      manifest.dependencyIds = [...new Set([...manifest.dependencyIds, ...defaults.dependencyIds])]
+    }
+    if (!saved) {
+      state.organizationPlugins.push(plugin)
+      names.add(plugin.name)
+    }
   }
   state.pluginPackageSampleVersion = pluginPackageSampleVersion
   return true

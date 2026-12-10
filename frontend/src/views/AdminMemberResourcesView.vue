@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElDescriptions, ElDescriptionsItem, ElDrawer, ElMessage, ElMessageBox } from 'element-plus'
 import { Bot, Cpu, Layers3, LayoutGrid, Plug, Puzzle, Search, Wrench, type LucideIcon } from 'lucide-vue-next'
+import AdminAssistantConversation from '@/components/AdminAssistantConversation.vue'
 import AssistantCard from '@/components/AssistantCard.vue'
 import AssistantCardAction from '@/components/AssistantCardAction.vue'
 import FilterTabs from '@/components/FilterTabs.vue'
@@ -42,6 +43,7 @@ interface ResourceSummary {
   id: string
   name: string
   icon?: string
+  organizationAssistant?: boolean
   assistantGrant?: ReturnType<typeof platform.assistantGrantDetails>
   description: string
   reason: string
@@ -167,6 +169,7 @@ const entries = computed<ResourceSummary[]>(() => {
         ? platform.conversationAssistantIssue(item.id, memberId) || platform.modelSelectionForMember(memberId, assistant).reason
         : '仅获编辑权限，发起对话需要使用权。'
       return [{ id: item.id, name: assistant.name, description: assistant.description, icon: item.icon, owned, reason,
+        organizationAssistant: item.scope === 'organization',
         metadata: '', assistantGrant: owned ? undefined : platform.assistantGrantDetails(item, memberId) }]
     })
   }
@@ -286,7 +289,8 @@ const emptyDescription = computed(() => {
               <template #actions>
                 <AssistantCardAction kind="view" text="查看" :name="item.name" :to="resourceDetail(item)" />
                 <AssistantCardAction v-if="item.owned && platform.canDistributeResource(item.id)" kind="grant" text="授权" :name="item.name" @click="permissionId = item.id" />
-                <AssistantCardAction v-if="portalAssistantIds.has(item.id)" kind="chat" label="在工作门户对话" :name="item.name"
+                <AdminAssistantConversation v-if="item.organizationAssistant" :assistant-id="item.id" :name="item.name" icon-only />
+                <AssistantCardAction v-else-if="portalAssistantIds.has(item.id)" kind="chat" label="在工作门户对话" :name="item.name"
                   :to="{ path: '/work/chat', query: { assistant: item.id } }" />
               </template>
               <template v-if="item.owned && organization.isAdmin" #more>

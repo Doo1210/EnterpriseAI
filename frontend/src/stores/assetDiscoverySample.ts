@@ -2,7 +2,7 @@ import { defaultWorkbenchIds, discoveryConnectorExamples, isAssetDiscoverable, t
 import type { AdminConnection } from './organizationAdminData'
 import type { Resource, Workbench, WorkbenchRecord } from './platform'
 
-export const assetDiscoverySampleVersion = 10
+export const assetDiscoverySampleVersion = 11
 
 export const previousSampleModelNames: ReadonlyMap<string, readonly string[]> = new Map([
   ['model-deepseek', ['DeepSeek 工作模型']],
@@ -352,8 +352,12 @@ export function makeAssetDiscoverySamples(previousVersion = 0) {
   const connectorExamples = discoveryConnectorExamples.filter(example => example.sampleVersion > previousVersion)
   const connections: AdminConnection[] = [
     ...(previousVersion < 1 ? gatewayConnections : []),
-    ...connectorExamples.map(({ connectionId, connectionName, type, endpoint }): AdminConnection => ({
+    ...connectorExamples.map(({ connectionId, connectionName, type, endpoint, members }): AdminConnection => ({
       id: connectionId, name: connectionName, type, endpoint, status: '正常', lastCheckedAt: sampleDate,
+      ...(members ? {
+        credentialMode: 'organization', credentialRef: `demo-credential-${connectionId}`,
+        grants: members.map(id => ({ subject: 'member', id, permission: 'use' })),
+      } : {}),
     })),
   ]
   const approvals = connectorExamples.filter(example => example.preapproved).flatMap(({ id, name }) =>

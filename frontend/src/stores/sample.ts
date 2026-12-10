@@ -1,6 +1,6 @@
 import type { Assistant, Conversation, Employee, EmployeeThread, Message, PlatformState, Resource, Task, Workbench, WorkspaceFile, WorkspaceFolder } from './platform'
 import { makeScenarioWorkbenches } from './workbenchScenarios'
-import { makeAdminChanges, makeAdminConnections, makeAdminPlugins } from './organizationAdminData'
+import { makeAdminChanges, makeAdminConnections } from './organizationAdminData'
 import { makeOrganizationRoles } from './organizationRoles'
 import { makeSampleOrganizationDepartments, organizationDepartmentSampleVersion } from './organizationDepartmentSample'
 import { assetDiscoverySampleVersion, makeAssetDiscoverySamples, makePendingAssetRequests } from './assetDiscoverySample'
@@ -142,7 +142,7 @@ export function makeSampleState(): PlatformState {
     pluginPackageSampleVersion: 0,
     organizationConnections,
     organizationExtensions: [],
-    organizationPlugins: makeAdminPlugins(discovery.workbenches.map(workbench => workbench.id)),
+    organizationPlugins: [],
     organizationChanges: makeAdminChanges(),
     organizationRoles: makeOrganizationRoles(),
     organizationRoleAssignments: [],

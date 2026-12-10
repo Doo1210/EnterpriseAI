@@ -26,11 +26,23 @@ const search = computed({
 const matches = (name: string, description: string) => `${name} ${description}`.toLowerCase().includes(search.value.trim().toLowerCase())
 const visibleWorkbenches = computed(() => platform.workbenchDirectoryItems.filter(item => matches(item.name, item.description))
   .map(item => ({ ...item, entryEnabled: platform.workbenchEntryEnabled(item.id) })))
+const connectorLabels = { '业务系统': '业务系统', '业务 API': '业务接口', '企业消息': '企业消息', MCP: '企业服务' } as const
+const enterpriseServiceSummaries = new Map([
+  ['企业文档 MCP', { name: '企业文档服务', description: '查阅获授权的企业文档与制度资料。' }],
+  ['资产演示 MCP 网关', { name: '企业业务资料服务', description: '查询项目资料、采购台账、质检记录和内部制度。' }],
+])
+const withoutProtocol = (value: string) => value.replace(/[（(]\s*MCP\s*[）)]|MCP/gi, '').replace(/ {2,}/g, ' ').trim()
 const visibleConnectors = computed(() => access.connectors.flatMap(item => {
-  if ((props.mcpOnly && item.type !== 'MCP') || !matches(item.name, item.description)) return []
+  if (props.mcpOnly && item.type !== 'MCP') return []
+  const summary = props.mcpOnly ? item : enterpriseServiceSummaries.get(item.name) ?? {
+    name: withoutProtocol(item.name) || '企业服务',
+    description: item.type === 'MCP' ? '连接企业已有服务，按业务权限查询数据和办理业务。' : withoutProtocol(item.description),
+  }
+  if (!matches(summary.name, summary.description)) return []
   const rights = platform.connectorAccess(item.id)
   if (!rights.hasUsePermission) return []
-  return [{ ...item, unavailableReason: rights.reason, tools: access.connectorTools(item.id) }]
+  return [{ ...item, ...summary, categoryLabel: connectorLabels[item.type],
+    unavailableReason: props.mcpOnly ? rights.reason : rights.reason.replace(/MCP/gi, '企业服务'), tools: access.connectorTools(item.id) }]
 }))
 const connectorId = ref<string>()
 const connector = computed(() => visibleConnectors.value.find(item => item.id === connectorId.value))
@@ -53,7 +65,8 @@ watch(connector, current => { if (!current) connectorId.value = undefined })
     <div v-else-if="!isWorkbench && visibleConnectors.length" class="page-body asset-grid list-scroll">
       <AssistantCard v-for="item in visibleConnectors" :key="item.id" :compact="!mcpOnly" :opens-dialog="!mcpOnly"
         :name="item.name" :description="item.description"
-        :icon-component="assetTypeIcons.get(item.type === 'MCP' ? 'MCP' : '连接器')" :metadata="`共 ${item.tools.length} 个工具`"
+        :icon-component="assetTypeIcons.get(mcpOnly ? 'MCP' : '连接器')"
+        :metadata="mcpOnly ? `共 ${item.tools.length} 个工具` : `${item.categoryLabel} · ${item.tools.length} 项操作`"
         :unavailable-reason="item.unavailableReason" @open="connectorId = item.id" />
     </div>
     <el-empty v-else class="asset-empty" :description="search.trim() ? `没有符合搜索条件的${title}` : `暂无可用${title}`" :image-size="80">
@@ -61,7 +74,7 @@ watch(connector, current => { if (!current) connectorId.value = undefined })
     </el-empty>
   </AssetCatalog>
   <AssetDialog v-if="!isWorkbench && !mcpOnly" :model-value="!!connector" type="连接器" :title="connector?.name ?? '连接器'"
-    :context="connector?.type" :description="connector?.description" @update:model-value="value => { if (!value) connectorId = undefined }">
+    :context="connector?.categoryLabel" :description="connector?.description" @update:model-value="value => { if (!value) connectorId = undefined }">
     <el-alert v-if="connector?.unavailableReason" :title="connector.unavailableReason" type="warning" :closable="false" />
     <DetailBlock :section="tools" />
     <template #footer>
