@@ -409,6 +409,29 @@ assert.deepEqual(knowledgeAgent.resourceIds, [libraryId], 'Revoking library acce
 platform.setCurrentUser('song')
 assert(!platform.savePersonalAssistant({ ...newAssistantDraft, resourceIds: [libraryId] }), 'The configuration cannot add a revoked library')
 
+const extensionInstanceIds = ['ontology:project-delivery', 'workflow:knowledge-review']
+const extensionDraft = { ...newAssistantDraft, name: '扩展实例绑定验收', resourceIds: extensionInstanceIds }
+assert(!platform.savePersonalAssistant(extensionDraft), 'A member cannot bind instances of an unassigned extension')
+assert.equal(platform.runtimeBinding(extensionInstanceIds[0]).name, undefined)
+
+platform.setCurrentUser('lin')
+access.setExtensionEntryEnabled('ontology', true)
+access.setExtensionEntryEnabled('workflow', true)
+const extensionAssistant = platform.savePersonalAssistant(extensionDraft)!
+assert.deepEqual(extensionAssistant.resourceIds, extensionInstanceIds)
+assert.deepEqual(platform.copyAssistant(extensionAssistant.id)?.configuration.resourceIds, extensionInstanceIds)
+access.setExtensionEntryEnabled('ontology', false)
+access.setExtensionEntryEnabled('workflow', false)
+assert(extensionInstanceIds.every(id => platform.runtimeBinding(id).canUse), 'Hiding entries keeps saved instances available')
+
+const originalOntologyGrants = platform.resourceAssignments('ontology')
+assert(platform.saveResourceAssignments('ontology', [], 'admin'))
+assert.equal(platform.runtimeBinding(extensionInstanceIds[0]).status, '未授权')
+assert(platform.savePersonalAssistant(extensionDraft, extensionAssistant.id), 'An existing instance may be retained after revocation')
+assert(!platform.savePersonalAssistant(extensionDraft), 'A revoked extension cannot be added to another assistant')
+assert(platform.saveResourceAssignments('ontology', originalOntologyGrants, 'admin'))
+platform.setCurrentUser('song')
+
 await nextTick()
 setActivePinia(createPinia())
 const restored = usePlatformStore()
@@ -427,4 +450,5 @@ assert.equal(restored.assistants.find(item => item.id === bound.id)?.userId, 'zh
 assert.equal(restored.assistants.find(item => item.id === reservedAssistantId)?.icon, 'clipboard-list')
 assert.deepEqual(restored.assistants.find(item => item.id === knowledgeAgent.id)?.resourceIds, [libraryId])
 assert.deepEqual(restored.resources.find(item => item.id === libraryId)?.knowledgeDocuments, knowledgeDraft.documents)
+assert.deepEqual(restored.assistants.find(item => item.id === extensionAssistant.id)?.resourceIds, extensionInstanceIds)
 console.log('Portal phases 3–4 passed: model fields and quotas, explicit selection, personal fallback, canonical connector aliases and approvals, own credentials, configuration/grant isolation, invalid bindings, ownership transfer and persistence.')

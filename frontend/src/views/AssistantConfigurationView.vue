@@ -3,41 +3,46 @@ import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { Search } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox, ElOption, ElSelect } from 'element-plus'
-import { BookOpen, FileText, IdCard, Link2, Sparkles, Wrench } from 'lucide-vue-next'
+import { BookOpen, FileText, IdCard, Link2, Puzzle, Sparkles, Wrench, type LucideIcon } from 'lucide-vue-next'
 import AssistantIconPicker from '@/components/AssistantIconPicker.vue'
 import AssistantIdField from '@/components/AssistantIdField.vue'
 import AssistantSkillSettings from '@/components/AssistantSkillSettings.vue'
 import AssistantToolSettings from '@/components/AssistantToolSettings.vue'
 import FilterTabs from '@/components/FilterTabs.vue'
 import PageHeader from '@/components/PageHeader.vue'
+import { useAssetAccessStore } from '@/stores/assetAccess'
 import { useOrganizationAdminStore } from '@/stores/organizationAdmin'
+import { assistantExtensionInstances } from '@/assetDetailContent'
 import { assistantPromptLimit, assistantPromptParts, containsPromptPartHeading, readAssistantPrompt, writeAssistantPrompt, type AssistantPromptPart } from '@/assistantPrompt'
 import { resourceUnavailableReason } from '@/resourceAvailability'
 import { formatEffectivePermissions } from '@/resourceGovernance'
-import { memberResourceBreadcrumbs } from '@/resourceNavigation'
+import { capabilityExtensionIcons, memberResourceBreadcrumbs } from '@/resourceNavigation'
 import { isConversationModel } from '@/modelConfiguration'
 import { activeConfiguration } from '@/stores/organizationAdminData'
 import { usePlatformStore, type Assistant, type AssistantDraft, type Resource } from '@/stores/platform'
 import { useUnsavedChanges } from '@/useUnsavedChanges'
 import { readConfigurationDraft, saveConfigurationDraft } from '@/resourceConfigurationDraft'
 
-const sections = [
+const baseSections = [
   { id: 'information', label: '基本信息', icon: IdCard, description: '设置助理的展示资料和默认模型。' },
   { id: 'instructions', label: '系统提示词', icon: FileText, description: '定义助理负责什么、怎么工作、遵守哪些规范。' },
   { id: 'skills', label: '技能', icon: Sparkles, description: '管理助理引用的技能，保存后在新会话生效。' },
   { id: 'tools', label: '工具', icon: Wrench },
-  { id: 'knowledge', label: '知识', icon: BookOpen, description: '选择助理可引用的知识库。实际使用时检查使用者的知识引擎和知识库权限。' },
 ] as const
+const knowledgeSection = { id: 'knowledge', label: '知识', icon: BookOpen, description: '选择助理可引用的知识库。实际使用时检查使用者的知识引擎和知识库权限。' } as const
 const referencesSection = { id: 'references', label: '连接器与其他引用', icon: Link2 } as const
-type Section = (typeof sections)[number]['id'] | typeof referencesSection.id
+type Section = (typeof baseSections)[number]['id'] | typeof knowledgeSection.id | typeof referencesSection.id | `extension:${string}`
+interface ConfigurationSection {
+  id: Section
+  label: string
+  icon: LucideIcon
+  description?: string
+  extensionId?: string
+}
 const platform = usePlatformStore()
+const access = useAssetAccessStore()
 const route = useRoute()
 const section = ref<Section>('information')
-const sectionTitle = computed(() => visibleSections.value.find(item => item.id === section.value)?.label)
-const sectionDescription = computed(() => {
-  const item = sections.find(item => item.id === section.value)
-  return item && 'description' in item ? item.description : ''
-})
 const admin = useOrganizationAdminStore()
 const memberDetail = computed(() => route.name === 'admin-member-assistant-detail')
 const inAdmin = computed(() => memberDetail.value || route.name === 'admin-assistant-configuration')
@@ -93,8 +98,20 @@ const otherReferences = computed(() => viewedAssistant.value ? shownDraft.value.
   if (type === '技能' || type === '工具' || type === '知识' || shownDraft.value.disabledSkillIds?.includes(id)) return []
   return [platform.runtimeBinding(id)]
 }) : [])
-const visibleSections = computed(() => catalogSummary.value ? sections.slice(0, 1)
-  : viewedAssistant.value ? [...sections, referencesSection] : sections)
+const visibleSections = computed<readonly ConfigurationSection[]>(() => {
+  if (catalogSummary.value) return baseSections.slice(0, 1)
+  if (viewedAssistant.value) return [...baseSections, knowledgeSection, referencesSection]
+  if (inAdmin.value) return [...baseSections, knowledgeSection]
+
+  const enabledExtensions = platform.capabilityExtensions.filter(item => access.canOpenExtension(item.id))
+  return [...baseSections, ...enabledExtensions.map((item): ConfigurationSection => item.id === 'knowledge' ? knowledgeSection : {
+    id: `extension:${item.id}`,
+    extensionId: item.id,
+    label: 'directoryName' in item ? item.directoryName : item.name,
+    icon: capabilityExtensionIcons.get(item.id) ?? Puzzle,
+  })]
+})
+const activeSection = computed(() => visibleSections.value.find(item => item.id === section.value))
 const savedDraft = ref('')
 const savedRevision = ref('')
 const draftKey = computed(() => assistant.value && `ai-worker-draft:assistant:${platform.currentUser.id}:${assistant.value.id}`)
@@ -137,10 +154,26 @@ const knowledgeOptions = computed(() => {
   return [...ids].map(id => {
     const resource = resourcesById.value.get(id)
     const binding = platform.runtimeBinding(id)
-    return { id, resource, name: resource?.name ?? binding.name ?? '不可用的知识库', canUse: binding.canUse, reason: binding.reason, bound: bound.has(id) }
+    return { id, description: resource?.description, name: resource?.name ?? binding.name ?? '不可用的知识库',
+      canUse: binding.canUse, reason: binding.reason, bound: bound.has(id) }
   })
 })
-const unknownBindings = computed(() => draft.value.resourceIds.filter(id => !resourcesById.value.has(id) && !knownTypes.value[id]))
+const bindingOptions = computed(() => {
+  if (section.value === 'knowledge') return knowledgeOptions.value
+  const extensionId = activeSection.value?.extensionId
+  if (!extensionId) return []
+  return [...assistantExtensionInstances.values()].filter(item => item.extensionId === extensionId).map(item => {
+    const { canUse, reason } = platform.runtimeBinding(item.id)
+    return { ...item, canUse, reason, bound: draft.value.resourceIds.includes(item.id) }
+  })
+})
+const bindingEmpty = computed(() => {
+  if (section.value !== 'knowledge') return '暂无可引用的实例。'
+  if (!assistant.value) return '尚未引用知识库。'
+  return platform.canUseKnowledgeEngine() ? '暂无已获授权的知识库。' : '当前账号无法使用知识引擎。'
+})
+const unknownBindings = computed(() => draft.value.resourceIds.filter(id => !resourcesById.value.has(id)
+  && !knownTypes.value[id] && !assistantExtensionInstances.has(id)))
 const models = computed(() => platform.visibleResources.filter(isConversationModel)
   .map(item => ({ item, quota: platform.modelQuota(item.id) })))
 const defaultModel = 'follow-user-default'
@@ -191,11 +224,15 @@ watch([() => route.params.id, () => platform.currentUser.id, () => !!assistant.v
   if (item) hadOwnership.value = true
   const requested = route.query.section === '技能' ? 'skills' : route.query.section === '工具' ? 'tools'
     : route.query.section === '知识' ? 'knowledge' : route.query.section
-  section.value = visibleSections.value.find(item => item.id === requested)?.id ?? 'information'
+  section.value = visibleSections.value.find(item => item.id === requested
+    || (item.extensionId && (item.extensionId === requested || item.label === requested)))?.id ?? 'information'
   promptPart.value = 'responsibility'
   picker.value = undefined
   loadDraft(item)
 }, { immediate: true })
+watch(visibleSections, items => {
+  if (!items.some(item => item.id === section.value)) section.value = 'information'
+})
 watch(() => draft.value.name, () => { nameError.value = '' })
 watch([draft, promptText], () => {
   const key = draftKey.value
@@ -291,15 +328,15 @@ function toggleTool(id: string, active: boolean) {
     draft.value.resourceIds.push(id)
   }
 }
-function toggleKnowledge(id: string, enabled: boolean) {
+function toggleInstance(id: string, enabled: boolean) {
   if (!assistant.value) return
   if (!enabled) {
     replaceBinding(id)
     return
   }
-  const option = knowledgeOptions.value.find(item => item.id === id)
+  const option = bindingOptions.value.find(item => item.id === id)
   if (!option?.canUse || option.bound) return
-  knownTypes.value[id] = '知识'
+  if (section.value === 'knowledge') knownTypes.value[id] = '知识'
   draft.value.resourceIds.push(id)
 }
 function openPicker(replacing?: string) {
@@ -377,16 +414,16 @@ function save() {
             <button type="button" class="configuration-section-button" :aria-current="section === item.id ? 'true' : undefined"
               aria-controls="assistant-config-form" @click="section = item.id">
               <component :is="item.icon" :size="16" :stroke-width="1.75" aria-hidden="true" />
-              {{ item.label }}
+              <span class="configuration-section-label" :title="item.extensionId ? item.label : undefined">{{ item.label }}</span>
             </button>
           </li>
         </ul>
       </nav>
       <el-form id="assistant-config-form" class="configuration-content" label-position="top" @submit.prevent="assistant && save()">
         <div class="configuration-heading">
-          <h2>{{ sectionTitle }}</h2>
+          <h2>{{ activeSection?.label }}</h2>
           <p v-if="section === 'tools'">{{ assistant ? '工具按助理创建人的权限调用。启停设置保存后用于新会话。' : '此助理按创建人的权限调用已启用的工具。' }}</p>
-          <p v-else-if="assistant && sectionDescription">{{ sectionDescription }}</p>
+          <p v-else-if="assistant && activeSection?.description">{{ activeSection.description }}</p>
         </div>
         <div v-if="deploymentBlockers.length" class="configuration-conflict" role="status">{{ deploymentBlockers.join('；') }}</div>
         <div v-if="configurationConflict" class="configuration-conflict" role="status">
@@ -447,18 +484,19 @@ function save() {
           @toggle="toggleSkill" @replace="openPicker" @remove="replaceBinding" />
         <AssistantToolSettings v-else-if="section === 'tools' && shownAssistant" :assistant="shownAssistant" :enabled-ids="shownDraft.resourceIds" :read-only="!assistant"
           :show-bound-tool-names="backToAdmin && !!assistant" @toggle="toggleTool" />
-        <section v-else-if="section === 'knowledge'" class="panel configuration-panel" aria-label="助理知识库">
-          <div v-for="item in knowledgeOptions" :key="item.id" class="binding-row">
+        <section v-else-if="section === 'knowledge' || activeSection?.extensionId" class="panel configuration-panel"
+          :aria-label="section === 'knowledge' ? '助理知识库' : `助理${activeSection?.label}配置`">
+          <div v-for="item in bindingOptions" :key="item.id" class="binding-row">
             <div class="binding-info">
               <strong>{{ item.name }}</strong>
-              <span v-if="item.resource?.description" class="binding-meta">{{ item.resource.description }}</span>
+              <span v-if="item.description" class="binding-meta">{{ item.description }}</span>
               <span v-if="item.reason" class="binding-warning binding-meta">{{ item.reason }}</span>
             </div>
             <el-checkbox v-if="assistant" :model-value="item.bound" :disabled="!item.bound && !item.canUse"
-              :aria-label="`引用 ${item.name}`" @update:model-value="toggleKnowledge(item.id, Boolean($event))">引用</el-checkbox>
+              :aria-label="`引用 ${item.name}`" @update:model-value="toggleInstance(item.id, Boolean($event))">引用</el-checkbox>
             <el-tag v-else size="small" effect="plain">已引用</el-tag>
           </div>
-          <p v-if="!knowledgeOptions.length" class="binding-empty">{{ !assistant ? '尚未引用知识库。' : platform.canUseKnowledgeEngine() ? '暂无已获授权的知识库。' : '当前账号无法使用知识引擎。' }}</p>
+          <p v-if="!bindingOptions.length" class="binding-empty">{{ bindingEmpty }}</p>
         </section>
         <section v-else-if="section === 'references'" class="panel configuration-panel" aria-label="连接器与其他引用">
           <div v-for="item in otherReferences" :key="item.id" class="binding-row">
@@ -520,6 +558,8 @@ function save() {
 </template>
 
 <style scoped>
+.configuration-section-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.configuration-heading h2 { overflow-wrap: anywhere; }
 .save-status { font-size: 12px; white-space: nowrap; }
 .save-status.dirty { color: var(--el-color-warning-dark-2); }
 .save-status.dirty::before { display: inline-block; width: 6px; height: 6px; margin-inline-end: 6px; border-radius: 50%; background: currentColor; content: ''; }

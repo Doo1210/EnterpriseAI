@@ -650,7 +650,7 @@ function adoptPlan(message: Message) {
         @scroll.passive="onTranscriptScroll">
         <section v-if="!conversation" class="welcome">
           <Bot v-if="automationMode" :size="30" :stroke-width="1.7" aria-hidden="true" />
-          <h1>{{ requestedConversation ? '会话不可用' : automationMode ? '创建自动化任务' : '新建会话' }}</h1>
+          <h1>{{ requestedConversation ? '会话不可用' : automationMode ? '创建自动化任务' : '有什么需要帮忙？' }}</h1>
         </section>
 
         <section v-else class="thread" :aria-label="'会话消息 · ' + conversation.title" role="log">
@@ -854,7 +854,9 @@ function adoptPlan(message: Message) {
                 @click="setPlanMode(!planMode)"><ListChecks :size="15" aria-hidden="true" />规划模式</button>
               </div>
               <div class="composer-trailing">
-              <ComposerModelSelect ref="modelPicker" v-model="composerModelId" :assistant="modelAssistant" :selection="defaultRuntime ? { model: defaultRuntime.model, reason: defaultRuntime.modelReason, notice: defaultRuntime.modelNotice } : undefined" :disabled="!!pendingId || !!bindingIssue" />
+              <ComposerModelSelect ref="modelPicker" v-model="composerModelId" class="conversation-model-select"
+                :assistant="modelAssistant" :selection="defaultRuntime ? { model: defaultRuntime.model, reason: defaultRuntime.modelReason, notice: defaultRuntime.modelNotice } : undefined"
+                :disabled="!!pendingId || !!bindingIssue" />
               <button v-if="pendingId && conversation?.id === pendingId" type="button" class="send-button" aria-label="停止处理"
                 @click="platform.stopConversationReply(pendingId)"><Square :size="15" aria-hidden="true" /></button>
               <button v-else type="submit" class="send-button" aria-label="发送消息" :aria-busy="!!pendingId"
@@ -879,12 +881,15 @@ function adoptPlan(message: Message) {
 <style scoped>
 .conversation-layout { height: 100%; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); }
 .conversation-layout.has-sidebar { grid-template-columns: minmax(0, 1fr) clamp(300px, var(--sidebar-width), min(70vw, max(300px, calc(100% - 400px)))); }
-.conversation-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; container-type: inline-size; }
+.conversation-main {
+  --conversation-header-height: 44px;
+  display: flex; flex-direction: column; min-width: 0; min-height: 0; container-type: inline-size;
+}
 .conversation-sidebar { min-height: 0; border-inline-start: 1px solid var(--line); }
 .sidebar-expanded .conversation-sidebar { position: fixed; inset: 0; z-index: 22; border: 0; }
 .conversation-header {
   display: flex; align-items: center; flex: none; gap: 10px; justify-content: space-between;
-  min-height: 44px; padding: 5px 16px; border-bottom: 1px solid var(--line);
+  min-height: var(--conversation-header-height); padding: 5px 16px; border-bottom: 1px solid var(--line);
 }
 .conversation-header.is-blank { justify-content: flex-end; border-bottom: 0; }
 .session-heading { display: flex; flex: 1; align-items: center; gap: 14px; min-width: 0; }
@@ -911,7 +916,7 @@ function adoptPlan(message: Message) {
 .welcome svg { flex: none; color: var(--text-secondary); }
 .welcome h1 { margin: 0; font-size: clamp(26px, 4vw, 32px); font-weight: 550; line-height: 1.3; }
 .conversation-page:not(.with-thread) .composer-section { margin-bottom: auto; }
-.conversation-page.is-new-chat { padding-block: 16px 48px; }
+.conversation-page.is-new-chat { padding-block: 16px calc(16px + var(--conversation-header-height)); }
 .is-new-chat .welcome {
   flex: none; justify-content: center;
   width: min(var(--composer-width), calc(100% - 2 * var(--composer-gutter)));
@@ -991,6 +996,8 @@ function adoptPlan(message: Message) {
 .composer-toolbar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; margin-top: 9px; }
 .composer-tools, .composer-trailing { display: flex; align-items: center; flex-wrap: wrap; min-width: 0; gap: 8px; }
 .composer-trailing { margin-inline-start: auto; }
+.composer-trailing .conversation-model-select { border: 0; background: transparent; }
+.composer-trailing .conversation-model-select:not(.is-disabled):hover { color: var(--accent); }
 .composer-mode { display: inline-flex; align-items: center; gap: 5px; min-height: 29px; padding: 3px 7px; border: 0; border-radius: 6px; background: transparent; color: var(--text-secondary); font-size: 12px; }
 .composer-mode:hover, .composer-mode[aria-pressed='true'] { background: var(--soft); color: var(--accent); }
 .permission-check { margin-inline-start: auto; color: var(--accent); }

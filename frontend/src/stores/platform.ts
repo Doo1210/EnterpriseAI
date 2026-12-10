@@ -11,7 +11,7 @@ import { contextMarker, type AssistantRuntimeConfiguration, type ResourceAssignm
 import { capabilityNodes, dependencyIssues, pluginIssues, type DependencyMember } from '@/adminDependencies'
 import { supportsBusinessApiOperation, type BusinessApiOperation, type BusinessAssetImport } from '@/businessAssetPackage'
 import { capabilityExtensionCatalog, connectorCatalog, defaultWorkbenchIds, demoWorkbenchIds, isAssetDiscoverable, resourceApplicationsEnabled, type AssetAccessRequest } from '@/assetAccess'
-import { knowledgeIndexStatusFor, type KnowledgeDocument } from '@/assetDetailContent'
+import { assistantExtensionInstances, knowledgeIndexStatusFor, type KnowledgeDocument } from '@/assetDetailContent'
 import type { ImportedSkill, SkillFile } from '@/skillPackage'
 import { useAdminUsageStore } from './adminUsage'
 import { addAssistantCatalogSamples } from './assistantCatalogSample'
@@ -1470,6 +1470,16 @@ export const usePlatformStore = defineStore('platform', () => {
   function runtimeBinding(id: string, memberId = currentUser.value.id, configuration?: AssistantRuntimeConfiguration,
     assistant?: Assistant | null, path = new Set<string>()): RuntimeBinding {
     const canonicalId = canonicalBindingId(id)
+    const instance = assistantExtensionInstances.get(canonicalId)
+    if (instance) {
+      const { type, extensionId } = instance
+      if (!activeMemberIds.value.has(memberId) || !matchingAssignments(extensionId, memberId).length) {
+        return { id: canonicalId, type, status: '未授权', reason: '当前成员未获得对应能力扩展的使用权。', canUse: false }
+      }
+      const available = extensionAvailableForMember(extensionId, memberId)
+      return { id: canonicalId, type, name: instance.name, status: available ? '可用' : '未连接', canUse: available,
+        reason: available ? '' : '对应能力扩展当前不可用。' }
+    }
     const connection = state.organizationConnections.find(item => item.id === canonicalId && item.type !== '模型')
     if (connection) {
       const access = connectorAccess(canonicalId, memberId)
@@ -1555,7 +1565,8 @@ export const usePlatformStore = defineStore('platform', () => {
     const available = new Map(assistantBindableResources.value.filter(item => item.status === '可用').map(item => [item.id, item]))
     const bindings = source.resourceIds.map(canonicalBindingId).filter(resourceId => available.get(resourceId)?.type !== '模型'
       && !state.resources.some(resource => resource.id === resourceId && resource.type === '模型'))
-    const resourceIds = bindings.filter(resourceId => available.has(resourceId))
+    const resourceIds = bindings.filter(resourceId => available.has(resourceId)
+      || (assistantExtensionInstances.has(resourceId) && runtimeBinding(resourceId).canUse))
     const disabledSkillIds = (source.disabledSkillIds ?? []).map(canonicalBindingId).filter(resourceId => available.get(resourceId)?.type === '技能')
     const model = assistantModelConfiguration(source)
     const keepModel = model.mode === 'specified' && !!model.id
@@ -2166,6 +2177,10 @@ export const usePlatformStore = defineStore('platform', () => {
       ...state.organizationConnections.map(item => [item.id, 'MCP'] as const),
     ])
     return assistant.resourceIds.map(resourceId => {
+      if (assistantExtensionInstances.has(resourceId)) {
+        const { type, status, reason } = runtimeBinding(resourceId)
+        return { resource: undefined, type, status, reason }
+      }
       const resource = visible.get(canonicalBindingId(resourceId))
       const type = resolveConnectorId(resourceId) ? '连接器' as const : types.get(resourceId)
       if (type === '工具' || type === '技能') {
@@ -2191,6 +2206,7 @@ export const usePlatformStore = defineStore('platform', () => {
     const allowedResources = isOrganization && !existing
       ? state.resources.filter(resource => resource.scope === 'organization' && (resource.type !== '知识' || resourceAccess(resource.id).canUse))
       : assistantBindableResources.value.filter(resource => resource.status === '可用')
+    const personalAssistant = (existing?.scope ?? scope) !== 'organization'
     const previousIds = existing?.resourceIds.map(canonicalBindingId) ?? []
     const previousDisabledSkills = existing?.disabledSkillIds ?? []
     const disabledSkillIds = [...new Set(draft.disabledSkillIds ?? previousDisabledSkills)].filter(id => !resourceIds.includes(id))
@@ -2210,7 +2226,8 @@ export const usePlatformStore = defineStore('platform', () => {
         && assistantModelConfiguration(existing).id !== draft.modelId)))
       || (draft.modelSelection === 'specified' && !model && assistantModelConfiguration(existing).id !== draft.modelId)
       || allowedUserIds.some(id => !state.users.some(user => user.id === id))
-      || resourceIds.some(id => !allowedResources.some(resource => resource.id === id) && !previousIds.includes(id))) return
+      || resourceIds.some(id => !previousIds.includes(id) && !allowedResources.some(resource => resource.id === id)
+        && !(personalAssistant && assistantExtensionInstances.has(id) && runtimeBinding(id).canUse))) return
 
     const values = {
       userId: existing?.userId ?? userId, scope: existing?.scope ?? scope, name, description: draft.description.trim(), instructions: draft.instructions.trim(),
@@ -2434,7 +2451,7 @@ export const usePlatformStore = defineStore('platform', () => {
     const resourceIds = [...new Set(source.resourceIds.map(canonicalBindingId))].filter(id => id !== model.id && !state.resources.some(item => item.id === id && item.type === '模型'))
     const bindingTypes = Object.fromEntries(resourceIds.flatMap(id => {
       const type = state.organizationConnections.some(item => item.id === id && item.type !== '模型') ? '连接器' as const
-        : state.resources.find(item => item.id === id)?.type ?? existing?.bindingTypes?.[id]
+        : state.resources.find(item => item.id === id)?.type ?? assistantExtensionInstances.get(id)?.type ?? existing?.bindingTypes?.[id]
       return type ? [[id, type]] : []
     }))
     return { snapshotVersion: 1, capturedAt: nowIso(), source: legacy || !!existing ? 'legacy-recovery' : 'first-send',

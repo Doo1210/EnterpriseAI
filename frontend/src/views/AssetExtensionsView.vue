@@ -37,7 +37,7 @@ async function updateEntry(item: { id: string; name: string }, enabled: boolean)
   confirmingDisable.value = true
   try {
     await ElMessageBox.confirm(
-      '停用后，你的资源库侧栏会隐藏此入口。已配置此能力的助理（Agent）会保留现有配置，调用仍按资源权限校验。',
+      '停用后，资源库和个人助理配置会隐藏对应菜单。助理已有的引用会保留，调用仍按资源权限校验。',
       `停用「${item.name}」入口？`,
       { type: 'warning', confirmButtonText: '确认停用', confirmButtonType: 'danger', cancelButtonText: '取消', autofocus: false },
     )
@@ -57,7 +57,7 @@ async function updateEntry(item: { id: string; name: string }, enabled: boolean)
         :icon-component="capabilityExtensionIcons.get(item.id) ?? assetTypeIcons.get('能力扩展')"
         :detail="item.entryEnabled ? capabilityExtensionLocation(item.id, route.query) : undefined">
         <template #footer-action>
-          <PortalEntrySwitch :enabled="item.entryEnabled" :label="`${item.name}侧栏入口`" @change="updateEntry(item, $event)" />
+          <PortalEntrySwitch :enabled="item.entryEnabled" :label="`${item.name}入口`" @change="updateEntry(item, $event)" />
         </template>
       </AssistantCard>
     </div>

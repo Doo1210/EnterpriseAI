@@ -1,4 +1,7 @@
 import type { Assistant, Resource } from '@/stores/platform'
+import type { capabilityExtensionDirectories } from '@/assetAccess'
+
+type BindingType = Resource['type'] | (typeof capabilityExtensionDirectories)[number]['directoryName']
 
 export interface SkillContextSnapshot {
   id: string
@@ -17,12 +20,12 @@ export interface AssistantRuntimeConfiguration extends Pick<Assistant, 'instruct
   modelScope?: Resource['scope']
   modelOwnerId?: string
   skills?: Record<string, SkillContextSnapshot>
-  bindingTypes?: Record<string, Resource['type']>
+  bindingTypes?: Record<string, BindingType>
 }
 
 export interface RuntimeBinding {
   id: string
-  type?: Resource['type']
+  type?: BindingType
   name?: string
   status: '可用' | '未授权' | '停用' | '未连接' | '已删除'
   reason: string
