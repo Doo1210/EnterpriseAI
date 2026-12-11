@@ -1,10 +1,9 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { BookOpen, Cable, Check, CircleAlert, FileText, FlaskConical, LayoutGrid, LoaderCircle, Package, Puzzle, Search, Upload, Wrench } from 'lucide-vue-next'
 import AssistantCard from '@/components/AssistantCard.vue'
-import DetailBreadcrumbs from '@/components/DetailBreadcrumbs.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import { adminCapabilityLink, adminConnectionLocation } from '@/adminCatalogs'
 import { capabilityNodes, pluginRequirementIssues } from '@/adminDependencies'
@@ -60,6 +59,8 @@ const projectLocation = (id: string) => ({
 })
 const activeProject = computed(() => pluginDeliverySamples.find(item => item.id === route.query.project))
 const projectOpen = computed(() => Boolean(activeProject.value && !route.params.id))
+const deliveryHistoryOpen = ref(false)
+watch([activeProject, projectOpen], () => { deliveryHistoryOpen.value = false })
 const directoryOpen = computed(() => !route.params.id && !projectOpen.value)
 const pageParents = computed(() => {
   if (directoryOpen.value) return undefined
@@ -128,13 +129,13 @@ function installationSuccessMessage(item: AdminPlugin, upgraded = false) {
     : `安装成功 · ${count} 项能力已自动登记到「能力应用」`
 }
 
-function bundleCard(item: AdminPlugin, deliveredVersion?: string) {
+function bundleCard(item: AdminPlugin) {
   const included = includedFeatures(item)
   const type = included[0]?.type as keyof typeof featureIcons | undefined
   const icon = item.id === 'plugin-documents' ? FileText
     : item.id === 'plugin-sample-knowledge' ? BookOpen : type ? featureIcons[type] : Package
   return {
-    item, included, type, icon, deliveredVersion,
+    item, included, type, icon,
     status: installationStatus(item),
   }
 }
@@ -144,11 +145,10 @@ const selectedBundle = computed(() => selected.value ? bundleCard(selected.value
 function bundlesInProject(project: typeof pluginDeliverySamples[number]) {
   return project.members.flatMap(member => {
     const item = pluginById.value.get(member.id)
-    return item ? [bundleCard(item, member.deliveredVersion)] : []
+    return item ? [bundleCard(item)] : []
   })
 }
 const projectMembers = computed(() => activeProject.value ? bundlesInProject(activeProject.value) : [])
-const projectHasVersionDifference = computed(() => projectMembers.value.some(card => card.item.version !== card.deliveredVersion))
 const keyword = computed(() => query.value.trim().toLocaleLowerCase())
 
 function matchesKeyword(values: string[]) {
@@ -500,10 +500,11 @@ function retryInstallation() {
 
 <template>
   <section class="page-surface page-with-control-inset plugin-page" :class="{ 'list-page': directoryOpen || projectOpen }" aria-label="插件管理">
-    <PageHeader v-if="!selected" :title="projectOpen ? activeProject?.name ?? '项目交付包' : directoryOpen ? '插件管理' : '插件包详情'"
+    <PageHeader :title="selected?.name ?? (projectOpen ? activeProject?.name ?? '项目交付包' : directoryOpen ? '插件管理' : '插件包详情')"
       :parent="pageParents">
       <template #actions>
         <el-button v-if="directoryOpen && admin.canManagePlatform" type="primary" :icon="Upload" @click="openImport()">导入插件</el-button>
+        <el-button v-else-if="projectOpen" aria-haspopup="dialog" @click="deliveryHistoryOpen = true">交付历史</el-button>
       </template>
       <div v-if="directoryOpen" class="page-toolbar page-tab-toolbar admin-list-toolbar plugin-filter-toolbar">
         <el-input v-model="query" class="filter-field admin-list-search" :prefix-icon="Search"
@@ -522,7 +523,6 @@ function retryInstallation() {
 
     <div v-if="selected && selectedBundle" class="page-body plugin-detail">
       <header class="bundle-detail-header">
-        <DetailBreadcrumbs v-if="pageParents" class="bundle-breadcrumbs" :parent="pageParents" :title="selected.name" />
         <div class="page-title-row bundle-detail-toolbar">
           <span class="bundle-detail-icon" :data-bundle-type="selectedBundle.type" aria-hidden="true">
             <component :is="selectedBundle.icon" :size="24" :stroke-width="1.65" />
@@ -539,7 +539,7 @@ function retryInstallation() {
           </div>
         </div>
         <div class="bundle-detail-title">
-          <h1>{{ selected.name }}</h1>
+          <p class="bundle-detail-name">{{ selected.name }}</p>
           <span class="bundle-detail-version">{{ selected.pendingInstallation ? '待安装 ' : '' }}v{{ selected.version }}</span>
           <span v-if="selectedBundle.type" class="bundle-detail-type">{{ selectedBundle.type }}</span>
         </div>
@@ -625,7 +625,6 @@ function retryInstallation() {
         <p class="plugin-description">{{ activeProject.description }}</p>
         <div class="plugin-section-title">
           <h2>包内 Bundle</h2><span class="muted">{{ projectMembers.length }} 个</span>
-          <el-tag v-if="projectHasVersionDifference" type="warning" size="small" effect="plain">包内 Bundle 有版本差异</el-tag>
         </div>
       </div>
       <div v-if="!projectOpen || projectMembers.length" class="admin-resource-grid plugin-grid">
@@ -643,17 +642,14 @@ function retryInstallation() {
           </div>
           <p>{{ project.description }}</p>
         </RouterLink>
-        <AssistantCard v-for="{ item, status, icon, type, deliveredVersion } in displayedBundles" :key="item.id"
+        <AssistantCard v-for="{ item, status, icon, type } in displayedBundles" :key="item.id"
           :name="item.name" :description="item.description" :icon-component="icon" :data-bundle-type="type"
           :detail="pluginLocation(item.id, projectOpen)"
           :metadata="type" compact>
           <template #subtitle>
             <div class="plugin-card-meta muted">
-              <span>Bundle · v{{ item.version }}</span>
+              <span v-if="!projectOpen || !item.pendingInstallation">v{{ item.version }}</span>
               <el-tag v-if="status !== '已安装'" size="small" effect="plain" type="warning">{{ status }}</el-tag>
-              <el-tag v-if="deliveredVersion && item.version !== deliveredVersion" size="small" effect="plain" type="warning">
-                交付 v{{ deliveredVersion }}
-              </el-tag>
             </div>
           </template>
         </AssistantCard>
@@ -661,6 +657,19 @@ function retryInstallation() {
       <p v-else class="muted plugin-empty">暂无包内 Bundle</p>
     </section>
     <el-empty v-else description="没有符合条件的交付件" :image-size="80" />
+
+    <el-dialog v-if="projectOpen && activeProject" v-model="deliveryHistoryOpen" title="交付历史"
+      width="min(520px, calc(100vw - 24px))" class="organization-dialog" align-center append-to-body>
+      <table class="plugin-delivery-history" aria-label="项目原交付版本">
+        <thead><tr><th scope="col">Bundle</th><th scope="col">原交付版本</th></tr></thead>
+        <tbody>
+          <tr v-for="member in activeProject.members" :key="member.id">
+            <td>{{ pluginById.get(member.id)?.name ?? member.id }}</td>
+            <td>v{{ member.deliveredVersion }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </el-dialog>
 
     <el-dialog v-model="editor" :before-close="closeEditor" :title="upgradeDialog ? '升级插件' : '导入插件'" class="organization-dialog"
       :show-close="!registering" :close-on-press-escape="!registering" :close-on-click-modal="!registration"
@@ -755,6 +764,12 @@ function retryInstallation() {
 .plugin-card-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 9px; margin-top: 4px; font-size: 12px; }
 .plugin-project-summary { display: grid; justify-items: start; gap: 10px; margin-bottom: 10px; }
 .plugin-project-summary .plugin-description { margin: 0; overflow-wrap: anywhere; }
+.plugin-delivery-history { width: 100%; border-collapse: collapse; font-size: 13px; }
+.plugin-delivery-history th, .plugin-delivery-history td { padding-block: 8px; border-bottom: 1px solid var(--line); text-align: start; }
+.plugin-delivery-history th { color: var(--text-secondary); }
+.plugin-delivery-history :is(th, td):first-child { padding-inline-end: 16px; }
+.plugin-delivery-history :is(th, td):last-child { width: 1%; white-space: nowrap; }
+.plugin-delivery-history tbody tr:last-child td { border-bottom: 0; }
 .plugin-grid:has(> .plugin-folder) { padding-top: 8px; }
 .plugin-folder {
   --folder-fill: #fff7e6;
@@ -813,17 +828,12 @@ function retryInstallation() {
 .plugin-detail { overflow-wrap: anywhere; }
 .plugin-detail :deep(.el-alert__title) { color: var(--text); }
 .bundle-detail-header { padding-block: 6px 22px; border-bottom: 1px solid var(--line); }
-.bundle-breadcrumbs { margin-bottom: 16px; }
-.bundle-breadcrumbs :deep(.directory-path) { flex-wrap: wrap; gap: 2px 4px; font-size: 13px; }
-.bundle-breadcrumbs :deep(.directory-path li) { flex: 0 1 auto; }
-.bundle-breadcrumbs :deep(.directory-path-item) { flex: 0 1 auto; min-width: 0; }
-.bundle-breadcrumbs :deep(a.directory-path-item) { padding-inline: 0; }
 .bundle-detail-toolbar { min-height: 0; padding: 0; align-items: flex-start; }
 .bundle-detail-icon, .plugin-entry-icon { display: grid; place-items: center; flex: none; }
 .bundle-detail-icon { width: 48px; height: 48px; border-radius: 12px; }
 .plugin-entry-icon { width: 32px; height: 32px; border-radius: 8px; background: var(--soft); color: var(--accent); }
 .bundle-detail-title { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 12px; }
-.bundle-detail-title h1 { min-width: 0; margin: 0; font-size: 24px; font-weight: 650; line-height: 1.3; }
+.bundle-detail-name { min-width: 0; margin: 0; font-size: 24px; font-weight: 650; line-height: 1.3; }
 .bundle-detail-version {
   padding: 1px 8px; border-radius: var(--radius-pill); background: var(--surface-hover);
   color: var(--text-secondary); font-size: 12px; font-variant-numeric: tabular-nums;
@@ -909,7 +919,7 @@ function retryInstallation() {
   .plugin-detail-side { padding: 16px 0 0; border-inline-start: 0; border-top: 1px solid var(--line); }
 }
 @container (max-width: 520px) {
-  .bundle-detail-title h1 { font-size: 21px; }
+  .bundle-detail-name { font-size: 21px; }
   .plugin-filter-toolbar > .admin-list-search { flex-basis: calc(100% - 92px); }
   .plugin-filter-toolbar > .admin-list-count { order: 1; }
   .plugin-filter-toolbar > .admin-list-select { flex: 1 1 min(110px, 100%); order: 2; }
