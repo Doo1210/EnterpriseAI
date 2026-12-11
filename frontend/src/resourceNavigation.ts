@@ -1,7 +1,7 @@
 import { BookOpen, Cable, Cpu, Layers3, LayoutGrid, Network, Plug, Puzzle, Server, Workflow, Wrench, type LucideIcon } from 'lucide-vue-next'
 import type { LocationQueryRaw, RouteLocationRaw } from 'vue-router'
 import type { AssetKind, AssetType } from '@/assetAccess'
-import { resourceApplicationsEnabled } from '@/assetAccess'
+import { mcpDirectoryExtension, resourceApplicationsEnabled } from '@/assetAccess'
 import type { Resource, User } from '@/stores/platform'
 
 export const resourceTypes = ['模型', '技能', '工具', 'MCP', '知识', '可调用服务'] as const satisfies readonly Resource['type'][]
@@ -17,15 +17,30 @@ const resourceIcons = {
 } satisfies Record<Resource['type'], LucideIcon>
 
 export const resourceTypeItems = resourceTypes.map(type => ({ type, label: type, icon: resourceIcons[type] }))
-export const assetNavigationItems = (['模型', '技能', 'MCP', '知识', '工具'] as const)
-  .map(type => ({ type, label: type, icon: resourceIcons[type] }))
+const assetNavigationTypes = ['模型', '技能', 'MCP', '知识', '工具', '连接器'] as const
+type PortalResourceMenuItem = { label: string; icon: LucideIcon } & (
+  { type: (typeof assetNavigationTypes)[number] } | { type: '能力扩展'; id: string }
+)
 export const assetTypeIcons = new Map<AssetType, LucideIcon>([
   ...resourceTypeItems.map(({ type, icon }) => [type, icon] as const),
   ['工作台', LayoutGrid], ['连接器', Plug], ['能力扩展', Puzzle],
 ])
 export const capabilityExtensionIcons = new Map<string, LucideIcon>([
-  ['knowledge', BookOpen], ['ontology', Network], ['workflow', Workflow],
+  [mcpDirectoryExtension.id, Cable], ['knowledge', BookOpen], ['ontology', Network], ['workflow', Workflow],
 ])
+
+export function portalResourceMenu(extensions: readonly { id: string; name: string; directoryName?: string }[], canOpenExtension: (id: string) => boolean) {
+  const extensionItems = extensions.filter(item => item.id !== 'knowledge' && canOpenExtension(item.id))
+    .map((item): PortalResourceMenuItem => ({
+      type: '能力扩展', id: item.id, label: item.directoryName ?? item.name, icon: capabilityExtensionIcons.get(item.id) ?? Puzzle,
+    }))
+  return assetNavigationTypes.flatMap((type): PortalResourceMenuItem[] => {
+    if (type === 'MCP' && !canOpenExtension(mcpDirectoryExtension.id)) return []
+    if (type === '知识' && !canOpenExtension('knowledge')) return []
+    const item = { type, label: type, icon: resourceIcons[type] }
+    return type === '工具' ? [...extensionItems, item] : [item]
+  })
+}
 
 const ownershipTabs = [{ label: '全部', value: '' }, { label: '我的', value: 'mine' }, { label: '共享', value: 'shared' }] as const
 const discoveryTab = { label: '发现', value: 'discover' } as const
@@ -35,9 +50,9 @@ const legacyTabs = [{ label: '我的', value: '' }, discoveryTab] as const
 export function assetCatalogTabs(type: AssetType) {
   switch (type) {
     case '模型':
+    case 'MCP':
     case '技能': return ownershipTabs
     case '工具':
-    case 'MCP':
     case '知识': return []
     case '工作台':
     case '连接器':
@@ -51,6 +66,7 @@ export function assetCatalogTab(type: AssetType, query: LocationQueryRaw) {
 }
 
 export function capabilityExtensionLocation(id: string, query: LocationQueryRaw = {}): RouteLocationRaw {
+  if (id === mcpDirectoryExtension.id) return resourceLibraryLocation({}, 'MCP')
   if (id === 'knowledge') return resourceLibraryLocation({}, '知识')
   if (id === 'ontology' || id === 'workflow') return { name: 'asset-knowledge-extension', params: { id } }
   return assetDetailLocation({ kind: 'extension', id }, query)
@@ -75,7 +91,7 @@ export function assetDetailLocation(asset: { kind: AssetDetailKind; id: string; 
   if (asset.kind === 'resource' && (asset.type === '模型' || asset.type === '工具')) return resourceInfoLocation(asset.type, asset.id, query)
   const tab = asset.kind === 'resource' && asset.type
     ? assetCatalogTab(asset.type, query)
-    : isAssetDiscovery(query) ? 'discover' : ''
+    : asset.kind === 'connector' && query.type === 'MCP' ? assetCatalogTab('MCP', query) : isAssetDiscovery(query) ? 'discover' : ''
   return {
     name: 'asset-detail', params: { kind: asset.kind, id: asset.id },
     query: {
@@ -90,7 +106,7 @@ export function assetDetailLocation(asset: { kind: AssetDetailKind; id: string; 
 export function assetDetailListLocation(kind: AssetDetailKind, query: LocationQueryRaw): RouteLocationRaw {
   const listQuery = { tab: isAssetDiscovery(query) ? 'discover' : undefined, q: typeof query.q === 'string' ? query.q : undefined }
   switch (kind) {
-    case 'connector': return query.type === 'MCP' ? resourceLibraryLocation({ ...listQuery, type: 'MCP' }, 'MCP') : { name: 'asset-connectors', query: listQuery }
+    case 'connector': return query.type === 'MCP' ? resourceLibraryLocation(query, 'MCP') : { name: 'asset-connectors', query: listQuery }
     case 'extension': return { name: 'asset-extensions', query: listQuery }
     case 'ontology':
     case 'workflow': return { name: 'asset-knowledge-extension', params: { id: kind }, query: listQuery }

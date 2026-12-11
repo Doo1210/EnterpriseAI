@@ -8,13 +8,11 @@ import { answerAoKnowledge, aoKnowledgeModes, aoKnowledgePrompts, aoKnowledgeSou
 import type { AoDocument, AoOperation, AoReference } from '@/stores/aoWorkbench'
 import { makeId, usePlatformStore } from '@/stores/platform'
 import { AO_WORKBENCH_ID } from '@/stores/workbenchScenarios'
-import { useWorkbenchAssistant } from '@/workbenchAssistant'
 import { recordWorkbenchOperation } from '@/workbenchUsage'
 
 const props = defineProps<{ userId: string; document: AoDocument; operation?: AoOperation; startWithAo?: boolean }>()
 const emit = defineEmits<{ preview: [reference: AoReference] }>()
 const platform = usePlatformStore()
-const { assistant } = useWorkbenchAssistant()
 const storageKey = `ai-worker-ao-knowledge:${props.userId}`
 const storeError = ref(false)
 const modeDescriptions: Record<AoKnowledgeMode, string> = {
@@ -133,7 +131,7 @@ async function sendQuestion() {
     operation: withAo.value ? props.operation : undefined,
     previous: current?.turns.at(-1),
   })
-  const model = platform.resolveComposerModel(assistant.value, composerModelId.value)
+  const model = platform.resolveComposerModel(composerModelId.value)
   const turn = { id: makeId('ao-answer'), question: text, mode: mode.value, model, ...result }
   if (current) {
     current.turns.push(turn)
@@ -242,7 +240,7 @@ async function copyAnswer(id: string, text: string, checks: string[]) {
             <button class="ao-icon ao-chat-context" type="button" aria-label="带入当前 AO" :aria-pressed="withAo" :title="withAo ? '移除当前 AO' : '带入当前 AO'" @click="withAo = !withAo"><AtSign :size="17" aria-hidden="true" /></button>
             <FilterTabs v-model="scope" label="知识库范围"
               :options="[{ value: '', label: '全部资料' }, ...sourceKinds.map(value => ({ value, label: value }))]" />
-            <ComposerModelSelect v-model="composerModelId" :assistant="assistant" />
+            <ComposerModelSelect v-model="composerModelId" />
             <button class="ao-chat-send" type="submit" :disabled="!question.trim()" aria-label="发送" title="发送"><ArrowUp :size="18" aria-hidden="true" /></button>
           </div>
           <div v-if="withAo" class="ao-chat-context-name">{{ document.id }} · {{ document.title }}</div>

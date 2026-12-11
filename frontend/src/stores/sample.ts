@@ -141,6 +141,7 @@ export function makeSampleState(): PlatformState {
     assetDiscoverySampleVersion,
     pluginPackageSampleVersion: 0,
     organizationConnections,
+    personalMcpConnections: [],
     organizationExtensions: [],
     organizationPlugins: [],
     organizationChanges: makeAdminChanges(),

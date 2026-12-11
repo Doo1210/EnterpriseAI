@@ -6,11 +6,9 @@ import { Plus, Search } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import AssistantCard from '@/components/AssistantCard.vue'
 import AssistantCardAction from '@/components/AssistantCardAction.vue'
-import AssistantIconPicker from '@/components/AssistantIconPicker.vue'
-import AssistantIdField from '@/components/AssistantIdField.vue'
+import AssistantCreateDialog from '@/components/AssistantCreateDialog.vue'
 import ResourcePermissionDialog from '@/components/ResourcePermissionDialog.vue'
-import { defaultAssistantIcon } from '@/assistantIcons'
-import { makeId, usePlatformStore, type Assistant } from '@/stores/platform'
+import { usePlatformStore, type Assistant } from '@/stores/platform'
 
 const platform = usePlatformStore()
 const router = useRouter()
@@ -42,14 +40,9 @@ const assistantCards = computed(() => [
   }
 }))
 const creating = ref(false)
-const name = ref('')
-const description = ref('')
-const assistantId = ref('')
-const iconChoice = ref<string>(defaultAssistantIcon)
 const permissionId = ref('')
 const permissionOpen = ref(false)
 watch(() => platform.currentUser.id, () => {
-  creating.value = false
   permissionOpen.value = false
   permissionId.value = ''
 })
@@ -78,30 +71,6 @@ function openPermissions(id: string) {
   permissionOpen.value = true
 }
 
-function openCreate() {
-  name.value = ''
-  description.value = ''
-  assistantId.value = makeId('assistant')
-  iconChoice.value = defaultAssistantIcon
-  creating.value = true
-}
-
-function createAssistant() {
-  const title = name.value.trim()
-  if (!title || !creating.value) return
-  const saved = platform.createPersonalAssistant({
-    name: title, description: description.value, icon: iconChoice.value,
-    instructions: '', resourceIds: [], allowedUserIds: [],
-  }, assistantId.value)
-  if (!saved) {
-    ElMessage.error('创建助理失败，请重试')
-    return
-  }
-  creating.value = false
-  ElMessage.success('已创建个人助理')
-  void router.push(configurationLocation(saved.id, 'instructions'))
-}
-
 function conversationLocation(id: string) {
   return { path: '/work/chat', query: { assistant: id } }
 }
@@ -112,8 +81,7 @@ function copyAssistant(id: string) {
     ElMessage.warning('当前助理无法复制，请检查权限后重试。')
     return
   }
-  ElMessage.success(['已复制到我的助理', result.omittedBindings ? `已跳过 ${result.omittedBindings} 个不可用引用` : '',
-    result.usesDefaultModel ? '副本使用你的默认模型' : ''].filter(Boolean).join('，'))
+  ElMessage.success(['已复制到我的助理', result.omittedBindings ? `已跳过 ${result.omittedBindings} 个不可用引用` : ''].filter(Boolean).join('，'))
   void router.push({ name: 'personal-assistant-configuration', params: { id: result.configuration.id }, query: { scope: 'own' } })
 }
 
@@ -140,7 +108,7 @@ async function removeCard(card: Assistant & { owned: boolean }) {
       <div class="page-title-row">
         <h1 id="assistants-title">我的助理</h1>
         <div v-if="showPersonalAssistants" class="page-toolbar-controls">
-          <el-button type="primary" :icon="Plus" @click="openCreate">新建助理</el-button>
+          <el-button type="primary" :icon="Plus" @click="creating = true">新建助理</el-button>
         </div>
       </div>
       <div class="page-toolbar page-tab-toolbar">
@@ -174,29 +142,7 @@ async function removeCard(card: Assistant & { owned: boolean }) {
     <p v-else class="empty">{{ keyword ? '没有符合搜索条件的助理' : '暂无共享给你的助理。' }}</p>
 
     <ResourcePermissionDialog v-if="permissionId" v-model:open="permissionOpen" :resource-id="permissionId" via="portal" />
-    <el-dialog v-model="creating" title="新建助理" width="min(540px, calc(100vw - 28px))" align-center destroy-on-close :close-on-click-modal="false">
-      <el-form id="new-assistant-form" class="assistant-create-form" label-position="top" @submit.prevent="createAssistant">
-        <div class="assistant-create-identity">
-          <el-form-item label="图标">
-            <AssistantIconPicker v-model="iconChoice" />
-          </el-form-item>
-          <el-form-item label="名称" required>
-            <el-input v-model="name" aria-label="助理名称" maxlength="60" placeholder="例如：项目周报助理" />
-          </el-form-item>
-        </div>
-        <el-form-item label="描述">
-          <el-input v-model="description" aria-label="描述" type="textarea" :rows="3" placeholder="例如：整理项目进展，生成每周汇报初稿" />
-        </el-form-item>
-        <el-form-item label="助理 ID">
-          <AssistantIdField :id="assistantId" />
-          <span class="assistant-id-description">系统分配，创建后沿用此 ID。</span>
-        </el-form-item>
-      </el-form>
-      <template #footer>
-        <el-button @click="creating = false">取消</el-button>
-        <el-button type="primary" native-type="submit" form="new-assistant-form" :disabled="!name.trim()">创建并配置</el-button>
-      </template>
-    </el-dialog>
+    <AssistantCreateDialog v-model="creating" scope="personal" @created="id => router.push(configurationLocation(id, 'instructions'))" />
   </section>
 </template>
 
@@ -207,11 +153,6 @@ async function removeCard(card: Assistant & { owned: boolean }) {
 .assistant-count { flex: none; align-self: center; margin-inline-start: auto; color: var(--muted); font-size: 13px; white-space: nowrap; }
 .assistant-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: 1fr; gap: 14px; }
 .empty { margin: 0; text-align: center; padding: 25px 18px; color: var(--muted); }
-.assistant-create-form { display: grid; gap: 14px; }
-.assistant-create-form :deep(.el-form-item) { margin-bottom: 0; }
-.assistant-create-identity { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 14px; align-items: end; }
-.assistant-create-identity .el-input { width: 100%; }
-.assistant-id-description { color: var(--muted); font-size: 12px; line-height: 1.5; margin-top: 5px; }
 @container (max-width: 780px) {
   .assistant-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

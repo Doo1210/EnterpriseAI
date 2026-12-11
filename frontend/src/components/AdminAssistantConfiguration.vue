@@ -17,11 +17,12 @@ const resourceTypes = new Set<string>(resourceTypeItems.map(item => item.type))
 const bindings = computed(() => {
   const byId = new Map(organization.capabilities.filter(item => resourceTypes.has(item.type)).map(item => [item.id, item]))
   return [...new Set(configuration.value.resourceIds)].map(id => ({ id, resource: byId.get(id) }))
+    .filter(binding => binding.resource?.type !== '模型' && binding.id !== configuration.value.modelId)
 })
 const groups = computed(() => resourceTypeItems.map(item => ({
   ...item,
   resources: bindings.value.flatMap(binding => binding.resource?.type === item.type ? [binding.resource] : []),
-})).filter(group => group.resources.length || ['模型', '技能', '工具', '知识'].includes(group.type)))
+})).filter(group => group.resources.length || ['技能', '工具', '知识'].includes(group.type)))
 const missing = computed(() => bindings.value.filter(binding => !binding.resource))
 </script>
 

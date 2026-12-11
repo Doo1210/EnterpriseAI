@@ -5,6 +5,7 @@ import { ElMessageBox } from 'element-plus'
 import AssistantCard from '@/components/AssistantCard.vue'
 import AssetCatalog from '@/components/AssetCatalog.vue'
 import PortalEntrySwitch from '@/components/PortalEntrySwitch.vue'
+import { mcpDirectoryExtension } from '@/assetAccess'
 import { assetTypeIcons, capabilityExtensionIcons, capabilityExtensionLocation, isAssetDiscovery } from '@/resourceNavigation'
 import { useAssetAccessStore } from '@/stores/assetAccess'
 import { usePlatformStore } from '@/stores/platform'
@@ -20,7 +21,7 @@ const search = computed({
 })
 const myExtensions = computed(() => {
   const term = search.value.trim().toLowerCase()
-  return platform.capabilityExtensions.filter(item => access.hasAccess(item, platform.currentUser.id)
+  return access.portalExtensions.filter(item => access.hasAccess(item, platform.currentUser.id)
     && `${item.name} ${item.description}`.toLowerCase().includes(term))
     .map(item => ({ ...item, entryEnabled: access.extensionEntryEnabled(item.id) }))
 })
@@ -37,7 +38,9 @@ async function updateEntry(item: { id: string; name: string }, enabled: boolean)
   confirmingDisable.value = true
   try {
     await ElMessageBox.confirm(
-      '停用后，资源库和个人助理配置会隐藏对应菜单。助理已有的引用会保留，调用仍按资源权限校验。',
+      item.id === mcpDirectoryExtension.id
+        ? '停用后，资源库和个人助理配置会隐藏 MCP 菜单。仍可在连接器中查看已获授权的服务，助理已有的引用会保留。'
+        : '停用后，资源库和个人助理配置会隐藏对应菜单。助理已有的引用会保留，调用仍按资源权限校验。',
       `停用「${item.name}」入口？`,
       { type: 'warning', confirmButtonText: '确认停用', confirmButtonType: 'danger', cancelButtonText: '取消', autofocus: false },
     )

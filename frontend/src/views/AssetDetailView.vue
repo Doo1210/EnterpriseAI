@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { assetRequestStatus, capabilityExtensionDirectories, resourceApplicationsEnabled, type DiscoverableAsset } from '@/assetAccess'
 import { connectorToolSection, knowledgeDirectoryAssets, ownedResourceSections, publicResourceSections, skillResourceSections, type AssetDetailSection } from '@/assetDetailContent'
+import { mcpTransportLabels } from '@/mcpConnection'
 import { assetDetailListLocation, assetDetailLocation, capabilityExtensionLocation, isAssetDiscovery, memberResourceBreadcrumbs, resourceTypeFromQuery, type AssetDetailKind } from '@/resourceNavigation'
 import { activeCapabilityVersion } from '@/stores/organizationAdminData'
 import { useOrganizationAdminStore } from '@/stores/organizationAdmin'
@@ -55,6 +56,7 @@ const resourceOwner = computed(() => adminSkillDetail.value && resource.value &&
   ? organization.resourceMemberFor(resource.value.ownerId) : undefined)
 const connector = computed(() => kind.value === 'connector' && !discover.value && access.hasConnectorAccess(id.value)
   ? access.connectors.find(item => item.id === id.value) : undefined)
+const personalMcp = computed(() => connector.value?.personal ? platform.myMcpConnections.find(item => item.id === connector.value?.id) : undefined)
 const extension = computed(() => kind.value === 'extension' && !discover.value && access.hasAccess({ id: id.value, kind: 'extension' }, member.value.id)
   ? platform.capabilityExtensions.find(item => item.id === id.value) : undefined)
 const importedExtension = computed(() => extension.value && 'deployment' in extension.value)
@@ -88,7 +90,8 @@ const organizationSkillEditor = computed(() => resource.value?.type === '技能'
 const canCopy = computed(() => !adminSkillDetail.value && !!resource.value && platform.canCopySkill(resource.value.id))
 const credentialOpen = ref(false)
 const editorOpen = ref(false)
-const canBindCredential = computed(() => !!connector.value && connections.value[0]?.credentialMode === 'member')
+const canBindCredential = computed(() => !!connector.value && (connections.value[0]?.credentialMode === 'member' || personalMcp.value?.credentialMode === 'organization'))
+const canConfigureOrganizationConnector = computed(() => !!connector.value?.connectionId && !connector.value.personal && organization.canManagePlatform)
 const launch = computed(() => {
   if (kind.value === 'extension' && !importedExtension.value && access.canOpenExtension(id.value)) return capabilityExtensionLocation(id.value)
 })
@@ -181,12 +184,21 @@ const sections = computed<AssetDetailSection[]>(() => {
   if (resource.value?.type === '技能') return skillResourceSections(resource.value, canReadOriginal.value)
   if (item.kind === 'resource') return discover.value ? publicResourceSections(item) : ownedResourceSections(item)
   if (item.kind === 'connector') {
+    if (personalMcp.value) {
+      const { endpoint, mcpConfig, checks, lastCheckedAt } = personalMcp.value
+      const probe = lastCheckedAt ? checks?.[0] : undefined
+      return [{ title: '连接配置', entries: [
+        { title: '连接方式', text: mcpTransportLabels[mcpConfig?.transport ?? 'http'] },
+        mcpConfig?.transport === 'stdio' ? { title: '启动程序', text: mcpConfig.command } : { title: '服务地址', text: endpoint },
+        ...(probe ? [{ title: '最近检测', text: probe.message }] : []),
+      ] }, connectorToolSection(access.connectorTools(item.id))]
+    }
     const category = access.connectors.find(entry => entry.id === item.id)?.type
     return [
       { title: '支持范围', entries: [{ title: '接入类型', text: category ?? '按组织接入配置确定' }] },
       ...(!discover.value ? [connectorToolSection(access.connectorTools(item.id))] : []),
       ...(!discover.value ? [{ title: '相关连接', ...(connectionFacts.value.length ? { columns: ['连接名称', '状态', '调用身份'], rows: connectionFacts.value } : { description: '当前没有可查看的连接。' }) }] : []),
-      ...(!discover.value && connections.value[0] ? [{ title: '接入地址', description: connections.value[0].endpoint }] : []),
+      ...(!discover.value && connections.value[0]?.endpoint ? [{ title: '接入地址', description: connections.value[0].endpoint }] : []),
       { title: '开通与使用', steps: ['由管理员配置连接、完成检测并开放具体实例的使用权。', '需要成员身份时，通过「绑定本人凭据」补齐本人身份。', '在助理配置中绑定已就绪的实例；具体业务操作仍受原系统权限约束。'] },
     ]
   }
@@ -222,19 +234,37 @@ function apply() {
   }
   applyOpen.value = true
 }
+
+function testPersonalConnection() {
+  const check = platform.testPersonalMcp(id.value)
+  if (check?.status === '正常') ElMessage.success(check.message)
+  else ElMessage.warning(check?.message ?? '无法测试当前服务。')
+}
+
+function togglePersonalConnection() {
+  const item = personalMcp.value
+  if (!item) return
+  const enabled = item.status === '已停用'
+  if (platform.setPersonalMcpEnabled(item.id, enabled)) ElMessage.success(enabled ? '已启用' : '已停用')
+  else ElMessage.warning(item.lastError ?? '无法更新服务状态。')
+}
 </script>
 
 <template>
   <section class="page-surface page-with-control-inset asset-detail-page" :aria-label="title">
     <PageHeader :title="title" :parent="parent">
-      <template v-if="canApply || launch || canEdit || canCopy || canBindCredential || (connector?.connectionId && organization.canManagePlatform)" #actions>
+      <template v-if="canApply || launch || canEdit || canCopy || canBindCredential || canConfigureOrganizationConnector || personalMcp" #actions>
         <el-button v-if="canApply" type="primary" @click="apply">{{ request?.status === 'rejected' ? '重新申请' : '申请使用' }}</el-button>
         <RouterLink v-if="launch" :to="launch" class="el-button el-button--primary">打开目录</RouterLink>
         <el-button v-if="canCopy" type="primary" @click="copySkill(id)">复制为我的技能</el-button>
         <el-button v-if="canBindCredential" type="primary" @click="credentialOpen = true">{{ platform.connectorAccess(id).hasCredential ? '更新本人凭据' : '绑定本人凭据' }}</el-button>
         <RouterLink v-if="organizationSkillEditor" :to="organizationSkillEditor" class="el-button el-button--primary">维护配置</RouterLink>
         <el-button v-else-if="canEdit" type="primary" @click="editorOpen = true">{{ resource?.type === '技能' && !platform.resourceAccess(resource.id).isOwner ? '维护配置' : `编辑${directory}` }}</el-button>
-        <RouterLink v-if="connector?.connectionId && organization.canManagePlatform" :to="{ name: 'admin-connectors', params: { id: connector.connectionId } }" class="el-button">前往后台配置</RouterLink>
+        <RouterLink v-if="connector && canConfigureOrganizationConnector" :to="{ name: 'admin-connectors', params: { id: connector.connectionId } }" class="el-button">前往后台配置</RouterLink>
+        <template v-if="personalMcp">
+          <el-button @click="testPersonalConnection">测试连接</el-button>
+          <el-button @click="togglePersonalConnection">{{ personalMcp.status === '已停用' ? '启用' : '停用' }}</el-button>
+        </template>
       </template>
     </PageHeader>
 

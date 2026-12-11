@@ -1,6 +1,6 @@
 import { computed, reactive } from 'vue'
 import { defineStore } from 'pinia'
-import { capabilityExtensionCatalog, isAssetDiscoverable, isDemoWorkbench, resourceApplicationsEnabled, type AssetAccessRequest, type DiscoverableAsset } from '@/assetAccess'
+import { isAssetDiscoverable, isDemoWorkbench, mcpDirectoryExtension, resourceApplicationsEnabled, type AssetAccessRequest, type DiscoverableAsset } from '@/assetAccess'
 import { connectorOperations, mcpOperations, type ConnectorTool } from '@/connectorTools'
 import { makeId, nowIso, usePlatformStore } from './platform'
 import { useOrganizationAdminStore } from './organizationAdmin'
@@ -14,6 +14,7 @@ export const useAssetAccessStore = defineStore('asset-access', () => {
   const organization = useOrganizationAdminStore()
   const demoExtensionsByMember = reactive(new Map<string, Set<string>>())
   const connectors = computed(() => platform.portalConnectors)
+  const portalExtensions = computed(() => [mcpDirectoryExtension, ...platform.capabilityExtensions])
   function canonicalAsset(asset: AssetReference): AssetReference {
     const id = asset.kind === 'connector' || asset.kind === 'resource' ? platform.resolveConnectorId(asset.id) : undefined
     return id ? { id, kind: 'connector' } : asset
@@ -70,12 +71,15 @@ export const useAssetAccessStore = defineStore('asset-access', () => {
   }
 
   function connectorConnections(connectorId: string) {
-    return platform.connectorAccess(connectorId).hasUsePermission ? connectionsForConnector(connectorId) : []
+    if (!platform.connectorAccess(connectorId).hasUsePermission) return []
+    const personal = platform.myMcpConnections.find(item => item.id === connectorId)
+    return personal ? [personal] : connectionsForConnector(connectorId)
   }
 
   function connectorTools(connectorId: string, via: 'portal' | 'admin' = 'portal'): ConnectorTool[] {
     const id = platform.resolveConnectorId(connectorId)
-    if (!id || (via === 'admin' ? !organization.canVisitAdmin('admin-mcp') : !platform.connectorAccess(id).hasUsePermission)) return []
+    if (!id || (via === 'admin' ? !organization.canVisitAdmin('admin-mcp') || !connectionsForConnector(id).length
+      : !platform.connectorAccess(id).hasUsePermission)) return []
     const tools = [...(connectorOperations[id] ?? []), ...platform.resources.flatMap(resource =>
       resource.type === 'MCP' && platform.resolveConnectorId(resource.id) === id ? mcpOperations[resource.id] ?? [] : [],
     )]
@@ -88,6 +92,9 @@ export const useAssetAccessStore = defineStore('asset-access', () => {
     if (canonical.kind === 'resource') return platform.resourceAccess(canonical.id, memberId).hasUsePermission
     if (canonical.kind === 'workbench') return (capabilities.value.get(canonical.id)?.memberIds.includes(memberId) ?? false)
       && !platform.organizationResourceIssues(canonical.id).length && !platform.memberDeploymentIssues(canonical.id, memberId).length
+    if (canonical.id === mcpDirectoryExtension.id) {
+      return platform.users.some(member => member.id === memberId && member.status !== 'disabled')
+    }
     return platform.extensionAvailableForMember(canonical.id, memberId)
       && (platform.matchingAssignments(canonical.id, memberId).length > 0
         || (usesDemoActivation(canonical) && demoExtensionsByMember.get(memberId)?.has(canonical.id) === true))
@@ -95,7 +102,7 @@ export const useAssetAccessStore = defineStore('asset-access', () => {
 
   function extensionEntryEnabled(id: string) {
     return platform.currentUser.extensionEntrySettings?.[id]
-      ?? capabilityExtensionCatalog.find(item => item.id === id)?.defaultEnabled ?? false
+      ?? portalExtensions.value.find(item => item.id === id)?.defaultEnabled ?? false
   }
 
   function canOpenExtension(id: string) {
@@ -206,6 +213,6 @@ export const useAssetAccessStore = defineStore('asset-access', () => {
   }
 
   return { canonicalAsset, isMcpAsset, connectors, usesDemoActivation, discoveryEntries, reviewQueue, latestRequest,
-    hasAccess, extensionEntryEnabled, canOpenExtension, setExtensionEntryEnabled,
+    portalExtensions, hasAccess, extensionEntryEnabled, canOpenExtension, setExtensionEntryEnabled,
     hasConnectorAccess, connectorConnections, connectorTools, canRequest, canActivateDemo, activateDemo, submitRequest, reviewRequest }
 })

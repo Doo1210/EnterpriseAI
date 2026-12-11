@@ -62,7 +62,7 @@ export const usePluginPackageImportsStore = defineStore('plugin-package-imports'
   }
 
   function register(pack: PluginPackage, install: boolean, sourceFile?: string) {
-    if (!admin.canManagePlatform) throw new Error('当前账号无权导入插件包。')
+    if (!admin.canManagePlatform) throw new Error('当前账号无权导入插件。')
     const issue = registrationIssue(pack)
     if (issue) throw new Error(issue)
     const current = platform.organizationPlugins.find(item => item.id === pack.id)
@@ -143,7 +143,7 @@ export const usePluginPackageImportsStore = defineStore('plugin-package-imports'
   }
 
   function importPackage(pack: PluginPackage, sourceFile?: string) {
-    if (!admin.canManagePlatform) throw new Error('当前账号无权导入插件包。')
+    if (!admin.canManagePlatform) throw new Error('当前账号无权导入插件。')
     const issue = registrationIssue(pack)
     if (issue) throw new Error(issue)
     const current = platform.organizationPlugins.find(item => item.id === pack.id)
@@ -156,7 +156,7 @@ export const usePluginPackageImportsStore = defineStore('plugin-package-imports'
   function retryInstallation(id: string) {
     const current = platform.organizationPlugins.find(item => item.id === id)
     const pack = current?.packageManifests?.[current.version]
-    if (!pack) throw new Error('请重新导入插件包清单。')
+    if (!pack) throw new Error('请重新上传插件包清单。')
     return register(pack, true)
   }
 

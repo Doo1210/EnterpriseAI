@@ -2,8 +2,10 @@ import assert from 'node:assert/strict'
 import { createPinia, setActivePinia } from 'pinia'
 import { nextTick } from 'vue'
 import { strToU8, zipSync } from 'fflate'
+import { mcpDirectoryExtension } from '@/assetAccess'
 import { readSkillPackage } from '@/skillPackage'
 import { type ModelCapability } from '@/modelConfiguration'
+import { parseMcpImport } from '@/mcpConnection'
 import { makeId, usePlatformStore, type AssistantDraft } from '@/stores/platform'
 import { useOrganizationAdminStore } from '@/stores/organizationAdmin'
 import { useResourceManagementStore } from '@/stores/resourceManagement'
@@ -59,7 +61,25 @@ assert(!platform.copyAssistant(personalCopy.id), 'A transfer changes ownership w
 platform.setCurrentUser('lin')
 assert(!platform.copyAssistant(personalCopy.id), 'A creator who transferred the assistant no longer owns it')
 
+const organizationAssistantId = makeId('assistant')
+const organizationDraft = { ...newAssistantDraft, name: '新建组织助理验收', icon: 'clipboard-list' }
+platform.setCurrentUser('song')
+assert(!platform.createOrganizationAssistant(organizationDraft, organizationAssistantId))
+platform.setCurrentUser('lin')
+assert(!platform.createOrganizationAssistant(organizationDraft, reservedAssistantId), 'Both directories use the same ID namespace')
+const organizationAssistant = platform.createOrganizationAssistant(organizationDraft, organizationAssistantId)
+assert.equal(organizationAssistant?.id, organizationAssistantId)
+assert.equal(organizationAssistant.scope, 'organization')
+assert.equal(organizationAssistant.userId, 'org')
+assert.equal(organizationAssistant.creatorId, 'lin')
+assert.equal(organizationAssistant.icon, 'clipboard-list')
+assert(platform.canEditResourceConfiguration(organizationAssistantId))
+assert(!platform.myAssistants.some(item => item.id === organizationAssistantId))
+assert.deepEqual(platform.resourceAssignments(organizationAssistantId), [])
+assert(!platform.createOrganizationAssistant(organizationDraft, organizationAssistantId))
+
 assert(platform.connectorAccess('mcp-files').hasUsePermission, 'Legacy MCP direct authorization must resolve to the same connection instance')
+assert(access.canOpenExtension(mcpDirectoryExtension.id), 'MCP stays visible for accounts without a saved preference')
 assert.deepEqual(access.connectorTools('connection-mcp-files').map(([name]) => name), ['list_files', 'read_file'])
 assert.deepEqual(access.connectorTools('mcp-files'), access.connectorTools('connection-mcp-files'))
 assert(access.connectorTools('connection-demo-discovery-mcp').some(([name]) => name === 'search_project_docs'))
@@ -75,8 +95,7 @@ const generationModel = platform.visibleResources.find(item => item.modelCategor
 assert(generationModel && platform.resourceAccess(generationModel.id).canUse)
 assert(!platform.availableComposerModels.some(item => item.id === generationModel.id))
 assert(!platform.setDefaultModel(generationModel.id))
-assert.equal(platform.modelSelectionStatus(undefined, generationModel.id).model, undefined, 'An explicit category mismatch must block conversation use')
-assert(!platform.savePersonalAssistant({ ...newAssistantDraft, modelSelection: 'specified', modelId: generationModel.id }))
+assert.equal(platform.modelSelectionStatus(generationModel.id).model, undefined, 'An explicit category mismatch must block conversation use')
 const embeddingModel = governance.models.find(item => item.modelCategory === 'embedding')!
 assert(embeddingModel && !platform.setAssetDiscoverable(embeddingModel.id, true))
 assert(!platform.visibleResources.some(item => item.id === embeddingModel.id))
@@ -96,17 +115,18 @@ assert.deepEqual(platform.modelQuota(model.id).limits.map(item => item.limit), [
 assert(platform.modelQuota(model.id, 'song', 35).allowed, 'Any valid period source may permit a call')
 assert(!platform.modelQuota(model.id, 'song', 41).allowed)
 assert(platform.setDefaultModel(model.id))
-const specified: AssistantDraft = { name: '额度配置验收', description: '', instructions: '核对结果', resourceIds: [], allowedUserIds: [], modelSelection: 'specified', modelId: model.id }
-const assistant = platform.savePersonalAssistant(specified)!
+const assistantDraft: AssistantDraft = { name: '额度配置验收', description: '', instructions: '核对结果', resourceIds: [], allowedUserIds: [] }
+const assistant = platform.savePersonalAssistant(assistantDraft)!
 assert(assistant && !assistant.resourceIds.includes(model.id))
 const conversationId = platform.createConversation(assistant.id)!
 const conversation = platform.personalConversations.find(item => item.id === conversationId)!
+platform.setConversationModel(conversationId, model.id)
 await assert.rejects(platform.sendConversationMessage(conversationId, 'x'.repeat(41)), /额度不足/)
 assert.equal(conversation.messages.length, 0, 'An explicit model must not silently switch to a different model')
 await platform.sendConversationMessage(conversationId, '1234567890')
 assert.equal(conversation.messages[0]?.model?.id, model.id)
 assert.deepEqual(platform.modelQuota(model.id).limits.map(item => item.used), [10, 10])
-assert.equal(platform.modelSelectionStatus(assistant, undefined, 31).model, undefined)
+assert.equal(platform.modelSelectionStatus(model.id, 31).model, undefined)
 platform.setCurrentUser('lin')
 assert(platform.saveResourceAssignments(model.id, [{ subject: 'member', id: 'song', permission: 'use', quota: 10, period: 'day' }], 'admin'))
 assert(!platform.modelQuota(model.id, 'song').allowed)
@@ -122,7 +142,7 @@ assert(governance.toggle(model.id, false))
 platform.setCurrentUser('song')
 assert(platform.visibleResources.some(item => item.id === model.id && item.status === '停用'))
 assert(!platform.modelQuota(model.id).allowed)
-assert(platform.modelSelectionStatus({ resourceIds: [], modelSelection: 'default' }).model?.id !== model.id)
+assert(platform.modelSelectionStatus().model?.id !== model.id)
 
 const secret = 'FAKE-PHASE34-MODEL-CREDENTIAL'
 const personal = platform.savePersonalResource({ name: '本人接入模型', type: '模型', description: '', status: '未连接', allowedUserIds: [],
@@ -141,19 +161,19 @@ assert.equal(platform.testPersonalModel(nonChatModel.id), '')
 assert(platform.visibleResources.some(item => item.id === nonChatModel.id))
 assert(!platform.setDefaultModel(nonChatModel.id))
 assert(!platform.availableComposerModels.some(item => item.id === nonChatModel.id))
-assert.match(platform.modelSelectionStatus(undefined, nonChatModel.id).reason, /对话模型/)
-assert(!platform.savePersonalAssistant({ ...specified, modelId: nonChatModel.id }))
+assert.match(platform.modelSelectionStatus(nonChatModel.id).reason, /对话模型/)
 assert(!platform.savePersonalResource({ ...nonChatDraft, modelCapabilities: [] }))
 assert(!platform.savePersonalResource({ ...nonChatDraft, modelCapabilities: [] }, nonChatModel.id))
 assert.deepEqual(nonChatModel.modelCapabilities, ['vision', 'embedding', 'rerank', 'image'])
-const privateAssistant = platform.savePersonalAssistant({ ...specified, name: '本人模型助理', modelId: personal.id })!
+const privateAssistant = platform.savePersonalAssistant({ ...assistantDraft, name: '本人模型助理' })!
+Object.assign(privateAssistant, { modelSelection: 'specified', modelId: personal.id })
 assert(platform.saveResourceAssignments(privateAssistant.id, [{ subject: 'member', id: 'lin', permission: 'use' }], 'portal'))
 platform.setCurrentUser('lin')
 assert(!platform.visibleResources.some(item => item.id === personal.id))
 assert(!platform.saveResourceAssignments(personal.id, [{ subject: 'everyone', id: '*', permission: 'use' }], 'admin'))
-assert(platform.modelSelectionStatus(privateAssistant).notice.includes('他人的个人模型'))
-assert(platform.modelSelectionStatus(privateAssistant).model?.id !== personal.id)
-assert(!platform.savePersonalAssistant({ ...specified, modelId: personal.id }))
+const privateAssistantChat = platform.createConversation(privateAssistant.id)!
+assert.notEqual(platform.conversationRuntime(privateAssistantChat)?.model?.id, personal.id)
+assert.match(platform.modelSelectionStatus(personal.id).reason, /使用权/)
 
 assert(admin.saveConnection({ name: '模型接入验收连接', type: '模型', endpoint: 'https://model.example.com/v1',
   modelProvider: 'openai-compatible', modelProtocol: 'openai-responses', credentialMode: 'organization', credentialValue: secret }))
@@ -184,7 +204,7 @@ assert(governance.savePublicModel({ ...publicModelDraft, modelCapabilities: ['em
 assert.equal(verifiedPublic.status, '可用')
 assert.deepEqual(verifiedPublic.modelCapabilities, ['embedding', 'rerank'])
 assert(!platform.availableComposerModels.some(item => item.id === verifiedPublic.id))
-assert.match(platform.modelSelectionStatus(undefined, verifiedPublic.id).reason, /对话模型/)
+assert.match(platform.modelSelectionStatus(verifiedPublic.id).reason, /对话模型/)
 assert(admin.saveConnection({ ...verificationConnection, endpoint: 'https://model-updated.example.com/v1' }, verificationConnection.id))
 assert.equal(verifiedPublic.status, '未连接')
 assert(!verifiedPublic.modelChecked)
@@ -236,7 +256,7 @@ assert(platform.connectorAccess(connector.id).hasUsePermission)
 assert(!platform.connectorAccess(connector.id).hasCredential && !platform.connectorAccess(connector.id).canBind)
 assert(access.hasConnectorAccess(connector.id), 'Missing credentials must not hide an entitled connector')
 assert(!access.hasConnectorAccess(otherConnector.id), 'Assigning one API instance cannot authorize another')
-assert(!platform.savePersonalAssistant({ ...specified, modelId: personal.id, resourceIds: [connector.id] }))
+assert(!platform.savePersonalAssistant({ ...assistantDraft, resourceIds: [connector.id] }))
 assert(platform.saveMyConnectorCredential(connector.id, 'FAKE-PHASE34-MEMBER-CREDENTIAL'))
 const songCredential = connector.memberCredentialRefs!.song
 assert(platform.connectorAccess(connector.id).canBind)
@@ -247,7 +267,7 @@ assert(!access.discoveryEntries.some(entry => entry.asset.id === connector.id), 
 platform.organizationPlugins.find(item => item.id === 'phase34-connector-plugin')!.enabled = true
 assert(platform.connectorAccess(connector.id).canBind)
 assert(!JSON.stringify(connector).includes('FAKE-PHASE34-MEMBER-CREDENTIAL'))
-const bound = platform.savePersonalAssistant({ ...specified, name: '完整资产配置验收', modelId: personal.id, resourceIds: [connector.id, 'tool-file-read'] })!
+const bound = platform.savePersonalAssistant({ ...assistantDraft, name: '完整资产配置验收', resourceIds: [connector.id, 'tool-file-read'] })!
 assert(bound)
 assert.equal(platform.assistantBindableResources.find(item => item.id === connector.id)?.connectorType, '业务 API')
 platform.setCurrentUser('lin')
@@ -256,23 +276,31 @@ assert(!platform.saveMyConnectorCredential(connector.id, 'fake-admin-without-usa
 assert.equal(connector.memberCredentialRefs!.song, songCredential)
 assert(platform.saveResourceAssignments(bound.id, [{ subject: 'member', id: 'zhou', permission: 'use' }], 'admin', { allowUnavailable: true }))
 platform.setCurrentUser('song')
-assert(platform.savePersonalAssistant({ ...specified, name: '旧配置保存', modelId: personal.id, resourceIds: bound.resourceIds, allowedUserIds: [] }, bound.id))
+assert(platform.savePersonalAssistant({ ...assistantDraft, name: '旧配置保存', resourceIds: bound.resourceIds, allowedUserIds: [] }, bound.id))
 assert(platform.resourceAssignments(bound.id).some(item => item.id === 'zhou'), 'Saving a configuration cannot overwrite a separately saved grant list')
 platform.setCurrentUser('lin')
 assert(platform.saveResourceAssignments(connector.id, [], 'admin'))
 platform.setCurrentUser('song')
 assert(!access.hasConnectorAccess(connector.id))
 assert(platform.assistantResourceBindings(bound.id).some(item => item.type === '连接器' && item.status === '未授权'))
-assert(platform.savePersonalAssistant({ ...specified, modelId: personal.id, resourceIds: bound.resourceIds }, bound.id), 'Existing invalid references may be retained for repair')
-assert(!platform.savePersonalAssistant({ ...specified, modelId: personal.id, resourceIds: [connector.id] }), 'A new form cannot bind a revoked connector')
+assert(platform.savePersonalAssistant({ ...assistantDraft, resourceIds: bound.resourceIds }, bound.id), 'Existing invalid references may be retained for repair')
+assert(!platform.savePersonalAssistant({ ...assistantDraft, resourceIds: [connector.id] }), 'A new form cannot bind a revoked connector')
 
 platform.setCurrentUser('lin')
 assert.equal(platform.resolveConnectorId('mcp-files'), 'connection-mcp-files')
 assert(platform.saveResourceAssignments('connection-mcp-files', [{ subject: 'member', id: 'lin', permission: 'use' }], 'admin'))
 assert.equal(platform.assistantBindableResources.filter(item => item.id === 'connection-mcp-files').length, 1, JSON.stringify(platform.connectorAccess('connection-mcp-files')))
 assert(!platform.assistantBindableResources.some(item => item.type === 'MCP'))
-const legacyAlias = platform.savePersonalAssistant({ ...specified, modelSelection: 'default', modelId: undefined, resourceIds: ['mcp-files', 'connection-mcp-files'] })!
+const legacyAlias = platform.savePersonalAssistant({ ...assistantDraft, resourceIds: ['mcp-files', 'connection-mcp-files'] })!
 assert.deepEqual(legacyAlias.resourceIds, ['connection-mcp-files'])
+access.setExtensionEntryEnabled(mcpDirectoryExtension.id, false)
+assert(!access.canOpenExtension(mcpDirectoryExtension.id))
+assert(platform.runtimeBinding('connection-mcp-files').canUse, 'The directory preference does not interrupt assistant use')
+assert.deepEqual(access.connectorTools('connection-mcp-files').map(([name]) => name), ['list_files', 'read_file'])
+platform.setCurrentUser('song')
+assert(access.canOpenExtension(mcpDirectoryExtension.id), 'Another account keeps its own MCP preference')
+platform.setCurrentUser('lin')
+assert(!access.canOpenExtension(mcpDirectoryExtension.id))
 assert(platform.saveResourceAssignments('connection-mcp-files', [], 'admin'))
 assert(!platform.connectorAccess('mcp-files').hasUsePermission)
 assert.deepEqual(access.connectorTools('mcp-files'), [], 'An old MCP alias must not expose tools after revocation')
@@ -280,7 +308,7 @@ assert(!platform.resourceAccess('mcp-files').hasUsePermission, 'An old MCP alias
 assert(!platform.capabilityMemberIds('mcp-files', platform.resources.find(item => item.id === 'mcp-files')!.allowedUserIds).includes('lin'), 'Legacy capability views follow the same instance revocation')
 assert(governance.transfer([bound.id], 'zhou', false))
 platform.setCurrentUser('song')
-assert(!platform.savePersonalAssistant({ ...specified, modelId: personal.id }, bound.id))
+assert(!platform.savePersonalAssistant(assistantDraft, bound.id))
 
 platform.setCurrentUser('lin')
 platform.workbenches.push({ id: 'phase34-formal-workbench', name: '正式授权工作台', description: '', status: 'active', allowedUserIds: [], records: [], icon: 'clipboard-list', color: '#2347d9' })
@@ -385,6 +413,64 @@ assert(platform.dismissSharedSkill(sharedSkill.id))
 platform.setCurrentUser('lin')
 assert.deepEqual(access.connectorTools('mcp-files', 'admin'), access.connectorTools('connection-mcp-files', 'admin'))
 assert(access.connectorTools('connection-mcp-files', 'admin').length > 0)
+assert.throws(() => parseMcpImport('not json'), /JSON 格式错误/)
+assert.throws(() => parseMcpImport('{"mcpServers":{"first":{},"second":{}}}'), /一个服务条目/)
+assert.throws(() => parseMcpImport('{"oauth-demo":{"url":"https://example.invalid/mcp","auth":"oauth2"}}'), /不支持 OAuth/)
+assert.throws(() => parseMcpImport('{"mixed":{"url":"https://example.invalid/mcp","command":"node"}}'), /填写一项/)
+const mcpDraft = parseMcpImport('{"mcp_servers":{"remote-demo":{"url":"https://example.invalid/sse","transport":"sse","auth":"bearer"}}}')
+assert.equal(mcpDraft.mcpConfig.transport, 'sse')
+assert(!admin.importMcpConnection(mcpDraft, true, true), 'A failed draft test blocks save and enable')
+const savedMcp = admin.importMcpConnection(mcpDraft, false, true)
+assert(savedMcp)
+assert.equal(savedMcp.status, '已停用')
+assert.equal(savedMcp.checks?.[0]?.status, '异常')
+assert(!admin.setConnectionEnabled(savedMcp.id, true), 'A failed test also blocks enable from the connector')
+assert.equal(platform.resolveConnectorId(savedMcp.id), savedMcp.id)
+assert.deepEqual(platform.resourceAssignments(savedMcp.id), [])
+const credential = 'placeholder-test-token'
+const secondMcp = admin.importMcpConnection({ ...mcpDraft, credentialValue: credential }, true, true)
+assert(secondMcp)
+assert.equal(secondMcp.name, 'remote-demo-2')
+assert.equal(secondMcp.checks?.[0]?.status, '正常')
+assert(secondMcp.credentialRef && !JSON.stringify(secondMcp).includes(credential))
+const stdioDraft = parseMcpImport('{"local-demo":{"command":"node","args":["mcp.js"],"env":{"API_KEY":"placeholder-secret"}}}')
+const stdioMcp = admin.importMcpConnection(stdioDraft, false, false)
+assert(stdioMcp)
+assert.deepEqual(stdioMcp.mcpConfig, { transport: 'stdio', command: 'node', args: ['mcp.js'], envKeys: ['API_KEY'] })
+assert(admin.testConnection(stdioMcp.id) && admin.setConnectionEnabled(stdioMcp.id, true))
+assert.equal(stdioMcp.status, '正常')
+assert(!JSON.stringify(stdioMcp).includes('placeholder-secret'))
+
+platform.setCurrentUser('song')
+const privateMcp = platform.importPersonalMcp(mcpDraft, false, true)
+assert(privateMcp)
+assert.equal(privateMcp.ownerId, 'song')
+assert.equal(privateMcp.name, 'remote-demo', 'Personal names are independent of organization names')
+assert.equal(platform.myMcpConnections[0]?.id, privateMcp.id)
+assert(!platform.organizationConnections.some(item => item.id === privateMcp.id))
+assert(!platform.setPersonalMcpEnabled(privateMcp.id, true))
+assert(platform.saveMyConnectorCredential(privateMcp.id, credential))
+assert.equal(platform.testPersonalMcp(privateMcp.id)?.status, '正常')
+assert(platform.setPersonalMcpEnabled(privateMcp.id, true))
+assert(platform.runtimeBinding(privateMcp.id).canUse)
+assert(access.connectorConnections(privateMcp.id).some(item => item.id === privateMcp.id))
+assert(platform.savePersonalAssistant({ ...newAssistantDraft, resourceIds: [privateMcp.id] }))
+assert(!JSON.stringify(privateMcp).includes(credential))
+
+platform.setCurrentUser('lin')
+assert(!platform.portalConnectors.some(item => item.id === privateMcp.id))
+assert(!platform.runtimeBinding(privateMcp.id).name)
+assert.deepEqual(access.connectorConnections(privateMcp.id), [])
+assert(!platform.saveMyConnectorCredential(privateMcp.id, credential))
+assert(!platform.canDistributeResource(privateMcp.id))
+assert(!platform.importPersonalMcp(mcpDraft, false, false), 'The disabled MCP directory cannot import personal services')
+access.setExtensionEntryEnabled(mcpDirectoryExtension.id, true)
+const otherPrivateMcp = platform.importPersonalMcp({ ...mcpDraft, credentialValue: credential }, true, true)
+assert(otherPrivateMcp && platform.runtimeBinding(otherPrivateMcp.id).canUse)
+assert(!platform.saveOrganizationAssistant({ ...newAssistantDraft, resourceIds: [otherPrivateMcp.id] }, organizationAssistantId),
+  'Organization assistants cannot bind the editor’s personal MCP service')
+access.setExtensionEntryEnabled(mcpDirectoryExtension.id, false)
+
 const originalEngineGrants = platform.resourceAssignments('knowledge')
 const knowledgeDraft = { name: '知识库绑定验收', description: '独立知识库', documents: [{ title: '交付须知', text: '按交付单编号核对。' }] }
 const libraryId = admin.saveKnowledgeLibrary(knowledgeDraft)!
@@ -436,6 +522,13 @@ await nextTick()
 setActivePinia(createPinia())
 const restored = usePlatformStore()
 useOrganizationAdminStore()
+const restoredAccess = useAssetAccessStore()
+assert(restoredAccess.canOpenExtension(mcpDirectoryExtension.id))
+restored.setCurrentUser('lin')
+assert(!restoredAccess.canOpenExtension(mcpDirectoryExtension.id), 'The disabled MCP directory stays hidden after reload')
+restoredAccess.setExtensionEntryEnabled(mcpDirectoryExtension.id, true)
+assert(restoredAccess.canOpenExtension(mcpDirectoryExtension.id))
+restored.setCurrentUser('song')
 assert(!restored.resourceAccess(removableModel.id, 'song').hasUsePermission)
 assert(restored.resourceAccess(removableModel.id, 'zhou').hasUsePermission)
 assert(!restored.resources.some(item => item.id === deletedModel.id))

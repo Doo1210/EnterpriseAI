@@ -103,11 +103,9 @@ const activeAssistant = computed(() => platform.visibleAssistants.find(item =>
   item.id === platform.resolveAssistantId(conversation.value?.assistantId ?? selectedAssistant.value)))
 const runtime = computed(() => conversation.value ? platform.conversationRuntime(conversation.value.id, composerModelId.value,
   Math.max(1, Array.from(draft.value.trim()).length)) : undefined)
-const defaultRuntime = computed(() => conversation.value ? platform.conversationRuntime(conversation.value.id, '', 1) : undefined)
 const historyBindingIssues = computed(() => runtime.value?.bindingIssues)
-const modelAssistant = computed(() => activeAssistant.value && ({ ...activeAssistant.value, ...runtime.value?.configuration }))
-const modelStatus = computed(() => runtime.value ? { model: runtime.value.model, reason: runtime.value.modelReason, notice: runtime.value.modelNotice }
-  : platform.modelSelectionStatus(modelAssistant.value, composerModelId.value, Math.max(1, Array.from(draft.value.trim()).length)))
+const modelIssue = computed(() => runtime.value?.modelReason
+  ?? platform.modelSelectionStatus(composerModelId.value, Math.max(1, Array.from(draft.value.trim()).length)).reason)
 const unavailableBindingDetails = computed(() => runtime.value?.warnings ?? (activeAssistant.value
   ? platform.assistantResourceBindings(activeAssistant.value.id).filter(binding => binding.type !== '模型' && binding.status !== '可用')
     .map(binding => `${binding.resource?.name ?? binding.type ?? '资源'}：${binding.reason || binding.resource?.unavailableReason || binding.status}`) : []))
@@ -577,6 +575,10 @@ async function send() {
   const previousReply = conversation.value?.messages.at(-1)
   const previousRequest = previousReply?.role === 'assistant' ? previousReply.automationRequest : undefined
   const scheduling = automationMode.value || !!previousRequest || isAutomationRequest(text)
+  if (!scheduling && modelIssue.value) {
+    ElMessage.warning(modelIssue.value)
+    return
+  }
   const id = conversation.value?.id ?? platform.createConversation(selectedAssistant.value,
     text.replace(/\s+/g, ' ').slice(0, 28), { spaceId: directory.spaceId, folderId: directory.folderId }, etDrawingLaunchId.value)
   if (!id) {
@@ -809,8 +811,8 @@ function adoptPlan(message: Message) {
               <RouterLink v-if="activeAssistant.scope !== 'organization' && activeAssistant.userId === platform.currentUser.id"
                 :to="{ name: 'personal-assistant-configuration', params: { id: activeAssistant.id }, query: { scope: 'own' } }">查看助理当前配置</RouterLink>
             </details>
-            <p v-if="!automationMode && (modelStatus.reason || modelStatus.notice)" class="binding-issue" role="status">
-              {{ modelStatus.reason || modelStatus.notice }}<RouterLink v-if="modelStatus.reason" to="/work/resources">查看模型资产</RouterLink>
+            <p v-if="!automationMode && modelIssue" class="binding-issue" role="status">
+              {{ modelIssue }}<RouterLink to="/work/resources">查看模型资产</RouterLink>
             </p>
             <el-popover :visible="referenceMenuOpen" :virtual-ref="composerSurface" virtual-triggering
               placement="top-start" width="calc(100cqi + 18px)" :show-arrow="false" :teleported="false"
@@ -875,7 +877,6 @@ function adoptPlan(message: Message) {
               </div>
               <div class="composer-trailing">
                 <ComposerModelSelect ref="modelPicker" v-model="composerModelId" class="conversation-model-select" dropdown
-                  :assistant="modelAssistant" :selection="defaultRuntime ? { model: defaultRuntime.model, reason: defaultRuntime.modelReason, notice: defaultRuntime.modelNotice } : undefined"
                   :disabled="!!pendingId || !!bindingIssue" />
                 <button v-if="pendingId && conversation?.id === pendingId" type="button" class="send-button" aria-label="停止处理"
                   @click="platform.stopConversationReply(pendingId)"><Square :size="15" aria-hidden="true" /></button>

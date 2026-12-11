@@ -1,6 +1,7 @@
 import type { ResourceGovernanceFields } from '@/resourceGovernance'
 import type { ModelProtocol, ModelProvider } from '@/modelConfiguration'
 import type { BusinessApiOperation } from '@/businessAssetPackage'
+import type { McpConfiguration } from '@/mcpConnection'
 import type { BundlePluginEntry, PackagePluginDependency, PluginPackage } from '@/pluginPackage'
 import { capabilityExtensionCatalog } from '@/assetAccess'
 import type { PlatformState } from './platform'
@@ -79,6 +80,7 @@ export interface AdminConnection extends ResourceGovernanceFields {
   name: string
   type: '模型' | 'MCP' | '业务 API' | '业务系统' | '企业消息'
   endpoint: string
+  mcpConfig?: McpConfiguration
   modelProvider?: ModelProvider
   modelProtocol?: ModelProtocol
   status: '正常' | '待检测' | '异常' | '已停用'

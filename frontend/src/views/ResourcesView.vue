@@ -191,7 +191,8 @@ async function removeSkill(resource: Resource, owned: boolean) {
           :name="resource.name" :identifier="resource.modelIdentifier" :model-category="resource.modelCategory"
           :capabilities="resource.modelCapabilities" :management="resource.scope === 'organization' ? 'authorized' : 'owner'"
           :status="modelCardStatus(resource)"
-          :detail="assetDetailLocation({ kind: 'resource', id: resource.id, type: '模型' }, route.query)"
+          :detail="resource.scope !== 'organization'
+            ? assetDetailLocation({ kind: 'resource', id: resource.id, type: '模型' }, route.query) : undefined"
           @edit="open(resource)" @remove="removeModel(resource)" />
       </template>
       <template v-else-if="typeFilter === '技能'">

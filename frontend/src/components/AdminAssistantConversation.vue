@@ -147,7 +147,6 @@ onBeforeUnmount(clearSession)
                     <dt>清理时机</dt>
                     <dd>关闭或重新开始时清理目录和对话。</dd>
                   </dl>
-                  <p v-if="context.modelNotice">{{ context.modelNotice }}</p>
                   <ul v-if="context.warnings.length">
                     <li v-for="(warning, index) in context.warnings" :key="index">{{ warning }}</li>
                   </ul>

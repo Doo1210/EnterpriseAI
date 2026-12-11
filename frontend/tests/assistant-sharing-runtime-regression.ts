@@ -28,7 +28,7 @@ function skill(id: string, ownerId = 'lin', dependencyIds: string[] = []) {
 }
 function assistant(name: string, resourceIds: string[] = []) {
   return platform.savePersonalAssistant({ name, description: '', instructions: `${name}-v1`, resourceIds,
-    allowedUserIds: [], modelSelection: 'specified', modelId: model.id })!
+    allowedUserIds: [] })!
 }
 function share(id: string, grants: ResourceGrant[], via: 'portal' | 'admin' = 'portal') {
   return platform.saveResourceAssignments(id, grants, via)
@@ -55,23 +55,30 @@ assert(!share(legacyAudienceAssistant.id, [everyoneGrant, directZhou]))
 assert.deepEqual(platform.resourceAssignments(legacyAudienceAssistant.id), [directZhou])
 
 const sharedConfiguration = assistant('共享配置模型验收')
+Object.assign(sharedConfiguration, { modelSelection: 'specified', modelId: model.id })
 assert(share(sharedConfiguration.id, [groupGrant]))
 platform.resources.push({ id: 'song-shared-assistant-model', ownerId: 'song', scope: 'personal', type: '模型',
   name: '成员专用模型', description: '', allowedUserIds: [], status: '可用' })
 const chosenModel = platform.resources.find(item => item.id === 'song-shared-assistant-model')!
 platform.setCurrentUser('song')
+assert(platform.setDefaultModel(chosenModel.id))
 const originalChat = platform.createConversation(sharedConfiguration.id)!
-await platform.sendConversationMessage(originalChat, '固定初次使用的模型')
-assert.equal(platform.conversationRuntime(originalChat)!.model?.id, model.id)
+await platform.sendConversationMessage(originalChat, '使用个人默认模型')
+assert.equal(platform.conversationRuntime(originalChat)!.model?.id, chosenModel.id)
 assert(!platform.savePersonalAssistant({ ...sharedConfiguration, name: '无权覆盖', allowedUserIds: [] }, sharedConfiguration.id))
 const preferredChat = platform.createConversation(sharedConfiguration.id)!
-platform.setConversationModel(preferredChat, chosenModel.id)
-await platform.sendConversationMessage(preferredChat, '使用本人选择的模型')
-assert.equal(platform.personalConversations.find(item => item.id === preferredChat)!.messages[0]!.model?.id, chosenModel.id)
-assert.equal(platform.conversationRuntime(originalChat)!.model?.id, model.id)
+platform.setConversationModel(preferredChat, model.id)
+await platform.sendConversationMessage(preferredChat, '使用会话选择的模型')
+const explicitlySelectedChat = platform.personalConversations.find(item => item.id === preferredChat)!
+assert.equal(explicitlySelectedChat.messages[0]!.model?.id, model.id)
+assert.equal(platform.conversationRuntime(originalChat)!.model?.id, chosenModel.id)
+platform.setConversationModel(preferredChat, '')
+assert.equal(platform.conversationRuntime(preferredChat)!.model?.id, chosenModel.id)
+assert.equal(explicitlySelectedChat.messages[0]!.model?.id, model.id)
 assert.equal(sharedConfiguration.modelId, model.id)
 platform.setCurrentUser('zhou')
-assert.equal(platform.modelSelectionStatus(sharedConfiguration).model?.id, model.id)
+const anotherMemberChat = platform.createConversation(sharedConfiguration.id)!
+assert.equal(platform.conversationRuntime(anotherMemberChat)!.model?.id, platform.modelSelectionStatus().model?.id)
 platform.setCurrentUser('lin')
 assert(share(sharedConfiguration.id, []))
 platform.setCurrentUser('song')
@@ -303,7 +310,7 @@ assert(!platform.effectiveAssignmentMembers(frozen.id, platform.resourceAssignme
 member.status = 'active'
 platform.setCurrentUser('zhou')
 
-// Legacy histories preserve recorded fields, disclose unknown content, and keep explicit deleted models blocked.
+// Legacy histories preserve recorded content while current model selection belongs to the conversation.
 const legacyId = platform.createConversation(frozen.id)!
 const legacy = platform.personalConversations.find(item => item.id === legacyId)!
 legacy.messages.push({ id: 'legacy-user', role: 'user', text: '旧消息', createdAt: new Date().toISOString() })
@@ -316,6 +323,9 @@ const lostModelId = platform.createConversation(frozen.id)!
 const lostModel = platform.personalConversations.find(item => item.id === lostModelId)!
 lostModel.messages.push({ id: 'legacy-model', role: 'user', text: '旧模型', model: { id: 'deleted-model-56', name: '已删除公共模型' }, createdAt: new Date().toISOString() })
 lostModel.assistantConfiguration = { instructions: '记录', resourceIds: ['deleted-model-56'] }
+assert.equal(platform.conversationRuntime(lostModelId)!.model?.id, platform.modelSelectionStatus().model?.id)
+assert.deepEqual(platform.conversationRuntime(lostModelId)!.configuration!.resourceIds, [])
+lostModel.modelId = 'deleted-model-56'
 assert(platform.conversationRuntime(lostModelId)!.modelReason)
 await assert.rejects(platform.sendConversationMessage(lostModelId, '禁止静默回退'))
 platform.setConversationModel(lostModelId, model.id)
@@ -331,18 +341,20 @@ assert.equal(transferAssistant.userId, 'song')
 assert(platform.resourceAssignments(transferAssistant.id).some(grant => grant.id === 'lin'))
 assert.equal(platform.resourceAssignments(transferSkill.id).length, 0)
 
-// Personal-model fallback is computed for the actual recipient, including after source deletion.
+// A legacy assistant or snapshot cannot select another member's private model.
 platform.resources.push({ id: 'phase56-private-model', name: '不可向接收者展示的模型', description: '', type: '模型',
   scope: 'personal', ownerId: 'lin', allowedUserIds: [], status: '可用' })
 const privateAssistant = assistant('个人模型回退验收')
-privateAssistant.modelId = 'phase56-private-model'
+Object.assign(privateAssistant, { modelSelection: 'specified', modelId: 'phase56-private-model' })
 assert(share(privateAssistant.id, [directZhou]))
 platform.setCurrentUser('zhou')
 const privateChatId = platform.createConversation(privateAssistant.id)!
 await platform.sendConversationMessage(privateChatId, '使用本人模型')
 const privateChat = platform.personalConversations.find(item => item.id === privateChatId)!
 assert.notEqual(privateChat.messages[0]!.model!.id, 'phase56-private-model')
-assert.match(platform.conversationRuntime(privateChatId)!.modelNotice, /个人模型/)
+Object.assign(privateChat.assistantConfiguration!, { modelSelection: 'specified', modelId: 'phase56-private-model' })
+assert.equal(platform.conversationRuntime(privateChatId)!.model?.id, platform.modelSelectionStatus().model?.id)
+assert(!platform.conversationRuntime(privateChatId)!.configurationChanged)
 platform.resources.splice(platform.resources.findIndex(item => item.id === 'phase56-private-model'), 1)
 assert(platform.conversationRuntime(privateChatId)!.model)
 assert(!JSON.stringify(platform.conversationRuntime(privateChatId)!.model).includes('不可向接收者展示'))
@@ -409,10 +421,10 @@ const limitedModel = governance.models.find(item => item.name === '并发额度�
 assert(platform.saveResourceAssignments(limitedModel.id, [{ subject: 'member', id: 'lin', permission: 'use' },
   { ...directZhou, quota: 5, period: 'day' }], 'admin'))
 const limitedAssistant = assistant('并发额度助理')
-limitedAssistant.modelId = limitedModel.id
 assert(share(limitedAssistant.id, [directZhou]))
 platform.setCurrentUser('zhou')
 const parallelIds = [platform.createConversation(limitedAssistant.id)!, platform.createConversation(limitedAssistant.id)!]
+parallelIds.forEach(id => platform.setConversationModel(id, limitedModel.id))
 const parallelResults = await Promise.allSettled(parallelIds.map(id => platform.sendConversationMessage(id, 'abcd')))
 assert.equal(parallelResults.filter(item => item.status === 'fulfilled').length, 1)
 assert.equal(parallelResults.filter(item => item.status === 'rejected').length, 1)

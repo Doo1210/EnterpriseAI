@@ -21,7 +21,7 @@ function save() {
   }
   credential.value = ''
   open.value = false
-  ElMessage.success('已绑定本人凭据（演示），可继续配置助理')
+  ElMessage.success(connection.value?.personal ? '本人凭据已保存，请重新测试连接。' : '已绑定本人凭据（演示），可继续配置助理')
 }
 </script>
 

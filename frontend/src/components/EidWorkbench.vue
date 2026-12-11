@@ -16,12 +16,10 @@ import {
 } from '@/stores/eidWorkbench'
 import { makeId, usePlatformStore, type ComposerModel } from '@/stores/platform'
 import { EID_WORKBENCH_ID } from '@/stores/workbenchScenarios'
-import { useWorkbenchAssistant } from '@/workbenchAssistant'
 import { recordWorkbenchOperation } from '@/workbenchUsage'
 
 const props = defineProps<{ userId: string; pageTitle: string }>()
 const platform = usePlatformStore()
-const { assistant } = useWorkbenchAssistant()
 const systems = [{ id: 'primary', icon: Zap }, { id: 'secondary', icon: Cable }, { id: 'lighting', icon: Lightbulb }] as const
 const layerOptions = { drawing: '船体底图', rooms: '舱室', elements: '元件', connections: '配电连接' } as const
 const panels = [{ id: 'details', label: '详情', icon: FileText }, { id: 'unbound', label: '未绑定配电', icon: Cable }] as const
@@ -269,7 +267,7 @@ function inspect(topic: CheckTopic, text: string = checkTopics[topic], model?: C
 function ask() {
   const text = question.value.trim()
   if (!text) return
-  const model = platform.resolveComposerModel(assistant.value, composerModelId.value)
+  const model = platform.resolveComposerModel(composerModelId.value)
   const previous = [...chat.value].reverse().find(turn => turn.topic)?.topic
   if (/绑定|未接|供电/.test(text)) inspect('binding', text, model)
   else if (/负载|功率|容量/.test(text)) inspect('capacity', text, model)
@@ -464,7 +462,7 @@ function exportList() {
         <form class="eid-question" @submit.prevent="ask">
           <input ref="chatInput" v-model="question" aria-label="向机器人助手提问" maxlength="160" placeholder="询问当前图纸…" />
           <div class="eid-question-actions">
-            <ComposerModelSelect v-model="composerModelId" :assistant="assistant" />
+            <ComposerModelSelect v-model="composerModelId" />
             <button type="submit" :disabled="!question.trim()" aria-label="发送设计问题"><Send :size="16" aria-hidden="true" /></button>
           </div>
         </form>

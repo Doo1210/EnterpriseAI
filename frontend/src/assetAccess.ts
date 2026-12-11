@@ -131,6 +131,15 @@ export interface DiscoverableAsset {
   modelCategory?: ModelCategory
 }
 
+export const mcpDirectoryExtension = {
+  id: 'mcp-directory',
+  kind: 'extension',
+  type: '能力扩展',
+  name: 'MCP',
+  defaultEnabled: true,
+  description: '查看已获授权的 MCP 服务及各服务提供的工具数量。',
+} as const satisfies DiscoverableAsset & { defaultEnabled: boolean }
+
 export const capabilityExtensionCatalog = [
   { id: 'knowledge', kind: 'extension', type: '能力扩展', name: '知识引擎', defaultEnabled: true, description: '集中浏览和维护可用的知识库，为助理提供可引用的资料。' },
   { id: 'ontology', kind: 'extension', type: '能力扩展', name: '本体引擎', defaultEnabled: false, directoryName: '本体', description: '用实体、属性与关系组织业务知识，统一对象之间的关联。' },

@@ -9,7 +9,7 @@ import { usePlatformStore } from '@/stores/platform'
 import { useOrganizationAdminStore } from '@/stores/organizationAdmin'
 import { useAdminRuntimeStore } from '@/stores/adminRuntime'
 import { resourceInfoLocation } from '@/resourceNavigation'
-import { resourceApplicationsEnabled } from '@/assetAccess'
+import { mcpDirectoryExtension, resourceApplicationsEnabled } from '@/assetAccess'
 
 const adminCatalogView = () => import('@/views/AdminCapabilitiesView.vue')
 const resourceManagementView = () => import('@/views/AdminResourceManagementView.vue')
@@ -126,9 +126,12 @@ export function makeRouter(pinia: Pinia) {
       const type = store.resources.find(resource => resource.id === id)?.type ?? to.query.type
       if (type === '模型' || type === '工具') return { ...resourceInfoLocation(type, id, to.query), replace: true }
       if (type === '知识') extensionId = 'knowledge'
+      if (type === 'MCP') extensionId = mcpDirectoryExtension.id
     }
     if (to.name === 'asset-detail' && (to.params.kind === 'ontology' || to.params.kind === 'workflow')) extensionId = to.params.kind
     if (to.name === 'asset-resources' && to.query.type === '知识') extensionId = 'knowledge'
+    if ((to.name === 'asset-resources' || (to.name === 'asset-detail' && to.params.kind === 'connector'))
+      && to.query.type === 'MCP') extensionId = mcpDirectoryExtension.id
     if (to.name === 'asset-knowledge-extension') extensionId = String(to.params.id)
     if (extensionId && !useAssetAccessStore(pinia).canOpenExtension(extensionId)) {
       return { name: 'asset-extensions', query: resourceApplicationsEnabled ? { tab: 'discover' } : {}, replace: true }

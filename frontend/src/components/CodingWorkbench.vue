@@ -307,7 +307,7 @@ function askAssistant(text = question.value) {
   const contextPath = reference.value?.path || activePath.value
   const concernsInventorySearch = /库存搜索|库存筛选|搜索词|匹配|sku|searchInventory|空格/i.test(request)
   const selectedMode = mode.value
-  const model = platform.resolveComposerModel(assistant.value, composerModelId.value)
+  const model = platform.resolveComposerModel(composerModelId.value)
   const patch = isSample.value && canWrite.value && selectedMode === 'edit' && concernsInventorySearch ? suggestInventoryPatch(openFiles.value[inventoryPath] ?? '') : undefined
   let answer: string
   if (!isSample.value) answer = reference.value
@@ -490,7 +490,7 @@ function runChecks() {
               <textarea ref="composer" v-model="question" rows="3" maxlength="1200" aria-label="输入编程问题" placeholder="说明你想了解或修改的内容…" @keydown.enter="composerShortcut"></textarea>
               <div class="coding-composer-actions">
                 <select v-model="mode" aria-label="编程助理模式"><option v-for="(label, id) in codingModes" :key="id" :value="id">{{ label }}</option></select>
-                <ComposerModelSelect v-model="composerModelId" :assistant="assistant" />
+                <ComposerModelSelect v-model="composerModelId" />
                 <button class="coding-button coding-primary" type="submit" :disabled="!question.trim()" aria-label="发送编程问题"><ArrowUp :size="17" aria-hidden="true" /></button>
               </div>
             </form>

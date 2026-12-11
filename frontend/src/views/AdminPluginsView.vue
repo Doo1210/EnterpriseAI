@@ -1,13 +1,13 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { computed, onBeforeUnmount, ref } from 'vue'
+import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { BookOpen, Cable, FileText, LayoutGrid, Package, Puzzle, Search, Upload, Wrench } from 'lucide-vue-next'
+import { BookOpen, Cable, Check, CircleAlert, FileText, FlaskConical, LayoutGrid, LoaderCircle, Package, Puzzle, Search, Upload, Wrench } from 'lucide-vue-next'
 import AssistantCard from '@/components/AssistantCard.vue'
 import DetailBreadcrumbs from '@/components/DetailBreadcrumbs.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import { adminCapabilityLink, adminConnectionLocation } from '@/adminCatalogs'
-import { pluginRequirementIssues } from '@/adminDependencies'
+import { capabilityNodes, pluginRequirementIssues } from '@/adminDependencies'
 import { useAdminListQuery } from '@/adminListQuery'
 import { isAdminRunLocation } from '@/adminRunRoutes'
 import { pluginImportExample, pluginPackageSizeLimit, readPluginPackage, type PluginPackage } from '@/pluginPackage'
@@ -196,6 +196,34 @@ const versionChanges = computed(() => {
 })
 const canRetry = computed(() => selectedManifest.value && selectedBundle.value?.status !== '已安装')
 
+const registrationSteps = {
+  install: [
+    { title: '校验清单与依赖', detail: '核对 Bundle 标识、版本及必需依赖。' },
+    { title: '模拟安装组件', detail: '按清单准备 Bundle 组件和待登记的实例。' },
+    { title: '登记能力应用', detail: '保存 Bundle、关联实例和首次安装记录。' },
+  ],
+  upgrade: [
+    { title: '校验目标版本', detail: '核对升级清单、原实例和必需依赖。' },
+    { title: '准备整包覆盖', detail: '准备目标版本，沿用原实例、配置和授权。' },
+    { title: '应用新版本', detail: '提交新版并写入版本变更记录。' },
+  ],
+  pending: [
+    { title: '检查安装依赖', detail: '确认需要补齐的必需依赖。' },
+    { title: '保存待安装记录', detail: '保留清单，依赖就绪后可重试安装。' },
+  ],
+}
+type RegistrationMode = keyof typeof registrationSteps
+interface RegistrationProgress {
+  mode: RegistrationMode
+  name: string
+  versions: string
+  step: number
+  result?: AdminPlugin
+  error?: string
+}
+const stepLabels = { waiting: '待处理', running: '进行中', done: '已完成', failed: '失败' }
+const stepIcons = { waiting: undefined, running: LoaderCircle, done: Check, failed: CircleAlert }
+
 const editor = ref(false)
 const authorizationUpgrade = ref<{ bundleId: string; version: string }>()
 const importTarget = ref('')
@@ -204,8 +232,15 @@ const manifestFile = ref<HTMLInputElement>()
 const importManifest = ref<PluginPackage>()
 const sourceFile = ref('')
 const manifestError = ref('')
+const usingDemo = ref(false)
+const registration = ref<RegistrationProgress>()
 let manifestRead = 0
-const { beforeClose, confirmDiscard } = useUnsavedChanges(computed(() => editor.value && !movingImport.value && Boolean(importManifest.value)))
+const registering = computed(() => Boolean(registration.value && !registration.value.result && !registration.value.error))
+const { beforeClose, confirmDiscard } = useUnsavedChanges(computed(() => editor.value && !movingImport.value
+  && !registering.value && !registration.value?.result && Boolean(importManifest.value)))
+onBeforeRouteLeave(() => !registering.value)
+onBeforeRouteUpdate(() => !registering.value)
+onBeforeUnmount(() => { registration.value = undefined })
 const existing = computed(() => importManifest.value ? pluginById.value.get(importManifest.value.id) : undefined)
 const upgrading = computed(() => Boolean(existing.value && !existing.value.pendingInstallation
   && existing.value.version !== importManifest.value?.version))
@@ -224,6 +259,7 @@ const manifestConflict = computed(() => {
 const importBlockers = computed(() => importManifest.value ? packageImports.dependencyIssues(importManifest.value) : [])
 const importReady = computed(() => importManifest.value && !manifestConflict.value && !needsUpgradeDetail.value
   && (!upgrading.value || !importBlockers.value.length))
+const registrationMode = computed<RegistrationMode>(() => upgrading.value ? 'upgrade' : importBlockers.value.length ? 'pending' : 'install')
 const importLabel = computed(() => {
   if (upgrading.value) return '确认覆盖'
   if (alreadyInstalled.value) return '查看安装结果'
@@ -255,10 +291,12 @@ function clearManifest() {
   importManifest.value = undefined
   sourceFile.value = ''
   manifestError.value = ''
+  usingDemo.value = false
 }
 
 function openImport(id = '') {
   clearManifest()
+  registration.value = undefined
   importTarget.value = id
   editor.value = true
 }
@@ -285,19 +323,65 @@ function previewManifest(contents: string, fileName: string) {
   }
 }
 
-function useExample() {
-  const current = pluginById.value.get(example.id)
-  if (!importTarget.value || !current) {
-    previewManifest(pluginImportExample, '交付检查工作台插件-1.0.0.json')
-    return
+function newDemoManifest() {
+  let manifest = example
+  let number = 1
+  while (pluginById.value.has(manifest.id) || packageImports.registrationIssue(manifest)) {
+    const suffix = `（演示 ${++number}）`
+    manifest = {
+      ...example,
+      id: `${example.id}-${number}`,
+      name: example.name + suffix,
+      features: example.features.map(feature => ({ ...feature, name: feature.name + suffix })),
+    }
   }
-  const manifest = current.packageManifests?.[current.version] ?? example
-  const [major, minor, patch] = current.version.split('.').map(Number)
-  const version = [major, minor, patch + 1].join('.')
+  return manifest
+}
+
+function upgradeDemoManifest(bundle: AdminPlugin): PluginPackage {
+  const versionParts = /^(\d+\.\d+\.)(\d+)$/.exec(bundle.version)
+  if (!versionParts) throw new Error('当前版本无法生成模拟清单，请选择 JSON 清单。')
+  const usedVersions = new Set([...bundle.versions, ...(bundle.previousVersions ?? []), ...Object.keys(bundle.packageManifests ?? {})])
+  let patch = BigInt(versionParts[2]!) + 1n
+  while (usedVersions.has(versionParts[1] + String(patch))) patch++
+  const version = versionParts[1] + String(patch)
+  const current = bundle.packageManifests?.[bundle.version]
   const notification = { id: 'delivery-notification', name: '交付结果通知', requires: ['delivery-rules'] }
-  const plugins = example.plugins ?? []
-  previewManifest(JSON.stringify({ ...manifest, name: example.name, description: example.description,
-    version, features: example.features, plugins: [...plugins, notification] }), `交付检查工作台插件-${version}.json`)
+  if (current) {
+    const isDeliveryDemo = bundle.id === example.id || bundle.id.startsWith(`${example.id}-`)
+    const plugins = current.plugins
+    if (isDeliveryDemo && plugins?.some(entry => entry.id === 'delivery-rules') && !plugins.some(entry => entry.id === notification.id)) {
+      return { ...current, version, plugins: [...plugins, notification] }
+    }
+    return { ...current, version }
+  }
+
+  const [id] = bundle.capabilityIds
+  const feature = id ? featureById.value.get(id) : undefined
+  const type = pluginPackageFeatureTypes.find(type => type === feature?.type)
+  if (!feature || !type || bundle.capabilityIds.length !== 1) {
+    throw new Error('当前 Bundle 缺少可用于演示的单实例清单。请在插件目录模拟导入，再从演示插件详情模拟升级。')
+  }
+  const deployment = capabilityNodes(platform).find(node => node.id === feature.id)?.deployment
+  return {
+    format: example.format, id: bundle.id, name: bundle.name, description: bundle.description,
+    deliveryType: bundle.deliveryType ?? 'Bundle', version, plugins: bundle.plugins,
+    dependencies: bundle.dependencyIds.map(id => ({ id })),
+    features: [{ id: feature.id, name: feature.name, description: feature.description || bundle.description, type,
+      requires: deployment?.requiredIds ?? [], optional: deployment?.optionalIds ?? [] }],
+  }
+}
+
+function loadDemoManifest() {
+  try {
+    const bundle = pluginById.value.get(importTarget.value)
+    const manifest = bundle ? upgradeDemoManifest(bundle) : newDemoManifest()
+    previewManifest(JSON.stringify(manifest), `${manifest.name}-${manifest.version}.demo.json`)
+    usingDemo.value = Boolean(importManifest.value)
+  } catch (error) {
+    clearManifest()
+    manifestError.value = error instanceof Error ? error.message : '无法生成模拟清单。'
+  }
 }
 
 async function readManifestFile(event: Event) {
@@ -318,6 +402,16 @@ async function readManifestFile(event: Event) {
 
 async function cancelEditor() {
   if (await confirmDiscard()) editor.value = false
+}
+
+function closeEditor(done: () => void) {
+  if (!registering.value) void beforeClose(done)
+}
+
+function stepStatus(current: RegistrationProgress, index: number): keyof typeof stepLabels {
+  if (current.result || index < current.step) return 'done'
+  if (index > current.step) return 'waiting'
+  return current.error ? 'failed' : 'running'
 }
 
 async function promptAuthorizationUpgrade() {
@@ -346,22 +440,50 @@ async function promptAuthorizationUpgrade() {
   }
 }
 
-function save() {
+function openRegistrationResult(item: AdminPlugin) {
+  clearManifest()
+  editor.value = false
+  void router.push(pluginLocation(item.id, true))
+}
+
+async function save() {
   const pack = importManifest.value
-  if (!pack || !importReady.value) return
-  const isUpgrade = upgrading.value
-  const wasInstalled = alreadyInstalled.value
+  if (!pack || !importReady.value || registering.value) return
+  if (alreadyInstalled.value && existing.value) {
+    openRegistrationResult(existing.value)
+    ElMessage.success('已打开原安装结果')
+    return
+  }
+
+  const mode = registrationMode.value
+  const currentVersion = existing.value?.version
+  const fileName = sourceFile.value
+  registration.value = {
+    mode, name: pack.name, step: 0,
+    versions: mode === 'upgrade' ? `v${currentVersion} → v${pack.version}` : `v${pack.version}`,
+  }
+  const operation = registration.value
+  const steps = registrationSteps[mode]
+  function validateRegistration() {
+    if (!admin.canManagePlatform) throw new Error('当前账号无权导入或升级插件。')
+    if (manifestConflict.value) throw new Error(manifestConflict.value)
+    if (mode === 'upgrade' && importBlockers.value.length) throw new Error(importBlockers.value.join('；'))
+    if (!importReady.value || registrationMode.value !== mode || existing.value?.version !== currentVersion || alreadyInstalled.value) {
+      throw new Error('清单、版本或依赖状态已变化，请返回清单重新核对。')
+    }
+  }
   try {
-    const result = packageImports.importPackage(pack, sourceFile.value)
-    if (isUpgrade && !result.pendingInstallation) authorizationUpgrade.value = { bundleId: result.id, version: result.version }
-    clearManifest()
-    editor.value = false
-    void router.push(pluginLocation(result.id, true))
-    const message = result.pendingInstallation ? '已保存待安装插件包'
-      : wasInstalled ? '已打开原安装结果' : installationSuccessMessage(result, isUpgrade)
-    ElMessage.success(message)
+    for (let index = 0; index < steps.length; index++) {
+      operation.step = index
+      await new Promise<void>(resolve => window.setTimeout(resolve, 600))
+      if (registration.value !== operation) return
+      if (index === 0 || index === steps.length - 1) validateRegistration()
+    }
+    const result = packageImports.importPackage(pack, fileName)
+    operation.result = result
+    if (mode === 'upgrade') authorizationUpgrade.value = { bundleId: result.id, version: result.version }
   } catch (error) {
-    manifestError.value = error instanceof Error ? error.message : '无法安装插件包。'
+    operation.error = error instanceof Error ? error.message : '无法保存插件及关联实例。'
   }
 }
 
@@ -381,7 +503,7 @@ function retryInstallation() {
     <PageHeader v-if="!selected" :title="projectOpen ? activeProject?.name ?? '项目交付包' : directoryOpen ? '插件管理' : '插件包详情'"
       :parent="pageParents">
       <template #actions>
-        <el-button v-if="directoryOpen && admin.canManagePlatform" type="primary" :icon="Upload" @click="openImport()">导入插件包</el-button>
+        <el-button v-if="directoryOpen && admin.canManagePlatform" type="primary" :icon="Upload" @click="openImport()">导入插件</el-button>
       </template>
       <div v-if="directoryOpen" class="page-toolbar page-tab-toolbar admin-list-toolbar plugin-filter-toolbar">
         <el-input v-model="query" class="filter-field admin-list-search" :prefix-icon="Search"
@@ -540,48 +662,87 @@ function retryInstallation() {
     </section>
     <el-empty v-else description="没有符合条件的交付件" :image-size="80" />
 
-    <el-dialog v-model="editor" :before-close="beforeClose" :title="upgradeDialog ? '覆盖升级插件包' : '导入插件包'" class="organization-dialog"
+    <el-dialog v-model="editor" :before-close="closeEditor" :title="upgradeDialog ? '升级插件' : '导入插件'" class="organization-dialog"
+      :show-close="!registering" :close-on-press-escape="!registering" :close-on-click-modal="!registration"
       width="min(580px, calc(100vw - 28px))" align-center append-to-body @closed="promptAuthorizationUpgrade">
-      <p class="plugin-dialog-note muted">上传插件包 JSON 清单，原型根据清单模拟安装和能力登记。</p>
-      <div class="page-toolbar plugin-file-toolbar">
-        <input ref="manifestFile" type="file" hidden accept=".json,application/json" aria-label="插件包 JSON 清单" @change="readManifestFile">
-        <el-button :icon="Upload" @click="manifestFile?.click()">{{ importManifest ? '重新选择清单' : '选择 JSON 清单' }}</el-button>
-        <el-button v-if="!importInDetail || importTarget === example.id" @click="useExample">
-          {{ upgradeDialog ? '使用覆盖升级示例' : '使用交付检查示例' }}
-        </el-button>
-      </div>
-      <el-alert v-if="manifestConflict || manifestError" :title="manifestConflict || manifestError" type="error" :closable="false" show-icon />
-      <el-alert v-else-if="needsUpgradeDetail" title="此 Bundle 已存在，请在 Bundle 详情页覆盖升级。"
-        type="info" :closable="false" show-icon />
-      <template v-if="importManifest && !needsUpgradeDetail">
-        <div class="plugin-import-identity">
-          <strong>{{ importManifest.name }}</strong>
-          <span v-if="upgrading && existing">v{{ existing.version }} → v{{ importManifest.version }}</span>
-          <span v-else>v{{ importManifest.version }}</span>
+      <section v-if="registration" class="plugin-registration" aria-label="原型模拟进度">
+        <div class="plugin-registration-heading">
+          <div class="plugin-registration-identity">
+            <strong>{{ registration.name }}</strong><span class="muted">{{ registration.versions }}</span>
+          </div>
+          <el-tag type="warning" effect="plain" size="small">原型模拟</el-tag>
         </div>
-        <p class="muted plugin-file-name">{{ sourceFile }}</p>
-        <el-alert v-if="importBlockers.length" :title="importBlockers.join('；')"
-          :description="upgrading ? '依赖就绪后可覆盖升级。' : '可保存清单，依赖就绪后在详情重试安装。'"
-          type="warning" :closable="false" show-icon />
-        <h3 class="plugin-import-heading">安装后登记的能力应用实例</h3>
-        <ul v-if="importFeatures.length" class="plugin-spaced-list">
-          <li v-for="item in importFeatures" :key="item.id">
-            {{ item.type }} · {{ item.name }}<span v-if="upgrading" class="muted"> · {{ item.retained ? '更新已有能力' : '新增' }}</span>
+        <p v-if="registering" class="plugin-registration-announcement" role="status">
+          正在{{ registrationSteps[registration.mode][registration.step]?.title }}
+        </p>
+        <ol class="plugin-registration-steps">
+          <li v-for="(step, index) in registrationSteps[registration.mode]" :key="step.title"
+            :data-state="stepStatus(registration, index)" :aria-current="registering && registration.step === index ? 'step' : undefined">
+            <span class="plugin-step-icon" aria-hidden="true">
+              <component :is="stepIcons[stepStatus(registration, index)]" :size="15" />
+            </span>
+            <div><strong>{{ step.title }}</strong><p>{{ step.detail }}</p></div>
+            <span class="plugin-step-status">{{ stepLabels[stepStatus(registration, index)] }}</span>
           </li>
-        </ul>
-        <p v-else class="muted plugin-empty">清单未声明可登记的能力</p>
-        <template v-if="importManifest.plugins?.length">
-          <h3 class="plugin-import-heading">包含的组件</h3>
-          <ul class="plugin-spaced-list"><li v-for="entry in importManifest.plugins" :key="entry.id">{{ entry.name }}</li></ul>
+        </ol>
+        <el-alert v-if="registration.result"
+          :title="registration.result.pendingInstallation ? '已保存待安装记录' : installationSuccessMessage(registration.result, registration.mode === 'upgrade')"
+          :type="registration.result.pendingInstallation ? 'warning' : 'success'" :closable="false" show-icon />
+        <el-alert v-else-if="registration.error" :title="registration.mode === 'upgrade' ? '升级失败' : '导入失败'"
+          :description="registration.error"
+          type="error" :closable="false" show-icon />
+      </section>
+      <template v-else>
+        <p class="plugin-dialog-note muted" role="status">{{ usingDemo ? '已载入模拟清单。核对并确认后，结果将保存在当前浏览器。' : '上传插件包 JSON 清单，预览组件、依赖和关联实例。' }}</p>
+        <div class="page-toolbar plugin-file-toolbar">
+          <input ref="manifestFile" type="file" hidden accept=".json,application/json" aria-label="插件包 JSON 清单" @change="readManifestFile">
+          <el-button :icon="Upload" @click="manifestFile?.click()">{{ importManifest ? '重新选择清单' : '选择 JSON 清单' }}</el-button>
+        </div>
+        <el-alert v-if="manifestConflict || manifestError" :title="manifestConflict || manifestError" type="error" :closable="false" show-icon />
+        <el-alert v-else-if="needsUpgradeDetail" title="此 Bundle 已存在，请在 Bundle 详情页覆盖升级。"
+          type="info" :closable="false" show-icon />
+        <template v-if="importManifest && !needsUpgradeDetail">
+          <div class="plugin-import-identity">
+            <strong>{{ importManifest.name }}</strong>
+            <span v-if="upgrading && existing">v{{ existing.version }} → v{{ importManifest.version }}</span>
+            <span v-else>v{{ importManifest.version }}</span>
+          </div>
+          <p class="muted plugin-file-name">{{ sourceFile }}</p>
+          <el-alert v-if="importBlockers.length" :title="importBlockers.join('；')"
+            :description="upgrading ? '依赖就绪后可覆盖升级。' : '可保存清单，依赖就绪后在详情重试安装。'"
+            type="warning" :closable="false" show-icon />
+          <el-alert v-else-if="usingDemo && !manifestConflict" title="清单校验通过，依赖已就绪。" type="success" :closable="false" show-icon />
+          <h3 class="plugin-import-heading">安装后登记的能力应用实例</h3>
+          <ul v-if="importFeatures.length" class="plugin-spaced-list">
+            <li v-for="item in importFeatures" :key="item.id">
+              {{ item.type }} · {{ item.name }}<span v-if="upgrading" class="muted"> · {{ item.retained ? '更新已有能力' : '新增' }}</span>
+            </li>
+          </ul>
+          <p v-else class="muted plugin-empty">清单未声明可登记的能力</p>
+          <template v-if="importManifest.plugins?.length">
+            <h3 class="plugin-import-heading">包含的组件</h3>
+            <ul class="plugin-spaced-list"><li v-for="entry in importManifest.plugins" :key="entry.id">{{ entry.name }}</li></ul>
+          </template>
+          <p v-if="removedFeatures.length" class="plugin-impact">新版移除：{{ removedFeatures.join('、') }}</p>
+          <p v-if="impactOfUpgrade.length" class="plugin-impact">包外受影响能力：{{ impactOfUpgrade.map(item => item.name).join('、') }}</p>
         </template>
-        <p v-if="removedFeatures.length" class="plugin-impact">新版移除：{{ removedFeatures.join('、') }}</p>
-        <p v-if="impactOfUpgrade.length" class="plugin-impact">包外受影响能力：{{ impactOfUpgrade.map(item => item.name).join('、') }}</p>
       </template>
       <template #footer>
-        <el-button @click="cancelEditor">取消</el-button>
-        <el-button v-if="needsUpgradeDetail" type="primary" :disabled="!!manifestConflict" :loading="movingImport"
-          @click="goToUpgradeDetail">前往 Bundle 详情</el-button>
-        <el-button v-else type="primary" :disabled="!importReady" @click="save">{{ importLabel }}</el-button>
+        <div v-if="registration" class="organization-dialog-actions">
+          <el-button v-if="registering" type="primary" loading disabled>处理中</el-button>
+          <el-button v-else-if="registration.result" type="primary" @click="openRegistrationResult(registration.result)">查看插件详情</el-button>
+          <el-button v-else type="primary" @click="registration = undefined">返回清单</el-button>
+        </div>
+        <div v-else class="plugin-dialog-footer">
+          <el-button class="plugin-demo-button" type="warning" plain :icon="FlaskConical" :disabled="movingImport"
+            @click="loadDemoManifest">原型模拟流程</el-button>
+          <div class="organization-dialog-actions">
+            <el-button @click="cancelEditor">取消</el-button>
+            <el-button v-if="needsUpgradeDetail" type="primary" :disabled="!!manifestConflict" :loading="movingImport"
+              @click="goToUpgradeDetail">前往 Bundle 详情</el-button>
+            <el-button v-else type="primary" :disabled="!importReady" @click="save">{{ importLabel }}</el-button>
+          </div>
+        </div>
       </template>
     </el-dialog>
   </section>
@@ -704,9 +865,42 @@ function retryInstallation() {
 .plugin-empty, .plugin-spaced-list, .plugin-impact { margin: 5px 0; }
 .plugin-spaced-list { padding-inline-start: 20px; }
 .plugin-dialog-note { margin: 0 0 10px; }
+.plugin-dialog-footer { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+.plugin-dialog-footer .organization-dialog-actions { margin-inline-start: auto; }
+.plugin-demo-button { border-style: dashed; }
 .plugin-file-toolbar { justify-content: start; }
 .plugin-import-identity { margin-top: 10px; }
 .plugin-file-name { margin: 4px 0 10px; overflow-wrap: anywhere; }
+.plugin-registration { display: grid; gap: 12px; }
+.plugin-registration-heading { display: flex; align-items: start; justify-content: space-between; gap: 8px; }
+.plugin-registration-identity { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.plugin-registration-identity strong { color: var(--text); font-size: 16px; }
+.plugin-registration-heading .el-tag { flex-shrink: 0; }
+.plugin-registration-announcement { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.plugin-registration-steps { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
+.plugin-registration-steps li {
+  --step-color: var(--muted);
+  display: grid; position: relative; grid-template-columns: 26px minmax(0, 1fr) auto;
+  align-items: start; gap: 10px; padding: 9px 6px; border-radius: var(--radius-surface);
+}
+.plugin-registration-steps li:not(:last-child)::before {
+  content: ''; position: absolute; z-index: 0; top: 34px; bottom: -10px; inset-inline-start: 18px;
+  border-inline-start: 1px solid var(--line);
+}
+.plugin-registration-steps li[data-state='running'] { --step-color: var(--accent); background: var(--soft); }
+.plugin-registration-steps li[data-state='done'] { --step-color: var(--el-color-success-dark-2); }
+.plugin-registration-steps li[data-state='failed'] { --step-color: var(--el-color-danger-dark-2); background: var(--el-color-danger-light-9); }
+.plugin-step-icon {
+  z-index: 1; display: grid; place-items: center; height: 26px; border: 1px solid var(--step-color);
+  border-radius: 50%; color: var(--step-color); background: var(--surface);
+}
+.plugin-registration-steps li[data-state='waiting'] .plugin-step-icon { border-color: var(--line-strong); }
+.plugin-registration-steps li[data-state='running'] svg { animation: plugin-step-spin 900ms linear infinite; }
+.plugin-registration-steps strong { color: var(--text); }
+.plugin-registration-steps p { margin: 2px 0 0; color: var(--muted); font-size: 12px; }
+.plugin-step-status { padding-top: 2px; color: var(--step-color); font-size: 12px; white-space: nowrap; }
+@keyframes plugin-step-spin { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) { .plugin-registration-steps li[data-state='running'] svg { animation: none; } }
 @container (max-width: 640px) {
   .plugin-grid { grid-auto-rows: auto; }
 }

@@ -2,8 +2,8 @@
 import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { Search } from '@element-plus/icons-vue'
-import { ElMessage, ElMessageBox, ElOption, ElSelect } from 'element-plus'
-import { BookOpen, FileText, IdCard, Link2, Puzzle, Sparkles, Wrench, type LucideIcon } from 'lucide-vue-next'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { BookOpen, FileText, IdCard, Link2, Sparkles, Wrench, type LucideIcon } from 'lucide-vue-next'
 import AdminAssistantConversation from '@/components/AdminAssistantConversation.vue'
 import AssistantIconPicker from '@/components/AssistantIconPicker.vue'
 import AssistantIdField from '@/components/AssistantIdField.vue'
@@ -17,22 +17,29 @@ import { assistantExtensionInstances } from '@/assetDetailContent'
 import { assistantPromptLimit, assistantPromptParts, containsPromptPartHeading, readAssistantPrompt, writeAssistantPrompt, type AssistantPromptPart } from '@/assistantPrompt'
 import { resourceUnavailableReason } from '@/resourceAvailability'
 import { formatEffectivePermissions } from '@/resourceGovernance'
-import { capabilityExtensionIcons, memberResourceBreadcrumbs } from '@/resourceNavigation'
-import { isConversationModel } from '@/modelConfiguration'
+import { memberResourceBreadcrumbs, portalResourceMenu } from '@/resourceNavigation'
 import { activeConfiguration } from '@/stores/organizationAdminData'
 import { usePlatformStore, type Assistant, type AssistantDraft, type Resource } from '@/stores/platform'
 import { useUnsavedChanges } from '@/useUnsavedChanges'
 import { readConfigurationDraft, saveConfigurationDraft } from '@/resourceConfigurationDraft'
 
-const baseSections = [
-  { id: 'information', label: '基本信息', icon: IdCard, description: '设置助理的展示资料和默认模型。' },
-  { id: 'instructions', label: '系统提示词', icon: FileText, description: '定义助理负责什么、怎么工作、遵守哪些规范。' },
-  { id: 'skills', label: '技能', icon: Sparkles, description: '管理助理引用的技能，保存后在新会话生效。' },
-  { id: 'tools', label: '工具', icon: Wrench },
-] as const
+const informationSection = { id: 'information', label: '基本信息', icon: IdCard, description: '设置助理的展示资料。' } as const
+const instructionsSection = { id: 'instructions', label: '系统提示词', icon: FileText, description: '定义助理负责什么、怎么工作、遵守哪些规范。' } as const
+const skillsSection = { id: 'skills', label: '技能', icon: Sparkles, description: '管理助理引用的技能，保存后在新会话生效。' } as const
+const toolsSection = { id: 'tools', label: '工具', icon: Wrench } as const
 const knowledgeSection = { id: 'knowledge', label: '知识', icon: BookOpen, description: '选择助理可引用的知识库。实际使用时检查使用者的知识引擎和知识库权限。' } as const
 const referencesSection = { id: 'references', label: '连接器与其他引用', icon: Link2 } as const
-type Section = (typeof baseSections)[number]['id'] | typeof knowledgeSection.id | typeof referencesSection.id | `extension:${string}`
+const baseSections = [informationSection, instructionsSection] as const
+const legacySections = [...baseSections, skillsSection, toolsSection, knowledgeSection] as const
+const resourceSections = {
+  技能: skillsSection,
+  MCP: { id: 'mcp', description: '选择助理可引用的 MCP 服务。' },
+  知识: knowledgeSection,
+  工具: toolsSection,
+  连接器: { id: 'connectors', description: '选择助理可引用的企业连接实例。' },
+} as const
+type Section = (typeof baseSections)[number]['id'] | (typeof resourceSections)[keyof typeof resourceSections]['id']
+  | typeof referencesSection.id | `extension:${string}`
 interface ConfigurationSection {
   id: Section
   label: string
@@ -100,16 +107,16 @@ const otherReferences = computed(() => viewedAssistant.value ? shownDraft.value.
   return [platform.runtimeBinding(id)]
 }) : [])
 const visibleSections = computed<readonly ConfigurationSection[]>(() => {
-  if (catalogSummary.value) return baseSections.slice(0, 1)
-  if (viewedAssistant.value) return [...baseSections, knowledgeSection, referencesSection]
-  if (inAdmin.value) return [...baseSections, knowledgeSection]
+  if (catalogSummary.value) return [informationSection]
+  if (viewedAssistant.value) return [...legacySections, referencesSection]
+  if (inAdmin.value) return legacySections
 
-  const enabledExtensions = platform.capabilityExtensions.filter(item => access.canOpenExtension(item.id))
-  return [...baseSections, ...enabledExtensions.map((item): ConfigurationSection => item.id === 'knowledge' ? knowledgeSection : {
-    id: `extension:${item.id}`,
-    extensionId: item.id,
-    label: 'directoryName' in item ? item.directoryName : item.name,
-    icon: capabilityExtensionIcons.get(item.id) ?? Puzzle,
+  const resources = portalResourceMenu(platform.capabilityExtensions, access.canOpenExtension)
+  return [...baseSections, ...resources.flatMap((item): ConfigurationSection[] => {
+    if (item.type === '模型') return []
+    return [item.type === '能力扩展'
+      ? { id: `extension:${item.id}`, extensionId: item.id, label: item.label, icon: item.icon }
+      : { ...resourceSections[item.type], label: item.label, icon: item.icon }]
   })]
 })
 const activeSection = computed(() => visibleSections.value.find(item => item.id === section.value))
@@ -161,6 +168,18 @@ const knowledgeOptions = computed(() => {
 })
 const bindingOptions = computed(() => {
   if (section.value === 'knowledge') return knowledgeOptions.value
+  if (section.value === 'mcp' || section.value === 'connectors') {
+    const mcpOnly = section.value === 'mcp'
+    const bound = new Set(draft.value.resourceIds)
+    return platform.portalConnectors.flatMap(({ id, type, personal }) => {
+      if ((mcpOnly && type !== 'MCP') || (personal && (!mcpOnly || inAdmin.value))) return []
+      const resource = resourcesById.value.get(id)
+      if (!resource && !bound.has(id)) return []
+      const binding = platform.runtimeBinding(id)
+      return [{ id, name: binding.name ?? (mcpOnly ? '未授权的 MCP 服务' : '未授权的连接器'),
+        description: resource?.description, canUse: binding.canUse, reason: binding.reason, bound: bound.has(id) }]
+    })
+  }
   const extensionId = activeSection.value?.extensionId
   if (!extensionId) return []
   return [...assistantExtensionInstances.values()].filter(item => item.extensionId === extensionId).map(item => {
@@ -169,30 +188,14 @@ const bindingOptions = computed(() => {
   })
 })
 const bindingEmpty = computed(() => {
+  if (section.value === 'mcp') return '暂无已获授权的 MCP 服务。'
+  if (section.value === 'connectors') return '暂无已获授权的连接器。'
   if (section.value !== 'knowledge') return '暂无可引用的实例。'
   if (!assistant.value) return '尚未引用知识库。'
   return platform.canUseKnowledgeEngine() ? '暂无已获授权的知识库。' : '当前账号无法使用知识引擎。'
 })
 const unknownBindings = computed(() => draft.value.resourceIds.filter(id => !resourcesById.value.has(id)
   && !knownTypes.value[id] && !assistantExtensionInstances.has(id)))
-const models = computed(() => platform.visibleResources.filter(isConversationModel)
-  .map(item => ({ item, quota: platform.modelQuota(item.id) })))
-const defaultModel = 'follow-user-default'
-const modelChoice = computed({
-  get: () => draft.value.modelSelection === 'specified' ? draft.value.modelId : defaultModel,
-  set: (id: string | undefined) => {
-    draft.value.modelSelection = id && id !== defaultModel ? 'specified' : 'default'
-    draft.value.modelId = draft.value.modelSelection === 'specified' ? id : undefined
-  },
-})
-const invalidModelReference = computed(() => draft.value.modelSelection === 'specified' && !!draft.value.modelId
-  && !models.value.some(({ item }) => item.id === draft.value.modelId))
-const savedModelLabel = computed(() => {
-  if (shownDraft.value.modelSelection !== 'specified') return '跟随使用者默认模型'
-  const model = resourcesById.value.get(shownDraft.value.modelId ?? '')
-  return model ? `指定模型 · ${model.name}` : '指定模型 · 当前不可查看'
-})
-const modelStatus = computed(() => platform.modelSelectionStatus(assistant.value ? draft.value : shownAssistant.value))
 const picker = ref<{ replacing?: string }>()
 const pickerSelection = ref<string[]>([])
 const pickerSearch = ref('')
@@ -223,10 +226,9 @@ const selectedIds = computed(() => pickerSelection.value.filter(id =>
 watch([() => route.params.id, () => platform.currentUser.id, () => !!assistant.value, () => !!viewedAssistant.value, () => !!catalogSummary.value, inAdmin], () => {
   const item = assistant.value
   if (item) hadOwnership.value = true
-  const requested = route.query.section === '技能' ? 'skills' : route.query.section === '工具' ? 'tools'
-    : route.query.section === '知识' ? 'knowledge' : route.query.section
-  section.value = visibleSections.value.find(item => item.id === requested
-    || (item.extensionId && (item.extensionId === requested || item.label === requested)))?.id ?? 'information'
+  const requested = route.query.section
+  section.value = visibleSections.value.find(item => item.id === requested || item.label === requested
+    || (item.extensionId && item.extensionId === requested))?.id ?? 'information'
   promptPart.value = 'responsibility'
   picker.value = undefined
   loadDraft(item)
@@ -248,11 +250,9 @@ watch([draft, promptText], () => {
   }
 }, { deep: true })
 
-function copyDraft(item?: Assistant): AssistantDraft {
-  const model = platform.assistantModelConfiguration(item)
+function copyDraft(item?: Pick<Assistant, 'name' | 'description' | 'icon' | 'instructions' | 'resourceIds' | 'disabledSkillIds' | 'modelId'>): AssistantDraft {
   return { name: item?.name ?? '', description: item?.description ?? '', icon: item?.icon, instructions: item?.instructions ?? '',
-    modelSelection: model.mode, modelId: model.mode === 'specified' ? model.id : undefined,
-    resourceIds: [...new Set((item?.resourceIds ?? []).map(platform.canonicalBindingId))].filter(id => !platform.resources.some(resource => resource.id === id && resource.type === '模型')),
+    resourceIds: platform.assistantResourceIds(item?.resourceIds ?? [], item?.modelId),
     disabledSkillIds: [...new Set(item?.disabledSkillIds ?? [])],
     allowedUserIds: [] }
 }
@@ -268,7 +268,7 @@ function loadDraft(item?: Assistant, restore = true) {
   const stored = restore && draftKey.value ? readConfigurationDraft<AssistantDraft>(draftKey.value) : undefined
   draftStored.value = !!stored
   if (stored) {
-    draft.value = stored.fields
+    draft.value = copyDraft(stored.fields)
     savedRevision.value = stored.revision
   }
   knownTypes.value = Object.fromEntries(attachedIds.value.flatMap(id => {
@@ -337,7 +337,8 @@ function toggleInstance(id: string, enabled: boolean) {
   }
   const option = bindingOptions.value.find(item => item.id === id)
   if (!option?.canUse || option.bound) return
-  if (section.value === 'knowledge') knownTypes.value[id] = '知识'
+  const type = resourceType(id)
+  if (type) knownTypes.value[id] = type
   draft.value.resourceIds.push(id)
 }
 function openPicker(replacing?: string) {
@@ -369,18 +370,13 @@ function save() {
   if (!assistant.value) { ElMessage.error('助理归属或权限已变更，当前账号无法保存。'); return false }
   if (configurationConflict.value) { ElMessage.warning('助理配置已被其他操作更新，草稿仍保留，请重新读取最新配置后编辑。'); return false }
   if (!draft.value.name.trim()) { section.value = 'information'; nameError.value = '请输入助理名称'; return false }
-  if (draft.value.modelSelection === 'specified' && !draft.value.modelId) {
-    section.value = 'information'
-    ElMessage.warning('请选择要绑定的默认模型。')
-    return false
-  }
   if (promptError.value) {
     section.value = 'instructions'
     ElMessage.warning(promptError.value)
     return false
   }
   const saved = platform.savePersonalAssistant({ ...draft.value, instructions: promptText.value }, id, savedRevision.value)
-  if (!saved) { ElMessage.error('保存失败：请检查最新归属、模型选择和新增资源的授权与可用状态。'); return false }
+  if (!saved) { ElMessage.error('保存失败，请检查最新归属及新增资源的授权与可用状态。'); return false }
   const currentSection = section.value
   if (draftKey.value) saveConfigurationDraft(draftKey.value)
   loadDraft(saved, false)
@@ -413,7 +409,8 @@ function save() {
     <div v-if="shownAssistant" class="page-body configuration-layout">
       <nav class="configuration-navigation" aria-label="助理配置导航">
         <ul class="configuration-section-list">
-          <li v-for="item in visibleSections" :key="item.id">
+          <li v-for="item in visibleSections" :key="item.id"
+            :class="{ 'configuration-section-break': assistant && !inAdmin && item.id === 'tools' }">
             <button type="button" class="configuration-section-button" :aria-current="section === item.id ? 'true' : undefined"
               aria-controls="assistant-config-form" @click="section = item.id">
               <component :is="item.icon" :size="16" :stroke-width="1.75" aria-hidden="true" />
@@ -456,21 +453,6 @@ function save() {
               </div>
             </div>
           </section>
-          <section v-if="!catalogSummary" class="panel configuration-panel model-settings">
-            <h3>默认模型</h3>
-            <p v-if="assistant" class="muted">跟随使用者的默认模型，或从资源库指定一个模型。会话按使用者的权限和可用额度运行。</p>
-            <el-select v-if="assistant" v-model="modelChoice" filterable aria-label="默认模型" placeholder="选择默认模型">
-              <el-option :value="defaultModel" label="跟随使用者默认模型" />
-              <el-option v-if="invalidModelReference && draft.modelId" :value="draft.modelId" label="原指定模型已无权查看或已删除" disabled />
-              <el-option v-for="{ item, quota } in models" :key="item.id" :value="item.id" :label="item.name" :disabled="!quota.allowed">
-                <span class="model-option"><span>{{ item.name }}</span><small>{{ quota.reason || quota.summary }}</small></span>
-              </el-option>
-            </el-select>
-            <p v-else>{{ savedModelLabel }}</p>
-            <p v-if="modelStatus.notice" class="binding-warning" role="status">{{ modelStatus.notice }}</p>
-            <p v-if="modelStatus.reason" class="binding-warning" role="status">{{ modelStatus.reason }}</p>
-            <p v-if="modelStatus.model" class="muted">当前账号使用时将选用 {{ modelStatus.model.name }}。</p>
-          </section>
         </div>
         <section v-else-if="section === 'instructions'" class="panel configuration-panel instructions-layout">
           <FilterTabs v-model="promptPart" class="prompt-tabs" label="提示词分段" :options="assistantPromptParts" />
@@ -487,7 +469,7 @@ function save() {
           @toggle="toggleSkill" @replace="openPicker" @remove="replaceBinding" />
         <AssistantToolSettings v-else-if="section === 'tools' && shownAssistant" :assistant="shownAssistant" :enabled-ids="shownDraft.resourceIds" :read-only="!assistant"
           :show-bound-tool-names="backToAdmin && !!assistant" @toggle="toggleTool" />
-        <section v-else-if="section === 'knowledge' || activeSection?.extensionId" class="panel configuration-panel"
+        <section v-else-if="section === 'knowledge' || section === 'mcp' || section === 'connectors' || activeSection?.extensionId" class="panel configuration-panel"
           :aria-label="section === 'knowledge' ? '助理知识库' : `助理${activeSection?.label}配置`">
           <div v-for="item in bindingOptions" :key="item.id" class="binding-row">
             <div class="binding-info">
@@ -561,6 +543,7 @@ function save() {
 </template>
 
 <style scoped>
+.configuration-section-break { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line); }
 .configuration-section-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .configuration-heading h2 { overflow-wrap: anywhere; }
 .save-status { font-size: 12px; white-space: nowrap; }
@@ -585,12 +568,6 @@ function save() {
 .binding-row + .binding-row { border-top: 1px solid var(--line); }
 .binding-info { display: grid; flex: 1 1 160px; gap: 3px; min-width: 0; line-height: 1.5; overflow-wrap: anywhere; }
 .binding-meta, .binding-empty, .sharing-note { color: var(--muted); font-size: 12px; }
-.model-settings { display: grid; gap: 8px; }
-.model-settings h3 { margin: 0; }
-.model-settings p { margin: 0; font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }
-.model-settings .el-select { width: min(100%, 440px); }
-.model-option { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
-.model-option small { font-size: 11px; color: var(--muted); }
 .binding-warning { color: var(--el-color-warning-dark-2); }
 .assistant-asset-picker { display: grid; gap: 12px; }
 .assistant-asset-picker :deep(.page-segments) { justify-self: start; max-width: 100%; }
@@ -607,6 +584,9 @@ function save() {
 .configuration-conflict { margin-bottom: 14px; padding: 12px; border-radius: 8px; background: var(--el-color-warning-light-9); line-height: 1.6; }
 .configuration-conflict p { margin: 0 0 8px; }
 .unavailable-bindings { margin-top: 8px; padding: 0 10px; border-radius: var(--radius-surface); background: var(--el-color-warning-light-9); }
+@container (max-width: 640px) {
+  .configuration-section-break { margin-top: 0; padding-top: 0; padding-inline-start: 4px; border-top: 0; border-inline-start: 1px solid var(--line); }
+}
 @container (max-width: 440px) {
   .profile-identity { grid-template-columns: minmax(0, 1fr); gap: 12px; }
   .profile-identity > :deep(.el-form-item .el-form-item__content) { justify-content: flex-start; }

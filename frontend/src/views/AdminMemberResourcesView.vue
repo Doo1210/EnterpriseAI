@@ -166,7 +166,7 @@ const entries = computed<ResourceSummary[]>(() => {
       if (!canUse && !canEdit) return []
       const assistant = item.scope === 'organization' ? activeConfiguration(item) : item
       const reason = inactive ? '账号已停用。' : canUse
-        ? platform.conversationAssistantIssue(item.id, memberId) || platform.modelSelectionForMember(memberId, assistant).reason
+        ? platform.conversationAssistantIssue(item.id, memberId) || platform.modelSelectionForMember(memberId).reason
         : '仅获编辑权限，发起对话需要使用权。'
       return [{ id: item.id, name: assistant.name, description: assistant.description, icon: item.icon, owned, reason,
         organizationAssistant: item.scope === 'organization',

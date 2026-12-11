@@ -5,6 +5,8 @@ import { resourceModules } from '@/resourceGovernance'
 export const adminScenarioRunsVisible = false
 export const adminRunsVisible = false
 
+export const adminConnectorLabels = { 业务系统: '业务系统', '业务 API': 'API', MCP: '公共 MCP', 企业消息: '消息渠道' } as const
+
 export const adminEnabledStatusOptions = [
   { value: '', label: '全部' },
   { value: '已启用', label: '已启用' },

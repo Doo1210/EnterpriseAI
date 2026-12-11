@@ -356,7 +356,8 @@ export const useResourceManagementStore = defineStore('resource-management', () 
   }
 
   function saveConnector(fields: { name: string; type: AdminConnection['type']; endpoint: string;
-    credentialMode: NonNullable<AdminConnection['credentialMode']>; credentialValue?: string; credentialMemberId?: string }, id?: string) {
+    credentialMode: NonNullable<AdminConnection['credentialMode']>; credentialValue?: string; credentialMemberId?: string;
+    mcpConfig?: AdminConnection['mcpConfig'] }, id?: string) {
     if (!admin.canManagePlatform || fields.type === '模型') return false
     const existing = connectors.value.find(item => item.id === id)
     if ((id && !existing) || !admin.saveConnection(fields, id)) return false
