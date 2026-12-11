@@ -287,8 +287,8 @@ async function deleteGrants(rows: { key: string; name: string }[]) {
   const resourceId = props.resourceId
   try {
     await ElMessageBox.confirm(
-      rows.length === 1 ? `删除「${rows[0]!.name}」的授权？保存权限后生效。` : `删除选中的 ${rows.length} 项授权？保存权限后生效。`,
-      '删除授权', { type: 'warning', confirmButtonText: '删除', cancelButtonText: '取消' },
+      rows.length === 1 ? `撤回「${rows[0]!.name}」的授权？保存权限后生效。` : `撤回选中的 ${rows.length} 项授权？保存权限后生效。`,
+      '撤回授权', { type: 'warning', confirmButtonText: '撤回', cancelButtonText: '取消' },
     )
   } catch { return }
   if (!props.open || props.resourceId !== resourceId || !canManageSharing.value) return
@@ -340,7 +340,7 @@ function save() {
         </div>
         <div class="permission-toolbar-actions">
           <el-button :icon="Search" :aria-expanded="searchOpen" :aria-controls="searchId" @click="toggleSearch">搜索</el-button>
-          <el-button :disabled="!selectedRows.length" @click="deleteGrants(selectedRows)">批量删除</el-button>
+          <el-button :disabled="!selectedRows.length" @click="deleteGrants(selectedRows)">批量撤回</el-button>
           <el-button type="primary" :disabled="!!assignmentBlockers.length" @click="showPicker = true">新增授权</el-button>
         </div>
       </div>
@@ -356,7 +356,7 @@ function save() {
         <table>
           <thead><tr>
             <th scope="col" class="permission-checkbox">
-              <input type="checkbox" aria-label="全选可删除的授权" :checked="selectAllGrants"
+              <input type="checkbox" aria-label="全选可撤回的授权" :checked="selectAllGrants"
                 :indeterminate.prop="partialGrantSelection" :disabled="!visibleDeletableRows.length"
                 @change="selectAll(($event.target as HTMLInputElement).checked)" />
             </th>
@@ -400,7 +400,7 @@ function save() {
                   <el-button v-if="memberPolicies && row.grant && isMemberGrantScope(row.grant.subject) && !row.locked" link type="primary"
                     :aria-label="`调整 ${row.name}的成员权限`" @click="openMemberScope(row.grant)">调整成员</el-button>
                   <el-button v-if="row.canDelete" link type="danger"
-                    :aria-label="`删除 ${row.name}的授权`" @click="deleteGrants([row])">删除</el-button>
+                    :aria-label="`撤回 ${row.name}的授权`" @click="deleteGrants([row])">撤回</el-button>
                   <small v-else>由归属人办理</small>
                   <el-button v-if="row.subject === 'member' && dismissedMembers.some(member => member.id === row.id)" link type="primary"
                     :disabled="dirty" @click="restoreDismissed(row.id)">恢复授权</el-button>

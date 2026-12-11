@@ -3,9 +3,10 @@ import { computed, ref, watch } from 'vue'
 import { ElDescriptions, ElDescriptionsItem, ElDialog, ElMessage } from 'element-plus'
 import { Puzzle, Search } from 'lucide-vue-next'
 import { useAdminListQuery } from '@/adminListQuery'
+import AdminBundleAuthorizationVersions from '@/components/AdminBundleAuthorizationVersions.vue'
 import AdminBundleSource from '@/components/AdminBundleSource.vue'
+import AdminCapabilityCardActions from '@/components/AdminCapabilityCardActions.vue'
 import AssistantCard from '@/components/AssistantCard.vue'
-import AssistantCardAction from '@/components/AssistantCardAction.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import ResourcePermissionDialog from '@/components/ResourcePermissionDialog.vue'
 import { capabilityExtensionIcons } from '@/resourceNavigation'
@@ -34,6 +35,7 @@ const filtered = computed(() => {
   const keyword = query.value.trim().toLowerCase()
   return platform.capabilityExtensions.map(item => ({ ...item, bundle: management.sourceBundleFor(item.id) }))
     .filter(item => [item.name, item.description, item.bundle?.name, item.bundle?.id].some(value => value?.toLowerCase().includes(keyword)))
+    .map(item => ({ ...item, authorization: item.bundle ? management.bundleAuthorization(item.id, item.bundle) : undefined }))
 })
 
 function openPermissions(id: string) {
@@ -76,15 +78,18 @@ watch(authorization, id => {
         <AssistantCard v-for="item in filtered" :key="item.id" compact :name="item.name" :description="item.description"
           :detail="item.id === 'knowledge' && canManageKnowledge ? knowledgeLocation : undefined"
           :opens-dialog="item.id !== 'knowledge' || !canManageKnowledge"
-          :icon-component="capabilityExtensionIcons.get(item.id) ?? Puzzle" :metadata="`已授权 ${platform.capabilityMemberIds(item.id).length} 人`"
+          :icon-component="capabilityExtensionIcons.get(item.id) ?? Puzzle" authorization-on-right :authorized-count="platform.capabilityMemberIds(item.id).length"
           :unavailable-reason="platform.organizationResourceIssues(item.id).join('；') || undefined" @open="viewedId = item.id">
-          <template v-if="item.bundle" #source><AdminBundleSource :bundle="item.bundle" compact /></template>
+          <template v-if="item.authorization?.pendingMemberIds.length" #status>
+            <span class="admin-bundle-upgrade-badge">待升级</span>
+          </template>
+          <template v-if="item.bundle && item.authorization" #versions>
+            <AdminBundleAuthorizationVersions :current-version="item.bundle.version" :authorized-version="item.authorization.authorizedVersion" />
+          </template>
           <template #actions>
-            <AssistantCardAction v-if="item.id === 'knowledge' && canManageKnowledge" kind="configure" text="管理知识" label="管理知识"
-              :name="item.name" :to="knowledgeLocation" />
-            <AssistantCardAction v-else kind="view" text="查看" label="查看" :name="item.name" @click="viewedId = item.id" />
-            <AssistantCardAction v-if="platform.canDistributeResource(item.id)" kind="grant" text="授权" :name="item.name"
-              @click="openPermissions(item.id)" />
+            <AdminCapabilityCardActions :id="item.id" :name="item.name" :bundle="item.bundle"
+              :pending-member-ids="item.authorization?.pendingMemberIds" :can-authorize="platform.canDistributeResource(item.id)"
+              @authorize="openPermissions(item.id)" @view="viewedId = item.id" />
           </template>
         </AssistantCard>
       </div>

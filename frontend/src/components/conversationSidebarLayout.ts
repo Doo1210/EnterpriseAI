@@ -10,6 +10,7 @@ export interface SidebarLayout extends SidebarPane {
   open: boolean
   secondary?: SidebarPane
   focused?: SidebarPaneId
+  expanded?: boolean
   width?: number
   ratio?: number
 }
@@ -30,14 +31,16 @@ function readPane(value: unknown): SidebarPane | undefined {
 
 export function readSidebarLayout(value: unknown): SidebarLayout | undefined {
   if (!value || typeof value !== 'object') return
-  const { open, secondary, focused, width, ratio } = value as Partial<SidebarLayout>
+  const { open, secondary, focused, expanded, width, ratio } = value as Partial<SidebarLayout>
   const primary = readPane(value)
   if (!primary || typeof open !== 'boolean') return
   const second = readPane(secondary)
+  const secondTabs = second?.tabs.filter(tab => tab === 'guide' || !primary.tabs.includes(tab))
+  const secondPane = second && secondTabs?.length ? { tabs: secondTabs, active: secondTabs.includes(second.active) ? second.active : secondTabs[0]! } : undefined
   return {
-    ...primary, open, secondary: second, focused: second && focused === 'secondary' ? 'secondary' : 'primary',
+    ...primary, open, secondary: secondPane, focused: secondPane && focused === 'secondary' ? 'secondary' : 'primary', expanded: expanded === true,
     width: typeof width === 'number' && Number.isFinite(width) ? Math.min(960, Math.max(300, width)) : undefined,
-    ratio: typeof ratio === 'number' && Number.isFinite(ratio) ? Math.min(.7, Math.max(.3, ratio)) : undefined,
+    ratio: typeof ratio === 'number' && Number.isFinite(ratio) ? Math.min(.8, Math.max(.2, ratio)) : undefined,
   }
 }
 

@@ -17,9 +17,10 @@ import { useAdminUsageStore } from './adminUsage'
 import { addAssistantCatalogSamples } from './assistantCatalogSample'
 import { addResourceCatalogSamples } from './resourceCatalogSample'
 import { addPluginPackageSamples } from './pluginPackageSamples'
+import { addPluginUpgradeSamples } from './pluginUpgradeSample'
 import { addConversationHistorySamples } from './conversationHistorySample'
 import { assetDiscoverySampleVersion, makeAssetDiscoverySamples, makePendingAssetRequests, previousSampleModelNames } from './assetDiscoverySample'
-import { computed, reactive, shallowRef, toRefs, watch } from 'vue'
+import { computed, reactive, shallowRef, toRefs, watch, watchEffect } from 'vue'
 import { defineStore } from 'pinia'
 import {
   ET_DESIGN_ASSISTANT_ID, ET_DESIGN_WORKBENCH_ID,
@@ -147,7 +148,6 @@ export interface Conversation {
   directoryLabel?: WorkspaceDirectoryDisplay
   modelId?: string
   permission?: ConversationPermission
-  planMode?: boolean
   assistantConfiguration?: AssistantRuntimeConfiguration
   archived?: boolean
   messages: Message[]
@@ -211,6 +211,7 @@ export interface Resource extends OrganizationCapabilityFields {
   skillFiles?: SkillFile[]
   skillMetadata?: Record<string, unknown>
   toolIdentifier?: string
+  toolCategory?: import('@/toolPresentation').ToolCategory
   businessApiOperation?: BusinessApiOperation
   unavailableReason?: string
   personalEndpoint?: string
@@ -776,6 +777,7 @@ function loadState(): PlatformState {
         state.pluginPackageSampleVersion = parsed.pluginPackageSampleVersion ?? 0
         const addedPluginPackageSamples = addPluginPackageSamples(state)
         const migratedPluginPackages = migratePluginPackageContents(state)
+        const addedPluginUpgradeSamples = addPluginUpgradeSamples(state)
         let migratedAssetDeployments = false
         for (const asset of state.businessAssetImports) {
           const connectors = new Set(asset.connectors.filter(item => !item.reused).map(item => item.id))
@@ -797,7 +799,7 @@ function loadState(): PlatformState {
           assistant.creatorId = creatorId
           migratedAssistantCreators = true
         }
-        if (recoveredInterruptedTurns || migratedRoles || migrateAssistantSharing || migratedAssistantAvailability || removedWorkbenches || newWorkbenches.length || migratedEtPair || migratedDepartments || upgradedDepartmentSample || addedOrganizationUserSamples || migratedWorkbenchConfiguration || migratedConversationTimes || addedConversationHistorySamples || migratedDiscoverySamples || migratedAssistantCatalog || addedTenderAssistant || addedResourceCatalogSamples || addedResourcePermissionSamples || migratedAssetCopy || migratedPersonalSharing || filledModelIdentifiers || addedPluginPackageSamples || migratedPluginPackages || migratedAssetDeployments || migratedAssistantCreators) persistState(state)
+        if (recoveredInterruptedTurns || migratedRoles || migrateAssistantSharing || migratedAssistantAvailability || removedWorkbenches || newWorkbenches.length || migratedEtPair || migratedDepartments || upgradedDepartmentSample || addedOrganizationUserSamples || migratedWorkbenchConfiguration || migratedConversationTimes || addedConversationHistorySamples || migratedDiscoverySamples || migratedAssistantCatalog || addedTenderAssistant || addedResourceCatalogSamples || addedResourcePermissionSamples || migratedAssetCopy || migratedPersonalSharing || filledModelIdentifiers || addedPluginPackageSamples || migratedPluginPackages || addedPluginUpgradeSamples || migratedAssetDeployments || migratedAssistantCreators) persistState(state)
         return state
       }
     }
@@ -805,6 +807,7 @@ function loadState(): PlatformState {
     // Storage may be unavailable in a private browser session.
   }
   const state = makeSampleState()
+  addPluginUpgradeSamples(state)
   migratePresetAssetCopy(state)
   return state
 }
@@ -1147,6 +1150,11 @@ export const usePlatformStore = defineStore('platform', () => {
       || (grants ? grants.some(grant => assignmentMatches(grant, user.id, groups))
         : baseMemberIds.includes(user.id) || memberGroupGrants(user.id, assignedGroups).length > 0)
     )).map(user => user.id)
+  }
+
+  function bundleAuthorizedMemberIds(id: string) {
+    const target = sharingTarget(id)
+    return target ? capabilityMemberIds(id, target.direct) : []
   }
 
   function legacyCapabilityRoles(id: string, memberId: string) {
@@ -2069,6 +2077,11 @@ export const usePlatformStore = defineStore('platform', () => {
     const allowed = role ? role.enabled && permissionsForRole(role).includes('platform')
       : permissionsForSystemRole(actor.role).includes('platform')
     if (!allowed) return false
+    const previous = state.organizationPlugins.find(item => item.id === plugin.id)
+    const [capabilityId] = plugin.capabilityIds
+    if (capabilityId && previous?.capabilityIds.includes(capabilityId) && bundleAuthorizedMemberIds(capabilityId).length) {
+      plugin = { ...plugin, authorizedVersion: previous.authorizedVersion ?? previous.version }
+    }
     function upsert<T extends { id: string }>(existing: T[], incoming: T[]) {
       const byId = new Map(existing.map(item => [item.id, item]))
       incoming.forEach(item => byId.set(item.id, item))
@@ -2082,6 +2095,28 @@ export const usePlatformStore = defineStore('platform', () => {
       organizationExtensions: upsert(state.organizationExtensions, entries.extensions),
       organizationChanges: [change, ...state.organizationChanges],
     }
+    if (!persistState({ ...state, ...changes })) return false
+    Object.assign(state, changes)
+    return true
+  }
+
+  function upgradeBundleAuthorization(id: string, bundleId: string, version: string, confirmedMembers: readonly string[]) {
+    const bundle = state.organizationPlugins.find(item => item.id === bundleId)
+    if (!canDistributeResource(id) || !bundle || bundle.capabilityIds.length !== 1 || bundle.capabilityIds[0] !== id
+      || bundle.version !== version || !bundle.enabled || bundle.loadStatus !== '已加载' || bundle.pendingInstallation) return false
+    const previousVersion = bundle.authorizedVersion ?? bundle.version
+    const authorized = bundleAuthorizedMemberIds(id)
+    const confirmed = new Set(confirmedMembers)
+    if (previousVersion === version || !authorized.length || confirmed.size !== authorized.length
+      || authorized.some(memberId => !confirmed.has(memberId))) return false
+    const organizationPlugins = state.organizationPlugins.map(item => item.id === bundle.id ? { ...item, authorizedVersion: version } : item)
+    const change: AdminChange = {
+      id: makeId('admin-change'), at: nowIso(), actor: currentUser.value.name, target: sharingTarget(id)!.item.name,
+      targetId: id, targetType: 'capability', action: '升级授权版本',
+      before: previousVersion, after: version,
+      relatedIds: [bundle.id, ...authorized],
+    }
+    const changes = { organizationPlugins, organizationChanges: [change, ...state.organizationChanges] }
     if (!persistState({ ...state, ...changes })) return false
     Object.assign(state, changes)
     return true
@@ -2688,13 +2723,6 @@ export const usePlatformStore = defineStore('platform', () => {
     return true
   }
 
-  function setConversationPlanMode(id: string, enabled: boolean) {
-    const conversation = personalConversations.value.find(item => item.id === id)
-    if (!conversation || conversation.archived || pendingConversations.has(id)) return false
-    conversation.planMode = enabled
-    return true
-  }
-
   function stopConversationReply(id: string) {
     const conversation = personalConversations.value.find(item => item.id === id)
     if (conversation) pendingConversations.get(id)?.abort()
@@ -2702,7 +2730,7 @@ export const usePlatformStore = defineStore('platform', () => {
 
   async function sendConversationMessage(
     id: string, text: string, references: string[] = [], automationReply?: () => AutomationReply,
-    options: { attachments?: ConversationAttachment[]; plan?: boolean } = {},
+    options: { attachments?: ConversationAttachment[] } = {},
   ) {
     const conversation = personalConversations.value.find(item => item.id === id)
     const content = text.trim()
@@ -2722,11 +2750,10 @@ export const usePlatformStore = defineStore('platform', () => {
     if (!runtime || runtime.blockedReason || !runtime.configuration || !runtime.assistant) throw new Error(runtime?.blockedReason || '当前会话不可用。')
     conversation.assistantConfiguration = runtime.configuration
     const configuration = conversation.assistantConfiguration
-    const plan = !!options.plan && !automationReply
-    const permission = plan ? 'read-only' : effectiveConversationPermission(conversation.permission)
+    const permission = effectiveConversationPermission(conversation.permission)
     const pendingMessage = newMessage('user', content, { references: directoryReferences(conversation, references),
       ...(attachments.length ? { attachments: attachments.map(file => ({ ...file })) } : {}),
-      model: automationReply ? undefined : runtime.model, execution: { state: 'pending', permission, plan } })
+      model: automationReply ? undefined : runtime.model, execution: { state: 'pending', permission } })
     const execution = new AbortController()
     pendingConversations.set(id, execution)
     conversation.messages.push(pendingMessage)
@@ -2758,16 +2785,11 @@ export const usePlatformStore = defineStore('platform', () => {
       userMessage.model = model
       userMessage.references = allowedFiles.map(file => file.id)
       userMessage.estimatedTokens = model ? desired : undefined
-      userMessage.execution = { state: 'complete', permission, plan, warnings, resourceIds,
+      userMessage.execution = { state: 'complete', permission, warnings, resourceIds,
         contextMarker: contextMarker(context), skillMarkers: Object.fromEntries(usedSkills.map(skill => [skill.id, contextMarker(skill)])) }
       if (automationReply) {
         const { text: result, ...details } = automationReply()
         conversation.messages.push(newMessage('assistant', result, details))
-      } else if (plan) {
-        const planText = `## 目标\n\n${content}\n\n## 建议步骤\n\n1. 核对工作目标、资料版本和交付范围。\n2. 整理要点，标出需要确认的信息。\n3. 复核草稿并确认交付位置。`
-        conversation.messages.push(newMessage('assistant', '已准备一份方案草稿，请核对目标与步骤。', {
-          plan: true, artifactName: '执行方案.md', artifactContent: planText, model,
-        }))
       } else {
         const officeDocument = conversation.etDrawing ? draftEtDrawingReply(content, conversation.etDrawing)
           : draftOfficeDocument(content, [...allowedFiles, ...attachments])
@@ -2783,7 +2805,7 @@ export const usePlatformStore = defineStore('platform', () => {
     } catch (error) {
       const reason = error instanceof Error ? error.message : '本轮执行失败。'
       userMessage.estimatedTokens = undefined
-      userMessage.execution = { state: 'blocked', reason, permission, plan }
+      userMessage.execution = { state: 'blocked', reason, permission }
       conversation.updatedAt = nowIso()
       throw error
     } finally {
@@ -2830,7 +2852,7 @@ export const usePlatformStore = defineStore('platform', () => {
   }
 
   function canSaveConversationArtifact(conversation: Conversation) {
-    return conversation.userId === currentUser.value.id && !conversation.archived && !conversation.planMode
+    return conversation.userId === currentUser.value.id && !conversation.archived
       && effectiveConversationPermission(conversation.permission) !== 'read-only'
       && !!resolveConversationDirectory(conversation.directory)?.canWrite
       && !conversationAssistantIssue(conversation.assistantId)
@@ -2951,6 +2973,30 @@ export const usePlatformStore = defineStore('platform', () => {
     if (task && task.status !== '已完成') completeTask(task)
   }
 
+  type LegacyBundle = AdminPlugin & { memberAuthorizationVersions?: Record<string, string> }
+  let migratedBundleVersions = false
+  for (const bundle of state.organizationPlugins as LegacyBundle[]) {
+    const legacyVersions = bundle.memberAuthorizationVersions
+    if (!legacyVersions) continue
+    const [capabilityId] = bundle.capabilityIds
+    if (capabilityId && bundle.authorizedVersion === undefined) {
+      const versions = bundleAuthorizedMemberIds(capabilityId).map(id => legacyVersions[id] ?? bundle.version)
+      // Keep the oldest effective grant version pending until an administrator upgrades the bundle's grants.
+      bundle.authorizedVersion = versions.sort((a, b) => a.localeCompare(b, 'en', { numeric: true }))[0]
+    }
+    delete bundle.memberAuthorizationVersions
+    migratedBundleVersions = true
+  }
+  if (migratedBundleVersions) persistState(state)
+
+  watchEffect(() => {
+    for (const bundle of state.organizationPlugins) {
+      const [id] = bundle.capabilityIds
+      if (bundle.authorizedVersion && bundle.authorizedVersion !== bundle.version && (!id || !bundleAuthorizedMemberIds(id).length)) {
+        delete bundle.authorizedVersion
+      }
+    }
+  })
   // Resume work interrupted by reloading the local prototype.
   state.tasks.filter(task => task.status === '进行中').forEach(runTask)
 
@@ -2961,6 +3007,7 @@ export const usePlatformStore = defineStore('platform', () => {
     portalConnectors, connectorAccess, resolveConnectorId, connectorIsDiscoverable, saveMyConnectorCredential, setAssetDiscoverable, canonicalBindingId,
     ...toRefs(state), currentUser, myAssistants, sharedAssistants, editableAssistants, organizationAssistants, memberGroupGrants, capabilityMemberIds, catalogResources, capabilityExtensions,
     organizationResourceIssues, optionalDeploymentIssues, memberDeploymentIssues, setImportedResourceEnabled, commitPluginRegistration,
+    bundleAuthorizedMemberIds, upgradeBundleAuthorization,
     canDistributeResource, canDistributeEditors, canEditResourceConfiguration, resourceEditorIds,
     canDebugOrganizationAssistant, startOrganizationAssistantDebug, readOrganizationAssistantDebug, sendOrganizationAssistantDebug, endOrganizationAssistantDebug,
     preferredAssistantId, resolveAssistantId, assistantGrantDetails, assistantAuthorizedMemberCount, assistantDismissedForMember,
@@ -2977,7 +3024,7 @@ export const usePlatformStore = defineStore('platform', () => {
     resolveConversationDirectory, writeWorkspaceTextFile, importWorkspaceTextProject,
     transferResourceOwnership, conversationRuntime, conversationAssistantIssue, conversationDirectoryIssue,
     createConversation, renameConversation, setConversationArchived, setConversationModel,
-    effectiveConversationPermission, setConversationPermission, setConversationPlanMode, sendConversationMessage, stopConversationReply,
+    effectiveConversationPermission, setConversationPermission, sendConversationMessage, stopConversationReply,
     saveMessageFile, canSaveConversationArtifact,
     startEmployeeThread, sendEmployeeMessage, assignEmployeeTask, supplementEmployeeTask, advanceEmployeeTask,
   }

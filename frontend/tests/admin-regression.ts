@@ -7,6 +7,7 @@ import { usePlatformStore } from '@/stores/platform'
 import { capabilityResponsibilities, useOrganizationAdminStore } from '@/stores/organizationAdmin'
 import { activeConfiguration, migratePluginPackageContents, pluginManifest, pluginPackageFeatureTypes, type OrganizationDepartment } from '@/stores/organizationAdminData'
 import { addPluginPackageSamples, pluginDeliverySamples } from '@/stores/pluginPackageSamples'
+import { addPluginUpgradeSamples } from '@/stores/pluginUpgradeSample'
 import { upgradeSampleOrganizationDepartments } from '@/stores/organizationDepartmentSample'
 import { useAdminRuntimeStore } from '@/stores/adminRuntime'
 import { useAdminOverviewStore } from '@/stores/adminOverview'
@@ -19,6 +20,7 @@ import { useAssetAccessStore } from '@/stores/assetAccess'
 import { assetDiscoverySampleVersion, makeAssetDiscoverySamples } from '@/stores/assetDiscoverySample'
 import { addResourceCatalogSamples } from '@/stores/resourceCatalogSample'
 import { makeSampleState } from '@/stores/sample'
+import { toolCatalogSamplePrefix } from '@/stores/toolCatalogSample'
 import { AO_WORKBENCH_ID, COST_WORKBENCH_ID, linBusinessWorkbenchIds } from '@/stores/workbenchScenarios'
 import { TENDER_WORKBENCH_ID } from '@/stores/tenderSample'
 
@@ -253,6 +255,51 @@ for (const [id, type] of exampleFeatureTypes) {
   assert.equal(sources.length, 1, `${type} ${id} should have one sample source package`)
 }
 assert(management.tools.every(item => item.scope === 'organization'))
+const bundlesWithUpgradeHistory = new Set(platform.organizationChanges.filter(item => item.action === '覆盖升级插件包').map(item => item.targetId))
+assert(bundlesWithUpgradeHistory.size >= 30)
+for (const bundleId of bundlesWithUpgradeHistory) {
+  const bundle = admin.plugins.find(item => item.id === bundleId)!
+  const history = platform.organizationChanges.filter(item => item.targetId === bundleId).sort((a, b) => a.at.localeCompare(b.at))
+  assert(history.length >= 3 && history[0]?.before === '无')
+  assert(history.slice(1).every((item, index) => item.before === history[index]!.after))
+  assert.equal(history.at(-1)?.after, bundle.version)
+  assert(history.every(item => bundle.versions.includes(item.after)))
+}
+assert(admin.plugins.filter(bundle => bundle.capabilityIds[0] && management.bundleAuthorization(bundle.capabilityIds[0], bundle).pendingMemberIds.length).length >= 30)
+
+const beforeUpgradeSamples = makeSampleState()
+const customizedBundle = beforeUpgradeSamples.organizationPlugins.find(item => item.id === 'plugin-sample-knowledge')!
+customizedBundle.version = '3.0.0'
+customizedBundle.versions.push('3.0.0')
+customizedBundle.authorizedVersion = '2.0.0'
+const customizedBundleContents = JSON.stringify(customizedBundle)
+const originalResources = JSON.stringify(beforeUpgradeSamples.resources)
+assert(addPluginUpgradeSamples(beforeUpgradeSamples))
+assert.equal(JSON.stringify(customizedBundle), customizedBundleContents)
+assert.equal(JSON.stringify(beforeUpgradeSamples.resources), originalResources)
+assert(!beforeUpgradeSamples.organizationChanges.some(item => item.targetId === customizedBundle.id))
+assert(!addPluginUpgradeSamples(beforeUpgradeSamples))
+
+const beforeToolExpansion = makeSampleState()
+beforeToolExpansion.resourceCatalogSampleVersion = 3
+beforeToolExpansion.pluginPackageSampleVersion = 4
+beforeToolExpansion.resources = beforeToolExpansion.resources.filter(item => !item.id.startsWith(toolCatalogSamplePrefix))
+beforeToolExpansion.organizationPlugins = beforeToolExpansion.organizationPlugins.filter(item =>
+  !item.capabilityIds.some(id => id.startsWith(toolCatalogSamplePrefix)))
+const existingToolBundles = JSON.stringify(beforeToolExpansion.organizationPlugins)
+assert(addResourceCatalogSamples(beforeToolExpansion))
+assert(addPluginPackageSamples(beforeToolExpansion))
+const addedTools = beforeToolExpansion.resources.filter(item => item.id.startsWith(toolCatalogSamplePrefix))
+assert(addedTools.length >= 40)
+for (const tool of addedTools) {
+  assert(tool.toolCategory && tool.toolIdentifier)
+  assert(!tool.defaultAccess && !tool.grants?.length && !tool.allowedUserIds.length)
+  assert.equal(beforeToolExpansion.organizationPlugins.filter(item => item.capabilityIds.includes(tool.id)).length, 1)
+}
+assert.equal(JSON.stringify(beforeToolExpansion.organizationPlugins.filter(item =>
+  !item.capabilityIds.some(id => id.startsWith(toolCatalogSamplePrefix)))), existingToolBundles)
+assert(!addResourceCatalogSamples(beforeToolExpansion))
+assert(!addPluginPackageSamples(beforeToolExpansion))
 for (const plugin of admin.plugins) {
   for (const manifest of Object.values(plugin.versionManifests ?? {})) {
     assert(manifest.capabilityIds.every(id => management.sourcePluginsFor(id)[0]?.id === plugin.id))

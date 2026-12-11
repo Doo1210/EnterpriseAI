@@ -1,7 +1,8 @@
 import type { PlatformState, Resource } from './platform'
 import { organizationUserSamplePrefix } from './organizationUserSample'
+import { makeToolCatalogSamples } from './toolCatalogSample'
 
-const sampleVersion = 3
+const sampleVersion = 4
 
 interface MemberExample {
   id: string
@@ -261,6 +262,10 @@ export function addResourceCatalogSamples(state: PlatformState) {
       orderedDemoUserIds.filter((_, index) => index % 2 === 0))
     addTool('date-format-audit', '日期字段格式校验', '找出日期格式不一致或缺少值的字段。',
       orderedDemoUserIds.filter((_, index) => index % 2 === 1))
+  }
+
+  if (state.resourceCatalogSampleVersion < 4) {
+    for (const tool of makeToolCatalogSamples()) addResource(tool)
   }
 
   state.resourceCatalogSampleVersion = sampleVersion

@@ -2,8 +2,9 @@ import { capabilityExtensionCatalog } from '@/assetAccess'
 import type { BundlePluginEntry } from '@/pluginPackage'
 import { makeAdminPlugins, pluginManifest, pluginPackageFeatureIds, type AdminPlugin } from './organizationAdminData'
 import type { PlatformState } from './platform'
+import { toolCatalogSamplePrefix } from './toolCatalogSample'
 
-const pluginPackageSampleVersion = 4
+const pluginPackageSampleVersion = 5
 const inventoryTrialId = 'plugin-sample-inventory-trial'
 const splitBundleId = (capabilityId: string) => `plugin-sample-${capabilityId}`
 const engineeringFeatures = [
@@ -160,7 +161,15 @@ function sampleRuntimePlugins(capability: { name: string; type: keyof typeof run
 export function addPluginPackageSamples(state: PlatformState) {
   if (state.pluginPackageSampleVersion >= pluginPackageSampleVersion) return false
 
-  const groups = [...makeAdminPlugins(), ...samples.map((sample): AdminPlugin => {
+  const includePreviousSamples = state.pluginPackageSampleVersion < 4
+  const toolSamples = state.resources
+    .filter(tool => tool.type === '工具' && tool.scope === 'organization' && tool.id.startsWith(toolCatalogSamplePrefix))
+    .map((tool): PluginPackageSample => ({
+      id: splitBundleId(tool.id), name: tool.name, description: tool.description,
+      capabilityIds: [tool.id], deliveryType: 'Bundle', source: '平台预置',
+    }))
+  const presetsToAdd = includePreviousSamples ? [...samples, ...toolSamples] : toolSamples
+  const groups = [...(includePreviousSamples ? makeAdminPlugins() : []), ...presetsToAdd.map((sample): AdminPlugin => {
     const { version = '1.0.0', enabled = true, dependencyIds = [], ...details } = structuredClone(sample)
     return {
       ...details, version, versions: [version, ...Object.keys(details.versionManifests ?? {})],

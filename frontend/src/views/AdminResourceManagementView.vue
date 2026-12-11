@@ -7,7 +7,9 @@ import {
 } from 'element-plus'
 import { Plus, Search } from 'lucide-vue-next'
 import AdminAssistantConversation from '@/components/AdminAssistantConversation.vue'
+import AdminBundleAuthorizationVersions from '@/components/AdminBundleAuthorizationVersions.vue'
 import AdminBundleSource from '@/components/AdminBundleSource.vue'
+import AdminCapabilityCardActions from '@/components/AdminCapabilityCardActions.vue'
 import AssistantCard from '@/components/AssistantCard.vue'
 import AssistantCardAction from '@/components/AssistantCardAction.vue'
 import AdminModelAccessDialog from '@/components/AdminModelAccessDialog.vue'
@@ -28,6 +30,7 @@ import { capabilityConnectionId, type AdminConnection, type AdminPlugin } from '
 import { usePlatformStore, type Resource } from '@/stores/platform'
 import { useResourceManagementStore } from '@/stores/resourceManagement'
 import { isAssetDiscoverable, resourceApplicationsEnabled } from '@/assetAccess'
+import { toolCategories, toolPresentation, type ToolCategory } from '@/toolPresentation'
 
 const props = defineProps<{ module: ResourceModule }>()
 const platform = usePlatformStore()
@@ -51,6 +54,14 @@ const infrastructureCatalog = computed(() => mode.value === 'workbenches' || mod
 const summaryInDialog = computed(() => infrastructureCatalog.value || mode.value === 'tools')
 const limitedWorkbenchSummary = computed(() => delegatedWorkbench.value && !admin.canViewCapabilities)
 const query = ref(typeof route.query.q === 'string' ? route.query.q : '')
+const search = computed({
+  get: () => query.value,
+  set(value: string) {
+    query.value = value
+    if (mode.value === 'tools') void router.replace({ query: { ...route.query, q: value || undefined } })
+  },
+})
+const catalog = ref<HTMLDivElement | null>(null)
 const pageSize = 12
 const page = ref(1)
 
@@ -71,6 +82,7 @@ interface Row {
   bundle?: AdminPlugin
   connection?: AdminConnection
   tool?: Resource
+  toolCategory?: ToolCategory
 }
 const rows = computed<Row[]>(() => {
   switch (mode.value) {
@@ -93,7 +105,7 @@ const rows = computed<Row[]>(() => {
       return { ...item, status, enabled: item.status !== '停用', connection }
     })
     case 'tools': return management.tools.map(tool => ({
-      ...tool, enabled: tool.status !== '停用', tool, bundle: management.sourceBundleFor(tool.id),
+      ...tool, enabled: tool.status !== '停用', tool, toolCategory: toolPresentation(tool).category, bundle: management.sourceBundleFor(tool.id),
     }))
     case 'connectors': return management.connectors.map(item => {
       const bundle = management.sourceBundleFor(item.id)
@@ -110,10 +122,17 @@ const filtered = computed(() => rows.value.filter(row => {
   const term = query.value.trim().toLowerCase()
   const user = owner(row.ownerId)
   return !term || [row.name, row.description, row.bundle?.name, row.bundle?.id, row.modelIdentifier, user?.name,
-    row.connection?.endpoint, row.tool?.id, row.tool?.toolIdentifier].some(value => value?.toLowerCase().includes(term))
+    row.connection?.endpoint, row.tool?.id, row.tool?.toolIdentifier, row.toolCategory].some(value => value?.toLowerCase().includes(term))
 }))
 
-const visible = computed(() => filtered.value.slice((page.value - 1) * pageSize, page.value * pageSize))
+const visible = computed(() => {
+  const items = mode.value === 'tools' ? filtered.value : filtered.value.slice((page.value - 1) * pageSize, page.value * pageSize)
+  return items.map(row => ({ ...row, authorization: row.bundle ? management.bundleAuthorization(row.id, row.bundle) : undefined }))
+})
+const toolGroups = computed(() => toolCategories.flatMap(category => {
+  const items = visible.value.filter(row => row.toolCategory === category)
+  return items.length ? [{ category, items }] : []
+}))
 if (companyCatalog.value || delegatedWorkbench.value) {
   page.value = Math.min(Math.max(1, Number.parseInt(String(route.query.page), 10) || 1), Math.max(1, Math.ceil(filtered.value.length / pageSize)))
 }
@@ -170,6 +189,9 @@ watch(() => route.query.q, value => {
 watch(() => platform.currentUser.id, () => { permissionOpen.value = false; summaryId.value = undefined })
 watch([query, () => props.module], () => {
   page.value = 1
+})
+watch(query, () => {
+  if (mode.value === 'tools' && catalog.value) catalog.value.scrollTop = 0
 })
 watch(() => filtered.value.length, count => { page.value = Math.min(page.value, Math.max(1, Math.ceil(count / pageSize))) })
 watch(() => [route.params.id, route.query.tab, props.module], () => {
@@ -360,17 +382,18 @@ function modelOwnerLabel(id?: string) {
         <el-button v-else type="primary" :icon="Plus" @click="openEditor('model')">接入模型</el-button>
       </template>
       <div class="page-toolbar page-tab-toolbar admin-list-toolbar">
-        <el-input v-model="query" class="filter-field admin-list-search" :prefix-icon="Search" :aria-label="`搜索${title}`"
-          :placeholder="mode === 'tools' ? '搜索工具名称或标识' : `搜索${title}`" clearable />
+        <el-input v-model="search" class="filter-field admin-list-search" :prefix-icon="Search" :aria-label="`搜索${title}`"
+          :placeholder="mode === 'tools' ? '搜索名称、标识或用途' : `搜索${title}`" clearable />
         <span v-if="mode === 'tools'" class="admin-list-count" role="status">{{ filtered.length }} 项工具</span>
       </div>
     </PageHeader>
     <div class="page-body list-column">
       <div class="resource-management list-column">
-        <div v-if="visible.length" class="admin-resource-grid list-scroll" :aria-label="`${title}目录`">
+        <div v-if="visible.length" ref="catalog" class="list-scroll"
+          :class="mode === 'tools' ? 'admin-tool-groups' : 'admin-resource-grid'" :aria-label="`${title}目录`">
           <template v-if="mode === 'assistants'">
             <AssistantCard v-for="row in visible" :key="row.id" :name="row.name" :description="row.description"
-              :icon="row.icon" :detail="assistantConfiguration(row)" :authorized-count="platform.assistantAuthorizedMemberCount(row.id)"
+              :icon="row.icon" :detail="assistantConfiguration(row)" authorization-on-right :authorized-count="platform.assistantAuthorizedMemberCount(row.id)"
               :unavailable-reason="platform.organizationResourceIssues(row.id).join('；') || undefined">
               <template #actions>
                 <AssistantCardAction :kind="platform.canEditResourceConfiguration(row.id) ? 'configure' : 'view'" :name="row.name"
@@ -390,7 +413,7 @@ function modelOwnerLabel(id?: string) {
           <template v-else-if="mode === 'skills'">
             <AssistantCard v-for="row in visible" :key="row.id" :name="row.name"
               :description="row.description || '暂无用途说明'" :icon-component="cardIcon" :detail="skillDetail(row)"
-              :authorized-count="platform.capabilityMemberIds(row.id, row.allowedUserIds).length"
+              authorization-on-right :authorized-count="platform.capabilityMemberIds(row.id, row.allowedUserIds).length"
               :unavailable-reason="row.status === '可用' ? undefined : row.status">
               <template #actions>
                 <AssistantCardAction kind="view" text="查看" label="查看技能" :name="row.name" :to="skillDetail(row)" />
@@ -411,7 +434,7 @@ function modelOwnerLabel(id?: string) {
               :model-category="row.modelCategory" :capabilities="row.modelCapabilities"
               :supervision="row.personalModel ? { owner: modelOwnerLabel(row.ownerId), usage: management.modelCalls(row.id) } : undefined"
               :status="row.status === '可用' ? undefined : row.status"
-              :authorized-count="platform.capabilityMemberIds(row.id, row.allowedUserIds).filter(id => id !== row.ownerId).length"
+              authorization-on-right :authorized-count="platform.capabilityMemberIds(row.id, row.allowedUserIds).filter(id => id !== row.ownerId).length"
               :opens-dialog="!row.personalModel" @open="summaryId = row.id">
               <template v-if="canOperate || platform.canDistributeResource(row.id)" #actions>
                 <AssistantCardAction v-if="canOperate && !row.personalModel" kind="configure" text="编辑" label="编辑" :name="row.name"
@@ -429,36 +452,51 @@ function modelOwnerLabel(id?: string) {
             </ModelCatalogCard>
           </template>
           <template v-else-if="mode === 'tools'">
-            <template v-for="row in visible" :key="row.id">
-              <ToolCatalogCard v-if="row.tool" :tool="row.tool"
-                :authorized-count="platform.capabilityMemberIds(row.id, row.tool.allowedUserIds).length">
-                <template v-if="row.bundle" #source><AdminBundleSource :bundle="row.bundle" compact /></template>
-                <template #actions>
-                  <AssistantCardAction kind="view" text="查看" label="查看" :name="row.name" @click="summaryId = row.id" />
-                  <AssistantCardAction v-if="platform.canDistributeResource(row.id)" kind="grant" text="授权" :name="row.name"
-                    @click="openPermissions(row)" />
+            <section v-for="{ category, items } in toolGroups" :key="category" :aria-label="category">
+              <h2 class="admin-tool-heading">{{ category }} <span>{{ items.length }} 项</span></h2>
+              <div class="admin-tool-grid">
+                <template v-for="row in items" :key="row.id">
+                  <ToolCatalogCard v-if="row.tool" :tool="row.tool" compact opens-dialog
+                    :authorized-count="platform.capabilityMemberIds(row.id, row.tool.allowedUserIds).length" @open="summaryId = row.id">
+                    <template v-if="row.authorization?.pendingMemberIds.length" #status>
+                      <span class="admin-bundle-upgrade-badge">待升级</span>
+                    </template>
+                    <template v-if="row.bundle && row.authorization" #versions>
+                      <AdminBundleAuthorizationVersions :current-version="row.bundle.version" :authorized-version="row.authorization.authorizedVersion" />
+                    </template>
+                    <template #actions>
+                      <AdminCapabilityCardActions :id="row.id" :name="row.name" :bundle="row.bundle"
+                        :pending-member-ids="row.authorization?.pendingMemberIds" :can-authorize="platform.canDistributeResource(row.id)"
+                        @authorize="openPermissions(row)" @view="summaryId = row.id" />
+                    </template>
+                  </ToolCatalogCard>
                 </template>
-              </ToolCatalogCard>
-            </template>
+              </div>
+            </section>
           </template>
           <template v-else-if="infrastructureCatalog">
             <AssistantCard v-for="row in visible" :key="row.id" compact opens-dialog :name="row.name" :description="row.description"
               :icon-component="row.connection?.type === 'MCP' ? assetTypeIcons.get('MCP') : cardIcon"
-              :metadata="`已授权 ${platform.capabilityMemberIds(row.id, row.allowedUserIds).length} 人`" @open="summaryId = row.id">
+              authorization-on-right :authorized-count="platform.capabilityMemberIds(row.id, row.allowedUserIds).length" @open="summaryId = row.id">
               <template v-if="!row.enabled || (row.connection && row.connection.status !== '正常')" #subtitle>
                 <small class="muted">{{ row.status }}</small>
               </template>
-              <template v-if="row.bundle" #source><AdminBundleSource :bundle="row.bundle" compact /></template>
+              <template v-if="row.authorization?.pendingMemberIds.length" #status>
+                <span class="admin-bundle-upgrade-badge">待升级</span>
+              </template>
+              <template v-if="row.bundle && row.authorization" #versions>
+                <AdminBundleAuthorizationVersions :current-version="row.bundle.version" :authorized-version="row.authorization.authorizedVersion" />
+              </template>
               <template #actions>
-                <AssistantCardAction kind="view" text="查看" label="查看" :name="row.name" @click="summaryId = row.id" />
-                <AssistantCardAction v-if="canOpenPermissions(row.id)" kind="grant" text="授权" :name="row.name"
-                  @click="openPermissions(row)" />
+                <AdminCapabilityCardActions :id="row.id" :name="row.name" :bundle="row.bundle"
+                  :pending-member-ids="row.authorization?.pendingMemberIds" :can-authorize="canOpenPermissions(row.id)"
+                  @authorize="openPermissions(row)" @view="summaryId = row.id" />
               </template>
             </AssistantCard>
           </template>
         </div>
         <el-empty v-else :description="`暂无匹配的${title}`" :image-size="80" />
-        <el-pagination v-if="filtered.length > pageSize" v-model:current-page="page" :page-size="pageSize" :total="filtered.length"
+        <el-pagination v-if="mode !== 'tools' && filtered.length > pageSize" v-model:current-page="page" :page-size="pageSize" :total="filtered.length"
           :pager-count="5" layout="total, prev, pager, next" class="resource-management-pages" />
       </div>
     </div>
@@ -476,6 +514,7 @@ function modelOwnerLabel(id?: string) {
         <el-descriptions :column="1" border>
           <template v-if="summaryTool">
             <el-descriptions-item label="状态">{{ summaryTool.status === '可用' ? '已启用' : summaryTool.status === '停用' ? '已停用' : '暂不可用' }}</el-descriptions-item>
+            <el-descriptions-item label="分类">{{ summary.toolCategory }}</el-descriptions-item>
             <el-descriptions-item label="标识">{{ summaryTool.toolIdentifier?.trim() || summaryTool.id }}</el-descriptions-item>
             <template v-if="summaryTool.businessApiOperation">
               <el-descriptions-item label="业务 API 操作">
@@ -606,6 +645,10 @@ function modelOwnerLabel(id?: string) {
 
 <style scoped>
 .resource-management { container-type: inline-size; gap: 14px; }
+.admin-tool-groups { display: grid; gap: 24px; padding-block-end: 10px; }
+.admin-tool-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 285px), 1fr)); gap: 12px; }
+.admin-tool-heading { display: flex; align-items: baseline; gap: 8px; margin: 0 0 8px; font-size: 15px; font-weight: 650; }
+.admin-tool-heading span { color: var(--text-secondary); font-size: 12px; font-weight: 400; }
 .resource-editor-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
 .resource-management-pages { align-self: flex-end; }
 :global(.el-dropdown-menu__item.resource-card-danger) { color: var(--el-color-danger-dark-2); }

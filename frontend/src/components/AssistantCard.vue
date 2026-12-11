@@ -12,7 +12,7 @@ interface AssistantCardGrant {
 defineProps<{
   name: string; description?: string; icon?: string; iconComponent?: LucideIcon; detail?: RouteLocationRaw
   compact?: boolean; metadata?: string; opensDialog?: boolean
-  authorizedCount?: number; grant?: AssistantCardGrant; unavailableReason?: string
+  authorizedCount?: number; authorizationOnRight?: boolean; grant?: AssistantCardGrant; unavailableReason?: string
 }>()
 const emit = defineEmits<{ open: [] }>()
 </script>
@@ -30,6 +30,7 @@ const emit = defineEmits<{ open: [] }>()
           </h2>
           <slot name="subtitle" />
         </div>
+        <div v-if="$slots.status" class="assistant-card-status"><slot name="status" /></div>
         <el-dropdown v-if="$slots.more" class="assistant-more-menu" trigger="click" placement="bottom-end" :persistent="false">
           <button type="button" class="assistant-more" :aria-label="`更多操作：${name}`"><Ellipsis :size="19" aria-hidden="true" /></button>
           <template #dropdown><el-dropdown-menu><slot name="more" /></el-dropdown-menu></template>
@@ -38,25 +39,28 @@ const emit = defineEmits<{ open: [] }>()
       <slot name="content">
         <p class="assistant-card-description" :title="description">{{ description }}</p>
       </slot>
-      <div v-if="$slots.source" class="assistant-card-source"><slot name="source" /></div>
       <p v-if="unavailableReason" class="assistant-card-notice">暂不可用 · {{ unavailableReason }}</p>
     </div>
     <footer v-if="$slots['footer-action']" class="assistant-card-footer">
       <div class="assistant-card-footer-action"><slot name="footer-action" /></div>
     </footer>
-    <footer v-else-if="!compact || $slots.actions || grant || authorizedCount || metadata" class="assistant-card-footer">
+    <footer v-else-if="!compact || $slots.actions || $slots.versions || grant || authorizedCount !== undefined || metadata" class="assistant-card-footer">
       <div v-if="$slots.actions" class="assistant-card-actions"><slot name="actions" /></div>
-      <div class="assistant-card-access">
-        <template v-if="grant">
-          <span class="assistant-grant-icon" aria-hidden="true"><UsersRound :size="14" /></span>
-          <span class="assistant-card-owner">{{ grant.authorizationLabel }}</span>
-          <template v-if="grant.permissions.length">
-            <span aria-hidden="true">｜</span>
-            <span class="assistant-card-permissions">{{ formatEffectivePermissions(grant.permissions) }}</span>
+      <div class="resource-card-footer-details">
+        <div class="assistant-card-access">
+          <template v-if="grant">
+            <span class="assistant-grant-icon" aria-hidden="true"><UsersRound :size="14" /></span>
+            <span class="assistant-card-owner">{{ grant.authorizationLabel }}</span>
+            <template v-if="grant.permissions.length">
+              <span aria-hidden="true">｜</span>
+              <span class="assistant-card-permissions">{{ formatEffectivePermissions(grant.permissions) }}</span>
+            </template>
           </template>
-        </template>
-        <span v-else-if="authorizedCount">已授权 {{ authorizedCount }} 人</span>
-        <span v-else-if="metadata" class="assistant-card-metadata" :title="metadata">{{ metadata }}</span>
+          <span v-else-if="authorizedCount && !authorizationOnRight">已授权 {{ authorizedCount }} 人</span>
+          <span v-else-if="metadata" class="assistant-card-metadata" :title="metadata">{{ metadata }}</span>
+          <div v-if="$slots.versions" class="assistant-card-versions"><slot name="versions" /></div>
+        </div>
+        <span v-if="authorizationOnRight && authorizedCount !== undefined" class="resource-card-authorization-count">已授权 {{ authorizedCount }} 人</span>
       </div>
     </footer>
   </article>
@@ -90,8 +94,7 @@ button.assistant-card-link {
   display: -webkit-box; overflow: hidden; block-size: 3em; margin: 8px 0 0; -webkit-box-orient: vertical;
   -webkit-line-clamp: 2; color: var(--text-secondary); font-size: 13px; line-height: 1.5;
 }
-.assistant-card-source { margin-top: 6px; }
-.assistant-more-menu { flex: none; align-self: start; }
+.assistant-card-status, .assistant-more-menu { flex: none; align-self: start; }
 .assistant-card-footer-action, .assistant-more-menu, .assistant-card-actions :deep(.assistant-card-action) { position: relative; z-index: 1; }
 .assistant-more {
   display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 0;
@@ -101,10 +104,11 @@ button.assistant-card-link {
 .assistant-card-notice { margin: 8px 0 0; font-size: 12px; color: var(--text-secondary); }
 .assistant-card-footer { display: grid; grid-template-columns: minmax(0, 1fr); padding: 0 14px 12px; }
 .assistant-card-footer-action { justify-self: end; }
+.assistant-card-versions { min-inline-size: 0; white-space: normal; }
 .assistant-card-actions { display: flex; gap: 6px; min-inline-size: 0; }
 .assistant-card-actions:not(:has(> *)) { display: none; }
 .assistant-card-access {
-  display: flex; align-items: center; gap: 4px; min-block-size: 36px;
+  display: flex; flex: 1; align-items: center; gap: 4px; min-inline-size: 0; min-block-size: 36px;
   color: var(--text-secondary); font-size: 12px; line-height: 1.5; white-space: nowrap;
 }
 .assistant-grant-icon {
@@ -125,6 +129,8 @@ button.assistant-card-link {
   .assistant-card-footer > * { grid-area: 1 / 1; }
   .assistant-card-actions { opacity: 0; pointer-events: none; }
   .assistant-card:is(:hover, :focus-within) .assistant-card-actions { opacity: 1; pointer-events: auto; }
-  .assistant-card:is(:hover, :focus-within) .assistant-card-actions:has(> *) + .assistant-card-access { opacity: 0; }
+  .assistant-card:is(:hover, :focus-within) .assistant-card-actions:has(> *) + .resource-card-footer-details {
+    opacity: 0; pointer-events: none;
+  }
 }
 </style>

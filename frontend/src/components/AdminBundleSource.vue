@@ -5,7 +5,7 @@ import { RouterLink } from 'vue-router'
 import { useOrganizationAdminStore } from '@/stores/organizationAdmin'
 import type { AdminPlugin } from '@/stores/organizationAdminData'
 
-defineProps<{ bundle: AdminPlugin; compact?: boolean }>()
+defineProps<{ bundle: AdminPlugin }>()
 const admin = useOrganizationAdminStore()
 const canOpenBundle = computed(() => admin.canVisitAdmin('admin-plugins'))
 </script>
@@ -13,13 +13,13 @@ const canOpenBundle = computed(() => admin.canVisitAdmin('admin-plugins'))
 <template>
   <component :is="canOpenBundle ? RouterLink : 'span'"
     v-bind="canOpenBundle ? { to: { name: 'admin-plugins', params: { id: bundle.id } } } : {}"
-    class="bundle-source" :class="{ 'bundle-source-compact': compact }"
+    class="bundle-source"
     :title="`${bundle.name} · 组织版本 v${bundle.version}`"
     :aria-label="canOpenBundle ? `查看来源 Bundle：${bundle.name}，组织版本 v${bundle.version}` : undefined">
     <Package :size="14" aria-hidden="true" />
-    <span class="bundle-source-name">{{ compact ? '来源 Bundle' : bundle.name }}</span>
+    <span class="bundle-source-name">{{ bundle.name }}</span>
     <span class="bundle-source-version">v{{ bundle.version }}</span>
-    <span v-if="!compact && bundle.loadStatus !== '已加载'" class="bundle-source-version">{{ bundle.loadStatus }}</span>
+    <span v-if="bundle.loadStatus !== '已加载'" class="bundle-source-version">{{ bundle.loadStatus }}</span>
     <ArrowUpRight v-if="canOpenBundle" :size="13" aria-hidden="true" />
   </component>
 </template>
@@ -33,5 +33,4 @@ a.bundle-source:is(:hover, :focus-visible) { color: var(--accent); }
 .bundle-source svg, .bundle-source-version { flex: none; }
 .bundle-source-name { min-width: 0; overflow-wrap: anywhere; }
 .bundle-source-version { font-variant-numeric: tabular-nums; }
-.bundle-source-compact { font-size: 12px; }
 </style>

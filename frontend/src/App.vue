@@ -66,7 +66,7 @@ const adminNavigation = [
     { name: '用户分组', path: '/admin/groups', icon: Network, route: 'admin-groups' },
   ] },
   { id: 'system', name: '平台管理', items: [
-    { name: '插件包管理', path: '/admin/plugins', icon: Package, route: 'admin-plugins' },
+    { name: '插件管理', path: '/admin/plugins', icon: Package, route: 'admin-plugins' },
     { name: '资产包管理', path: '/admin/business-assets', icon: FolderArchive, route: 'admin-business-assets' },
     { name: '资产申请', path: '/admin/asset-requests', icon: ClipboardList, route: 'admin-asset-requests' },
   ] },

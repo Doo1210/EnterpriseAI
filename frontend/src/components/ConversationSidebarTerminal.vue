@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { CornerDownLeft, Terminal } from 'lucide-vue-next'
 import { nextTick, ref, watch } from 'vue'
-import { usePlatformStore } from '@/stores/platform'
+import type { ResolvedWorkspaceDirectory } from '@/workspaceDirectory'
 
-const platform = usePlatformStore()
+const props = defineProps<{ directory?: ResolvedWorkspaceDirectory }>()
 const workspaceRoot = '/workspace'
 const input = ref('')
 const screen = ref<HTMLElement>()
@@ -11,7 +11,7 @@ const showHint = ref(true)
 const output = ref<{ id: number; command: string; text: string; error?: boolean }[]>([])
 let sequence = 0
 
-watch(() => platform.currentUser.id, () => {
+watch([() => props.directory?.spaceId, () => props.directory?.folderId, () => !!props.directory], () => {
   input.value = ''
   output.value = []
   showHint.value = true
@@ -30,10 +30,10 @@ function pathParts(argument: string) {
   if (!parts.includes('..')) return parts
 }
 
-function findFolder(parts: string[]) {
-  let id: string | undefined
+function findFolder(directory: ResolvedWorkspaceDirectory, parts: string[]) {
+  let id = directory.folderId
   for (const name of parts) {
-    const folder = platform.myFolders.find((item) => item.parentId === id && item.name === name)
+    const folder = directory.folders.find((item) => item.parentId === id && item.name === name)
     if (!folder) return
     id = folder.id
   }
@@ -44,20 +44,22 @@ function run(command: string, argument: string): { text: string; error?: boolean
   if (command === 'help') {
     return { text: 'help          查看可用命令\npwd           显示工作目录路径\nls [目录]     列出文件和目录\ncat <文件>    查看文本内容\nclear         清空屏幕' }
   }
+  const directory = props.directory
+  if (!directory) return { text: '当前会话的工作目录不可用。', error: true }
   if (command === 'pwd' && !argument) return { text: workspaceRoot }
   if (command === 'ls') {
     const parts = pathParts(argument)
-    const folder = parts && findFolder(parts)
+    const folder = parts && findFolder(directory, parts)
     if (!folder) return { text: '找不到此目录。', error: true }
-    const folders = platform.myFolders.filter((item) => item.parentId === folder.id).map((item) => item.name + '/')
-    const files = platform.myFiles.filter((item) => item.folderId === folder.id).map((item) => item.name)
+    const folders = directory.folders.filter((item) => item.parentId === folder.id).map((item) => item.name + '/')
+    const files = directory.files.filter((item) => item.folderId === folder.id).map((item) => item.name)
     return { text: [...folders, ...files].join('\n') || '（空目录）' }
   }
   if (command === 'cat') {
     const parts = pathParts(argument)
     if (!parts?.length) return { text: '用法：cat <文件路径>', error: true }
-    const folder = findFolder(parts.slice(0, -1))
-    const file = folder && platform.myFiles.find((item) => item.folderId === folder.id && item.name === parts.at(-1))
+    const folder = findFolder(directory, parts.slice(0, -1))
+    const file = folder && directory.files.find((item) => item.folderId === folder.id && item.name === parts.at(-1))
     if (!file) return { text: '找不到此文件。', error: true }
     if (!file.content) return { text: '此文件没有可显示的文本内容。' }
     const limit = 12_000
@@ -89,7 +91,7 @@ async function submit() {
     <header class="terminal-header">
       <Terminal :size="15" aria-hidden="true" />
       <strong>模拟终端</strong>
-      <span>/workspace</span>
+      <span :title="directory?.path">{{ directory?.label ?? '工作目录不可用' }}</span>
     </header>
     <div ref="screen" class="terminal-screen" role="log" aria-label="终端输出" tabindex="0">
       <p v-if="showHint" class="terminal-hint">输入 <code>help</code> 查看可用命令。</p>
@@ -131,7 +133,7 @@ async function submit() {
   font-size: 12px;
 }
 .terminal-header svg, .terminal-header span { color: var(--muted); }
-.terminal-header span { margin-left: auto; }
+.terminal-header span { min-width: 0; margin-inline-start: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .terminal-screen, .terminal-input {
   font: 12px/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }

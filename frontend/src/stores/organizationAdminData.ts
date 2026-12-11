@@ -111,6 +111,7 @@ export interface AdminPlugin extends PluginManifest {
   versionManifests?: Record<string, PluginManifest>
   packageManifests?: Record<string, PluginPackage>
   plugins?: BundlePluginEntry[]
+  authorizedVersion?: string
   sourceFile?: string
   pendingInstallation?: boolean
   loadStatus: '已加载' | '未加载' | '加载失败'
@@ -211,6 +212,7 @@ export interface AdminChange {
   action: string
   before: string
   after: string
+  description?: string
   targetId?: string
   targetType?: 'member' | 'role' | 'capability' | 'connection' | 'plugin' | 'department' | 'group'
   relatedIds?: string[]

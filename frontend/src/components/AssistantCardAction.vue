@@ -26,7 +26,7 @@ const actions = {
     filledPath: 'M12 2 3 6v6c0 5.11 3.84 9.88 9 11 5.16-1.12 9-5.89 9-11V6l-9-4Zm-1.5 15-4-4 1.41-1.41 2.59 2.58 5.59-5.59L17.5 10l-7 7Z',
   },
 } as const
-const props = defineProps<{ kind: keyof typeof actions; name: string; text?: string; label?: string; to?: RouteLocationRaw }>()
+const props = defineProps<{ kind: keyof typeof actions; name: string; text?: string; label?: string; to?: RouteLocationRaw; secondary?: boolean }>()
 const emit = defineEmits<{ click: [] }>()
 const label = computed(() => props.label ?? actions[props.kind].label)
 </script>
@@ -36,7 +36,9 @@ const label = computed(() => props.label ?? actions[props.kind].label)
     placement="top" :show-after="200" :enterable="false">
     <component :is="to ? RouterLink : 'button'" v-bind="to ? { to } : { type: 'button' }"
       class="assistant-card-action"
-      :class="text ? 'el-button el-button--primary assistant-action-primary' : 'assistant-action-icon-only'"
+      :class="text
+        ? ['el-button assistant-action-text', secondary ? 'assistant-action-secondary' : 'el-button--primary assistant-action-primary']
+        : 'assistant-action-icon-only'"
       :aria-label="`${label}：${name}`" @click="emit('click')">
       <template v-if="text">
         <component :is="actions[kind].icon" :size="16" aria-hidden="true" />
@@ -57,6 +59,8 @@ const label = computed(() => props.label ?? actions[props.kind].label)
   border: 0; border-radius: 6px; background: transparent; color: var(--text); cursor: pointer;
 }
 .assistant-action-icon-only:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.assistant-action-primary { flex: 1; min-inline-size: 0; padding-inline: 5px; }
+.assistant-action-text { min-inline-size: 0; padding-inline: 5px; }
+.assistant-action-secondary { padding-inline: 8px; }
+.assistant-action-primary { flex: 1; }
 .assistant-card-action:only-child { flex: 1; }
 </style>

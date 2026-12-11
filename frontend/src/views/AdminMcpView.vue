@@ -40,7 +40,7 @@ watch(() => platform.currentUser.id, () => { selectedId.value = undefined })
     <div class="page-body list-column">
       <div v-if="visible.length" class="admin-resource-grid list-scroll" aria-label="MCP 实例">
         <AssistantCard v-for="item in visible" :key="item.id" compact opens-dialog :name="item.name" :description="item.description"
-          :icon-component="Plug" :metadata="`${item.tools.length} 个工具 · 已授权 ${platform.capabilityMemberIds(item.id).length} 人`"
+          :icon-component="Plug" :metadata="`${item.tools.length} 个工具`" authorization-on-right :authorized-count="platform.capabilityMemberIds(item.id).length"
           @open="selectedId = item.id">
           <template v-if="item.status && item.status !== '正常'" #subtitle><small class="muted">{{ item.status }}</small></template>
           <template #actions>

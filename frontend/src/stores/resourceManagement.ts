@@ -7,7 +7,7 @@ import {
 } from '@/modelConfiguration'
 import { useAdminUsageStore } from './adminUsage'
 import { useOrganizationAdminStore } from './organizationAdmin'
-import { capabilityConnectionId, type AdminChange, type AdminConnection } from './organizationAdminData'
+import { capabilityConnectionId, type AdminChange, type AdminConnection, type AdminPlugin } from './organizationAdminData'
 import { makeId, nowIso, usePlatformStore, type Assistant, type Resource } from './platform'
 
 type PublicModelFields = { name: string; description: string; connectionId: string; modelCategory?: ModelCategory
@@ -50,6 +50,15 @@ export const useResourceManagementStore = defineStore('resource-management', () 
   function sourceBundleFor(id: string) {
     const bundles = sourcePluginsFor(id)
     return bundles.length === 1 ? bundles[0] : undefined
+  }
+
+  function bundleAuthorization(id: string, bundle: AdminPlugin) {
+    const memberIds = platform.bundleAuthorizedMemberIds(id)
+    const authorizedVersion = memberIds.length ? bundle.authorizedVersion ?? bundle.version : undefined
+    return {
+      authorizedVersion,
+      pendingMemberIds: authorizedVersion && authorizedVersion !== bundle.version ? memberIds : [],
+    }
   }
 
   function grantsForGroup(groupId: string) {
@@ -366,7 +375,7 @@ export const useResourceManagementStore = defineStore('resource-management', () 
     return installPlugin({ ...plugin, targetId: connector.id })
   }
 
-  return { connectors, skills, models, tools, pluginFor, sourcePluginsFor, sourceBundleFor, grantsForGroup, previewPackage, importPackage, transfer, toggle,
+  return { connectors, skills, models, tools, pluginFor, sourcePluginsFor, sourceBundleFor, bundleAuthorization, grantsForGroup, previewPackage, importPackage, transfer, toggle,
     remove, createTool, savePublicModel, publicModelTestIssue, savePublicModelAccess, publicModelAccessIssue,
     modelCalls, installPlugin, installConnectorPlugin, saveConnector }
 })

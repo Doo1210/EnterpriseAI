@@ -1232,6 +1232,9 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
     const featureIds = pluginPackageFeatureIds(platform)
     if (capabilityIds.some(id => !featureIds.has(id))) return false
     if (options?.simulate && dependencyIds.some(dependency => pluginIssues(dependency, plugins.value, new Set([id])).length)) return false
+    const [capabilityId] = capabilityIds
+    const authorizedVersion = capabilityId && capabilityIds.length === 1 && item.capabilityIds.includes(capabilityId)
+      && platform.bundleAuthorizedMemberIds(capabilityId).length ? item.authorizedVersion ?? previous : undefined
     item.versionManifests = {
       ...item.versionManifests,
       [previous]: { source: item.source, dependencyIds: [...item.dependencyIds], capabilityIds: [...item.capabilityIds] },
@@ -1241,6 +1244,7 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
     item.dependencyIds = [...dependencyIds]
     item.capabilityIds = [...capabilityIds]
     item.previousVersions = [...new Set([...(item.previousVersions ?? []), previous])]
+    item.authorizedVersion = authorizedVersion
     item.version = version
     item.loadStatus = item.enabled && options?.simulate ? '已加载' : '未加载'
     item.lastError = undefined

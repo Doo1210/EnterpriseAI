@@ -462,7 +462,7 @@ function saveActivation() {
 
         <section v-if="detailTab === 'configuration' && workbench" class="panel detail-card" aria-labelledby="workbench-configuration-title">
           <h2 id="workbench-configuration-title">工作台配置</h2>
-          <p class="muted">保存配置后立即生效，功能版本可在「插件包管理」中维护。</p>
+          <p class="muted">保存配置后立即生效，功能版本可在「插件管理」中维护。</p>
           <el-form v-if="isAdmin" label-position="top" @submit.prevent="saveWorkbenchConfiguration">
             <el-form-item label="工作台名称" required><el-input v-model="workbenchDraft.name" aria-label="工作台名称" maxlength="60" /></el-form-item>
             <el-form-item label="用途说明"><el-input v-model="workbenchDraft.description" type="textarea" :rows="3" aria-label="工作台用途说明" /></el-form-item>

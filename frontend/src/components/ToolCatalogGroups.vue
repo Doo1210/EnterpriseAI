@@ -10,7 +10,7 @@ const props = defineProps<{ tools: Resource[] }>()
 const route = useRoute()
 const headingId = useId()
 const groups = computed(() => {
-  const cards = props.tools.map(tool => ({ tool, category: toolPresentation(tool.id).category }))
+  const cards = props.tools.map(tool => ({ tool, category: toolPresentation(tool).category }))
   return toolCategories.flatMap((category, index) => {
     const items = cards.filter(card => card.category === category)
     return items.length ? [{ category, items, id: `${headingId}-${index}` }] : []

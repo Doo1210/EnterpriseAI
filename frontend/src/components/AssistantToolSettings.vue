@@ -19,7 +19,7 @@ const groups = computed(() => {
     return [{
       id: item.id, active, reason: active ? platform.runtimeBinding(item.id, platform.currentUser.id, undefined, props.assistant).reason : '',
       name: resource?.name ?? (props.showBoundToolNames ? item.name : '助理工具'),
-      description: resource?.description, ...toolPresentation(resource?.id ?? ''),
+      description: resource?.description, ...toolPresentation(resource ?? { id: '' }),
     }]
   })
   return toolCategories.flatMap(label => {

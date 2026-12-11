@@ -19,6 +19,7 @@ const props = defineProps<{
   status?: string
   unavailableReason?: string
   authorizedCount?: number
+  authorizationOnRight?: boolean
   supervision?: { owner: string; usage: { count: number; tokens: number } }
 }>()
 const emit = defineEmits<{ edit: []; remove: []; open: [] }>()
@@ -28,13 +29,22 @@ const tags = computed(() => {
     : (props.capabilities ?? defaultModelCapabilities(category)).map(capability => modelCapabilityLabels[capability])
 })
 const organizationGrant = { authorizationLabel: '企业组织 授权', permissions: [] }
+const usageSummary = computed(() => {
+  const usage = props.supervision?.usage
+  return usage ? `${usage.count} 次 · ${usage.tokens.toLocaleString()} Token` : undefined
+})
+const footerMetadata = computed(() => {
+  if (props.authorizationOnRight) return usageSummary.value
+  return props.authorizedCount === undefined ? undefined : `已授权 ${props.authorizedCount} 人`
+})
 </script>
 
 <template>
   <AssistantCard class="model-card" :name="name" :icon-component="Cpu" :detail="detail" :opens-dialog="!!detail || opensDialog"
     :grant="management === 'authorized' ? organizationGrant : undefined"
     :unavailable-reason="unavailableReason"
-    :metadata="authorizedCount === undefined ? undefined : `已授权 ${authorizedCount} 人`" @open="emit('open')">
+    :authorization-on-right="authorizationOnRight" :authorized-count="authorizationOnRight ? authorizedCount : undefined"
+    :metadata="footerMetadata" @open="emit('open')">
     <template #subtitle>
       <div class="model-card-subtitle">
         <span v-if="supervision" :title="`接入人 ${supervision.owner}`">接入人 {{ supervision.owner }}</span>
@@ -50,8 +60,8 @@ const organizationGrant = { authorizationLabel: '企业组织 授权', permissio
           </ul>
           <span v-else>未登记</span>
         </div>
-        <div v-if="supervision || status" class="model-card-notes">
-          <span v-if="supervision">{{ supervision.usage.count }} 次 · {{ supervision.usage.tokens.toLocaleString() }} Token</span>
+        <div v-if="(!authorizationOnRight && usageSummary) || status" class="model-card-notes">
+          <span v-if="!authorizationOnRight && usageSummary">{{ usageSummary }}</span>
           <span v-if="status">{{ status }}</span>
         </div>
       </div>

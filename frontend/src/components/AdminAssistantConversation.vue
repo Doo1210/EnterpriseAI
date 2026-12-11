@@ -162,9 +162,10 @@ onBeforeUnmount(clearSession)
   </template>
 </template>
 
-<style scoped src="../conversationSurface.css"></style>
-<style scoped src="../conversationSidebar.css"></style>
 <style scoped>
+@import '../conversationSurface.css';
+@import '../conversationSidebar.css';
+
 :global(.admin-assistant-conversation-overlay) {
   --debug-float-top: 52px;
   --debug-float-bottom: 18px;

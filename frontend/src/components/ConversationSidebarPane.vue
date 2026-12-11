@@ -3,14 +3,15 @@ import { computed } from 'vue'
 import { Clock, Compass, FileText, FolderOpen, Globe, Terminal } from 'lucide-vue-next'
 import type { Conversation, Message } from '@/stores/platform'
 import type { ResolvedWorkspaceDirectory } from '@/workspaceDirectory'
-import type { SidebarPane, SidebarTab } from './conversationSidebarLayout'
+import type { SidebarTab } from './conversationSidebarLayout'
 import ConversationFileTree from './ConversationFileTree.vue'
 import ConversationMarkdown from './ConversationMarkdown.vue'
 import ConversationSidebarBrowser from './ConversationSidebarBrowser.vue'
 import ConversationSidebarTerminal from './ConversationSidebarTerminal.vue'
 
 const props = defineProps<{
-  pane: SidebarPane
+  tab: SidebarTab
+  activeFileId?: string
   conversation?: Conversation
   directory?: ResolvedWorkspaceDirectory
   canSave: boolean
@@ -29,10 +30,10 @@ const tools = computed(() => [
   ...(props.tasks.length ? [{ id: 'tasks' as const, label: '关联自动化', description: '查看关联任务及其状态', icon: Clock }] : []),
 ])
 const artifacts = computed(() => props.conversation?.messages.filter(message => message.artifactName) ?? [])
-const activeFile = computed(() => props.pane.active.startsWith('file:')
-  ? props.directory?.files.find(file => file.id === props.pane.active.slice(5)) : undefined)
-const activeArtifact = computed(() => props.pane.active.startsWith('artifact:')
-  ? artifacts.value.find(message => message.id === props.pane.active.slice(9)) : undefined)
+const activeFile = computed(() => props.tab.startsWith('file:')
+  ? props.directory?.files.find(file => file.id === props.tab.slice(5)) : undefined)
+const activeArtifact = computed(() => props.tab.startsWith('artifact:')
+  ? artifacts.value.find(message => message.id === props.tab.slice(9)) : undefined)
 const savedArtifact = computed(() => props.directory?.files.find(file => file.id === 'artifact-' + activeArtifact.value?.id))
 const previewText = computed(() => activeFile.value?.content ?? savedArtifact.value?.content ?? activeArtifact.value?.artifactContent ?? activeArtifact.value?.text)
 const markdown = computed(() => !!activeArtifact.value || !!activeFile.value?.name.toLowerCase().endsWith('.md'))
@@ -55,8 +56,8 @@ function downloadFile() {
 
 <template>
   <div class="sidebar-body">
-    <div v-if="pane.active === 'guide'" class="sidebar-guide">
-      <Compass :size="52" class="guide-icon" aria-hidden="true" />
+    <div v-if="tab === 'guide'" class="sidebar-guide">
+      <Compass :size="52" :stroke-width="1.3" class="guide-icon" aria-hidden="true" />
       <div class="guide-tools">
         <button v-for="tool in tools" :key="tool.id" type="button" @click="emit('openTab', tool.id, true)">
           <component :is="tool.icon" :size="21" aria-hidden="true" />
@@ -65,8 +66,8 @@ function downloadFile() {
       </div>
     </div>
 
-    <div v-if="pane.tabs.includes('files')" v-show="pane.active === 'files'">
-      <ConversationFileTree v-if="directory" :directory="directory" :active-file-id="activeFile?.id" @open-file="emit('openTab', `file:${$event}`)" />
+    <div v-else-if="tab === 'files'">
+      <ConversationFileTree v-if="directory" :directory="directory" :active-file-id="activeFileId" @open-file="emit('openTab', `file:${$event}`)" />
       <p v-else class="preview-note">工作目录不可用。</p>
       <div v-if="artifacts.length" class="sidebar-list">
         <h3>会话产物</h3>
@@ -76,9 +77,9 @@ function downloadFile() {
       </div>
     </div>
 
-    <ConversationSidebarTerminal v-if="pane.tabs.includes('terminal')" v-show="pane.active === 'terminal'" />
-    <ConversationSidebarBrowser v-if="pane.tabs.includes('browser')" v-show="pane.active === 'browser'" />
-    <section v-if="pane.active === 'tasks'" class="sidebar-list">
+    <ConversationSidebarTerminal v-else-if="tab === 'terminal'" :directory="directory" />
+    <ConversationSidebarBrowser v-else-if="tab === 'browser'" />
+    <section v-else-if="tab === 'tasks'" class="sidebar-list">
       <h3>关联自动化</h3>
       <RouterLink v-for="task in tasks" :key="task.id" :to="{ name: 'personal-automation-detail', params: { id: task.id } }">
         <Clock :size="15" aria-hidden="true" /><span>{{ task.name }}</span><small>{{ task.status }}</small>
@@ -86,7 +87,7 @@ function downloadFile() {
       <p v-if="!tasks.length" class="preview-note">当前会话暂无关联任务。</p>
     </section>
 
-    <div v-if="activeFile || activeArtifact" class="document-preview">
+    <div v-else-if="activeFile || activeArtifact" class="document-preview">
       <div class="preview-bar">
         <h2>{{ activeFile?.name ?? savedArtifact?.name ?? activeArtifact?.artifactName }}</h2>
         <div class="preview-actions">
@@ -104,17 +105,17 @@ function downloadFile() {
       <pre v-else-if="previewText" class="preview-text">{{ previewText }}</pre>
       <p v-else class="preview-note">可下载后查看此文件。</p>
     </div>
-    <p v-else-if="pane.active.startsWith('file:') || pane.active.startsWith('artifact:')" class="preview-note">此文件已不可用。</p>
+    <p v-else class="preview-note">此文件已不可用。</p>
   </div>
 </template>
 
 <style scoped>
 .sidebar-body { flex: 1; min-height: 0; overflow: auto; }
-.sidebar-guide { display: flex; flex-direction: column; justify-content: center; align-items: center; min-height: 100%; gap: 24px; padding: 24px; }
-.guide-icon { color: var(--muted); }
-.guide-tools { display: grid; gap: 12px; width: min(100%, 380px); }
-.guide-tools button { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 12px; color: var(--text); background: var(--surface); text-align: start; }
-.guide-tools button:hover { background: var(--soft); }
+.sidebar-guide { display: flex; flex-direction: column; justify-content: safe center; align-items: center; min-height: 100%; gap: 20px; padding: 18px clamp(12px, 4cqi, 24px); }
+.guide-icon { flex: none; color: color-mix(in srgb, var(--muted) 48%, var(--canvas)); }
+.guide-tools { display: grid; gap: 9px; width: min(100%, 356px); }
+.guide-tools button { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 9px 16px; border: 1px solid var(--line); border-radius: 16px; color: var(--text); background: var(--surface); text-align: start; }
+.guide-tools button:hover { border-color: var(--line-strong); background: var(--surface-hover); }
 .guide-tools svg { flex: none; color: var(--muted); }
 .guide-tools strong, .guide-tools small { display: block; }
 .guide-tools strong { font-size: 14px; font-weight: 550; }

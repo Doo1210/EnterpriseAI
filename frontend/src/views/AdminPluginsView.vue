@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { BookOpen, Cable, FileText, LayoutGrid, Package, Puzzle, Search, Upload, Wrench } from 'lucide-vue-next'
 import AssistantCard from '@/components/AssistantCard.vue'
 import DetailBreadcrumbs from '@/components/DetailBreadcrumbs.vue'
@@ -63,7 +63,7 @@ const projectOpen = computed(() => Boolean(activeProject.value && !route.params.
 const directoryOpen = computed(() => !route.params.id && !projectOpen.value)
 const pageParents = computed(() => {
   if (directoryOpen.value) return undefined
-  const parents = [{ label: '插件包管理', to: listLocation.value }]
+  const parents = [{ label: '插件管理', to: listLocation.value }]
   const project = activeProject.value
   if (project && selected.value && project.members.some(item => item.id === selected.value?.id)) {
     parents.push({ label: project.name, to: projectLocation(project.id) })
@@ -197,6 +197,7 @@ const versionChanges = computed(() => {
 const canRetry = computed(() => selectedManifest.value && selectedBundle.value?.status !== '已安装')
 
 const editor = ref(false)
+const authorizationUpgrade = ref<{ bundleId: string; version: string }>()
 const importTarget = ref('')
 const movingImport = ref(false)
 const manifestFile = ref<HTMLInputElement>()
@@ -319,6 +320,32 @@ async function cancelEditor() {
   if (await confirmDiscard()) editor.value = false
 }
 
+async function promptAuthorizationUpgrade() {
+  const upgrade = authorizationUpgrade.value
+  authorizationUpgrade.value = undefined
+  if (!upgrade) return
+  const bundle = pluginById.value.get(upgrade.bundleId)
+  const id = bundle?.capabilityIds[0]
+  if (!bundle || !id || bundle.capabilityIds.length !== 1 || bundle.version !== upgrade.version
+    || installationStatus(bundle) !== '已安装' || !platform.canDistributeResource(id)) return
+
+  const { pendingMemberIds } = management.bundleAuthorization(id, bundle)
+  if (!pendingMemberIds.length) return
+  try {
+    await ElMessageBox.confirm(
+      `「${bundle.name}」已升级至 v${upgrade.version}。是否立即统一更新全部 ${pendingMemberIds.length} 位已授权成员的授权版本？稍后也可在「能力应用」处理。`,
+      '升级授权版本',
+      { confirmButtonText: '立即升级授权版本', cancelButtonText: '稍后处理' },
+    )
+  } catch { return }
+
+  if (platform.upgradeBundleAuthorization(id, upgrade.bundleId, upgrade.version, pendingMemberIds)) {
+    ElMessage.success(`授权版本已更新至 v${upgrade.version}`)
+  } else {
+    ElMessage.warning('无法升级授权版本，请核对当前版本和有效授权后重试。')
+  }
+}
+
 function save() {
   const pack = importManifest.value
   if (!pack || !importReady.value) return
@@ -326,6 +353,7 @@ function save() {
   const wasInstalled = alreadyInstalled.value
   try {
     const result = packageImports.importPackage(pack, sourceFile.value)
+    if (isUpgrade && !result.pendingInstallation) authorizationUpgrade.value = { bundleId: result.id, version: result.version }
     clearManifest()
     editor.value = false
     void router.push(pluginLocation(result.id, true))
@@ -349,8 +377,8 @@ function retryInstallation() {
 </script>
 
 <template>
-  <section class="page-surface page-with-control-inset plugin-page" :class="{ 'list-page': directoryOpen || projectOpen }" aria-label="插件包管理">
-    <PageHeader v-if="!selected" :title="projectOpen ? activeProject?.name ?? '项目交付包' : directoryOpen ? '插件包管理' : '插件包详情'"
+  <section class="page-surface page-with-control-inset plugin-page" :class="{ 'list-page': directoryOpen || projectOpen }" aria-label="插件管理">
+    <PageHeader v-if="!selected" :title="projectOpen ? activeProject?.name ?? '项目交付包' : directoryOpen ? '插件管理' : '插件包详情'"
       :parent="pageParents">
       <template #actions>
         <el-button v-if="directoryOpen && admin.canManagePlatform" type="primary" :icon="Upload" @click="openImport()">导入插件包</el-button>
@@ -460,6 +488,7 @@ function retryInstallation() {
               <li v-for="item in versionChanges" :key="item.id">
                 <strong>{{ item.label }}</strong>
                 <span class="muted">{{ item.actor }} · <time :datetime="item.at">{{ formatVersionTime(item.at) }}</time></span>
+                <p v-if="item.description" class="plugin-change-description">{{ item.description }}</p>
               </li>
             </ol>
             <p v-else class="muted plugin-empty">暂无版本变更记录</p>
@@ -512,7 +541,7 @@ function retryInstallation() {
     <el-empty v-else description="没有符合条件的交付件" :image-size="80" />
 
     <el-dialog v-model="editor" :before-close="beforeClose" :title="upgradeDialog ? '覆盖升级插件包' : '导入插件包'" class="organization-dialog"
-      width="min(580px, calc(100vw - 28px))" align-center append-to-body>
+      width="min(580px, calc(100vw - 28px))" align-center append-to-body @closed="promptAuthorizationUpgrade">
       <p class="plugin-dialog-note muted">上传插件包 JSON 清单，原型根据清单模拟安装和能力登记。</p>
       <div class="page-toolbar plugin-file-toolbar">
         <input ref="manifestFile" type="file" hidden accept=".json,application/json" aria-label="插件包 JSON 清单" @change="readManifestFile">
@@ -670,6 +699,7 @@ function retryInstallation() {
 .plugin-history-list li { display: grid; gap: 2px; padding: 7px 0; }
 .plugin-history-list li + li { border-top: 1px solid var(--line); }
 .plugin-history-list .muted { font-size: 12px; }
+.plugin-change-description { margin: 2px 0 0; color: var(--text-secondary); line-height: 1.5; overflow-wrap: anywhere; }
 .plugin-import-heading { margin: 8px 0 5px; font-size: 13px; }
 .plugin-empty, .plugin-spaced-list, .plugin-impact { margin: 5px 0; }
 .plugin-spaced-list { padding-inline-start: 20px; }

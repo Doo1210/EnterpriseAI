@@ -42,6 +42,10 @@
 .admin-result-summary { display: flex; flex-wrap: wrap; gap: 20px; align-items: center; padding: 0 2px var(--page-body-start, 8px); font-size: 14px; color: var(--muted); }
 
 .admin-resource-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.admin-bundle-upgrade-badge {
+  display: inline-block; padding: 2px 6px; border-radius: var(--radius-pill);
+  background: #fff5df; color: #805000; font-size: 11px; line-height: 1.4; white-space: nowrap;
+}
 .admin-resource-card .resource-card-facts { display: grid; gap: 5px; margin: 0; font-size: 13px; }
 .admin-resource-card .resource-card-facts > div {
   display: grid; grid-template-columns: 4.5em minmax(0, 1fr); align-items: baseline; gap: 8px;

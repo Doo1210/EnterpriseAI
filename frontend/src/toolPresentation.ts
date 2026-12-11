@@ -1,19 +1,65 @@
-import { Calculator, FileCheck2, FilePenLine, FileSearch, Globe, Table2, Wrench } from 'lucide-vue-next'
+import {
+  BookOpen, CalendarClock, CircuitBoard, ClipboardList, FileCheck2, FilePenLine, FileSearch, Globe,
+  Image, MessageCircle, NotebookPen, Smartphone, Table2, UsersRound, Wrench,
+} from 'lucide-vue-next'
 import type { Resource } from '@/stores/platform'
 
-export const toolCategories = ['文件与文档', '表格与数据', '网页与浏览器', '其他工具'] as const
+const categoryIcons = {
+  文件与文档: FileSearch,
+  表格与数据: Table2,
+  工程与设计: CircuitBoard,
+  网页与浏览器: Globe,
+  规划与任务: ClipboardList,
+  用户交互: MessageCircle,
+  媒体处理: Image,
+  知识检索: BookOpen,
+  记忆管理: NotebookPen,
+  定时任务: CalendarClock,
+  移动端: Smartphone,
+  助理协作: UsersRound,
+  其他工具: Wrench,
+}
+export type ToolCategory = keyof typeof categoryIcons
+export const toolCategories = Object.keys(categoryIcons) as ToolCategory[]
 
 const legacyDataTool = /^demo-mine-(?:assigned-tool|shared-tool|personal-tool-(?:lin|zhou|song))$/
+const legacyCategories: Partial<Record<string, ToolCategory>> = {
+  'demo-tool-unit-conversion': '工程与设计',
+  'demo-expanded-bom-frequency': '工程与设计',
+  'demo-expanded-engineering-code': '工程与设计',
+  'demo-expanded-dxf-layer-list': '工程与设计',
+  'demo-expanded-dimension-tolerance': '工程与设计',
+  'demo-expanded-image-size': '媒体处理',
+  'demo-expanded-ocr-fields': '媒体处理',
+  'demo-expanded-version-sort': '文件与文档',
+  'demo-expanded-amount-reconciliation': '表格与数据',
+  'demo-expanded-csv-format': '表格与数据',
+  'demo-expanded-tax-quote': '表格与数据',
+  'demo-expanded-difference-filter': '表格与数据',
+  'sample-catalog-tool-date-format-audit': '表格与数据',
+  'demo-expanded-work-hours': '规划与任务',
+  'demo-tool-date-interval': '规划与任务',
+  'demo-expanded-workday-counter': '规划与任务',
+  'sample-catalog-tool-collaboration-ids': '规划与任务',
+  'sample-catalog-tool-service-ticket-check': '规划与任务',
+}
 
-export function toolPresentation(id: string) {
-  if (/network|browser|web/.test(id)) return { category: '网页与浏览器', icon: Globe } as const
-  if (/sheet|table|ledger|column/.test(id) || legacyDataTool.test(id)) return { category: '表格与数据', icon: Table2 } as const
-  if (/unit|interval/.test(id)) return { category: '表格与数据', icon: Calculator } as const
-  if (/file|document/.test(id)) {
-    const icon = /write|edit/.test(id) ? FilePenLine : /check/.test(id) ? FileCheck2 : FileSearch
-    return { category: '文件与文档', icon } as const
+function legacyToolCategory(id: string): ToolCategory {
+  if (legacyCategories[id]) return legacyCategories[id]
+  if (/network|browser|web/.test(id)) return '网页与浏览器'
+  if (/sheet|table|ledger|column/.test(id) || legacyDataTool.test(id)) return '表格与数据'
+  if (/file|document/.test(id)) return '文件与文档'
+  return '其他工具'
+}
+
+export function toolPresentation(tool: Pick<Resource, 'id' | 'toolCategory'>) {
+  const category = tool.toolCategory ?? legacyToolCategory(tool.id)
+  let icon = categoryIcons[category]
+  if (category === '文件与文档') {
+    if (/write|edit/.test(tool.id)) icon = FilePenLine
+    else if (/check/.test(tool.id)) icon = FileCheck2
   }
-  return { category: '其他工具', icon: Wrench } as const
+  return { category, icon }
 }
 
 const toolGuidance: Record<string, { scope: string; limit: string }> = {

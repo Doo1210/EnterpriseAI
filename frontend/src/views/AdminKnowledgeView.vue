@@ -119,7 +119,7 @@ function buildIndex(id: string) {
       <div v-if="visible.length" class="admin-resource-grid list-scroll" aria-label="知识库目录">
         <AssistantCard v-for="item in visible" :key="item.id" compact :name="item.name" :description="item.description"
           :detail="detailLocation(item.id)" :icon-component="BookOpen"
-          :metadata="`${knowledgeDocumentsFor(item).length} 份资料 · 已授权 ${platform.capabilityMemberIds(item.id, item.allowedUserIds).length} 人`">
+          :metadata="`${knowledgeDocumentsFor(item).length} 份资料`" authorization-on-right :authorized-count="platform.capabilityMemberIds(item.id, item.allowedUserIds).length">
           <template #subtitle><small class="muted">{{ item.status === '可用' ? '已启用' : item.status }} · {{ indexStatus(item) === '已就绪' ? '索引已就绪' : '待索引' }}</small></template>
         </AssistantCard>
       </div>
