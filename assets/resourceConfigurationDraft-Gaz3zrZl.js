@@ -1,0 +1,1 @@
+import{b3 as i}from"./index-DT88TBmF.js";function o(r){try{const t=i.get(r);if(!t)return;const e=JSON.parse(t);if(typeof e?.revision=="string"&&e.fields&&typeof e.fields=="object")return e}catch{return}}function s(r,t){try{return t?i.set(r,JSON.stringify(t)):i.delete(r),!0}catch{return!1}}export{o as r,s};
