@@ -45,11 +45,6 @@ const open = defineModel<boolean>({ required: true })
   width: 100%; min-width: 0; min-height: 34px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 7px;
   color: var(--text); background: var(--surface); font: inherit;
 }
-.workspace-dialog-remove {
-  min-height: 34px; padding: 0 2px; border: 0; border-radius: 5px; background: transparent;
-  color: var(--el-color-danger); font: inherit; font-size: 13px; white-space: nowrap;
-}
-.workspace-dialog-remove:hover { background: var(--el-color-danger-light-9); }
 @media (max-width: 450px) {
   .workspace-dialog.el-dialog { --workspace-dialog-inset: 12px; }
 }

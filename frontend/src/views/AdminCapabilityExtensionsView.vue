@@ -1,15 +1,14 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { ElDescriptions, ElDescriptionsItem, ElDialog, ElMessage } from 'element-plus'
-import { Puzzle, Search } from 'lucide-vue-next'
+import { Search } from 'lucide-vue-next'
+import { adminCardStatus } from '@/adminCatalogs'
 import { useAdminListQuery } from '@/adminListQuery'
-import AdminBundleAuthorizationVersions from '@/components/AdminBundleAuthorizationVersions.vue'
 import AdminBundleSource from '@/components/AdminBundleSource.vue'
 import AdminCapabilityCardActions from '@/components/AdminCapabilityCardActions.vue'
 import AssistantCard from '@/components/AssistantCard.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import ResourcePermissionDialog from '@/components/ResourcePermissionDialog.vue'
-import { capabilityExtensionIcons } from '@/resourceNavigation'
 import { useOrganizationAdminStore } from '@/stores/organizationAdmin'
 import { usePlatformStore } from '@/stores/platform'
 import { useResourceManagementStore } from '@/stores/resourceManagement'
@@ -40,6 +39,10 @@ const filtered = computed(() => {
 
 function openPermissions(id: string) {
   if (!platform.capabilityExtensions.some(item => item.id === id) || !platform.canDistributeResource(id)) return
+  if (platform.needsAuthorizationUpgrade(id)) {
+    ElMessage.warning('请先升级授权版本，再管理授权范围。')
+    return
+  }
   permissionId.value = id
   permissionOpen.value = true
 }
@@ -69,8 +72,9 @@ watch(authorization, id => {
 <template>
   <section class="page-surface page-with-control-inset list-page" aria-label="能力扩展">
     <PageHeader title="能力扩展">
-      <div class="page-toolbar page-tab-toolbar admin-list-toolbar">
+      <div class="page-toolbar page-tab-toolbar admin-list-toolbar admin-resource-toolbar">
         <el-input v-model="query" class="filter-field admin-list-search" :prefix-icon="Search" aria-label="搜索能力扩展" placeholder="搜索能力扩展" clearable />
+        <span class="admin-list-count" role="status">{{ filtered.length }} 项能力扩展</span>
       </div>
     </PageHeader>
     <div class="page-body list-column">
@@ -78,13 +82,11 @@ watch(authorization, id => {
         <AssistantCard v-for="item in filtered" :key="item.id" compact :name="item.name" :description="item.description"
           :detail="item.id === 'knowledge' && canManageKnowledge ? knowledgeLocation : undefined"
           :opens-dialog="item.id !== 'knowledge' || !canManageKnowledge"
-          :icon-component="capabilityExtensionIcons.get(item.id) ?? Puzzle" authorization-on-right :authorized-count="platform.capabilityMemberIds(item.id).length"
+          kind="能力扩展" :status="adminCardStatus('enabled' in item && !item.enabled ? '已停用' : undefined, item.authorization?.pendingMemberIds.length)"
+          :bundle="item.bundle" :authorized-count="platform.capabilityMemberIds(item.id).length"
           :unavailable-reason="platform.organizationResourceIssues(item.id).join('；') || undefined" @open="viewedId = item.id">
-          <template v-if="item.authorization?.pendingMemberIds.length" #status>
-            <span class="admin-bundle-upgrade-badge">待升级</span>
-          </template>
-          <template v-if="item.bundle && item.authorization" #versions>
-            <AdminBundleAuthorizationVersions :current-version="item.bundle.version" :authorized-version="item.authorization.authorizedVersion" />
+          <template v-if="item.bundle && organization.canVisitAdmin('admin-plugins')" #more>
+            <el-dropdown-item @click="$router.push({ name: 'admin-plugins', params: { id: item.bundle.id } })">查看插件来源</el-dropdown-item>
           </template>
           <template #actions>
             <AdminCapabilityCardActions :id="item.id" :name="item.name" :bundle="item.bundle"
@@ -106,10 +108,11 @@ watch(authorization, id => {
         <el-descriptions-item v-if="viewedBundle" label="来源 Bundle"><AdminBundleSource :bundle="viewedBundle" /></el-descriptions-item>
         <el-descriptions-item label="已授权人数">{{ platform.capabilityMemberIds(viewed.id).length }} 人</el-descriptions-item>
       </el-descriptions>
+      <p v-if="viewed && platform.needsAuthorizationUpgrade(viewed.id)" role="status">请先在卡片上升级授权版本，再管理授权范围。</p>
       <p v-if="blockers.length" role="status">{{ blockers.join('；') }}</p>
       <p v-if="optionalIssues.length" class="muted">可选依赖：{{ optionalIssues.join('；') }}</p>
       <template v-if="viewed && (platform.canDistributeResource(viewed.id) || (viewed.id === 'knowledge' && canManageKnowledge))" #footer>
-        <el-button v-if="platform.canDistributeResource(viewed.id)" type="primary" @click="openPermissions(viewed.id); viewedId = ''">授权</el-button>
+        <el-button v-if="platform.canDistributeResource(viewed.id) && !platform.needsAuthorizationUpgrade(viewed.id)" type="primary" @click="openPermissions(viewed.id); viewedId = ''">管理授权</el-button>
         <RouterLink v-if="viewed.id === 'knowledge' && canManageKnowledge" :to="knowledgeLocation" class="el-button">管理知识</RouterLink>
         <el-button v-if="imported && platform.currentUser.role === 'admin'" :disabled="!imported.enabled && enableBlockers.length > 0"
           @click="toggle">{{ imported.enabled ? '停用' : '启用' }}</el-button>

@@ -1,8 +1,9 @@
 import { defaultWorkbenchIds, discoveryConnectorExamples, isAssetDiscoverable, type AssetAccessRequest } from '@/assetAccess'
 import type { AdminConnection } from './organizationAdminData'
 import type { Resource, Workbench, WorkbenchRecord } from './platform'
+import { makeMcpSamples } from './mcpCatalogSample'
 
-export const assetDiscoverySampleVersion = 11
+export const assetDiscoverySampleVersion = 12
 
 export const previousSampleModelNames: ReadonlyMap<string, readonly string[]> = new Map([
   ['model-deepseek', ['DeepSeek 工作模型']],
@@ -365,7 +366,8 @@ export function makeAssetDiscoverySamples(previousVersion = 0) {
       id: `demo-connector-approval-${id}-${memberId}`, asset: { id, kind: 'connector', type: '连接器', name }, memberId,
       purpose: '用于部门日常工作。', submittedAt: '2026-11-30T09:15:00+08:00', status: 'approved', reviewedAt: sampleDate, reviewerId: 'lin',
     })))
-  return { resources, workbenches, connections, approvals }
+  const mcp = previousVersion < 12 ? makeMcpSamples() : { connections: [], personalMcpConnections: [] }
+  return { resources, workbenches, connections: [...connections, ...mcp.connections], personalMcpConnections: mcp.personalMcpConnections, approvals }
 }
 
 const pendingRequestExamples = [

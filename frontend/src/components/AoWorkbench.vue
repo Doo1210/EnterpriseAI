@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { demoStorage } from '@/demoStorage'
 import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
@@ -31,7 +32,7 @@ const storageAvailable = ref(true)
 
 function loadWorkspace(): { documents: AoDocument[]; activeId?: string; phase?: AoPhase; selectedId?: string } {
   try {
-    const stored = localStorage.getItem(storageKey)
+    const stored = demoStorage.get(storageKey)
     if (stored) {
       const saved = JSON.parse(stored)
       if (Array.isArray(saved.documents) && saved.documents.length && saved.documents.every((item: AoDocument) => item?.id && Array.isArray(item.operations))) return saved
@@ -108,7 +109,7 @@ watch(selectedOperation, () => { draftView.value = 'edit' })
 
 watch([documents, activeId, selectedId, phase], () => {
   try {
-    localStorage.setItem(storageKey, JSON.stringify({ documents: documents.value, activeId: activeId.value, selectedId: selectedId.value, phase: phase.value }))
+    demoStorage.set(storageKey, JSON.stringify({ documents: documents.value, activeId: activeId.value, selectedId: selectedId.value, phase: phase.value }))
     storageAvailable.value = true
   } catch {
     storageAvailable.value = false
@@ -403,7 +404,7 @@ function exportDocument() {
       </section>
 
       <div class="page-body ao-body">
-        <p v-if="!storageAvailable" class="ao-storage-error" role="alert">浏览器无法保存草稿，刷新后可能丢失本次修改。</p>
+        <p v-if="!storageAvailable" class="ao-storage-error" role="alert">草稿暂存失败，请在离开工作台前导出需要的内容。</p>
         <div class="ao-layout" :class="{ 'ao-layout-audit': phase === 'audit' }">
           <aside v-if="phase === 'audit'" class="ao-side ao-audit-files" aria-label="工艺指令文件">
             <header class="ao-card-header"><div class="ao-heading"><FolderOpen :size="17" aria-hidden="true" /><h2>工艺指令文件</h2><span>{{ documents.length }} 份</span></div></header>

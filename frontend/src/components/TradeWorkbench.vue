@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { demoStorage } from '@/demoStorage'
 import PageHeader from '@/components/PageHeader.vue'
 import { recordWorkbenchOperation } from '@/workbenchUsage'
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
@@ -96,18 +97,18 @@ const documentTotals = computed(() => (draft.value.packingList?.lines ?? []).red
 }), { cartons: 0, pieces: 0, gross: 0, net: 0, volume: 0 }))
 
 watch(draft, value => {
-  try { localStorage.setItem(storageKey, JSON.stringify(value)) } catch { /* The open draft stays available. */ }
+  try { demoStorage.set(storageKey, JSON.stringify(value)) } catch { /* The open draft stays available. */ }
 }, { deep: true })
 watch(inputKey, () => { error.value = '' })
 onBeforeUnmount(stopPlayback)
 
 function readDraft(): TradeDraft {
   try {
-    const saved = JSON.parse(localStorage.getItem(storageKey) ?? 'null') as TradeDraft | null
+    const saved = JSON.parse(demoStorage.get(storageKey) ?? 'null') as TradeDraft | null
     if (saved && Array.isArray(saved.cargo) && saved.cargo.every(item => item && typeof item.name === 'string')) {
       return { ...saved, packingList: Array.isArray(saved.packingList?.lines) ? saved.packingList : undefined }
     }
-  } catch { /* Use the example when local storage is unavailable. */ }
+  } catch { /* Fall back to the example if the draft is invalid. */ }
   return { vehicleId: '40hq', cargo: exampleCargo() }
 }
 

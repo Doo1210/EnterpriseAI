@@ -37,6 +37,17 @@ const idPattern = /^[a-z0-9][a-z0-9._-]{0,79}$/
 const referencePattern = /^[a-z0-9][a-z0-9._:-]{0,179}$/
 export const pluginPackageSizeLimit = 256 * 1024
 
+export function comparePluginVersions(incoming: string, current: string) {
+  if (incoming === current) return 0
+  if (!versionPattern.test(incoming) || !versionPattern.test(current)) throw new Error('无法比较插件版本，请核对版本号。')
+  const previous = current.split('.')
+  for (const [index, part] of incoming.split('.').entries()) {
+    const difference = BigInt(part) - BigInt(previous[index]!)
+    if (difference !== 0n) return difference > 0n ? 1 : -1
+  }
+  throw new Error('版本号仅前导零不同，请使用与当前版本一致的写法。')
+}
+
 function object(value: unknown, keys: string[], label: string): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error(`${label}格式无效。`)
   const result = value as Record<string, unknown>
@@ -71,9 +82,33 @@ export function dependencyDeclarations(value: unknown): PackagePluginDependency[
   return dependencies
 }
 
+export interface PluginDelivery {
+  name: string
+  bundles: PluginPackage[]
+}
+
+function parseManifest(text: string): unknown {
+  try { return JSON.parse(text) } catch { throw new Error('无法读取插件清单，请选择有效的 JSON 文件。') }
+}
+
+export function readPluginDelivery(text: string): PluginPackage | PluginDelivery {
+  const parsed = parseManifest(text)
+  if (!parsed || typeof parsed !== 'object' || !('bundles' in parsed)) return readBundle(parsed)
+  const file = object(parsed, ['format', 'name', 'bundles'], '插件包清单')
+  if (file.format !== undefined && file.format !== 'ai-worker-plugin-pack/v1') throw new Error('插件包格式版本不受支持。')
+  const bundles = list(file.bundles, '插件包内容').map(readBundle)
+  if (!bundles.length) throw new Error('插件包中没有插件。')
+  unique(bundles.map(item => item.id), '插件包')
+  unique(bundles.map(item => item.name), '插件名称')
+  unique(bundles.flatMap(item => item.features.map(feature => feature.type + ':' + feature.name.toLowerCase())), '能力应用名称')
+  return { name: string(file.name, '插件包名称', 60), bundles }
+}
+
 export function readPluginPackage(text: string): PluginPackage {
-  let parsed: unknown
-  try { parsed = JSON.parse(text) } catch { throw new Error('无法读取插件清单，请选择有效的 JSON 文件。') }
+  return readBundle(parseManifest(text))
+}
+
+function readBundle(parsed: unknown): PluginPackage {
   const pack = object(parsed, ['format', 'id', 'name', 'description', 'deliveryType', 'version', 'dependencies', 'features', 'plugins'], '插件清单')
   if (pack.format !== 'ai-worker-plugin/v1') throw new Error('插件清单格式版本不受支持。')
   if (pack.deliveryType !== 'Plugin' && pack.deliveryType !== 'Bundle') throw new Error('交付类型须为 Plugin 或 Bundle。')
@@ -126,6 +161,19 @@ export function readPluginPackage(text: string): PluginPackage {
 }
 
 export const pluginFeatureId = (packageId: string, featureId: string) => `plugin-feature:${packageId}:${featureId}`
+
+export const pluginDeliveryExample = JSON.stringify({
+  format: 'ai-worker-plugin-pack/v1', name: '合同管理',
+  bundles: [
+    { format: 'ai-worker-plugin/v1', id: 'contract-review-demo', name: '合同评审工作台插件',
+      description: '整理合同审阅意见与跟进事项。', version: '1.0.0', deliveryType: 'Bundle',
+      dependencies: [{ id: 'contract-archive-demo' }],
+      features: [{ type: '工作台', id: 'review', name: '合同评审工作台', description: '审阅合同并跟进归档。' }] },
+    { format: 'ai-worker-plugin/v1', id: 'contract-archive-demo', name: '合同归档插件',
+      description: '将已审批合同按编号归档。', version: '1.0.0', deliveryType: 'Bundle',
+      features: [{ type: '工具', id: 'archive', name: '合同归档', description: '按合同编号归档资料。' }] },
+  ],
+}, null, 2)
 
 export const pluginImportExample = JSON.stringify({
   format: 'ai-worker-plugin/v1', id: 'project-delivery-demo', name: '交付检查工作台插件', description: '在交付检查工作台核对项目交付清单。',

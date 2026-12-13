@@ -1,64 +1,40 @@
-<script lang="ts">
-let activeSelect: { blur: () => void } | undefined
-</script>
-
-<script setup lang="ts">
-import { computed, onBeforeUnmount, useTemplateRef } from 'vue'
-import { ElSelect } from 'element-plus'
-import { managedGrantLevels, managedPermissionLabels, managedPermissionLevel, type ManagedResourcePermission } from '@/resourceGovernance'
+<script setup lang="ts" generic="P extends PermissionLevel">
+import { ChevronDown } from 'lucide-vue-next'
+import { permissionLabels, type PermissionLevel } from '@/grantMembers'
 
 const props = defineProps<{
-  modelValue: ManagedResourcePermission[]; label: string; mixed?: boolean;
-  allowIndividual?: boolean; useOnly?: boolean
+  modelValue?: P
+  levels: readonly P[]
+  label: string
 }>()
-const emit = defineEmits<{ 'update:modelValue': [value: ManagedResourcePermission[]]; individual: [] }>()
-const control = useTemplateRef<InstanceType<typeof ElSelect>>('control')
-const levels = computed(() => managedGrantLevels(props.useOnly ? 'assistant' : 'skill'))
-const currentLevel = computed(() => managedPermissionLevel(props.modelValue))
-const currentOption = computed(() => !props.mixed ? levels.value.find(level => level === currentLevel.value) : undefined)
-const placeholder = computed(() => props.mixed ? '各自授权'
-  : currentLevel.value && !currentOption.value ? `${managedPermissionLabels[currentLevel.value]}（已有）` : '选择权限')
-
-function updateVisibility(visible: boolean) {
-  if (!visible) {
-    if (activeSelect === control.value) activeSelect = undefined
-    return
-  }
-  if (activeSelect !== control.value) activeSelect?.blur()
-  activeSelect = control.value ?? undefined
+const emit = defineEmits<{ 'update:modelValue': [value: P] }>()
+function change(event: Event) {
+  const input = event.target as HTMLSelectElement
+  const value = props.levels.find(level => level === input.value)
+  if (!props.modelValue) input.value = ''
+  if (value) emit('update:modelValue', value)
 }
-
-onBeforeUnmount(() => updateVisibility(false))
-
-type Option = ManagedResourcePermission | 'individual'
-
-function change(value: Option | undefined) {
-  if (value === 'individual') {
-    emit('individual')
-    return
-  }
-  if (value && levels.value.some(level => level === value)) emit('update:modelValue', [value])
-}
-const descriptions = { use: '使用资源', copy: '包含使用，可生成独立副本' }
 </script>
 
 <template>
-  <ElSelect ref="control" class="grant-permission-select" popper-class="grant-permission-options" :class="{ 'has-mixed-permissions': mixed }"
-    :model-value="currentOption" :aria-label="label" :placeholder="placeholder"
-    size="small" @update:model-value="change" @visible-change="updateVisibility">
-    <el-option v-for="level in levels"
-      :key="level" :value="level" :label="managedPermissionLabels[level]">
-      <span>{{ managedPermissionLabels[level] }}</span><small class="permission-option-description">{{ descriptions[level] }}</small>
-    </el-option>
-    <el-option v-if="allowIndividual" class="permission-individual-option" value="individual" label="各自授权">
-      <span>各自授权</span><small class="permission-option-description">逐人选择等级</small>
-    </el-option>
-  </ElSelect>
+  <label class="grant-level" :class="{ highlighted: modelValue && modelValue !== levels[0], batch: !modelValue }">
+    <select :value="modelValue ?? ''" :aria-label="label" @change="change">
+      <option v-if="!modelValue" disabled value="">{{ label }}</option>
+      <option v-else-if="!levels.includes(modelValue)" disabled :value="modelValue">{{ permissionLabels[modelValue] }}（已有）</option>
+      <option v-for="level in levels" :key="level" :value="level">{{ permissionLabels[level] }}</option>
+    </select>
+    <ChevronDown :size="14" aria-hidden="true" />
+  </label>
 </template>
 
 <style scoped>
-.grant-permission-select { width: 100%; min-width: 0; max-width: 176px; }
-.has-mixed-permissions :deep(.el-select__placeholder) { color: var(--text); }
-.permission-option-description { margin-inline-start: 12px; color: var(--muted); font-size: 12px; }
-:global(.grant-permission-options .permission-individual-option) { border-top: 1px solid var(--line); }
+.grant-level { position: relative; display: inline-flex; max-width: 100%; width: 104px; color: var(--text); }
+.grant-level select { width: 100%; height: 28px; padding: 0 18px 0 9px; appearance: none; border: 1px solid transparent;
+  font: inherit; font-size: 13px; color: inherit; cursor: pointer; border-radius: 5px; background: #f5f7fb; }
+.grant-level svg { position: absolute; top: 7px; right: 5px; pointer-events: none; }
+.grant-level.highlighted, .grant-level.batch { color: var(--accent); }
+.highlighted select { background: var(--soft); }
+.batch { width: auto; }
+.batch select { background: white; border-color: var(--line); padding-left: 6px; font-size: 12px; }
+.grant-level select:hover, .grant-level select:focus-visible { border-color: var(--accent); }
 </style>

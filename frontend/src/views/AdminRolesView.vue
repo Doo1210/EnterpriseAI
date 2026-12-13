@@ -11,6 +11,7 @@ import { useOrganizationAdminStore } from '@/stores/organizationAdmin'
 import { managementPermissions, permissionsForRole, roleRequiresDepartmentScope, type ManagementPermission, type OrganizationRole } from '@/stores/organizationRoles'
 import AdminObjectChanges from '@/components/AdminObjectChanges.vue'
 import { useUnsavedChanges } from '@/useUnsavedChanges'
+import { changedSelections } from '@/editProtection'
 
 const organization = useOrganizationAdminStore()
 const route = useRoute()
@@ -34,9 +35,9 @@ const permissions = computed(() => organization.capabilities.filter(item => sele
 const editorOpen = ref(false)
 const editingId = ref('')
 const draft = reactive({ name: '', description: '', managementPermissions: [] as ManagementPermission[] })
-const draftSnapshot = ref('')
-const editorDirty = computed(() => editorOpen.value && JSON.stringify(draft) !== draftSnapshot.value)
-const { beforeClose, confirmDiscard } = useUnsavedChanges(editorDirty)
+const originalPermissions = ref<ManagementPermission[]>([])
+const bulkChange = computed(() => editorOpen.value && changedSelections(originalPermissions.value, draft.managementPermissions).size >= 2)
+const { beforeClose, confirmDiscard } = useUnsavedChanges(bulkChange, ['detail'])
 watch(detailId, () => { editorOpen.value = false })
 async function cancelEditor() { if (await confirmDiscard()) editorOpen.value = false }
 function configuredPermissions(role: OrganizationRole) {
@@ -58,7 +59,7 @@ function openEditor(id?: string) {
   if (id && (!role || role.builtin || role.kind !== 'management')) return
   editingId.value = role?.id ?? ''
   Object.assign(draft, { name: role?.name ?? '', description: role?.description ?? '', managementPermissions: role ? [...permissionsForRole(role)] : [] })
-  draftSnapshot.value = JSON.stringify(draft)
+  originalPermissions.value = [...draft.managementPermissions]
   editorOpen.value = true
 }
 function saveRole() {

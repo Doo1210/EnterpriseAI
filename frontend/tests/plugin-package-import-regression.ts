@@ -1,3 +1,4 @@
+import { demoStorage } from '@/demoStorage'
 import assert from 'node:assert/strict'
 import { createPinia, setActivePinia } from 'pinia'
 import { nextTick } from 'vue'
@@ -9,7 +10,7 @@ import { usePlatformStore } from '@/stores/platform'
 import { usePluginPackageImportsStore } from '@/stores/pluginPackageImports'
 import { useResourceManagementStore } from '@/stores/resourceManagement'
 
-localStorage.setItem('ai-worker-platform-prototype-v2', '{}')
+demoStorage.set('ai-worker-platform-prototype-v2', '{}')
 setActivePinia(createPinia())
 const platform = usePlatformStore()
 const imports = usePluginPackageImportsStore()
@@ -51,13 +52,13 @@ assert.throws(() => imports.retryInstallation(pack.id), /test-runtime.*1\.0\.0/)
 imports.importPackage(provider)
 imports.importPackage(toolBundle)
 imports.importPackage(extensionBundle)
-const write = localStorage.setItem
-localStorage.setItem = () => { throw new Error('quota exceeded') }
+const write = demoStorage.set
+demoStorage.set = () => { throw new Error('quota exceeded') }
 try {
   assert.throws(() => imports.retryInstallation(pack.id), /原有数据已保留/)
   assert(!platform.sharingTarget(workbench))
 } finally {
-  localStorage.setItem = write
+  demoStorage.set = write
 }
 
 assert(!imports.retryInstallation(pack.id).pendingInstallation)
@@ -123,9 +124,13 @@ assert.equal(imports.importPackage(compatible).version, compatible.version)
 assert.equal(platform.workbenches.filter(item => item.id === workbench).length, 1)
 const upgradedBundle = management.sourceBundleFor(workbench)!
 assert.deepEqual(management.bundleAuthorization(workbench, upgradedBundle), { authorizedVersion: pack.version, pendingMemberIds: ['zhou'] })
-assert(platform.saveResourceAssignments(workbench, [...grant, { ...grant[0]!, id: 'lin' }], 'admin'))
-assert.deepEqual(management.bundleAuthorization(workbench, upgradedBundle), { authorizedVersion: pack.version, pendingMemberIds: ['lin', 'zhou'] })
-assert(!platform.upgradeBundleAuthorization(workbench, pack.id, compatible.version, ['zhou']))
+const expanded = [...grant, { ...grant[0]!, id: 'lin' }]
+assert(platform.needsAuthorizationUpgrade(workbench))
+assert(!platform.saveResourceAssignments(workbench, expanded, 'admin'))
+assert(!admin.setCapabilityMembers(workbench, ['zhou', 'lin']))
+assert(!admin.canAssignGroups(workbench))
+assert.deepEqual(platform.bundleAuthorizedMemberIds(workbench), ['zhou'])
+assert(!platform.upgradeBundleAuthorization(workbench, pack.id, compatible.version, ['lin', 'zhou']))
 
 const seeded = admin.plugins.find(item => item.id === 'plugin-documents')!
 const seededTool = platform.resources.find(item => item.id === 'tool-sheet')!
@@ -138,30 +143,32 @@ assert.equal(platform.resources.filter(item => item.id === seededTool.id).length
 assert.deepEqual(management.sourcePluginsFor(seededTool.id).map(item => item.id), [seeded.id])
 
 await nextTick()
-const storedPluginData = JSON.parse(localStorage.getItem('ai-worker-platform-prototype-v2')!) as {
+const storedPluginData = JSON.parse(demoStorage.get('ai-worker-platform-prototype-v2')!) as {
   organizationPlugins: (AdminPlugin & { memberAuthorizationVersions?: Record<string, string> })[]
 }
 const legacyBundle = storedPluginData.organizationPlugins.find(item => item.id === pack.id)!
 assert.equal(legacyBundle.authorizedVersion, pack.version)
 delete legacyBundle.authorizedVersion
 legacyBundle.memberAuthorizationVersions = { zhou: pack.version, lin: compatible.version, song: '0.9.0' }
-localStorage.setItem('ai-worker-platform-prototype-v2', JSON.stringify(storedPluginData))
+demoStorage.set('ai-worker-platform-prototype-v2', JSON.stringify(storedPluginData))
 setActivePinia(createPinia())
 assert.equal(useOrganizationAdminStore().plugins.find(item => item.id === pack.id)?.version, compatible.version)
 const restoredPlatform = usePlatformStore()
 const restoredManagement = useResourceManagementStore()
 const restoredBundle = restoredManagement.sourceBundleFor(workbench)!
 assert.equal(restoredBundle.id, pack.id)
-assert.deepEqual(restoredManagement.bundleAuthorization(workbench, restoredBundle), { authorizedVersion: pack.version, pendingMemberIds: ['lin', 'zhou'] })
+assert.deepEqual(restoredManagement.bundleAuthorization(workbench, restoredBundle), { authorizedVersion: pack.version, pendingMemberIds: ['zhou'] })
 assert(!('memberAuthorizationVersions' in restoredBundle))
-assert(!restoredPlatform.upgradeBundleAuthorization(workbench, pack.id, pack.version, ['lin', 'zhou']))
+assert(!restoredPlatform.upgradeBundleAuthorization(workbench, pack.id, pack.version, ['zhou']))
 restoredPlatform.setCurrentUser('zhou')
-assert(!restoredPlatform.upgradeBundleAuthorization(workbench, pack.id, compatible.version, ['lin', 'zhou']))
+assert(!restoredPlatform.upgradeBundleAuthorization(workbench, pack.id, compatible.version, ['zhou']))
 restoredPlatform.setCurrentUser('lin')
-assert(restoredPlatform.upgradeBundleAuthorization(workbench, pack.id, compatible.version, ['lin', 'zhou']))
+assert(restoredPlatform.upgradeBundleAuthorization(workbench, pack.id, compatible.version, ['zhou']))
 assert.deepEqual(restoredManagement.bundleAuthorization(workbench, restoredManagement.sourceBundleFor(workbench)!),
   { authorizedVersion: compatible.version, pendingMemberIds: [] })
-assert.deepEqual(restoredPlatform.organizationChanges.find(item => item.action === '升级授权版本')?.relatedIds, [pack.id, 'lin', 'zhou'])
+assert.deepEqual(restoredPlatform.organizationChanges.find(item => item.action === '升级授权版本')?.relatedIds, [pack.id, 'zhou'])
+assert(!restoredPlatform.needsAuthorizationUpgrade(workbench))
+assert(restoredPlatform.saveResourceAssignments(workbench, expanded, 'admin'))
 assert.deepEqual(restoredPlatform.bundleAuthorizedMemberIds(workbench), ['lin', 'zhou'])
 assert(!restoredPlatform.upgradeBundleAuthorization(workbench, pack.id, compatible.version, ['lin', 'zhou']))
 assert(useAssetAccessStore().hasAccess({ kind: 'extension', id: extension }, 'zhou'))
@@ -171,9 +178,11 @@ const nextVersion = '1.2.0'
 usePluginPackageImportsStore().importPackage({ ...compatible, version: nextVersion })
 const nextBundle = restoredManagement.sourceBundleFor(workbench)!
 assert.equal(restoredManagement.bundleAuthorization(workbench, nextBundle).authorizedVersion, compatible.version)
+assert(!restoredPlatform.saveResourceAssignments(workbench, [], 'admin'))
+assert(restoredPlatform.upgradeBundleAuthorization(workbench, pack.id, nextVersion, ['lin', 'zhou']))
 assert(restoredPlatform.saveResourceAssignments(workbench, [], 'admin'))
 await nextTick()
-assert.equal(nextBundle.authorizedVersion, undefined)
+assert.equal(restoredManagement.sourceBundleFor(workbench)?.authorizedVersion, nextVersion)
 assert(restoredPlatform.saveResourceAssignments(workbench, grant, 'admin'))
-assert.deepEqual(restoredManagement.bundleAuthorization(workbench, nextBundle), { authorizedVersion: nextVersion, pendingMemberIds: [] })
-console.log('Plugin manifest import passed: deferred installation, atomic registration, four catalogs, dependency checks, direct replacement, stable grants and reload.')
+assert.deepEqual(restoredManagement.bundleAuthorization(workbench, restoredManagement.sourceBundleFor(workbench)!), { authorizedVersion: nextVersion, pendingMemberIds: [] })
+console.log('Plugin manifest import passed: deferred installation, atomic registration, four catalogs, dependency checks, direct replacement, stable grants and snapshot restoration.')

@@ -2,37 +2,51 @@
 import { computed, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { ownedResourceSections, type AssetDetailSection } from '@/assetDetailContent'
-import { isConversationModel, modelCapabilities, modelCapabilityLabels, modelCategories, modelCategoryOf, modelIdentifierIssue, modelProtocols } from '@/modelConfiguration'
+import { defaultModelCapabilities, isConversationModel, modelCapabilities, modelCapabilityLabels, modelCategories, modelCategoryOf, modelIdentifierIssue, modelProtocols, modelProviders } from '@/modelConfiguration'
 import { resourceUnavailableReason } from '@/resourceAvailability'
-import { usePlatformStore } from '@/stores/platform'
+import { usePlatformStore, type Resource, type User } from '@/stores/platform'
 import AssetDialog from './AssetDialog.vue'
 import ResourceEditorDialog from './ResourceEditorDialog.vue'
 import DetailBlock from './asset-details/DetailBlock.vue'
 
-const props = defineProps<{ id?: string }>()
+const props = defineProps<{
+  id?: string
+  inspection?: { member: User; model: Resource; authorizedCount?: number; usage: { count: number; tokens: number } }
+}>()
 const emit = defineEmits<{ close: [] }>()
 const platform = usePlatformStore()
 const open = ref(!!props.id)
-const resource = computed(() => platform.visibleResources.find(item => item.id === props.id && item.type === '模型'))
-const canEdit = computed(() => !!resource.value && platform.resourceAccess(resource.value.id).canEdit)
-const quota = computed(() => resource.value && isConversationModel(resource.value) ? platform.modelQuota(resource.value.id) : undefined)
-const isDefault = computed(() => !!quota.value && platform.currentUser.defaultModelId === props.id)
+const member = computed(() => props.inspection?.member ?? platform.currentUser)
+const resource = computed(() => props.inspection?.model ?? platform.visibleResources.find(item => item.id === props.id && item.type === '模型'))
+const canEdit = computed(() => !props.inspection && !!resource.value && platform.resourceAccess(resource.value.id).canEdit)
+const quota = computed(() => resource.value && isConversationModel(resource.value) ? platform.modelQuota(resource.value.id, member.value.id) : undefined)
+const isDefault = computed(() => !!quota.value && member.value.defaultModelId === props.id)
 const reason = computed(() => resource.value ? quota.value?.reason || resourceUnavailableReason(resource.value) : '')
 
 const facts = computed(() => {
   const item = resource.value
   if (!item) return []
   const identifier = item.modelIdentifier ?? ''
+  const capabilities = item.modelCapabilities ?? defaultModelCapabilities(modelCategoryOf(item))
   return [
     { label: '模型类型', value: modelCategories[modelCategoryOf(item)].label },
     { label: '状态', value: item.status },
-    { label: '授权来源', value: platform.resourceAccess(item.id).sources.join('、') || '无' },
+    { label: '授权来源', value: platform.resourceAccess(item.id, member.value.id).sources.join('、') || '无' },
     { label: '模型 ID', value: modelIdentifierIssue(identifier) ? '待补录' : identifier },
-    ...(item.modelCapabilities ? [{ label: '模型能力', value: modelCapabilities.filter(capability => item.modelCapabilities?.includes(capability))
-      .map(capability => modelCapabilityLabels[capability]).join('、') || '未登记' }] : []),
+    { label: '模型能力', value: modelCapabilities.filter(capability => capabilities.includes(capability))
+      .map(capability => modelCapabilityLabels[capability]).join('、') || '未登记' },
+    ...(item.scope === 'organization' && props.inspection?.authorizedCount !== undefined
+      ? [{ label: '已授权人数', value: props.inspection.authorizedCount + ' 人' }] : []),
     ...(item.modelProtocol ? [{ label: '接口协议', value: modelProtocols[item.modelProtocol] }] : []),
-    ...(quota.value ? [{ label: '本人额度', value: quota.value.summary }] : []),
-    ...(isDefault.value ? [{ label: '默认模型', value: '本人默认' }] : []),
+    ...(props.inspection && item.scope !== 'organization' ? [
+      { label: '接入人', value: member.value.name },
+      { label: '供应商', value: modelProviders[item.modelProvider ?? 'openai-compatible'].label },
+      { label: '接入地址', value: item.personalEndpoint || '—' },
+      { label: '凭据', value: item.personalCredentialRef ? '已配置' : '未配置' },
+      { label: '调用统计', value: `${props.inspection.usage.count} 次 · ${props.inspection.usage.tokens.toLocaleString()} Token` },
+    ] : []),
+    ...(quota.value ? [{ label: props.inspection ? '用户额度' : '本人额度', value: quota.value.summary }] : []),
+    ...(isDefault.value ? [{ label: '默认模型', value: props.inspection ? member.value.name + '的默认模型' : '本人默认' }] : []),
   ]
 })
 const sections = computed<AssetDetailSection[]>(() => {
@@ -44,7 +58,7 @@ const sections = computed<AssetDetailSection[]>(() => {
   if (!quota.value) return content
   const limits = quota.value.limits.map(limit => [limit.period === 'day' ? '每日' : '每月',
     `${limit.used} / ${limit.limit}`, String(limit.remaining), new Date(limit.resetAt).toLocaleString()])
-  const usage = { title: '本人额度与用量', description: '当前用量按输入字符估算 Token。', columns: ['周期', '已用 / 限额', '剩余', '恢复时间'], rows: limits }
+  const usage = { title: props.inspection ? '用户额度与用量' : '本人额度与用量', description: '当前用量按输入字符估算 Token。', columns: ['周期', '已用 / 限额', '剩余', '恢复时间'], rows: limits }
   return limits.length ? [usage, ...content] : content
 })
 
@@ -70,7 +84,7 @@ function setDefaultModel() {
     <el-empty v-else description="当前模型不可查看" :image-size="80" />
     <template #footer>
       <el-button @click="open = false">关闭</el-button>
-      <el-button v-if="quota?.allowed && !isDefault" type="primary" @click="setDefaultModel">设为默认</el-button>
+      <el-button v-if="!inspection && quota?.allowed && !isDefault" type="primary" @click="setDefaultModel">设为默认</el-button>
     </template>
   </AssetDialog>
 </template>

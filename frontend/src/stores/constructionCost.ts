@@ -1,3 +1,4 @@
+import { demoStorage } from '@/demoStorage'
 import { ref } from 'vue'
 import { makeId } from './platform'
 
@@ -134,8 +135,8 @@ function isProjectList(value: unknown): value is CostProject[] {
 
 function loadProjects(): CostProject[] {
   try {
-    const saved = localStorage.getItem(storageKey)
-    const value: unknown = saved === null ? null : JSON.parse(saved)
+    const saved = demoStorage.get(storageKey)
+    const value: unknown = JSON.parse(saved ?? 'null')
     if (isProjectList(value)) return value
   } catch {
     // The workbench remains usable when storage is unavailable.
@@ -152,7 +153,7 @@ export function useConstructionCost() {
       const snapshot = JSON.stringify(nextProjects)
       const parsed: unknown = JSON.parse(snapshot)
       if (!isProjectList(parsed)) return false
-      localStorage.setItem(storageKey, snapshot)
+      demoStorage.set(storageKey, snapshot)
       savedSnapshot = snapshot
       if (nextProjects !== projects.value) projects.value = parsed
       return true

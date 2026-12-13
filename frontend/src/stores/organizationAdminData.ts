@@ -1,6 +1,6 @@
 import type { ResourceGovernanceFields } from '@/resourceGovernance'
 import type { ModelProtocol, ModelProvider } from '@/modelConfiguration'
-import type { BusinessApiOperation } from '@/businessAssetPackage'
+import type { AssetBinding, BusinessApiOperation } from '@/businessAssetPackage'
 import type { McpConfiguration } from '@/mcpConnection'
 import type { BundlePluginEntry, PackagePluginDependency, PluginPackage } from '@/pluginPackage'
 import { capabilityExtensionCatalog } from '@/assetAccess'
@@ -12,6 +12,7 @@ export interface PackageDeployment {
   requiredIds?: string[]
   optionalIds?: string[]
   plugins?: PackagePluginDependency[]
+  slots?: AssetBinding[]
 }
 
 export interface ImportedCapabilityExtension {

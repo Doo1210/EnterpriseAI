@@ -56,7 +56,7 @@ function save() {
 </script>
 
 <template>
-  <el-dialog v-model="open" title="编辑连接器" width="min(550px, 94vw)" destroy-on-close :close-on-click-modal="false">
+  <el-dialog v-model="open" :title="connection?.type === 'MCP' ? '配置 MCP 服务' : '编辑连接器'" width="min(550px, 94vw)" destroy-on-close :close-on-click-modal="false">
     <el-form id="admin-connector-form" label-position="top" @submit.prevent="save">
       <el-form-item label="名称" required>
         <el-input v-model="draft.name" aria-label="名称" maxlength="60" placeholder="输入名称" />

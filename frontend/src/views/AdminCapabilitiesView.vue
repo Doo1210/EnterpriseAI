@@ -8,17 +8,20 @@ import {
   ArrowUpRight, BookOpen, Bot, Cpu, LayoutGrid, Plug, Plus, Search, Server, Sparkles, Wrench,
 } from 'lucide-vue-next'
 import { ElMessage, ElSwitch } from 'element-plus'
-import { adminCatalogs, adminCapabilityLink, adminConnectionLocation, adminEnabledStatus, adminEnabledStatusOptions, resourceLifecycle, type AdminCatalogName } from '@/adminCatalogs'
+import { adminCatalogs, adminCapabilityLink, adminCardStatus, adminConnectionLocation, adminEnabledStatus, adminEnabledStatusOptions, resourceLifecycle, type AdminCatalogName } from '@/adminCatalogs'
 import { adminDetailLocation } from '@/adminDetailDialog'
 import { isAdminRunLocation } from '@/adminRunRoutes'
 import { isAssetDiscoverable, resourceApplicationsEnabled } from '@/assetAccess'
 import { useOrganizationAdminStore, type AdminCapability, type AdminConnection } from '@/stores/organizationAdmin'
 import AdminObjectChanges from '@/components/AdminObjectChanges.vue'
 import AdminAssistantConfiguration from '@/components/AdminAssistantConfiguration.vue'
+import { resourceCardVersion } from '@/resourceCard'
+import ResourceCardFooter from '@/components/ResourceCardFooter.vue'
 import AdminResourceDirectory from '@/components/AdminResourceDirectory.vue'
 import OrganizationResourceCreateDialog from '@/components/OrganizationResourceCreateDialog.vue'
 import ResourcePermissionDialog from '@/components/ResourcePermissionDialog.vue'
 import { useUnsavedChanges } from '@/useUnsavedChanges'
+import { changedSelections } from '@/editProtection'
 import { usePlatformStore } from '@/stores/platform'
 
 const route = useRoute()
@@ -72,7 +75,8 @@ const statusFilter = computed({
   set: (value: string) => { requestedStatus.value = value },
 })
 const selected = computed(() => organization.capabilities.find(item => item.id === route.params.id && typeOptions.value.includes(item.type) && canViewItem(item)))
-const canEditMembers = computed(() => !!selected.value && organization.canEditCapabilityMembers(selected.value.id))
+const pendingUpgrade = computed(() => !!selected.value && platform.needsAuthorizationUpgrade(selected.value.id))
+const canEditMembers = computed(() => !!selected.value && !pendingUpgrade.value && organization.canEditCapabilityMembers(selected.value.id))
 const assistant = computed(() => selected.value?.type === '组织助理'
   ? platform.assistants.find(item => item.scope === 'organization' && item.id === selected.value?.id) : undefined)
 const assistantConfigReturn = computed(() => {
@@ -154,8 +158,15 @@ const configurationIssues = computed(() => workbench.value ? organization.workbe
 const personnelDirty = computed(() => !!selected.value && (
   differentMembers(memberDraft.value, directMemberIds.value) || maintainerDraft.value !== (selected.value.maintainerId ?? '')
   || differentMembers(configuratorDraft.value, selected.value.configuratorIds) || differentMembers(publisherDraft.value, selected.value.publisherIds)))
-const dirty = computed(() => !!selected.value && (personnelDirty.value || pairDraft.value !== (selected.value.pairedId ?? '') || connectionDraft.value !== (selected.value.connectionId ?? '') || configurationDirty.value))
-useUnsavedChanges(dirty)
+const bulkPersonnelChange = computed(() => {
+  const item = selected.value
+  if (!item || !canEditMembers.value || isWorkbench.value) return false
+  const members = changedSelections(directMemberIds.value, memberDraft.value)
+  for (const id of changedSelections(item.configuratorIds, configuratorDraft.value)) members.add(id)
+  for (const id of changedSelections(item.publisherIds, publisherDraft.value)) members.add(id)
+  return members.size >= 2
+})
+useUnsavedChanges(bulkPersonnelChange)
 const memberOptions = computed(() => manageableMembers.value.filter(member => member.status !== 'disabled' || directMemberIds.value.includes(member.id)))
 const staffOptions = computed(() => platform.users.filter(member => member.status !== 'disabled' || member.id === selected.value?.maintainerId || selected.value?.publisherIds.includes(member.id)))
 function resetPersonnel() {
@@ -351,22 +362,17 @@ function saveActivation() {
                       <h2>{{ item.name }}</h2>
                       <p class="muted">{{ employeeRole(item.id) || (item.type === '组织助理' ? '助理' : item.type) }}<template v-if="canBrowseCatalog && memberName(item.maintainerId)"> · {{ memberName(item.maintainerId) }}</template></p>
                     </div>
-                    <el-tag v-if="item.type !== '组织助理'" size="small" :type="statusTone(item)" effect="light" disable-transitions>{{ displayStatus(item) }}</el-tag>
+                    <el-tag v-if="item.type !== '组织助理' && adminCardStatus(displayStatus(item))" size="small" :type="statusTone(item)" effect="light" disable-transitions>{{ displayStatus(item) }}</el-tag>
                   </div>
                   <p v-if="item.description" class="capability-description">{{ item.description }}</p>
-                  <dl v-if="canBrowseCatalog" class="capability-card-metrics" :class="{ 'without-usage': !showsUsage(item) }">
-                    <div><dt>{{ item.type === '工作台' ? '插件版本' : '生效版本' }}</dt><dd>{{ versionLabel(item) }}</dd></div>
-                    <div><dt>授权成员</dt><dd>{{ item.memberIds.length ? item.memberIds.length + ' 人' : '未分配' }}</dd></div>
-                    <div v-if="showsUsage(item)">
-                      <dt>近 7 天用量</dt>
-                      <dd v-if="item.usage">{{ item.usage.value }} <small>{{ item.usage.label }}</small></dd>
-                      <dd v-else>暂无数据</dd>
-                    </div>
-                  </dl>
-                  <div class="capability-card-footer"><span v-if="canBrowseCatalog && item.availableVersions.length > 1 && item.availableVersions.at(-1) !== item.version" class="muted">有可用版本更新</span>
+                  <div class="capability-card-footer">
+                    <span v-if="showsUsage(item)" class="muted">近 7 天用量 {{ item.usage ? item.usage.value + ' ' + item.usage.label : '暂无数据' }}</span>
+                    <span v-if="canBrowseCatalog && resourceCardVersion(item) && item.availableVersions.length > 1 && item.availableVersions.at(-1) !== item.version" class="muted">有可用版本更新</span>
                     <span v-if="hasConnectionIssue(item)" class="status-note">接入未就绪</span>
                     <span class="capability-link">查看详情 <ArrowUpRight :size="14" aria-hidden="true" /></span>
                   </div>
+                  <ResourceCardFooter :current-version="canBrowseCatalog ? resourceCardVersion(item) : undefined"
+                    :authorized-count="item.memberIds.length" />
                 </RouterLink>
               </li>
             </ul>
@@ -406,7 +412,7 @@ function saveActivation() {
             <span v-if="hasConnectionIssue(selected)" class="status-note">接入未就绪</span>
           </dd>
         </div>
-        <div><dt>{{ isWorkbench ? '插件版本' : '生效版本' }}</dt><dd>{{ versionLabel(selected) }}</dd></div>
+        <div v-if="selected.type !== 'MCP'"><dt>{{ isWorkbench ? '插件版本' : '生效版本' }}</dt><dd>{{ versionLabel(selected) }}</dd></div>
         <div><dt>授权成员</dt><dd>{{ selected.memberIds.length }} 人</dd></div>
         <div v-if="showsUsage(selected)">
           <dt>近 7 天用量</dt>
@@ -451,6 +457,7 @@ function saveActivation() {
             </div>
             <div class="admin-save-bar"><span>{{ personnelDirty ? '有未保存的修改' : `${authorizationTitle}已保存` }}</span><el-button :disabled="!personnelDirty" @click="resetPersonnel">撤销修改</el-button><el-button type="primary" native-type="submit" :disabled="!personnelDirty">保存{{ authorizationTitle }}</el-button></div>
           </el-form>
+          <p v-else-if="pendingUpgrade" class="muted">请先在卡片上升级授权版本，再管理授权范围。</p>
           <p v-else-if="isWorkbench && !canEditMembers" class="muted">工作台由管理员配置和分配使用权。</p>
           <dl v-else-if="!isWorkbench" class="admin-facts"><div><dt>维护负责人</dt><dd>{{ memberName(selected.maintainerId) || '未设置' }}</dd></div><div><dt>发布人员</dt><dd>{{ selected.publisherIds.map(id => memberName(id)).join('、') || '未设置' }}</dd></div></dl>
           <section v-if="canEditMembers" class="effective-members" aria-label="有效授权来源">
@@ -495,7 +502,7 @@ function saveActivation() {
         </section>
 
         <section v-if="detailTab === 'release'" class="panel detail-card" aria-labelledby="capability-version-title">
-          <div class="card-heading"><h2 id="capability-version-title">{{ assistant ? '版本' : isWorkbench ? '启停' : '启停与版本' }}</h2></div>
+          <div class="card-heading"><h2 id="capability-version-title">{{ assistant ? '版本' : isWorkbench || selected.type === 'MCP' ? '启停' : '启停与版本' }}</h2></div>
           <div v-if="!assistant" class="control-row">
             <div>
               <strong>组织启用状态</strong>
@@ -514,7 +521,7 @@ function saveActivation() {
               <ElSwitch :model-value="isAssetDiscoverable(discoverableAsset)" aria-label="开放申请" @change="updateDiscoverability($event === true)" />
             </div>
           </template>
-          <template v-if="!isWorkbench">
+          <template v-if="!isWorkbench && selected.type !== 'MCP'">
           <div v-if="!assistant" class="card-divider"></div>
           <el-form v-if="isAdmin && selected.availableVersions.length" label-position="top" @submit.prevent="versionOpen = true">
             <el-form-item label="生效版本">
@@ -628,16 +635,7 @@ function saveActivation() {
 .capability-card-top { display: flex; align-items: center; gap: 10px; }
 .capability-card-top .el-tag { flex: none; }
 .capability-description { margin: 0; color: var(--text-secondary); font-size: 13px; line-height: 1.6; overflow-wrap: anywhere; }
-.capability-card-metrics {
-  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: auto 0 0;
-  padding: 10px 12px; border-radius: var(--radius-surface); background: var(--admin-panel-tint);
-}
-.capability-card-metrics > div { min-width: 0; }
-.capability-card-metrics.without-usage { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.capability-card-metrics dt, .capability-card-metrics small { color: var(--muted); font-size: 12px; }
-.capability-card-metrics dd { margin: 4px 0 0; font-size: 14px; font-weight: 650; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.capability-card-metrics small { font-weight: 450; }
-.capability-card-footer { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 13px; }
+.capability-card-footer { margin-top: auto; display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 13px; }
 .capability-card-footer .status-note { margin-top: 0; }
 .capability-card-footer .capability-link { margin-left: auto; }
 .capability-icon {

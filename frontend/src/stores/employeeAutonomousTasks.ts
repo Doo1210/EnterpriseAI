@@ -1,3 +1,4 @@
+import { demoStorage } from '@/demoStorage'
 import { computed, onScopeDispose, shallowRef } from 'vue'
 import { defineStore, storeToRefs } from 'pinia'
 import { useOrganizationAdminStore } from './organizationAdmin'
@@ -151,7 +152,7 @@ const simulatedRunDuration = 1600
 
 function loadState(): AutonomousTaskState {
   try {
-    const saved = localStorage.getItem(storageKey)
+    const saved = demoStorage.get(storageKey)
     if (saved) {
       const state = JSON.parse(saved) as Partial<AutonomousTaskState>
       if (Array.isArray(state.rules) && Array.isArray(state.simulations)) {
@@ -159,7 +160,7 @@ function loadState(): AutonomousTaskState {
       }
     }
   } catch {
-    // Use the demo rules when browser storage is unavailable.
+    // Use the demo rules if the snapshot is invalid.
   }
   return {
     rules: [{
@@ -204,9 +205,9 @@ const useAutonomousTaskStore = defineStore('employee-autonomous-tasks', () => {
   function commit(next: AutonomousTaskState) {
     state.value = next
     try {
-      localStorage.setItem(storageKey, JSON.stringify(next))
+      demoStorage.set(storageKey, JSON.stringify(next))
     } catch {
-      // Keep the current session usable when browser storage is unavailable.
+      // Keep the current task state if the snapshot cannot be saved.
     }
   }
 

@@ -1,3 +1,4 @@
+import { demoStorage } from '@/demoStorage'
 import assert from 'node:assert/strict'
 import { createPinia, setActivePinia } from 'pinia'
 import { nextTick } from 'vue'
@@ -9,7 +10,7 @@ import { formatEffectivePermissions, grantSummaryLabels, type ResourceGrant } fr
 import { containsPromptPartHeading, readAssistantPrompt, writeAssistantPrompt } from '@/assistantPrompt'
 
 await nextTick()
-localStorage.setItem('ai-worker-platform-prototype-v2', '')
+demoStorage.set('ai-worker-platform-prototype-v2', '')
 setActivePinia(createPinia())
 const platform = usePlatformStore()
 const admin = useOrganizationAdminStore()
@@ -118,10 +119,11 @@ assert.deepEqual(platform.conversationRuntime(enabledChat)!.configuration!.resou
 const disabledChat = platform.createConversation(toggledAssistant.id)!
 assert.deepEqual(platform.conversationRuntime(disabledChat)!.configuration!.resourceIds, [])
 assert(platform.resourceAccess(toolId).canUse, 'Disabling a tool preserves the member’s asset access')
-toggledSkill.status = '停用'
-assert.equal(platform.savePersonalAssistant({ ...toggledAssistant, resourceIds: [toggledSkill.id] }, toggledAssistant.id), undefined)
+assert(!governance.toggle(toggledSkill.id, false))
+assert(platform.resourceAccess(toggledSkill.id).canUse, 'The assistant switch leaves skill access unchanged')
+const secondAssistant = assistant('独立技能开关', [toggledSkill.id])
+assert.deepEqual(secondAssistant.resourceIds, [toggledSkill.id])
 assert.deepEqual(toggledAssistant.disabledSkillIds, [toggledSkill.id])
-toggledSkill.status = '可用'
 assert(platform.savePersonalAssistant({ ...toggledAssistant, resourceIds: [toggledSkill.id, toolId] }, toggledAssistant.id))
 assert.deepEqual(toggledAssistant.disabledSkillIds, [])
 
@@ -360,7 +362,12 @@ assert(platform.conversationRuntime(privateChatId)!.model)
 assert(!JSON.stringify(platform.conversationRuntime(privateChatId)!.model).includes('不可向接收者展示'))
 
 platform.setCurrentUser('lin')
-const invitationSpace = sharedWorkspaces.createWorkspace('批量邀请验收空间', [{ userId: 'zhou', permission: 'view' }])!
+const invitationSpace = sharedWorkspaces.createWorkspace('批量邀请验收空间', [{ userId: 'zhou', permission: 'view' }], '  共享验收资料  ')!
+const invitationInfo = () => sharedWorkspaces.workspaces.find(space => space.id === invitationSpace)!
+assert.equal(invitationInfo().description, '共享验收资料')
+assert(sharedWorkspaces.updateWorkspaceInfo(invitationSpace, invitationInfo().name, '补充交付清单'))
+assert(!sharedWorkspaces.updateWorkspaceInfo(invitationSpace, '不合法/名称', '不应写入'))
+assert.equal(invitationInfo().description, '补充交付清单')
 const candidate = { userId: 'song', permission: 'view' } as const
 assert(!sharedWorkspaces.inviteMembers(invitationSpace, [candidate, { userId: 'zhou', permission: 'edit' }]))
 assert(!sharedWorkspaces.inviteMembers(invitationSpace, [candidate, candidate]))
@@ -368,11 +375,53 @@ assert(!sharedWorkspaces.canAccess(invitationSpace, 'song'))
 assert(!sharedWorkspaces.canEdit(invitationSpace, 'zhou'))
 platform.setCurrentUser('zhou')
 assert(!sharedWorkspaces.inviteMembers(invitationSpace, [candidate]))
+assert.equal(invitationInfo().description, '补充交付清单')
+assert(!sharedWorkspaces.updateWorkspaceInfo(invitationSpace, invitationInfo().name, '查看成员修改'))
 platform.setCurrentUser('lin')
 assert(sharedWorkspaces.inviteMembers(invitationSpace, [candidate, { userId: 'sample-user-design-1', permission: 'edit' }]))
 assert(sharedWorkspaces.canAccess(invitationSpace, 'song') && !sharedWorkspaces.canEdit(invitationSpace, 'song'))
 assert(sharedWorkspaces.canEdit(invitationSpace, 'sample-user-design-1'))
-assert(sharedWorkspaces.deleteWorkspace(invitationSpace))
+platform.setCurrentUser('sample-user-design-1')
+assert(!sharedWorkspaces.updateWorkspaceInfo(invitationSpace, '编辑成员改名', '编辑成员修改'))
+platform.setCurrentUser('lin')
+assert.equal(invitationInfo().description, '补充交付清单')
+assert(sharedWorkspaces.updateWorkspaceInfo(invitationSpace, '验收完成', '   '))
+assert.equal(invitationInfo().name, '验收完成')
+assert.equal(invitationInfo().description, '')
+assert.equal(invitationInfo().members.length, 3)
+const initialMembers = invitationInfo().members
+const mixedChanges = new Map<string, 'view' | 'edit' | null>([
+  ['zhou', 'edit'], ['song', null], ['sample-user-design-2', 'view'],
+])
+for (const member of ['sample-user-design-1', 'zhou']) {
+  platform.setCurrentUser(member)
+  assert(sharedWorkspaces.canAccess(invitationSpace) && !sharedWorkspaces.canManage(invitationSpace))
+  assert.deepEqual(invitationInfo().members, initialMembers)
+  assert(!sharedWorkspaces.saveMemberChanges(invitationSpace, initialMembers, mixedChanges))
+  assert.deepEqual(invitationInfo().members, initialMembers)
+}
+platform.setCurrentUser('lin')
+for (const invalid of ['lin', 'missing-member']) {
+  assert(!sharedWorkspaces.saveMemberChanges(invitationSpace, initialMembers, new Map(mixedChanges).set(invalid, 'edit')))
+  assert.deepEqual(invitationInfo().members, initialMembers, 'An invalid entry must reject the whole change')
+}
+assert(sharedWorkspaces.saveMemberChanges(invitationSpace, initialMembers, mixedChanges))
+assert(sharedWorkspaces.canEdit(invitationSpace, 'zhou'))
+assert(!sharedWorkspaces.canAccess(invitationSpace, 'song'))
+platform.setCurrentUser('song')
+assert(!sharedWorkspaces.workspaces.some(space => space.id === invitationSpace))
+platform.setCurrentUser('lin')
+assert(sharedWorkspaces.canAccess(invitationSpace, 'sample-user-design-2'))
+assert(!sharedWorkspaces.canEdit(invitationSpace, 'sample-user-design-2'))
+assert(!sharedWorkspaces.saveMemberChanges(invitationSpace, initialMembers, new Map([['zhou', null]])))
+assert(sharedWorkspaces.canEdit(invitationSpace, 'zhou'), 'A stale list cannot overwrite a newer save')
+assert(!sharedWorkspaces.deleteWorkspace(invitationSpace, ''))
+assert(!sharedWorkspaces.deleteWorkspace(invitationSpace, '批量邀请验收空间'), 'A previous name must not confirm deletion')
+assert(!sharedWorkspaces.deleteWorkspace(invitationSpace, invitationInfo().name + ' '))
+platform.setCurrentUser('zhou')
+assert(!sharedWorkspaces.deleteWorkspace(invitationSpace, invitationInfo().name))
+platform.setCurrentUser('lin')
+assert(sharedWorkspaces.deleteWorkspace(invitationSpace, invitationInfo().name))
 
 const recoveryAssistant = assistant('异常恢复测试助理')
 assert(share(recoveryAssistant.id, [directZhou]))
@@ -467,7 +516,7 @@ assert.equal(recovered.execution!.state, 'blocked')
 assert.match(recovered.execution!.reason!, /刷新中断/)
 assert.equal(recovered.estimatedTokens, undefined)
 assert.equal(restored.personalConversations.find(item => item.id === frozenId)!.messages.at(-1)!.execution!.state, 'blocked')
-console.log('Portal phases 5–6 passed: resource isolation, dynamic scopes and union grants, independent revocation, borrowed skills, stale grants, frozen nested payloads, old/new chats, live entitlement checks, in-flight interruption, transfer, legacy recovery and reload persistence.')
+console.log('Portal phases 5–6 passed: resource isolation, dynamic scopes and union grants, independent revocation, borrowed skills, stale grants, frozen nested payloads, old/new chats, live entitlement checks, in-flight interruption, transfer, legacy recovery and in-memory snapshots.')
 
 const collaboration = restored
 const collaborationAdmin = useOrganizationAdminStore()
@@ -678,7 +727,11 @@ assert(!collaboration.restoreDismissedAssistant(generalId, 'zhou', 'portal'))
 collaboration.setCurrentUser('lin')
 assert(collaboration.restoreDismissedAssistant(generalId, 'zhou', 'portal'))
 assert(collaboration.capabilityMemberIds(generalId).includes('zhou'))
-assert(collaboration.removeAssistant(generalId, 'portal'))
+assert(!collaboration.removeAssistant(generalId, 'portal', ''))
+assert(!collaboration.removeAssistant(generalId, 'portal', general.name.slice(1)))
+assert(!collaboration.removeAssistant(generalId, 'portal', general.name + ' '))
+assert.deepEqual(collaboration.resourceAssignments(generalId), assistantGrants)
+assert(collaboration.removeAssistant(generalId, 'portal', general.name))
 assert(collaboration.conversationAssistantIssue('default'))
 assert.notEqual(collaboration.preferredAssistantId, generalId)
 console.log('Resource collaboration passed: scoped imports, cumulative permission levels, catalog grants, revision checks, snapshots, revocation and independent copies.')

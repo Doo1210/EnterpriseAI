@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 import { ElDropdown, ElDropdownItem, ElDropdownMenu, ElSwitch } from 'element-plus'
 import { Ellipsis, Search, Sparkles } from 'lucide-vue-next'
 import FilterTabs from '@/components/FilterTabs.vue'
+import ResourceCardStatus from '@/components/ResourceCardStatus.vue'
 import SkillDetail from '@/components/asset-details/SkillDetail.vue'
 import { skillResourceSections } from '@/assetDetailContent'
 import { usePlatformStore, type Resource } from '@/stores/platform'
@@ -15,7 +16,7 @@ interface InstalledSkill {
   source: string
 }
 
-const props = defineProps<{ skills: InstalledSkill[]; readOnly?: boolean }>()
+const props = defineProps<{ skills: InstalledSkill[]; readOnly?: boolean; showOriginal?: boolean }>()
 const emit = defineEmits<{ add: []; toggle: [id: string, active: boolean]; replace: [id: string]; remove: [id: string] }>()
 const platform = usePlatformStore()
 const search = ref('')
@@ -37,7 +38,7 @@ const visibleSkills = computed(() => {
 })
 const detail = computed(() => props.skills.find(item => item.id === detailId.value && item.resource))
 const detailSections = computed(() => detail.value?.resource
-  ? skillResourceSections(detail.value.resource, platform.resourceAccess(detail.value.id).isOwner) : [])
+  ? skillResourceSections(detail.value.resource, props.showOriginal || platform.resourceAccess(detail.value.id).isOwner) : [])
 </script>
 
 <template>
@@ -60,12 +61,13 @@ const detailSections = computed(() => detail.value?.resource
           <button v-if="item.resource" type="button" class="assistant-skill-name" :aria-label="`查看技能 ${item.resource.name}`"
             @click="detailId = item.id">{{ item.resource.name }}</button>
           <strong v-else>失效的技能</strong>
-          <el-tag v-if="readOnly" size="small" effect="plain" :type="item.active ? 'success' : 'info'">{{ item.active ? '已启用' : '已关闭' }}</el-tag>
-          <el-switch v-else :model-value="item.active" :disabled="!item.active && !!item.reason" :aria-label="`启用技能 ${item.resource?.name ?? '失效的技能'}`"
+          <ResourceCardStatus v-if="readOnly && (!item.active || item.reason)"
+            :status="item.active ? '暂不可用' : '已关闭'" :reason="item.reason" />
+          <el-switch v-if="!readOnly" :model-value="item.active" :disabled="!item.active && !!item.reason" :aria-label="`启用技能 ${item.resource?.name ?? '失效的技能'}`"
             @change="emit('toggle', item.id, Boolean($event))" />
         </header>
-        <p>{{ item.resource?.description || item.reason }}</p>
-        <small v-if="item.resource?.description && item.reason" class="assistant-skill-warning">{{ item.reason }}</small>
+        <p>{{ item.resource?.description || (readOnly ? '' : item.reason) }}</p>
+        <small v-if="!readOnly && item.resource?.description && item.reason" class="assistant-skill-warning">{{ item.reason }}</small>
         <footer>
           <el-tag v-if="item.source && item.source !== '归属人'" size="small" effect="light">{{ item.source }}</el-tag>
           <el-dropdown v-if="!readOnly" trigger="click" @command="$event === 'replace' ? emit('replace', item.id) : emit('remove', item.id)">

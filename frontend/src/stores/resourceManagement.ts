@@ -7,7 +7,7 @@ import {
 } from '@/modelConfiguration'
 import { useAdminUsageStore } from './adminUsage'
 import { useOrganizationAdminStore } from './organizationAdmin'
-import { capabilityConnectionId, type AdminChange, type AdminConnection, type AdminPlugin } from './organizationAdminData'
+import { capabilityConnectionId, type AdminChange, type AdminConnection } from './organizationAdminData'
 import { makeId, nowIso, usePlatformStore, type Assistant, type Resource } from './platform'
 
 type PublicModelFields = { name: string; description: string; connectionId: string; modelCategory?: ModelCategory
@@ -38,28 +38,7 @@ export const useResourceManagementStore = defineStore('resource-management', () 
     return platform.organizationPlugins.find(item => item.capabilityIds.includes(id))
   }
 
-  function sourcePluginsFor(id: string) {
-    const target = platform.sharingTarget(id)?.item
-    if (!target) return []
-    const deployment = 'deployment' in target ? target.deployment : undefined
-    const sourceId = deployment?.kind === 'plugin' ? deployment.packageId : undefined
-    return platform.organizationPlugins.filter(plugin =>
-      !plugin.pendingInstallation && plugin.capabilityIds.includes(id) && (!sourceId || plugin.id === sourceId))
-  }
-
-  function sourceBundleFor(id: string) {
-    const bundles = sourcePluginsFor(id)
-    return bundles.length === 1 ? bundles[0] : undefined
-  }
-
-  function bundleAuthorization(id: string, bundle: AdminPlugin) {
-    const memberIds = platform.bundleAuthorizedMemberIds(id)
-    const authorizedVersion = memberIds.length ? bundle.authorizedVersion ?? bundle.version : undefined
-    return {
-      authorizedVersion,
-      pendingMemberIds: authorizedVersion && authorizedVersion !== bundle.version ? memberIds : [],
-    }
-  }
+  const { sourcePluginsFor, sourceBundleFor, bundleAuthorization } = platform
 
   function grantsForGroup(groupId: string) {
     const group = platform.organizationGroups.find(item => item.id === groupId)
@@ -141,11 +120,11 @@ export const useResourceManagementStore = defineStore('resource-management', () 
 
   function toggle(id: string, enabled: boolean) {
     const target = platform.sharingTarget(id)
-    if (!allowed() || !target) return false
+    if (!allowed() || !target || target.kind === 'assistant' || target.kind === 'skill' || target.kind === 'knowledge') return false
     if (enabled && target.kind !== 'connector' && platform.organizationResourceIssues(id, 'enable').length) return false
     if (target.kind === 'workbench') return admin.setCapabilityEnabled(id, enabled)
     if (target.kind === 'connector') return admin.setConnectionEnabled(id, enabled)
-    if (target.kind === 'assistant' || target.kind === 'extension') return platform.setImportedResourceEnabled(id, enabled)
+    if (target.kind === 'extension') return platform.setImportedResourceEnabled(id, enabled)
     if (target.kind === 'model' && target.item.scope !== 'organization') {
       if (enabled) {
         target.item.status = target.item.statusBeforeSuspension ?? '可用'
@@ -159,11 +138,14 @@ export const useResourceManagementStore = defineStore('resource-management', () 
     return true
   }
 
-  function remove(id: string) {
+  function remove(id: string, confirmedName?: string) {
     if (!allowed()) return false
     const target = platform.sharingTarget(id)
-    if (!target || target.kind === 'tool' || target.kind === 'workbench' || target.kind === 'extension') return false
-    if (target.kind === 'assistant') return platform.removeAssistant(id, 'admin')
+    if (!target || target.kind === 'tool' || target.kind === 'workbench' || target.kind === 'extension'
+      || (target.kind === 'knowledge' && target.item.scope !== 'organization') || (target.kind === 'connector' && target.ownerId)) return false
+    if (target.kind === 'assistant') return confirmedName !== undefined && platform.removeAssistant(id, 'admin', confirmedName)
+    if (target.kind === 'knowledge') return confirmedName !== undefined && platform.deleteKnowledgeLibrary(id, 'admin', confirmedName)
+    if (confirmedName !== undefined) return false
     if (target.kind === 'skill') return platform.deleteSkill(id, 'admin')
     platform.resources = platform.resources.filter(item => item.id !== id)
     platform.organizationConnections = platform.organizationConnections.filter(item => item.id !== id)
@@ -176,7 +158,7 @@ export const useResourceManagementStore = defineStore('resource-management', () 
   }
 
   function createTool(fields: Pick<Resource, 'name' | 'description' | 'risk'>, id?: string) {
-    if (!allowed()) return false
+    if (!allowed() && !(id && platform.canManagePackageAsset(id))) return false
     const imported = id ? tools.value.find(item => item.id === id && item.deployment) : undefined
     const name = fields.name.trim()
     const description = fields.description.trim()

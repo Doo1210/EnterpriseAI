@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { capabilityExtensionDirectories } from '@/assetAccess'
-import { knowledgeDirectoryAssets } from '@/assetDetailContent'
+import { knowledgeDirectoryItems } from '@/assetDetailContent'
 import AssistantCard from '@/components/AssistantCard.vue'
 import AssetCatalog from '@/components/AssetCatalog.vue'
 import { assetDetailLocation, capabilityExtensionIcons, isAssetDiscovery } from '@/resourceNavigation'
@@ -20,26 +20,7 @@ const search = computed({
 })
 const visible = computed(() => {
   if (!extension.value) return []
-  const term = search.value.trim().toLowerCase()
-  const kind = extension.value.id
-  return knowledgeDirectoryAssets[kind].filter(item => {
-    if (!!item.discover !== discover.value) return false
-    if (!term) return true
-    const values = [...item.overview, ...item.sections].flatMap(section => [
-      section.description, ...(section.rows ?? []).flat(), ...(section.steps ?? []),
-      ...(section.entries ?? []).flatMap(entry => [entry.title, entry.text, entry.meta]),
-    ])
-    return [item.name, item.description, ...values].join(' ').toLowerCase().includes(term)
-  }).map(item => {
-    if (item.discover) return { ...item, summary: '目录模板' }
-    if (kind === 'workflow') {
-      const steps = item.sections.find(section => section.title === '流程步骤')?.rows?.length ?? 0
-      return { ...item, summary: `${steps} 个步骤` }
-    }
-    const objects = item.sections.find(section => section.title === '对象类型')?.rows?.length ?? 0
-    const relations = item.sections.find(section => section.title === '关联关系')?.rows?.length ?? 0
-    return { ...item, summary: `${objects} 类对象 · ${relations} 种关系` }
-  })
+  return knowledgeDirectoryItems(extension.value.id, search.value, discover.value)
 })
 </script>
 

@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { isContentResource } from '@/resourceAvailability'
+import { resourceCardVersion } from '@/resourceCard'
+import ResourceCardFooter from '@/components/ResourceCardFooter.vue'
 import FilterTabs from '@/components/FilterTabs.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import { computed, defineAsyncComponent, reactive, ref, watch } from 'vue'
@@ -97,6 +100,7 @@ const employee = computed(() => employeeMode.value && (editable.value || canPubl
 const resource = computed(() => !employeeMode.value && (editable.value || canPublish.value)
   ? platform.resources.find(item => item.scope === 'organization' && item.id === selectedId.value) : undefined)
 const entry = computed(() => employee.value ?? resource.value)
+const contentResource = computed(() => !!resource.value && isContentResource(resource.value.type))
 const employeeResponsibles = computed(() => employee.value ? organization.employeeResponsibles(employee.value.id) : [])
 const employeeStatus = computed(() => employee.value
   ? lifecycleOptions[lifecycle(employee.value.status, !!selectedCapability.value?.availableVersions.length)] : undefined)
@@ -161,7 +165,9 @@ const responsibleEmployees = computed(() => {
           : employee.instructions.trim()
             ? { label: '开始试用', to: employeeLocation(employee.id, 'trial') }
             : { label: '继续配置', to: detail }
-    return [{ employee, members, active, pending, permissions, status, detail, action, todoCount: pendingCounts.value.get(employee.id) ?? 0 }]
+    const version = [active && `v${active} 生效中`, pending && `v${pending} ${employee.status === 'paused' ? '已发布' : '待启用'}`].filter(Boolean).join(' · ')
+    return [{ employee, members, version, permissions, status, detail, action,
+      authorizedCount: capability.memberIds.length || undefined, todoCount: pendingCounts.value.get(employee.id) ?? 0 }]
   })
 })
 const resourceList = computed(() => organization.capabilities.filter(item => {
@@ -189,7 +195,7 @@ watch([entry, routeName], () => {
 }, { immediate: true })
 
 watch([entry, editable, () => route.query.tab], () => {
-  if (!editable.value || route.query.tab === 'versions') tab.value = 'versions'
+  if (resource.value?.type !== 'MCP' && (!editable.value || route.query.tab === 'versions')) tab.value = 'versions'
   else if (employee.value && ['trial', 'automation-runs'].some(value => value === route.query.tab)) tab.value = 'trial'
   else tab.value = 'configuration'
 }, { immediate: true })
@@ -281,7 +287,7 @@ function publish() {
     ElMessage.warning('当前账号无法发布此版本')
     return
   }
-  ElMessage.success('已发布稳定版本，可在管理后台选择启用或更新')
+  ElMessage.success(contentResource.value ? '已发布稳定版本' : '已发布稳定版本，可在管理后台选择启用或更新')
 }
 </script>
 
@@ -334,7 +340,7 @@ function publish() {
     <EmployeeResponsibilityRuns v-if="runtimeMode && !employeeCreation" />
     <section v-else-if="employeeMode && !selectedId && !employeeCreation" class="page-body list-scroll" aria-label="员工管理">
       <div v-if="responsibleEmployees.length" class="responsible-grid">
-        <article v-for="{ employee, members, active, pending, permissions, status, detail, action, todoCount } in responsibleEmployees"
+        <article v-for="{ employee, members, version, permissions, status, detail, action, todoCount, authorizedCount } in responsibleEmployees"
           :key="employee.id" class="panel responsible-card">
           <div class="responsible-identity">
             <span class="responsible-avatar" :style="{ '--employee-color': employee.color }" aria-hidden="true">{{ employee.name.slice(0, 1) }}</span>
@@ -352,15 +358,7 @@ function publish() {
           <dl class="responsible-summary">
             <div><dt>{{ members.length > 1 ? '共同负责' : '负责人' }}</dt><dd>{{ members.map(member => member.name).join('、') || '—' }}</dd></div>
             <div><dt>我的权限</dt><dd>{{ permissions.join('、') }}</dd></div>
-            <div>
-              <dt>版本</dt>
-              <dd>
-                <span v-if="active">v{{ active }} 生效中</span>
-                <span v-if="active && pending"> · </span>
-                <span v-if="pending">v{{ pending }} {{ employee.status === 'paused' ? '已发布' : '待启用' }}</span>
-                <span v-if="!active && !pending">尚未发布</span>
-              </dd>
-            </div>
+            <div v-if="!version"><dt>版本</dt><dd>尚未发布</dd></div>
           </dl>
           <footer class="responsible-card-footer">
             <RouterLink class="responsible-pending" :class="{ 'has-pending': todoCount > 0 }"
@@ -370,6 +368,7 @@ function publish() {
             </RouterLink>
             <RouterLink class="responsible-action" :to="action.to">{{ action.label }}</RouterLink>
           </footer>
+          <ResourceCardFooter :metadata="version" :authorized-count="authorizedCount" />
         </article>
       </div>
       <el-empty v-else :description="employeeSearch.trim() || employeeLifecycle ? '没有匹配的 AI 员工' : '暂无负责的 AI 员工'" :image-size="70">
@@ -379,7 +378,7 @@ function publish() {
     <section v-else-if="!employeeMode && !selectedId" class="page-body list-scroll" aria-label="负责的对象">
       <RouterLink v-for="item in resourceList" :key="item.id" class="development-row" :to="{ name: routeName, params: { id: item.id } }">
         <div><strong>{{ item.name }}</strong><p class="muted">{{ item.description || item.type }}</p></div>
-        <el-tag effect="plain">{{ item.version || '待发布' }}</el-tag>
+        <ResourceCardFooter :current-version="resourceCardVersion(item)" />
       </RouterLink>
       <el-empty v-if="!resourceList.length" description="没有符合条件的对象" :image-size="70" />
     </section>
@@ -400,8 +399,8 @@ function publish() {
         <p v-else class="muted">暂无负责人</p>
       </div>
       <ElTabs v-model="tab" class="page-tab-panel">
-        <ElTabPane v-if="editable" :label="employee ? '岗位配置' : '配置'" name="configuration">
-          <el-form label-position="top" class="development-form" @submit.prevent="saveConfiguration">
+        <ElTabPane v-if="editable || resource?.type === 'MCP'" :label="employee ? '岗位配置' : '配置'" name="configuration">
+          <el-form label-position="top" class="development-form" :disabled="!editable" @submit.prevent="saveConfiguration">
             <el-form-item label="名称" required><el-input v-model="draft.name" /></el-form-item>
             <el-form-item v-if="employee" label="岗位职责" required><el-input v-model="draft.role" /></el-form-item>
             <el-form-item label="用途说明"><el-input v-model="draft.description" type="textarea" :rows="3" /></el-form-item>
@@ -463,7 +462,7 @@ function publish() {
             <EmployeeAutomationPanel :key="employee.id" :employee-id="employee.id" mode="runs" />
           </section>
         </ElTabPane>
-        <ElTabPane :label="employee ? '版本管理' : '稳定版本'" name="versions">
+        <ElTabPane v-if="resource?.type !== 'MCP'" :label="employee ? '版本管理' : '稳定版本'" name="versions">
           <template v-if="employee">
             <dl class="employee-version-overview">
               <div><dt>当前生效</dt><dd>{{ effectiveVersion ? 'v' + effectiveVersion : '尚未启用' }}</dd></div>
@@ -487,12 +486,13 @@ function publish() {
             </section>
           </template>
           <div v-else class="development-form development-trial">
-            <p>当前生效版本 · {{ effectiveVersion || '尚未启用' }}</p>
+            <p>当前生效版本 · {{ effectiveVersion || (contentResource ? '—' : '尚未启用') }}</p>
             <div class="development-versions"><el-tag v-for="version in selectedCapability?.availableVersions" :key="version" effect="plain">{{ version }}</el-tag></div>
-            <p class="muted">发布会记录一个稳定版本。启用和切换生效版本在管理后台办理。</p>
+            <p v-if="contentResource" class="muted">资源的使用范围由授权决定。</p>
+            <p v-else class="muted">发布会记录一个稳定版本。启用和切换生效版本在管理后台办理。</p>
             <div class="responsible-actions version-actions">
               <el-button v-if="canPublish" type="primary" @click="publish">发布已保存的配置</el-button>
-              <RouterLink v-if="admin && latestVersion && (!selectedCapability?.enabled || latestVersion !== effectiveVersion)" class="responsible-action" :to="resourceActivationLocation">
+              <RouterLink v-if="admin && !contentResource && latestVersion && (!selectedCapability?.enabled || latestVersion !== effectiveVersion)" class="responsible-action" :to="resourceActivationLocation">
                 {{ selectedCapability?.enabled ? '前往管理后台切换版本' : '前往管理后台启用' }}
               </RouterLink>
             </div>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { demoStorage } from '@/demoStorage'
 import FilterTabs from '@/components/FilterTabs.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import { recordWorkbenchOperation } from '@/workbenchUsage'
@@ -111,7 +112,7 @@ function runAssistant(next: AssistantAction) {
 }
 
 watch([projects, projectId], () => {
-  try { localStorage.setItem(storageKey, JSON.stringify({ projects: projects.value, projectId: projectId.value })) } catch { /* Keep the open workspace usable. */ }
+  try { demoStorage.set(storageKey, JSON.stringify({ projects: projects.value, projectId: projectId.value })) } catch { /* Keep the open workspace usable. */ }
 }, { deep: true })
 watch(projectId, () => { search.value = ''; priority.value = ''; ideaFilter.value = ''; action.value = undefined })
 onMounted(() => {
@@ -126,7 +127,7 @@ onUnmounted(() => { if (clock !== undefined) window.clearInterval(clock) })
 
 function readProjects() {
   try {
-    const state = JSON.parse(localStorage.getItem(storageKey) ?? 'null') as { projects: ManagedProject[]; projectId: string } | null
+    const state = JSON.parse(demoStorage.get(storageKey) ?? 'null') as { projects: ManagedProject[]; projectId: string } | null
     if (state && Array.isArray(state.projects) && state.projects.length && state.projects.every(item =>
       item && Array.isArray(item.tasks) && Array.isArray(item.ideas) && item.reviews,
     )) return state

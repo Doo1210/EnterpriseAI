@@ -1,6 +1,8 @@
 <script setup lang="ts">
+import AdminAssetBindings from './AdminAssetBindings.vue'
+import { initialValues } from '@/assetSlots'
+import type { SlotValues } from '@/businessAssetPackage'
 import { computed, ref, watch } from 'vue'
-import { onBeforeRouteUpdate } from 'vue-router'
 import { ElCheckboxGroup, ElMessage, ElMessageBox } from 'element-plus'
 import AssetDialog from './AssetDialog.vue'
 import ModelConnectionTest from './ModelConnectionTest.vue'
@@ -39,7 +41,8 @@ const recipientIds = ref<string[]>([])
 const testResult = ref<{ type: 'success' | 'error'; text: string; configuration: string }>()
 const recipients = computed(() => platform.users.filter(user => user.id !== platform.currentUser.id && user.status !== 'disabled'))
 const selectedResource = computed(() => platform.resources.find(item => item.id === resourceId.value
-  && item.type === props.type && platform.resourceAccess(item.id).canEdit
+  && item.type === props.type && (props.inline && item.type === '技能'
+    ? platform.canEditResourceConfiguration(item.id) : platform.resourceAccess(item.id).canEdit)
   && (item.type !== '技能' || (item.scope === 'organization') === !!props.inline)))
 const model = computed(() => props.type === '模型' ? selectedResource.value : undefined)
 const quota = computed(() => model.value && isConversationModel(model.value) ? platform.modelQuota(model.value.id) : undefined)
@@ -58,20 +61,22 @@ const modelConfiguration = computed(() => JSON.stringify([modelProvider.value, m
   model.value?.statusBeforeSuspension]))
 const currentTestResult = computed(() => testResult.value?.configuration === modelConfiguration.value ? testResult.value : undefined)
 const displayName = computed(() => name.value.trim() || (props.type === '模型' ? modelIdentifier.value.trim() : ''))
-const formState = () => JSON.stringify([name.value, description.value, skillSlug.value, skillInstructions.value,
+const slotValues = ref<SlotValues>({})
+const formState = () => JSON.stringify([slotValues.value, name.value, description.value, skillSlug.value, skillInstructions.value,
   modelConfiguration.value, resourceStatus.value, recipientIds.value])
 const snapshot = ref('')
 const savedRevision = ref('')
 const draftStored = ref(false)
 const skillDraftKey = computed(() => open.value && selectedResource.value?.type === '技能'
   ? `ai-worker-draft:skill:${platform.currentUser.id}:${selectedResource.value.id}` : undefined)
-const skillFields = () => ({ name: name.value, description: description.value, instructions: skillInstructions.value, slug: skillSlug.value })
+const skillFields = () => ({ name: name.value, description: description.value, instructions: skillInstructions.value, slug: skillSlug.value, bindings: slotValues.value })
 const configurationConflict = computed(() => !!skillDraftKey.value && !!selectedResource.value
   && savedRevision.value !== platform.skillConfigurationRevision(selectedResource.value))
 const dirty = computed(() => open.value && formState() !== snapshot.value)
-const { beforeClose, confirmDiscard } = useUnsavedChanges(dirty, draftStored)
-onBeforeRouteUpdate((to, from) => to.path === from.path
-  && ['type', 'tab', 'model', 'modelCategory'].some(key => to.query[key] !== from.query[key]) ? confirmDiscard() : true)
+const recoverableInstructions = ref('')
+const instructionsAtRisk = computed(() => !!skillDraftKey.value && dirty.value && !draftStored.value
+  && skillInstructions.value.trim() !== recoverableInstructions.value)
+const { beforeClose, confirmDiscard } = useUnsavedChanges(instructionsAtRisk, ['type', 'tab'])
 
 watch([open, () => props.resourceId, resourceType], ([active, id]) => {
   modelCredential.value = ''
@@ -100,8 +105,10 @@ watch([open, () => props.resourceId, resourceType], ([active, id]) => {
     description.value = stored.fields.description
     skillInstructions.value = stored.fields.instructions
     skillSlug.value = stored.fields.slug
+    slotValues.value = stored.fields.bindings ?? slotValues.value
     savedRevision.value = stored.revision
   }
+  recoverableInstructions.value = skillInstructions.value.trim()
 }, { immediate: true })
 watch(() => platform.currentUser.id, () => { open.value = false })
 watch(() => selectedResource.value?.id, (current, previous) => {
@@ -110,17 +117,25 @@ watch(() => selectedResource.value?.id, (current, previous) => {
 watch(formState, () => {
   const key = skillDraftKey.value
   if (dirty.value) {
-    if (key) draftStored.value = saveConfigurationDraft(key, { revision: savedRevision.value, fields: skillFields() })
+    if (key) storeSkillDraft(key)
   } else if (key && draftStored.value && !configurationConflict.value) {
     saveConfigurationDraft(key)
     draftStored.value = false
+    recoverableInstructions.value = skillInstructions.value.trim()
   }
 })
 
+function storeSkillDraft(key: string) {
+  draftStored.value = saveConfigurationDraft(key, { revision: savedRevision.value, fields: skillFields() })
+  if (draftStored.value) recoverableInstructions.value = skillInstructions.value.trim()
+}
+
 function loadFields(item?: Resource) {
+  slotValues.value = initialValues(item?.deployment?.slots, item?.dependencyIds)
   name.value = item?.name ?? ''
   description.value = item?.description ?? ''
   skillInstructions.value = item?.skillInstructions ?? ''
+  recoverableInstructions.value = skillInstructions.value.trim()
   skillSlug.value = item?.skillSlug ?? ''
 }
 
@@ -143,7 +158,7 @@ const reviewingLatest = ref(false)
 function keepDraftOnLatest() {
   if (!selectedResource.value || !skillDraftKey.value) return
   savedRevision.value = platform.skillConfigurationRevision(selectedResource.value)
-  draftStored.value = saveConfigurationDraft(skillDraftKey.value, { revision: savedRevision.value, fields: skillFields() })
+  storeSkillDraft(skillDraftKey.value)
   reviewingLatest.value = false
 }
 
@@ -152,7 +167,8 @@ function formatTypeLabel(prefix: string, type: Resource['type'], suffix = '') {
 }
 
 async function cancel() {
-  if (await confirmDiscard()) open.value = false
+  // Inline editors navigate on close. The route guard handles that exit once.
+  if (props.inline || await confirmDiscard()) open.value = false
 }
 
 function persist(tested: boolean) {
@@ -177,6 +193,7 @@ function persist(tested: boolean) {
     description: description.value,
     skillInstructions: skillInstructions.value,
     skillSlug: skillSlug.value,
+    assetBindings: props.inline ? slotValues.value : undefined,
     personalEndpoint: endpoint.value,
     credentialValue: modelCredential.value,
     modelIdentifier: modelIdentifier.value,
@@ -187,7 +204,7 @@ function persist(tested: boolean) {
     allowedUserIds: recipientIds.value,
   }, resourceId.value, skillDraftKey.value ? savedRevision.value : undefined)
   if (!item) {
-    ElMessage.error(`无法保存${props.type}，请检查最新归属权限${props.type === '技能' ? '及本人技能标识是否重复' : '和配置条件'}。`)
+    ElMessage.error(`无法保存${props.type}，请检查最新归属权限${props.type === '技能' ? '及同一归属下技能标识是否重复' : '和配置条件'}。`)
     return
   }
   if (item.type === '模型' && tested) platform.testPersonalModel(item.id)
@@ -239,8 +256,9 @@ function setDefaultModel() {
       <el-button size="small" @click="reloadSkill">重新读取配置</el-button>
     </div>
     <el-form label-position="top" @submit.prevent="save">
+      <AdminAssetBindings v-if="inline && selectedResource?.deployment?.slots?.length" v-model="slotValues" :slots="selectedResource.deployment.slots" />
       <el-form-item v-if="resourceType !== '模型'" :label="inputNameLabel" required><el-input v-model="name" :maxlength="resourceType === '技能' ? undefined : 60" :aria-label="inputNameLabel" :placeholder="formatTypeLabel('输入', resourceType, '名称')" /></el-form-item>
-      <div v-if="!['技能', '模型'].includes(resourceType)">
+      <div v-if="!['技能', '知识', '模型'].includes(resourceType)">
         <el-form-item label="状态"><el-select v-model="resourceStatus" aria-label="状态" :disabled="selectedResource?.statusBeforeSuspension !== undefined"><el-option v-for="status in statuses" :key="status" :value="status" :label="status" /></el-select></el-form-item>
       </div>
       <el-form-item v-if="resourceType !== '模型'" label="用途说明"><el-input v-model="description" type="textarea" :rows="4" :maxlength="resourceType === '技能' ? 1024 : 400" :placeholder="formatTypeLabel('说明该', resourceType, '的适用场景')" /></el-form-item>
@@ -286,7 +304,7 @@ function setDefaultModel() {
       <section v-if="resourceType === '技能' && selectedResource?.skillMetadata" class="asset-dialog-section">
         <h3>附带元数据 · 只读</h3><pre class="skill-file-content">{{ JSON.stringify(selectedResource.skillMetadata, null, 2) }}</pre>
       </section>
-      <el-form-item v-if="['知识', '可调用服务'].includes(resourceType)" label="共享成员">
+      <el-form-item v-if="resourceType === '可调用服务'" label="共享成员">
         <el-select v-model="recipientIds" aria-label="共享成员" multiple filterable clearable placeholder="选择共享对象">
           <el-option v-for="user in recipients" :key="user.id" :value="user.id" :label="user.name + ' · ' + user.department" />
         </el-select>

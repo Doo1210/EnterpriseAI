@@ -3,7 +3,6 @@ import { computed, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useOrganizationAdminStore, type AdminConnection } from '@/stores/organizationAdmin'
 import { usePlatformStore } from '@/stores/platform'
-import { useUnsavedChanges } from '@/useUnsavedChanges'
 import ModelProviderFields from './ModelProviderFields.vue'
 import { modelConnectionIssue, type ModelProtocol, type ModelProviderSelection } from '@/modelConfiguration'
 
@@ -24,20 +23,16 @@ const fresh = (connection?: AdminConnection) => ({
   credentialValue: '', credentialMemberId: '',
 })
 const draft = ref(fresh())
-const savedDraft = ref('')
 const error = ref('')
 const testResult = ref<{ configuration: string; type: 'success' | 'error'; text: string }>()
 const configuration = computed(() => JSON.stringify([draft.value.endpoint.trim(), draft.value.modelProvider, draft.value.modelProtocol,
   draft.value.credentialMode, draft.value.credentialValue.trim(), draft.value.credentialMemberId, selected.value?.credentialRef, selected.value?.status]))
 const currentTest = computed(() => testResult.value?.configuration === configuration.value ? testResult.value : undefined)
-const dirty = computed(() => open.value && JSON.stringify(draft.value) !== savedDraft.value)
-const { beforeClose, confirmDiscard } = useUnsavedChanges(dirty)
 
 function loadConnection(id: string) {
   const connection = connections.value.find(item => item.id === id)
   selectedId.value = connection?.id ?? ''
   draft.value = fresh(connection)
-  savedDraft.value = JSON.stringify(draft.value)
   error.value = ''
   testResult.value = undefined
 }
@@ -47,12 +42,8 @@ watch(open, visible => {
   else draft.value.credentialValue = ''
 }, { immediate: true })
 
-async function chooseConnection(value: string) {
-  if (value !== selectedId.value && await confirmDiscard()) loadConnection(value)
-}
-
-async function cancel() {
-  if (await confirmDiscard()) open.value = false
+function chooseConnection(value: string) {
+  if (value !== selectedId.value) loadConnection(value)
 }
 
 function test() {
@@ -101,8 +92,7 @@ async function toggle() {
 </script>
 
 <template>
-  <el-dialog v-model="open" title="模型连接" class="model-connection-dialog" width="min(640px, calc(100vw - 24px))"
-    :before-close="beforeClose" align-center append-to-body destroy-on-close>
+  <el-dialog v-model="open" title="模型连接" class="model-connection-dialog" width="min(640px, calc(100vw - 24px))" align-center append-to-body destroy-on-close>
     <el-form label-position="top" @submit.prevent="save">
       <ModelProviderFields :key="selectedId" v-model:provider="draft.modelProvider" v-model:protocol="draft.modelProtocol" v-model:endpoint="draft.endpoint">
         <template #before-fields>
@@ -136,7 +126,7 @@ async function toggle() {
     </el-form>
     <template #footer>
       <el-button v-if="selected" @click="toggle">{{ selected.status === '已停用' ? '启用连接' : '停用连接' }}</el-button>
-      <el-button @click="cancel">取消</el-button>
+      <el-button @click="open = false">取消</el-button>
       <el-button :disabled="selected?.status === '已停用'" @click="test">测试连接</el-button>
       <el-button type="primary" @click="save">保存连接</el-button>
     </template>

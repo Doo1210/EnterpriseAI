@@ -1,0 +1,35 @@
+<script setup lang="ts">
+import { Blocks, Bot, Cpu, LibraryBig, Link2, ListChecks, PanelsTopLeft, Server, Waypoints, Wrench, type LucideIcon } from 'lucide-vue-next'
+import type { ResourceCardKind } from '@/resourceCard'
+
+defineProps<{ kind: ResourceCardKind }>()
+const icons: Record<ResourceCardKind, LucideIcon> = {
+  助理: Bot, 模型: Cpu, 技能: ListChecks, MCP: Waypoints, 知识: LibraryBig,
+  工具: Wrench, 连接器: Link2, 能力扩展: Blocks, 工作台: PanelsTopLeft, 可调用服务: Server,
+}
+</script>
+
+<template>
+  <span class="resource-card-icon" :title="kind" role="img" :aria-label="kind">
+    <component :is="icons[kind]" :size="23" :stroke-width="1.8" aria-hidden="true" />
+  </span>
+</template>
+
+<style scoped>
+.resource-card-icon {
+  display: grid; place-items: center; flex: none; width: 40px; height: 40px;
+  color: var(--card-ink); background: var(--card-tint); border-radius: 12px;
+}
+.resource-card-icon[aria-label="助理"] { border-radius: 50%; }
+.resource-card-icon[aria-label="知识"] {
+  border-radius: 5px 10px 10px 5px;
+  box-shadow: inset 4px 0 color-mix(in srgb, currentColor 14%, transparent);
+}
+.resource-card-icon[aria-label="工作台"] { border-radius: 9px; }
+.resource-card-icon :deep(rect),
+.resource-card-icon[aria-label="工具"] :deep(svg),
+.resource-card-icon[aria-label="能力扩展"] :deep(svg) {
+  fill: color-mix(in srgb, currentColor 13%, transparent);
+}
+.resource-card-icon[aria-label="MCP"] :deep(circle) { fill: var(--surface); }
+</style>

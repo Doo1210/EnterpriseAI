@@ -206,18 +206,38 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
 .list-scroll { flex: 0 1 auto; min-height: 0; min-width: 0; overflow: auto; overscroll-behavior-y: contain; align-content: start; }
 .list-scroll .list-head, .list-scroll > table > thead { position: sticky; top: 0; z-index: 2; }
 .list-scroll:focus-visible { outline-offset: -2px; }
-.resource-card-elevated {
+.resource-card-elevated:not([data-resource-kind]) {
   border-radius: 12px;
   background: #f7f8ff;
   box-shadow: 0 1px 2px #20284721, 0 1px 3px 1px #20284712;
 }
-.resource-card-elevated:is(:hover, :focus-within) {
+.resource-card-elevated:not([data-resource-kind]):is(:hover, :focus-within) {
   box-shadow: 0 2px 6px 2px #20284720, 0 1px 3px #20284720;
 }
-.resource-card-footer-details { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.resource-card-authorization-count {
-  flex: none; margin-inline-start: auto; color: var(--text-secondary); font-size: 12px; line-height: 1.5; white-space: nowrap;
+.resource-card-elevated[data-resource-kind] {
+  --card-ink: #526891;
+  --card-tint: #edf0f6;
+  border: 1px solid #dfe3e9;
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: 0 1px 3px #19253b13;
 }
+.resource-card-elevated[data-resource-kind="助理"] { --card-ink: #57599a; --card-tint: #efeff7; }
+.resource-card-elevated[data-resource-kind="模型"] { --card-ink: #46689e; --card-tint: #ecf0f7; }
+.resource-card-elevated[data-resource-kind="技能"] { --card-ink: #715d93; --card-tint: #f2eff5; }
+.resource-card-elevated[data-resource-kind="MCP"] { --card-ink: #367975; --card-tint: #ecf3f2; }
+.resource-card-elevated[data-resource-kind="知识"] { --card-ink: #41765f; --card-tint: #edf3f0; }
+.resource-card-elevated[data-resource-kind="工具"] { --card-ink: #51677e; --card-tint: #eef0f3; }
+.resource-card-elevated[data-resource-kind="连接器"] { --card-ink: #3e748d; --card-tint: #ecf2f5; }
+.resource-card-elevated[data-resource-kind="能力扩展"] { --card-ink: #695f92; --card-tint: #f0eff5; }
+.resource-card-elevated[data-resource-kind]:is(:hover, :focus-within) {
+  border-color: color-mix(in srgb, var(--card-ink) 48%, #dfe3e9);
+  box-shadow: 0 4px 14px #19253b13, 0 1px 3px #19253b13;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .resource-card-elevated { transition: box-shadow .16s, border-color .16s; }
+}
+.resource-card-summary:has(> *) { margin-top: 8px; }
 .page-header, .page-toolbar {
   display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; min-width: 0; margin-bottom: 10px;
 }

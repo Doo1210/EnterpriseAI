@@ -51,6 +51,9 @@ function parseRoute() {
     return {page:page||'overview', id, tab, leaf, query:Object.fromEntries(new URLSearchParams(params))};
   } catch { return {page:'overview',query:{}}; }
 }
+if (performance.getEntriesByType('navigation')[0]?.type === 'reload') {
+  window.history.replaceState(null, '', pagePath(parseRoute().page));
+}
 const pageWith = change => pagePath(route.page,route.id,route.tab,route.leaf,{...route.query,...change});
 const currentTab = (fallback) => route.query.view || fallback;
 function tabMenu(items,active,to) {
@@ -526,7 +529,6 @@ account.addEventListener('change',()=> {
   if(!identities[account.value]) return;
   persona=account.value;
   checked.clear();
-  try{sessionStorage.setItem('governance-persona',persona);}catch{/* Continue without storage. */}
   if(drawer.open) drawer.close();
   if(!canVisit(route.page)) go(pagePath(identities[persona].pages[0])); else render();
 });

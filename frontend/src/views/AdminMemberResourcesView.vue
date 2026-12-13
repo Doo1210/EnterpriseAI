@@ -1,36 +1,27 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, ref, useTemplateRef, watch } from 'vue'
 import { useRoute } from 'vue-router'
+import { adminCardStatus } from '@/adminCatalogs'
 import { ElDescriptions, ElDescriptionsItem, ElDrawer, ElMessage, ElMessageBox } from 'element-plus'
-import { Bot, Cpu, Layers3, LayoutGrid, Plug, Puzzle, Search, Wrench, type LucideIcon } from 'lucide-vue-next'
+import { ChevronLeft, ChevronRight, Search } from 'lucide-vue-next'
 import AdminAssistantConversation from '@/components/AdminAssistantConversation.vue'
+import AdminBundleAuthorizationVersions from '@/components/AdminBundleAuthorizationVersions.vue'
 import AssistantCard from '@/components/AssistantCard.vue'
 import AssistantCardAction from '@/components/AssistantCardAction.vue'
+import DeleteByNameDialog, { type DeleteTarget } from '@/components/DeleteByNameDialog.vue'
 import FilterTabs from '@/components/FilterTabs.vue'
 import ModelCatalogCard from '@/components/ModelCatalogCard.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import ResourcePermissionDialog from '@/components/ResourcePermissionDialog.vue'
 import ToolCatalogCard from '@/components/ToolCatalogCard.vue'
-import { isConversationModel, isPortalModel, modelCategories, modelCategoryOf } from '@/modelConfiguration'
-import { resourceUnavailableReason } from '@/resourceAvailability'
-import { effectivePermissionLabels, formatEffectivePermissions, grantSummaryLabels, managedPermissionLabels } from '@/resourceGovernance'
-import { assetTypeIcons, capabilityExtensionIcons, memberManagementBreadcrumb } from '@/resourceNavigation'
-import { useAssetAccessStore } from '@/stores/assetAccess'
+import ResourceInfoDialog from '@/components/ResourceInfoDialog.vue'
+import ResourceMenuLabel from '@/components/ResourceMenuLabel.vue'
+import DetailBlock from '@/components/asset-details/DetailBlock.vue'
+import { useMemberResourceCatalog, type MemberResourceSection, type ResourceSummary } from '@/memberResourceCatalog'
+import { matchesResourceSearch, memberManagementBreadcrumb } from '@/resourceNavigation'
 import { useOrganizationAdminStore } from '@/stores/organizationAdmin'
-import { activeConfiguration, capabilityConnectionId } from '@/stores/organizationAdminData'
-import { usePlatformStore, type Resource } from '@/stores/platform'
+import { usePlatformStore } from '@/stores/platform'
 import { useResourceManagementStore } from '@/stores/resourceManagement'
-
-const sections = [
-  { label: '助理', icon: Bot, filterOwnership: true },
-  { label: '模型', icon: Cpu, filterOwnership: true },
-  { label: '技能', icon: Layers3, filterOwnership: true },
-  { label: '工具', icon: Wrench },
-  { label: '工作台', icon: LayoutGrid },
-  { label: '连接器', icon: Plug },
-  { label: '能力扩展', icon: Puzzle },
-] as const
-type ResourceType = (typeof sections)[number]['label']
 
 const scopes = [
   { value: 'all', label: '全部' },
@@ -39,53 +30,75 @@ const scopes = [
 ] as const
 type Scope = (typeof scopes)[number]['value']
 
-interface ResourceSummary {
-  id: string
-  name: string
-  icon?: string
-  organizationAssistant?: boolean
-  assistantGrant?: ReturnType<typeof platform.assistantGrantDetails>
-  description: string
-  reason: string
-  metadata: string
-  owned?: boolean
-  authorizedCount?: number
-  status?: string
-  iconComponent?: LucideIcon
-  model?: Pick<Resource, 'modelCategory' | 'modelIdentifier' | 'modelCapabilities'> & {
-    supervision?: { owner: string; usage: { count: number; tokens: number } }
-  }
-  tool?: Resource
-  facts?: { label: string; value: string }[]
-}
-
 const route = useRoute()
 const platform = usePlatformStore()
 const organization = useOrganizationAdminStore()
 const management = useResourceManagementStore()
-const access = useAssetAccessStore()
+const catalog = useMemberResourceCatalog()
 const member = computed(() => organization.resourceMemberFor(route.params.id))
-const section = ref<ResourceType>('助理')
+const sections = computed(() => {
+  const id = member.value?.id
+  return id ? catalog.sectionsFor(id).map(item => ({ ...item, ...catalog.directoryFor(id, item) })) : []
+})
+const sectionKey = (item: MemberResourceSection) => item.id ? 'extension:' + item.id : item.type
+const categoryNav = useTemplateRef<HTMLElement>('categoryNav')
+const selectedKey = ref('助理')
+const selected = computed(() => sections.value.find(item => sectionKey(item) === selectedKey.value))
+const section = computed(() => selected.value?.type ?? '助理')
+const sectionLabel = computed(() => selected.value?.label ?? '助理')
 const scope = ref<Scope>('all')
 const search = ref('')
 const permissionId = ref('')
 const viewedId = ref('')
 const portalAssistantIds = computed(() => new Set(platform.visibleAssistants.map(assistant => assistant.id)))
 const transferId = ref('')
+const deletingAssistant = ref<DeleteTarget>()
 const recipient = ref('')
 const retainUse = ref(true)
-const hasScope = computed(() => sections.some(item => item.label === section.value && 'filterOwnership' in item))
+const hasScope = computed(() => ['助理', '模型', '技能', 'MCP', '知识'].includes(section.value))
 const title = computed(() => member.value ? member.value.name + '的资源' : '用户资源')
 const parent = computed(() => memberManagementBreadcrumb(route.query))
 
-function selectSection(type: ResourceType, nextScope: Scope = 'all', nextSearch = '') {
-  section.value = type
+function selectSection(type: string, nextScope: Scope = 'all', nextSearch = '') {
+  selectedKey.value = type
   scope.value = nextScope
   search.value = nextSearch
   permissionId.value = ''
   viewedId.value = ''
   transferId.value = ''
+  deletingAssistant.value = undefined
 }
+
+const hasPrevious = ref(false)
+const hasNext = ref(false)
+function updateNavEdges() {
+  const nav = categoryNav.value
+  if (!nav) return
+  hasPrevious.value = nav.scrollLeft > 1
+  hasNext.value = nav.scrollLeft + nav.clientWidth < nav.scrollWidth - 1
+}
+
+function scrollCategories(direction: number) {
+  const nav = categoryNav.value
+  if (nav) nav.scrollBy({ left: direction * nav.clientWidth * 0.75 })
+}
+
+function revealCategory() {
+  categoryNav.value?.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  updateNavEdges()
+}
+
+watch([selectedKey, sections], revealCategory, { flush: 'post' })
+watch(categoryNav, (nav, _, onCleanup) => {
+  if (!nav) return
+  const observer = new ResizeObserver(revealCategory)
+  observer.observe(nav)
+  onCleanup(() => observer.disconnect())
+}, { flush: 'post' })
+
+watch(selected, item => {
+  if (!item && member.value) selectSection('助理')
+})
 
 function ownedResource(id: string) {
   const target = platform.sharingTarget(id)
@@ -96,7 +109,8 @@ function ownedResource(id: string) {
 watch(() => [route.params.id, route.query.memberResourceType, route.query.memberResourceId,
   route.query.memberResourceScope, route.query.memberResourceSearch, route.query.memberResourceAction], () => {
   const target = typeof route.query.memberResourceId === 'string' ? ownedResource(route.query.memberResourceId) : undefined
-  const type = (target?.kind ?? route.query.memberResourceType) === 'skill' ? '技能' : '助理'
+  const kind = target?.kind ?? route.query.memberResourceType
+  const type = kind === 'skill' ? '技能' : kind === 'mcp' ? 'MCP' : kind === 'knowledge' ? '知识' : '助理'
   const nextScope = scopes.find(option => option.value === route.query.memberResourceScope)?.value ?? (target ? 'owned' : 'all')
   const nextSearch = typeof route.query.memberResourceSearch === 'string' ? route.query.memberResourceSearch : target?.item.name ?? ''
   selectSection(type, nextScope, nextSearch)
@@ -113,23 +127,29 @@ function resourceDetail(item: ResourceSummary) {
     return { name: 'admin-member-assistant-detail', params: { memberId: member.value.id, id: item.id },
       query: { ...query, memberResourceType: 'assistant' } }
   }
-  if (section.value === '技能' && item.owned) {
-    return { name: 'admin-skill-detail', params: { id: item.id },
-      query: { ...query, memberResourceOwner: member.value.id, memberResourceType: 'skill' } }
+  if (section.value === '技能') {
+    return { name: 'admin-member-skill-detail', params: { memberId: member.value.id, id: item.id },
+      query: { ...query, memberResourceType: 'skill' } }
+  }
+  if (section.value === 'MCP' || section.value === '知识') {
+    const kind = section.value === 'MCP' ? 'mcp' : 'knowledge'
+    return { name: 'admin-member-asset-detail', params: { memberId: member.value.id, kind, id: item.id },
+      query: { ...query, memberResourceType: kind } }
   }
 }
 
-async function manageResource(id: string, action: 'transfer' | 'toggle' | 'remove') {
+async function manageResource(id: string, action: 'transfer' | 'remove') {
   const target = ownedResource(id)
   if (!organization.isAdmin || !target) return
   if (action === 'transfer') {
     recipient.value = ''
     retainUse.value = true
     transferId.value = id
-  } else if (action === 'toggle' && target.kind === 'skill') {
-    const enabled = target.item.status === '停用'
-    if (management.toggle(id, enabled)) ElMessage.success(enabled ? '已启用' : '已停用')
   } else if (action === 'remove') {
+    if (target.kind === 'assistant') {
+      deletingAssistant.value = { id, name: target.item.name }
+      return
+    }
     try {
       await ElMessageBox.confirm(`确认删除「${target.item.name}」？关联授权将同时移除。`,
         '删除资源', { type: 'warning', confirmButtonText: '删除', cancelButtonText: '取消' })
@@ -147,208 +167,131 @@ function transferResource() {
   ElMessage.success('已变更归属人')
 }
 
-function authorizationSummary(id: string, memberId: string, labels: string[]) {
-  const permissions = formatEffectivePermissions(labels)
-  const sources = [...new Set(platform.capabilityGrantSources(id, memberId))]
-  return [permissions && `权限 · ${permissions}`, ...sources].filter(Boolean).join(' · ')
-}
-
-const entries = computed<ResourceSummary[]>(() => {
-  const user = member.value
-  if (!user) return []
-  const memberId = user.id
-  const inactive = user.status === 'disabled'
-  if (section.value === '助理') {
-    return platform.assistants.flatMap(item => {
-      const owned = item.scope !== 'organization' && platform.assistantOwner(item) === memberId
-      const canUse = owned || platform.capabilityMemberIds(item.id, item.allowedUserIds).includes(memberId)
-      const canEdit = platform.canEditResourceConfiguration(item.id, memberId)
-      if (!canUse && !canEdit) return []
-      const assistant = item.scope === 'organization' ? activeConfiguration(item) : item
-      const reason = inactive ? '账号已停用。' : canUse
-        ? platform.conversationAssistantIssue(item.id, memberId) || platform.modelSelectionForMember(memberId).reason
-        : '仅获编辑权限，发起对话需要使用权。'
-      return [{ id: item.id, name: assistant.name, description: assistant.description, icon: item.icon, owned, reason,
-        organizationAssistant: item.scope === 'organization',
-        metadata: '', assistantGrant: owned ? undefined : platform.assistantGrantDetails(item, memberId) }]
-    })
-  }
-  if (section.value === '模型' || section.value === '技能' || section.value === '工具') {
-    return platform.resources.flatMap<ResourceSummary>(item => {
-      if (item.type !== section.value || (item.type === '模型' && !isPortalModel(item))) return []
-      const owned = item.type !== '工具' && item.scope !== 'organization' && item.ownerId === memberId
-      const rights = platform.resourceAccess(item.id, memberId)
-      if (!owned && !rights.hasUsePermission && !rights.canEdit) return []
-      const reason = inactive ? '账号已停用。' : !rights.hasUsePermission ? '仅获编辑权限，调用需要使用权。'
-        : !rights.canUse ? rights.unavailableReason || resourceUnavailableReason(item) || '资源的使用条件未满足。'
-        : isConversationModel(item) ? platform.modelQuota(item.id, memberId).reason : ''
-      const permissions = item.type === '技能' ? grantSummaryLabels('skill', rights) : effectivePermissionLabels(rights)
-      const row = {
-        id: item.id, name: item.name, description: item.description, owned, reason,
-        metadata: owned ? '自有' : authorizationSummary(item.id, memberId, permissions),
-      }
-      if (item.type === '工具') return [{ ...row, tool: item,
-        facts: [{ label: '标识', value: item.toolIdentifier?.trim() || item.id }, { label: '风险', value: item.risk ?? '常规' }] }]
-      const authorizedMembers = platform.capabilityMemberIds(item.id, item.allowedUserIds)
-      if (item.type === '技能') return [{ ...row, iconComponent: assetTypeIcons.get('技能'), status: item.status,
-        authorizedCount: authorizedMembers.length }]
-
-      const model = { modelCategory: item.modelCategory, modelCapabilities: item.modelCapabilities,
-        modelIdentifier: item.scope === 'organization' ? item.modelIdentifier : undefined,
-        supervision: item.scope === 'organization' ? undefined : {
-          owner: [user.name, user.department].filter(Boolean).join(' · '),
-          usage: management.modelCalls(item.id),
-        },
-      }
-      const connection = platform.organizationConnections.find(connection => connection.id === capabilityConnectionId(item))
-      const status = item.status === '可用' && connection && connection.status !== '正常' ? '未连接' : item.status
-      return [{ ...row, description: model.supervision ? '' : row.description, model, status,
-        authorizedCount: authorizedMembers.filter(id => id !== item.ownerId).length,
-        facts: [{ label: '模型类型', value: modelCategories[modelCategoryOf(item)].label }] }]
-    })
-  }
-  if (section.value === '工作台') {
-    return platform.workbenchCatalogItems.flatMap(item => {
-      if (!access.hasAccess({ id: item.id, kind: 'workbench' }, memberId)) return []
-      const reason = inactive ? '账号已停用。' : item.status !== 'active' ? '工作台已停用。'
-        : organization.capabilityIssues(item.id, memberId).length ? '工作台的依赖或接入未就绪。' : ''
-      const metadata = authorizationSummary(item.id, memberId, [managedPermissionLabels.use])
-      const plugin = management.pluginFor(item.id)
-      return [{ id: item.id, name: item.name, description: item.description, reason, metadata,
-        status: item.status === 'active' ? undefined : '已停用',
-        iconComponent: assetTypeIcons.get('工作台'),
-        facts: [{ label: '插件版本', value: plugin ? `v${plugin.version} · ${plugin.loadStatus}` : '未关联插件' }] }]
-    })
-  }
-  if (section.value === '连接器') {
-    return access.connectors.flatMap(item => {
-      const rights = platform.connectorAccess(item.id, memberId)
-      if (!rights.hasUsePermission) return []
-      const connection = management.connectors.find(connection => connection.id === item.id)
-      return [{ id: item.id, name: connection?.name ?? item.name, description: management.pluginFor(item.id)?.description || item.description,
-        reason: inactive ? '账号已停用。' : rights.reason,
-        metadata: authorizationSummary(item.id, memberId, [managedPermissionLabels.use]),
-        status: connection?.status !== '正常' ? connection?.status : undefined,
-        iconComponent: assetTypeIcons.get(item.type === 'MCP' ? 'MCP' : '连接器'),
-        facts: [{ label: '连接类型', value: item.type }] }]
-    })
-  }
-  return platform.capabilityExtensions.flatMap(item => {
-    if (!access.hasAccess(item, memberId)) return []
-    return [{ id: item.id, name: item.name, description: item.description,
-      reason: inactive ? '账号已停用。' : '', metadata: authorizationSummary(item.id, memberId, [managedPermissionLabels.use]),
-      iconComponent: capabilityExtensionIcons.get(item.id),
-      facts: [{ label: '默认状态', value: item.defaultEnabled ? '默认启用' : '默认停用' }] }]
-  })
-})
-
+const entries = computed(() => selected.value?.entries(selected.value.id ? search.value : '') ?? [])
 const viewed = computed(() => entries.value.find(item => item.id === viewedId.value))
+const references = computed(() => {
+  if (!member.value || !viewed.value || !['连接器', '工具'].includes(section.value)) return []
+  const connector = section.value === '连接器'
+  return platform.portalReferencesFor(member.value.id, viewed.value.id, connector)
+    .map(item => `${item.kind} · ${item.name}`)
+})
 const visible = computed(() => {
   const term = search.value.trim().toLowerCase()
+  if (selected.value?.id === 'ontology' || selected.value?.id === 'workflow') return entries.value
   return entries.value.filter(item => {
-    const matchesFilter = hasScope.value
-      ? scope.value === 'all' || item.owned === (scope.value === 'owned')
-      : !item.reason
-    return matchesFilter && [item.name, item.description, item.model?.modelIdentifier, item.tool?.toolIdentifier, item.tool?.id]
-      .some(value => value?.toLowerCase().includes(term))
+    const matchesFilter = !hasScope.value || scope.value === 'all' || item.owned === (scope.value === 'owned')
+    if (!matchesFilter) return false
+    if (section.value === '助理') return [item.name, item.description].some(value => value.toLocaleLowerCase().includes(term))
+    return matchesResourceSearch(item.model ?? item.tool ?? item, term)
   })
 })
 const emptyDescription = computed(() => {
   if (search.value.trim()) return '没有符合搜索条件的资源'
-  return (hasScope.value ? '当前范围暂无' : '暂无可用的') + section.value
+  return '当前范围暂无' + sectionLabel.value
 })
 </script>
 
 <template>
   <section class="page page-surface page-with-control-inset list-page member-resources" :aria-label="title">
-    <PageHeader :title="title" :parent="parent" />
-    <div v-if="member" class="page-body list-split member-resource-layout">
-      <nav class="member-resource-nav" aria-label="用户资源分类">
-        <ul>
-          <li v-for="item in sections" :key="item.label">
-            <button type="button" :aria-current="section === item.label ? 'true' : undefined"
-              aria-controls="member-resource-catalog" @click="section !== item.label && selectSection(item.label)">
-              <component :is="item.icon" :size="16" :stroke-width="1.75" aria-hidden="true" />
-              {{ item.label }}
-            </button>
-          </li>
-        </ul>
-      </nav>
-      <section id="member-resource-catalog" class="list-column member-resource-catalog" :aria-label="section">
-        <div class="page-toolbar page-tab-toolbar member-resource-toolbar">
-          <FilterTabs v-if="hasScope" v-model="scope" :options="scopes" label="资源归属" />
-          <el-input v-model="search" class="filter-field admin-list-search" :prefix-icon="Search"
-            :aria-label="'搜索' + section" :placeholder="'搜索' + section" clearable />
-          <span class="muted member-resource-count" role="status">{{ visible.length }} 项</span>
-        </div>
-        <div v-if="visible.length" :key="section" class="admin-resource-grid list-scroll member-resource-grid">
-          <template v-for="item in visible" :key="item.id">
-            <AssistantCard v-if="section === '助理'" :name="item.name" :description="item.description"
-              :icon="item.icon" :detail="resourceDetail(item)" :unavailable-reason="item.reason"
-              :authorized-count="item.owned ? platform.assistantAuthorizedMemberCount(item.id) : undefined" :grant="item.assistantGrant">
-              <template #actions>
-                <AssistantCardAction kind="view" text="查看" :name="item.name" :to="resourceDetail(item)" />
-                <AssistantCardAction v-if="item.owned && platform.canDistributeResource(item.id)" kind="grant" text="授权" :name="item.name" @click="permissionId = item.id" />
-                <AdminAssistantConversation v-if="item.organizationAssistant" :assistant-id="item.id" :name="item.name" icon-only />
-                <AssistantCardAction v-else-if="portalAssistantIds.has(item.id)" kind="chat" label="在工作门户对话" :name="item.name"
-                  :to="{ path: '/work/chat', query: { assistant: item.id } }" />
-              </template>
-              <template v-if="item.owned && organization.isAdmin" #more>
-                <el-dropdown-item @click="manageResource(item.id, 'transfer')">变更归属人</el-dropdown-item>
-                <el-dropdown-item divided @click="manageResource(item.id, 'remove')">删除</el-dropdown-item>
-              </template>
-            </AssistantCard>
-            <ModelCatalogCard v-else-if="item.model" opens-dialog :name="item.name"
-              :model-category="item.model.modelCategory" :capabilities="item.model.modelCapabilities"
-              :identifier="item.model.modelIdentifier" :supervision="item.model.supervision"
-              :status="item.status === '可用' ? undefined : item.status" :unavailable-reason="item.reason"
-              :authorized-count="item.authorizedCount" @open="viewedId = item.id">
-              <template #actions>
-                <AssistantCardAction kind="view" text="查看" label="查看模型" :name="item.name" @click="viewedId = item.id" />
-              </template>
-            </ModelCatalogCard>
-            <ToolCatalogCard v-else-if="item.tool" :tool="item.tool" :unavailable-reason="item.reason">
-              <template #actions>
-                <AssistantCardAction kind="view" text="查看" label="查看" :name="item.name" @click="viewedId = item.id" />
-              </template>
-            </ToolCatalogCard>
-            <AssistantCard v-else :compact="section !== '技能'" :name="item.name"
-              :description="item.description || '暂无用途说明'" :icon-component="item.iconComponent"
-              :detail="resourceDetail(item)" :opens-dialog="!resourceDetail(item)"
-              :authorized-count="item.authorizedCount"
-              :unavailable-reason="item.reason" @open="viewedId = item.id">
-              <template v-if="section !== '技能' && item.status" #subtitle><small class="muted">{{ item.status }}</small></template>
-              <template #actions>
-                <AssistantCardAction kind="view" text="查看" :label="section === '技能' ? '查看技能' : '查看'"
-                  :name="item.name" :to="resourceDetail(item)" @click="!resourceDetail(item) && (viewedId = item.id)" />
-                <AssistantCardAction v-if="item.owned && platform.canDistributeResource(item.id)"
-                  kind="grant" text="授权" :name="item.name" @click="permissionId = item.id" />
-              </template>
-              <template v-if="item.owned && organization.isAdmin" #more>
-                <el-dropdown-item @click="manageResource(item.id, 'transfer')">变更归属人</el-dropdown-item>
-                <el-dropdown-item @click="manageResource(item.id, 'toggle')">{{ item.status === '停用' ? '启用' : '停用' }}</el-dropdown-item>
-                <el-dropdown-item divided @click="manageResource(item.id, 'remove')">删除</el-dropdown-item>
-              </template>
-            </AssistantCard>
-          </template>
-        </div>
-        <el-empty v-else :description="emptyDescription" :image-size="72">
-          <el-button v-if="search.trim()" @click="search = ''">清除搜索</el-button>
-        </el-empty>
-      </section>
-    </div>
+    <PageHeader :title="title" :parent="parent">
+      <div v-if="member" class="member-resource-categories">
+        <button v-if="hasPrevious" type="button" class="category-scroll previous" aria-label="向左滚动资源分类" @click="scrollCategories(-1)">
+          <ChevronLeft :size="17" aria-hidden="true" />
+        </button>
+        <nav ref="categoryNav" class="page-tabs member-resource-nav" aria-label="用户资源分类" @scroll.passive="updateNavEdges">
+          <button v-for="item in sections" :key="sectionKey(item)" type="button" class="page-tab"
+            :aria-label="item.label" :aria-description="`共 ${item.count} 项`"
+            :aria-pressed="selectedKey === sectionKey(item)" aria-controls="member-resource-catalog"
+            @click="selectedKey !== sectionKey(item) && selectSection(sectionKey(item))">
+            <component :is="item.icon" :size="17" :stroke-width="1.8" aria-hidden="true" />
+            <ResourceMenuLabel :label="item.label" :count="item.count" />
+          </button>
+        </nav>
+        <button v-if="hasNext" type="button" class="category-scroll next" aria-label="向右滚动资源分类" @click="scrollCategories(1)">
+          <ChevronRight :size="17" aria-hidden="true" />
+        </button>
+      </div>
+    </PageHeader>
+    <section v-if="member" id="member-resource-catalog" class="page-body list-column member-resource-catalog" :aria-label="sectionLabel">
+      <div class="page-toolbar page-tab-toolbar member-resource-toolbar">
+        <FilterTabs v-if="hasScope" v-model="scope" :options="scopes" label="资源归属" />
+        <el-input v-model="search" class="filter-field admin-list-search" :prefix-icon="Search"
+          :aria-label="'搜索' + sectionLabel" :placeholder="'搜索' + sectionLabel" clearable />
+        <span class="muted member-resource-count" role="status">{{ visible.length }} 项</span>
+      </div>
+      <div v-if="visible.length" :key="selectedKey" class="admin-resource-grid list-scroll member-resource-grid">
+        <template v-for="item in visible" :key="item.id">
+          <AssistantCard v-if="section === '助理'" :name="item.name" :description="item.description"
+            kind="助理" :detail="resourceDetail(item)" :unavailable-reason="item.reason"
+            :metadata="item.metadata" :authorized-count="item.grant ? undefined : item.authorizedCount" :grant="item.grant">
+            <template #actions>
+              <AssistantCardAction v-if="item.owned && platform.canDistributeResource(item.id)" kind="grant" text="管理授权" :name="item.name" @click="permissionId = item.id" />
+              <AssistantCardAction kind="view" text="查看" :secondary="item.owned && platform.canDistributeResource(item.id)" :name="item.name" :to="resourceDetail(item)" />
+              <AdminAssistantConversation v-if="item.organizationAssistant" :assistant-id="item.id" :name="item.name" icon-only />
+              <AssistantCardAction v-else-if="portalAssistantIds.has(item.id)" kind="chat" label="在工作门户对话" :name="item.name"
+                :to="{ path: '/work/chat', query: { assistant: item.id } }" />
+            </template>
+            <template v-if="item.owned && organization.isAdmin" #more>
+              <el-dropdown-item @click="manageResource(item.id, 'transfer')">变更归属人</el-dropdown-item>
+              <el-dropdown-item divided @click="manageResource(item.id, 'remove')">删除</el-dropdown-item>
+            </template>
+          </AssistantCard>
+          <ModelCatalogCard v-else-if="item.model" opens-dialog :name="item.name"
+            :description="item.description" :grant="item.grant" :model-category="item.model.modelCategory" :capabilities="item.model.modelCapabilities"
+            :identifier="item.model.modelIdentifier"
+            :status="adminCardStatus(item.status)" :unavailable-reason="item.reason"
+            :owner-label="item.owned ? '本人接入' : undefined" @open="viewedId = item.id" />
+          <ToolCatalogCard v-else-if="item.tool" :tool="item.tool" :unavailable-reason="item.reason"
+            :current-version="item.bundle?.version" :grant="item.grant" opens-dialog @open="viewedId = item.id" />
+          <AssistantCard v-else :compact="section !== '技能' && section !== 'MCP'" :name="item.name"
+            :description="item.description || '暂无用途说明'" :kind="section" :icon-component="selected?.id ? selected.icon : undefined"
+            :status="adminCardStatus(item.status)"
+            :detail="resourceDetail(item)" :opens-dialog="!resourceDetail(item)"
+            :metadata="item.metadata" :current-version="section === '连接器' ? undefined : item.bundle?.version"
+            :grant="item.grant" :authorized-count="item.grant ? undefined : item.authorizedCount"
+            :unavailable-reason="item.reason" @open="viewedId = item.id">
+            <template v-if="item.categoryLabel" #subtitle><small class="muted">{{ item.categoryLabel }}</small></template>
+            <template v-if="section === '技能'" #actions>
+              <AssistantCardAction kind="view" text="查看" label="查看技能" :name="item.name" :to="resourceDetail(item)" />
+              <AssistantCardAction v-if="item.owned && platform.canDistributeResource(item.id) && !platform.needsAuthorizationUpgrade(item.id)" kind="grant" text="管理授权" :name="item.name" @click="permissionId = item.id" />
+            </template>
+            <template v-if="section === '技能' && item.owned && organization.isAdmin" #more>
+              <el-dropdown-item @click="manageResource(item.id, 'transfer')">变更归属人</el-dropdown-item>
+              <el-dropdown-item divided @click="manageResource(item.id, 'remove')">删除</el-dropdown-item>
+            </template>
+          </AssistantCard>
+        </template>
+      </div>
+      <el-empty v-else :description="emptyDescription" :image-size="72">
+        <el-button v-if="search.trim()" @click="search = ''">清除搜索</el-button>
+      </el-empty>
+    </section>
     <el-empty v-else description="用户不存在或当前账号无权查看" :image-size="72" />
-    <ElDrawer :model-value="!!viewed" :title="viewed?.name ?? '资源摘要'" size="min(520px, 100vw)"
+    <ResourceInfoDialog v-if="member && viewed?.model" :id="viewed.id"
+      :inspection="{ member, model: viewed.model, authorizedCount: viewed.authorizedCount, usage: management.modelCalls(viewed.id) }" @close="viewedId = ''" />
+    <ElDrawer v-else :model-value="!!viewed" :title="viewed?.name ?? '资源详情'" destroy-on-close
+      size="min(580px, 100vw)"
       @update:model-value="(value: boolean) => { if (!value) viewedId = '' }">
       <ElDescriptions v-if="viewed" :column="1" border>
         <ElDescriptionsItem v-if="viewed.description" label="用途">{{ viewed.description }}</ElDescriptionsItem>
         <ElDescriptionsItem v-for="fact in viewed.facts" :key="fact.label" :label="fact.label">{{ fact.value }}</ElDescriptionsItem>
         <ElDescriptionsItem label="当前可用状态">{{ viewed.reason ? '不可用' : '可用' }}</ElDescriptionsItem>
         <ElDescriptionsItem v-if="viewed.reason" label="不可用原因">{{ viewed.reason }}</ElDescriptionsItem>
-        <ElDescriptionsItem label="该用户的授权">{{ viewed.metadata || '—' }}</ElDescriptionsItem>
+        <ElDescriptionsItem label="该用户的授权">{{ viewed.authorization || '—' }}</ElDescriptionsItem>
         <ElDescriptionsItem v-if="viewed.authorizedCount !== undefined" label="已授权人数">{{ viewed.authorizedCount }} 人</ElDescriptionsItem>
+        <ElDescriptionsItem v-if="viewed.bundle" label="版本">
+          <AdminBundleAuthorizationVersions :current-version="viewed.bundle.version" :authorized-version="viewed.bundle.authorizedVersion" />
+        </ElDescriptionsItem>
+        <ElDescriptionsItem v-if="references.length" label="配置引用">
+          <div v-for="(reference, index) in references" :key="index">{{ reference }}</div>
+        </ElDescriptionsItem>
       </ElDescriptions>
+      <div v-if="viewed?.sections" :key="viewed.id" class="member-resource-details">
+        <DetailBlock v-for="block in viewed.sections" :key="block.title" :section="block" />
+      </div>
     </ElDrawer>
+    <DeleteByNameDialog v-model="deletingAssistant" kind="助理"
+      :remove="(id, name) => ownedResource(id)?.kind === 'assistant' && management.remove(id, name)" />
     <ResourcePermissionDialog v-if="member" :open="!!permissionId" :resource-id="permissionId" via="admin"
       @update:open="value => { if (!value) permissionId = '' }" />
     <el-dialog :model-value="!!transferId" title="变更归属人" width="min(480px, 92vw)"
@@ -372,29 +315,39 @@ const emptyDescription = computed(() => {
 </template>
 
 <style scoped>
-.member-resource-layout { display: grid; grid-template-columns: 156px minmax(0, 1fr); gap: 20px; }
-.member-resource-nav { min-width: 0; padding: 12px 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-muted); overflow: auto; }
-.member-resource-nav ul { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
-.member-resource-nav button {
-  display: flex; align-items: center; gap: 8px; width: 100%; min-height: 38px; padding: 7px 9px;
-  border: 0; border-inline-start: 3px solid transparent; border-radius: 6px; background: transparent;
-  color: var(--text-secondary); text-align: start; white-space: nowrap; font-size: 13px; font-weight: 550;
+.member-resource-details { display: grid; gap: 20px; margin-top: 20px; container: asset-detail-main / inline-size; }
+.member-resource-categories { position: relative; margin-inline: var(--page-control-inline); box-shadow: inset 0 -1px var(--line); }
+.member-resource-nav {
+  gap: clamp(14px, 10cqi - 90px, 28px); padding-inline: 0; background: transparent;
+  scroll-padding-inline: 36px; overscroll-behavior-inline: contain;
 }
-.member-resource-nav button:hover { background: var(--surface-hover); color: var(--text); }
-.member-resource-nav button:focus-visible { outline-offset: -2px; }
-.member-resource-nav button[aria-current] { border-inline-start-color: var(--accent); background: var(--soft); color: var(--accent); font-weight: 650; }
+.member-resource-nav .page-tab { min-height: 42px; padding-inline: 3px; }
+.member-resource-nav .page-tab[aria-pressed="true"] { font-weight: 650; }
+@container (max-width: 1040px) {
+  .member-resource-nav { gap: clamp(10px, 6cqi - 40px, 20px); }
+  .member-resource-nav .page-tab { gap: 4px; padding-inline: 1px; font-size: 13px; }
+}
+@container (min-width: 641px) and (max-width: 899px) {
+  .member-resource-nav .page-tab svg { width: 15px; height: 15px; }
+}
+.category-scroll {
+  position: absolute; inset-block: 0 1px; z-index: 1; width: 36px; display: grid; place-items: center;
+  border: 0; color: var(--text-secondary); background: linear-gradient(to var(--edge), transparent, var(--surface) 30%);
+}
+.category-scroll.previous { --edge: left; left: 0; padding: 0 10px 0 0; }
+.category-scroll.next { --edge: right; right: 0; padding: 0 0 0 10px; }
+.category-scroll:hover { color: var(--accent); }
+.category-scroll:focus-visible { outline-offset: -2px; }
+@media (prefers-reduced-motion: no-preference) {
+  .member-resource-nav { scroll-behavior: smooth; }
+}
 .member-resource-catalog { container-type: inline-size; }
 .member-resource-toolbar { margin-bottom: 12px; padding-inline: 0; }
 .member-resource-toolbar .admin-list-search { flex: 0 1 280px; min-width: 0; }
 .member-resource-count { margin-inline-start: auto; font-size: 13px; white-space: nowrap; }
 .member-resource-grid { grid-auto-rows: max-content; }
 @container (max-width: 640px) {
-  .member-resource-layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); gap: 12px; }
-  .member-resource-nav { padding: 0; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: transparent; }
-  .member-resource-nav ul { display: flex; }
-  .member-resource-nav li { flex: 1 0 auto; }
-  .member-resource-nav button { justify-content: center; min-height: 40px; padding: 6px 9px; border: 0; border-bottom: 2px solid transparent; border-radius: 0; }
-  .member-resource-nav button svg { display: none; }
-  .member-resource-nav button[aria-current] { border-bottom-color: var(--accent); background: transparent; }
+  .member-resource-nav { gap: 8px; }
+  .member-resource-nav .page-tab { flex-direction: column; justify-content: center; gap: 4px; min-width: 56px; min-height: 58px; font-size: 12px; }
 }
 </style>

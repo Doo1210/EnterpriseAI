@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { demoStorage } from '@/demoStorage'
 import { computed, nextTick, ref, useId, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import {
@@ -59,7 +60,7 @@ function storedIds(value: unknown): string[] {
 
 function loadPreferences(): Preferences {
   try {
-    const saved = JSON.parse(localStorage.getItem(storageKey) ?? 'null') as (Partial<Preferences> & {
+    const saved = JSON.parse(demoStorage.get(storageKey) ?? 'null') as (Partial<Preferences> & {
       manualOrders?: Record<string, string[]>
       manualOrder?: string[]
     }) | null
@@ -99,7 +100,7 @@ const settings = computed(() => [
 function updatePreferences(changes: Partial<Preferences>) {
   preferences.value = { ...preferences.value, ...changes }
   try {
-    localStorage.setItem(storageKey, JSON.stringify(preferences.value))
+    demoStorage.set(storageKey, JSON.stringify(preferences.value))
   } catch {
     // Preferences remain available until the list is unmounted.
   }

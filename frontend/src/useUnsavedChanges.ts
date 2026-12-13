@@ -1,26 +1,26 @@
-import { onBeforeUnmount, onMounted, type ComputedRef, type Ref } from 'vue'
+import { onBeforeUnmount, onMounted, type ComputedRef } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 import { ElMessageBox } from 'element-plus'
 
-export function useUnsavedChanges(dirty: ComputedRef<boolean>, retainDraft?: Readonly<Ref<boolean>>) {
-  async function confirmDiscard() {
-    if (!dirty.value) return true
-    try {
-      await ElMessageBox.confirm(retainDraft?.value ? '修改已保留为个人草稿，成功保存后才会生效。' : '有尚未保存的修改，离开后将丢失。', '离开当前编辑？', {
-        confirmButtonText: retainDraft?.value ? '保留草稿并离开' : '放弃修改并离开', cancelButtonText: '继续编辑', type: 'warning', closeOnHashChange: false,
-      })
-      return true
-    } catch { return false }
+// Only block leaving when the current editor would lose important, unrecoverable work.
+export function useUnsavedChanges(needsConfirmation: ComputedRef<boolean>, editorKeys: string[] = []) {
+  let pending: Promise<boolean> | undefined
+  function confirmDiscard() {
+    if (!needsConfirmation.value) return true
+    pending ??= ElMessageBox.confirm('有尚未保存的修改，离开后将丢失。', '离开当前编辑？', {
+      confirmButtonText: '放弃修改并离开', cancelButtonText: '继续编辑', type: 'warning', closeOnHashChange: false,
+    }).then(() => true, () => false).finally(() => { pending = undefined })
+    return pending
   }
   function beforeUnload(event: BeforeUnloadEvent) {
-    if (!dirty.value || retainDraft?.value) return
+    if (!needsConfirmation.value) return
     event.preventDefault()
     event.returnValue = ''
   }
   async function beforeClose(done: () => void) { if (await confirmDiscard()) done() }
   onBeforeRouteLeave(confirmDiscard)
-  onBeforeRouteUpdate((to, from) => to.query.detail === from.query.detail
-    && JSON.stringify(to.params) === JSON.stringify(from.params) ? true : confirmDiscard())
+  onBeforeRouteUpdate((to, from) => to.path !== from.path || editorKeys.some(key => to.query[key] !== from.query[key])
+    ? confirmDiscard() : true)
   onMounted(() => window.addEventListener('beforeunload', beforeUnload))
   onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload))
   return { confirmDiscard, beforeClose }

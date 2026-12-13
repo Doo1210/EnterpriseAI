@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { demoStorage } from '@/demoStorage'
 import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
@@ -32,10 +33,10 @@ const copyLayout = (data: EidLayout): EidLayout => JSON.parse(JSON.stringify(dat
 
 function loadWorkspace(): { saved: EidLayout; draft?: EidLayout; mode?: EidMode } {
   try {
-    const data = JSON.parse(localStorage.getItem(storageKey) ?? 'null')
+    const data = JSON.parse(demoStorage.get(storageKey) ?? 'null')
     if (data?.saved?.decks?.length) return data
   } catch {
-    // The workbench can open its default layout without browser storage.
+    // Use the default layout if the snapshot is invalid.
   }
   return { saved: makeEidLayout() }
 }
@@ -97,7 +98,7 @@ const loadingDrawing = ref(false)
 
 function persist(drawing: EidLayout, draft?: EidLayout, editing: EidMode = 'browse') {
   try {
-    localStorage.setItem(storageKey, JSON.stringify({ saved: drawing, draft, mode: editing }))
+    demoStorage.set(storageKey, JSON.stringify({ saved: drawing, draft, mode: editing }))
     storageError.value = false
     return true
   } catch {

@@ -122,6 +122,6 @@ const resultCount = computed(() => (showAssetDiscovery.value ? 0 : props.count) 
   .asset-catalog :deep(.asset-grid) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 @container asset-catalog (min-width: 1420px) {
-  .asset-catalog:not([data-asset-type='模型'], [data-asset-type='工具'], [data-asset-type='工作台'], [data-asset-type='能力扩展']) :deep(.asset-grid) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .asset-catalog :deep(.asset-grid) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 </style>

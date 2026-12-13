@@ -41,11 +41,7 @@
 
 .admin-result-summary { display: flex; flex-wrap: wrap; gap: 20px; align-items: center; padding: 0 2px var(--page-body-start, 8px); font-size: 14px; color: var(--muted); }
 
-.admin-resource-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
-.admin-bundle-upgrade-badge {
-  display: inline-block; padding: 2px 6px; border-radius: var(--radius-pill);
-  background: #fff5df; color: #805000; font-size: 11px; line-height: 1.4; white-space: nowrap;
-}
+.admin-resource-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: max-content; gap: 16px; }
 .admin-resource-card .resource-card-facts { display: grid; gap: 5px; margin: 0; font-size: 13px; }
 .admin-resource-card .resource-card-facts > div {
   display: grid; grid-template-columns: 4.5em minmax(0, 1fr); align-items: baseline; gap: 8px;
@@ -91,6 +87,8 @@
 .admin-mode .shell-main .page-controls { border-bottom: 0; }
 .admin-list-toolbar { justify-content: flex-start; }
 .admin-list-toolbar > .admin-list-search { flex: 0 1 240px; min-width: min(180px, 100%); }
+.admin-resource-toolbar { flex-wrap: nowrap; }
+.admin-resource-toolbar > .admin-list-search { min-width: 0; }
 .admin-list-toolbar > .admin-list-select { flex: 0 1 128px; min-width: min(122px, 100%); }
 .admin-list-toolbar > .page-toolbar-controls { flex: none; }
 .admin-list-toolbar > .el-button, .admin-list-toolbar > .page-toolbar-controls > .el-button {

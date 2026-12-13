@@ -1,3 +1,5 @@
+import { demoStorage as storage } from '@/demoStorage'
+import { upgradeSampleAuthorization } from './upgradeSampleAuthorization'
 import assert from 'node:assert/strict'
 import { createPinia, setActivePinia } from 'pinia'
 import { nextTick } from 'vue'
@@ -24,8 +26,6 @@ import { toolCatalogSamplePrefix } from '@/stores/toolCatalogSample'
 import { AO_WORKBENCH_ID, COST_WORKBENCH_ID, linBusinessWorkbenchIds } from '@/stores/workbenchScenarios'
 import { TENDER_WORKBENCH_ID } from '@/stores/tenderSample'
 
-const storage = new Map<string, string>()
-Object.defineProperty(globalThis, 'localStorage', { value: { getItem: (key: string) => storage.get(key) ?? null, setItem: (key: string, value: string) => storage.set(key, value) } })
 setActivePinia(createPinia())
 const platform = usePlatformStore()
 const admin = useOrganizationAdminStore()
@@ -232,16 +232,23 @@ assert.deepEqual(legacyDocumentPlugin.versionManifests['1.1.0'], { dependencyIds
 assert.equal(JSON.stringify(legacyPluginState.assistants.find(item => item.id === legacyPluginAssistant.id)), savedAssistantContents)
 assert(!migratePluginPackageContents(legacyPluginState))
 
+// An organization MCP imported with Agent resources has no corresponding plugin installation.
+const assetMcpIds = new Set(platform.businessAssetImports.flatMap(receipt =>
+  (receipt.mcps ?? []).filter(entry => !entry.reused).map(entry => entry.id)))
 const exampleFeatureTypes = new Map<string, string>([
   ...platform.workbenches.map(item => [item.id, '工作台'] as const),
-  ...platform.organizationConnections.filter(item => item.type !== '模型').map(item => [item.id, '连接器'] as const),
+  ...platform.organizationConnections.filter(item => item.type !== '模型' && !assetMcpIds.has(item.id)).map(item => [item.id, '连接器'] as const),
   ...capabilityExtensionCatalog.map(item => [item.id, '能力扩展'] as const),
   ...platform.resources.filter(item => item.type === '工具' && item.scope === 'organization').map(item => [item.id, '工具'] as const),
 ])
-assert.equal(admin.plugins.length, exampleFeatureTypes.size)
-assert(admin.plugins.every(item => item.deliveryType === 'Bundle' && item.capabilityIds.length === 1
-  && exampleFeatureTypes.has(item.capabilityIds[0]!) && item.plugins?.some(entry => entry.requires.length > 0)))
-assert.deepEqual(new Set(admin.plugins.map(item => exampleFeatureTypes.get(item.capabilityIds[0]!))), new Set(pluginPackageFeatureTypes))
+const registeredPlugins = admin.plugins.filter(item => !item.pendingInstallation)
+const pendingPlugins = admin.plugins.filter(item => item.pendingInstallation)
+assert.equal(registeredPlugins.length, exampleFeatureTypes.size)
+assert(admin.plugins.every(item => item.deliveryType === 'Bundle' && item.plugins?.some(entry => entry.requires.length > 0)))
+assert(registeredPlugins.every(item => item.capabilityIds.length === 1 && exampleFeatureTypes.has(item.capabilityIds[0]!)))
+assert(pendingPlugins.length >= 3 && pendingPlugins.every(item =>
+  !item.capabilityIds.length && item.packageManifests?.[item.version]?.features.length === 1))
+assert.deepEqual(new Set(registeredPlugins.map(item => exampleFeatureTypes.get(item.capabilityIds[0]!))), new Set(pluginPackageFeatureTypes))
 assert.equal(pluginDeliverySamples.length, 5)
 for (const project of pluginDeliverySamples) {
   assert(project.members.length >= 3)
@@ -250,6 +257,11 @@ for (const project of pluginDeliverySamples) {
 }
 assert.equal(pluginDeliverySamples.filter(project => project.members.some(member => member.id === 'plugin-sample-erp-material')).length, 2)
 const management = useResourceManagementStore()
+assert(assetMcpIds.size > 0)
+for (const id of assetMcpIds) {
+  assert(platform.organizationConnections.some(item => item.id === id && item.type === 'MCP' && item.deployment?.kind === 'asset'))
+  assert.equal(management.sourcePluginsFor(id).length, 0)
+}
 for (const [id, type] of exampleFeatureTypes) {
   const sources = management.sourcePluginsFor(id)
   assert.equal(sources.length, 1, `${type} ${id} should have one sample source package`)
@@ -327,7 +339,7 @@ const customizedFeatures = [...customizedPackage.capabilityIds]
 legacyPluginState.organizationPlugins = legacyPluginState.organizationPlugins.filter(item => item.id !== 'plugin-sample-coding')
 legacyPluginState.pluginPackageSampleVersion = 1
 assert(addPluginPackageSamples(legacyPluginState))
-assert.equal(legacyPluginState.organizationPlugins.length, exampleFeatureTypes.size)
+assert.equal(legacyPluginState.organizationPlugins.length, exampleFeatureTypes.size + pendingPlugins.length)
 assert.equal(existingExample.version, '1.9.0')
 assert(!existingExample.enabled)
 assert(!existingExample.capabilityIds.includes('knowledge') && !existingExample.capabilityIds.includes('workbench-ao'))
@@ -567,7 +579,7 @@ assert.equal(migratedWorkbench.description, '保留已生效说明')
 assert.deepEqual(migratedWorkbench.dependencyIds, ['mcp-files'])
 assert(['activeVersion', 'availableVersions', 'versionSnapshots', 'releases'].every(key => !(key in migratedWorkbench)))
 assert.equal(migrated.workbenches.find(item => item.id === AO_WORKBENCH_ID)?.name, '工艺编制工作台')
-assert(useOrganizationAdminStore().saveWorkbenchConfiguration(workbench.id, { name: '迁移后直接保存', description: '刷新后保留的说明', dependencyIds: [] }))
+assert(useOrganizationAdminStore().saveWorkbenchConfiguration(workbench.id, { name: '迁移后直接保存', description: '本轮保存的说明', dependencyIds: [] }))
 assert(useOrganizationAdminStore().saveWorkbenchConfiguration(AO_WORKBENCH_ID, { name: '产线工艺工作台', description: '自定义工艺说明', dependencyIds: [] }))
 await nextTick()
 setActivePinia(createPinia())
@@ -575,7 +587,7 @@ const reloaded = usePlatformStore()
 assert.equal(reloaded.organizationRoleAssignments.filter(item => item.memberId === 'zhou' && item.roleId === 'role-operator').length, 1)
 const reloadedWorkbench = reloaded.workbenches.find(item => item.id === workbench.id)!
 assert.equal(reloadedWorkbench.name, '迁移后直接保存')
-assert.equal(reloadedWorkbench.description, '刷新后保留的说明', 'Reloading must preserve the administrator description')
+assert.equal(reloadedWorkbench.description, '本轮保存的说明', 'Restoring the in-memory snapshot must preserve the administrator description')
 assert.equal(reloaded.workbenches.find(item => item.id === AO_WORKBENCH_ID)?.name, '产线工艺工作台')
 
 const expectedWorkbenchNavigationIds = [...defaultWorkbenchIds]
@@ -661,7 +673,7 @@ await nextTick()
 setActivePinia(createPinia())
 const persistedWorkbenchEntries = usePlatformStore()
 assert.equal(JSON.stringify(persistedWorkbenchEntries.organizationPlugins), JSON.stringify(upgradedWorkbenchSample.organizationPlugins))
-assert(persistedWorkbenchEntries.openableWorkbenches.some(item => item.id === 'workbench-design'), 'A new grant must survive sample migration and refresh')
+assert(persistedWorkbenchEntries.openableWorkbenches.some(item => item.id === 'workbench-design'), 'A new grant must survive sample migration and snapshot restoration')
 assert(persistedWorkbenchEntries.workbenchDirectoryItems.some(item => item.id === expectedWorkbenchNavigationIds[0]))
 assert(persistedWorkbenchEntries.openableWorkbenches.some(item => item.id === expectedWorkbenchNavigationIds[0]), 'An entry setting preserves use permission and existing business links')
 assert.deepEqual(persistedWorkbenchEntries.workbenchNavigationItems.map(item => item.id), [...expectedWorkbenchNavigationIds.slice(1), explicitWorkbenchId])
@@ -757,7 +769,7 @@ assert(discoveryExamples.workbenches.every(example => upgradedDiscovery.workbenc
 assert(discoveryExamples.connections.every(example => upgradedDiscovery.organizationConnections.some(item => item.id === example.id)))
 assert.equal(upgradedDiscovery.assetAccessRequests.find(item => item.id === codingRequest.id)?.status, 'pending')
 
-const enterpriseExamples = makeAssetDiscoverySamples(10).connections
+const enterpriseExamples = makeAssetDiscoverySamples(10).connections.filter(item => item.type !== 'MCP')
 assert.equal(enterpriseExamples.length, 12)
 const beforeEnterpriseUpgrade = JSON.parse(storage.get('ai-worker-platform-prototype-v2')!) as typeof beforeDiscoveryUpgrade
 beforeEnterpriseUpgrade.assetDiscoverySampleVersion = 10
@@ -967,7 +979,7 @@ assert.deepEqual(migratedRuns.find(item => item.id === legacyRun.id), legacyRun)
 await nextTick()
 setActivePinia(createPinia())
 useOrganizationAdminStore()
-assert.equal(JSON.stringify(useAdminUsageStore().records), JSON.stringify(migratedRuns), 'Seeded records preserve IDs and times across reloads')
+assert.equal(JSON.stringify(useAdminUsageStore().records), JSON.stringify(migratedRuns), 'Seeded records preserve IDs and times within a demo')
 
 const platformKey = 'ai-worker-platform-prototype-v2'
 const seedBeforeRetirement = storage.get(platformKey)!
@@ -1368,6 +1380,7 @@ assert(!governancePlatform.resourceAccess(networkTool.id, 'song').canUse)
 assert(governance.toggle(networkTool.id, true))
 assert(governancePlatform.resourceAccess(networkTool.id, 'song').canUse)
 assert(governancePlatform.resourceAssignments(readTool).some(grant => grant.subject === 'everyone'))
+upgradeSampleAuthorization(governancePlatform, readTool)
 assert(governancePlatform.saveResourceAssignments(readTool, [], 'admin'))
 assert(!governancePlatform.resourceAccess(readTool, 'song').hasUsePermission)
 assert(!governancePlatform.saveResourceAssignments(readTool, [{ subject: 'everyone', id: '*', permission: 'use' }], 'admin'))
@@ -1459,11 +1472,12 @@ assert(!skillsPlatform.assistantBindableResources.some(item => item.id === origi
 assert(!skillsPlatform.savePersonalAssistant({ name: '越权绑定', description: '', instructions: '', resourceIds: [originalSkill.id], allowedUserIds: [] }))
 skillsPlatform.setCurrentUser('lin')
 assert(skillsPlatform.saveResourceAssignments(originalSkill.id, [{ ...recipientGrant, permission: 'copy' }], 'portal'))
-assert(skillsGovernance.toggle(originalSkill.id, false))
-assert.equal(skillsPlatform.savePersonalResource({ ...originalSkill, status: '可用' }, originalSkill.id)?.status, '停用')
+assert(!skillsGovernance.toggle(originalSkill.id, false))
+assert.equal(skillsPlatform.savePersonalResource({ ...originalSkill, status: '停用' }, originalSkill.id)?.status, '可用')
 skillsPlatform.setCurrentUser('song')
-assert(skillsPlatform.visibleResources.some(item => item.id === originalSkill.id && item.status === '停用'))
-assert(!skillsPlatform.canCopySkill(originalSkill.id) && !skillsPlatform.resourceAccess(originalSkill.id).canUse)
+assert(skillsPlatform.visibleResources.some(item => item.id === originalSkill.id && item.status === '可用'))
+assert(skillsPlatform.canCopySkill(originalSkill.id) && skillsPlatform.resourceAccess(originalSkill.id).canUse)
+assert.equal(skillsPlatform.assistantResourceBindings(skillRecipientAssistant.id)[0]?.status, '可用')
 assert(skillsPlatform.resourceAccess(independentSkill.id).canUse)
 skillsPlatform.setCurrentUser('lin')
 assert(skillsGovernance.transfer([independentSkill.id], 'zhou', true))
@@ -1522,6 +1536,7 @@ const extensionGrants = [
   { subject: 'group', id: extensionGroup, permission: 'use' },
 ] as const
 assert(!restoredSkills.saveResourceAssignments(ontology.id, [...extensionGrants], 'portal'))
+upgradeSampleAuthorization(restoredSkills, ontology.id)
 assert(!restoredSkills.saveResourceAssignments(ontology.id, [{ ...extensionGrants[0], permission: 'copy' }], 'admin'))
 assert(restoredSkills.saveResourceAssignments(ontology.id, [...extensionGrants], 'admin'))
 assert(managedExtensionAccess.hasAccess(ontology, 'song'))
@@ -1538,6 +1553,7 @@ restoredSkills.setCurrentUser('song')
 assert(!managedExtensionAccess.activateDemo(ontology) && !managedExtensionAccess.submitRequest(ontology, '使用本体引擎'))
 restoredSkills.setCurrentUser('lin')
 assert.deepEqual(restoredSkills.resourceAssignments(knowledgeEngine.id), [{ subject: 'everyone', id: '*', permission: 'use' }])
+upgradeSampleAuthorization(restoredSkills, knowledgeEngine.id)
 assert(restoredSkills.saveResourceAssignments(knowledgeEngine.id, [], 'admin'))
 assert(!managedExtensionAccess.hasAccess(knowledgeEngine, 'song'))
 assert(restoredSkills.organizationChanges.some(item => item.targetId === ontology.id && item.action === '更新资源使用权限'))
@@ -1549,10 +1565,15 @@ assert(!persistedExtensionAccess.hasAccess(ontology, 'song'))
 assert(!persistedExtensionAccess.hasAccess(knowledgeEngine, 'song'))
 assert(!persistedExtensionAccess.canActivateDemo(workflow), 'Unassigned extensions cannot be activated')
 
-console.log('Admin regression checks passed, including portal phases 1–2: access sources, skill creation, usage-only projection, complete independent copies, stale forms, ownership transfer, revocation, disablement, direct assignment and reload persistence.')
+console.log('Admin regression checks passed, including portal phases 1–2: access sources, skill creation, usage-only projection, complete independent copies, stale forms, ownership transfer, revocation, disablement, direct assignment and in-memory snapshots.')
 await import('./portal-assets-regression')
 await import('./assistant-sharing-runtime-regression')
 await import('./personal-automations-regression')
 await import('./organization-import-regression')
 await import('./business-asset-import-regression')
 await import('./plugin-package-import-regression')
+await import('./plugin-directory-regression')
+await import('./knowledge-mcp-regression')
+await import('./grant-members-regression')
+await import('./edit-protection-regression')
+await import('./member-resources-regression')

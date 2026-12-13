@@ -32,6 +32,7 @@ import {
 } from '@/automationSchedule'
 import { usePlatformStore } from '@/stores/platform'
 import { useUnsavedChanges } from '@/useUnsavedChanges'
+import { importantTaskChanges } from '@/editProtection'
 
 const platform = usePlatformStore()
 const automation = usePersonalAutomationsStore()
@@ -81,9 +82,10 @@ const emptyText = computed(() =>
 )
 const editing = ref(false)
 const creating = ref(false)
-const original = ref('')
 const expectedUpdatedAt = ref<string>()
 const draft = ref<AutomationDraft>(newDraft())
+const original = ref<AutomationDraft>(draft.value)
+const generated = ref<Partial<Pick<AutomationDraft, 'customRule' | 'startAt'>>>({})
 const formError = ref('')
 const conflict = ref(false)
 const historyLimit = ref(20)
@@ -94,8 +96,9 @@ const clock = setInterval(() => {
 }, 30_000)
 onBeforeUnmount(() => clearInterval(clock))
 const busy = computed(() => !!selected.value && automation.runningIds.includes(selected.value.id))
-const dirty = computed(() => (editing.value || creating.value) && JSON.stringify(draft.value) !== original.value)
-const { confirmDiscard } = useUnsavedChanges(dirty)
+const importantChanges = computed(() => (editing.value || creating.value)
+  && importantTaskChanges(original.value, draft.value, generated.value))
+const { confirmDiscard } = useUnsavedChanges(importantChanges)
 const linked = computed(() => platform.personalConversations.find((item) => item.id === selected.value?.sessionId))
 const linkedAvailable = computed(() => !!linked.value && !linked.value.archived)
 const nextSelected = computed(() => selected.value && nextTime(selected.value))
@@ -158,10 +161,18 @@ function targetLabel(task: AutomationDraft) {
 }
 function resetEditor(value: AutomationDraft, task?: PersonalAutomation) {
   draft.value = value
-  original.value = JSON.stringify(value)
+  original.value = { ...value, weekdays: value.weekdays?.slice() }
+  generated.value = {}
   expectedUpdatedAt.value = task?.updatedAt
   formError.value = ''
   conflict.value = false
+}
+function updateDraft(current: AutomationDraft) {
+  if (current.frequency !== draft.value.frequency) {
+    if (current.frequency === 'custom' && !draft.value.customRule) generated.value.customRule = current.customRule
+    if (['hourly', 'minutely'].includes(current.frequency)) generated.value.startAt = current.startAt
+  }
+  draft.value = current
 }
 watch(
   () => platform.currentUser.id,
@@ -200,12 +211,14 @@ async function closeDetail() {
   editing.value = false
   await router.push(listLocation.value)
 }
-function cancelEdit() {
+async function cancelEdit() {
+  if (!(await confirmDiscard())) return
   editing.value = false
   formError.value = ''
 }
-function edit() {
+async function edit() {
   if (!selected.value || busy.value) return
+  if (editing.value && !(await confirmDiscard())) return
   resetEditor(taskDraft(selected.value), selected.value)
   editing.value = true
   detailTab.value = 'rule'
@@ -480,7 +493,8 @@ async function confirmRemoval(task?: PersonalAutomation) {
             </template>
             <AutomationRuleFields
               v-else
-              v-model="draft"
+              :model-value="draft"
+              @update:model-value="updateDraft"
               :existing-session="selected.target === 'session'"
               :disabled="busy"
             />
@@ -568,7 +582,7 @@ async function confirmRemoval(task?: PersonalAutomation) {
       :before-close="closeCreate"
     >
       <form id="automation-editor" @submit.prevent="save">
-        <AutomationRuleFields v-model="draft" />
+        <AutomationRuleFields :model-value="draft" @update:model-value="updateDraft" />
         <p v-if="formError" class="form-error" role="alert">{{ formError }}</p>
       </form>
       <template #footer

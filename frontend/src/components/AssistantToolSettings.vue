@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { ElSwitch } from 'element-plus'
+import ResourceCardStatus from '@/components/ResourceCardStatus.vue'
 import { usePlatformStore, type Assistant } from '@/stores/platform'
 import { toolCategories, toolPresentation } from '@/toolPresentation'
 
-const props = defineProps<{ assistant: Assistant; enabledIds: string[]; readOnly?: boolean; showBoundToolNames?: boolean }>()
+const props = defineProps<{ assistant: Assistant; enabledIds: string[]; readOnly?: boolean; showBoundToolNames?: boolean; memberId?: string }>()
 const emit = defineEmits<{ toggle: [id: string, enabled: boolean] }>()
 const platform = usePlatformStore()
 
@@ -13,11 +14,11 @@ const groups = computed(() => {
   const visible = new Map(platform.visibleResources.filter(item => item.type === '工具').map(item => [item.id, item]))
   const tools = platform.resources.flatMap(item => {
     if (item.type !== '工具') return []
-    const resource = visible.get(item.id)
     const active = enabled.has(item.id)
+    const resource = props.memberId && active ? item : visible.get(item.id)
     if (!active && (props.readOnly || resource?.status !== '可用')) return []
     return [{
-      id: item.id, active, reason: active ? platform.runtimeBinding(item.id, platform.currentUser.id, undefined, props.assistant).reason : '',
+      id: item.id, active, reason: active ? platform.runtimeBinding(item.id, props.memberId, undefined, props.assistant).reason : '',
       name: resource?.name ?? (props.showBoundToolNames ? item.name : '助理工具'),
       description: resource?.description, ...toolPresentation(resource ?? { id: '' }),
     }]
@@ -38,11 +39,11 @@ const groups = computed(() => {
           <span class="assistant-tool-icon"><component :is="tool.icon" :size="16" aria-hidden="true" /></span>
           <div class="assistant-tool-text">
             <strong>{{ tool.name }}</strong>
-            <small v-if="tool.reason" class="assistant-tool-warning">{{ tool.reason }}</small>
+            <small v-if="!readOnly && tool.reason" class="assistant-tool-warning">{{ tool.reason }}</small>
             <small v-else>{{ tool.description }}</small>
           </div>
-          <el-tag v-if="readOnly" size="small" effect="plain" :type="tool.reason ? 'warning' : 'success'">已启用</el-tag>
-          <el-switch v-else :model-value="tool.active"
+          <ResourceCardStatus v-if="readOnly && tool.reason" status="暂不可用" :reason="tool.reason" />
+          <el-switch v-if="!readOnly" :model-value="tool.active"
             :aria-label="`启用工具 ${tool.name}`" @change="emit('toggle', tool.id, Boolean($event))" />
         </article>
       </div>

@@ -1,15 +1,18 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { useResourceManagementStore } from '@/stores/resourceManagement'
+import { organizationUseGrant } from '@/resourceCard'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessageBox } from 'element-plus'
 import AssistantCard from '@/components/AssistantCard.vue'
 import AssetCatalog from '@/components/AssetCatalog.vue'
 import PortalEntrySwitch from '@/components/PortalEntrySwitch.vue'
 import { mcpDirectoryExtension } from '@/assetAccess'
-import { assetTypeIcons, capabilityExtensionIcons, capabilityExtensionLocation, isAssetDiscovery } from '@/resourceNavigation'
+import { capabilityExtensionLocation, isAssetDiscovery } from '@/resourceNavigation'
 import { useAssetAccessStore } from '@/stores/assetAccess'
 import { usePlatformStore } from '@/stores/platform'
 
+const management = useResourceManagementStore()
 const route = useRoute()
 const router = useRouter()
 const platform = usePlatformStore()
@@ -21,9 +24,8 @@ const search = computed({
 })
 const myExtensions = computed(() => {
   const term = search.value.trim().toLowerCase()
-  return access.portalExtensions.filter(item => access.hasAccess(item, platform.currentUser.id)
-    && `${item.name} ${item.description}`.toLowerCase().includes(term))
-    .map(item => ({ ...item, entryEnabled: access.extensionEntryEnabled(item.id) }))
+  return access.extensionDirectory
+    .filter(item => `${item.name} ${item.description}`.toLowerCase().includes(term))
 })
 const confirmingDisable = ref(false)
 
@@ -57,9 +59,11 @@ async function updateEntry(item: { id: string; name: string }, enabled: boolean)
   <AssetCatalog v-model:search="search" type="能力扩展" :discover="discover" search-label="搜索能力扩展" :count="myExtensions.length">
     <div v-if="myExtensions.length" class="page-body asset-grid list-scroll">
       <AssistantCard v-for="item in myExtensions" :key="item.id" compact :name="item.name" :description="item.description"
-        :icon-component="capabilityExtensionIcons.get(item.id) ?? assetTypeIcons.get('能力扩展')"
+        kind="能力扩展"
+        :grant="item.id === mcpDirectoryExtension.id ? undefined : organizationUseGrant"
+        :current-version="item.id === mcpDirectoryExtension.id ? undefined : management.sourceBundleFor(item.id)?.version"
         :detail="item.entryEnabled ? capabilityExtensionLocation(item.id, route.query) : undefined">
-        <template #footer-action>
+        <template #switch>
           <PortalEntrySwitch :enabled="item.entryEnabled" :label="`${item.name}入口`" @change="updateEntry(item, $event)" />
         </template>
       </AssistantCard>

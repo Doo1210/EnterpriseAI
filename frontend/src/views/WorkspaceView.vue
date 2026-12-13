@@ -4,13 +4,13 @@ import { useRoute, useRouter } from 'vue-router'
 import { Download, Search, Upload } from '@element-plus/icons-vue'
 import {
   ChevronRight, ClipboardCheck, Download as DownloadIcon, Eye, FileBox, FileImage, FileSpreadsheet, FileText,
-  Folder, FolderInput, FolderOpen, FolderPlus, Pencil, Trash2, X,
+  Folder, FolderInput, FolderOpen, FolderPlus, Pencil, Trash2, UsersRound, X,
 } from 'lucide-vue-next'
 import { ElMessage, ElTooltip } from 'element-plus'
 import ConversationMarkdown from '@/components/ConversationMarkdown.vue'
+import DeleteByNameDialog, { type DeleteTarget } from '@/components/DeleteByNameDialog.vue'
 import EtReviewFindings from '@/components/EtReviewFindings.vue'
 import SharedWorkspaceCards from '@/components/SharedWorkspaceCards.vue'
-import SharedWorkspaceMemberPicker from '@/components/SharedWorkspaceMemberPicker.vue'
 import SharedWorkspaceMembersDialog from '@/components/SharedWorkspaceMembersDialog.vue'
 import WorkspaceDialog from '@/components/WorkspaceDialog.vue'
 import {
@@ -18,7 +18,7 @@ import {
 } from '@/components/etReviewDrawing'
 import { useEtDrawingReviewStore } from '@/stores/etDrawingReview'
 import { makeId, nowIso, usePlatformStore, type WorkspaceFile, type WorkspaceFolder } from '@/stores/platform'
-import { etWorkspaceId, isEtWorkspaceSystemFolder, useSharedWorkspacesStore, type SharedWorkspace, type SharedWorkspaceFile } from '@/stores/sharedWorkspaces'
+import { etWorkspaceId, isEtWorkspaceSystemFolder, useSharedWorkspacesStore, type SharedWorkspaceFile } from '@/stores/sharedWorkspaces'
 import { scenarioStatusLabels, useScenarioTaskStore } from '@/stores/scenarioTasks'
 import { personalFilesName, sharedSpacesName, workspaceName, workspacePath } from '@/workspaceDirectory'
 import { isWorkspaceTextFileName, workspaceTextFileAccept } from '@/workspaceTextFiles'
@@ -129,13 +129,14 @@ const sharedPreviewOpen = computed({
   },
 })
 const uploading = ref(false)
-type SpaceCardAction = 'rename' | 'members' | 'delete' | 'leave'
-const spaceAction = shallowRef<{ kind: 'create' } | { kind: SpaceCardAction; spaceId: string }>()
+type SpaceCardAction = 'edit' | 'members' | 'leave'
+const deletingSpace = ref<DeleteTarget>()
+const spaceAction = shallowRef<{ kind: 'create' } | { kind: SpaceCardAction; spaceId: string; startAdding?: boolean }>()
 const spaceActionTitles = {
-  create: '新建共享空间', rename: '重命名共享空间', delete: '删除共享空间', leave: '退出共享空间',
+  create: '新建共享空间', edit: '编辑空间信息', leave: '退出共享空间',
 }
 const spaceSubmitLabels = {
-  create: '创建空间', rename: '保存', delete: '删除空间', leave: '退出空间',
+  create: '完成', edit: '保存', leave: '退出空间',
 }
 const actionSpace = computed(() => {
   const action = spaceAction.value
@@ -146,10 +147,17 @@ const spaceDialogOpen = computed({
   set: (open: boolean) => { if (!open) spaceAction.value = undefined },
 })
 const spaceName = ref('')
+const spaceDescription = ref('')
+const spaceSubmitDisabled = computed(() => {
+  const action = spaceAction.value?.kind
+  if (action !== 'create' && action !== 'edit') return false
+  const name = spaceName.value.trim()
+  if (!name) return true
+  if (action === 'create') return false
+  const space = actionSpace.value
+  return !space || (name === space.name && spaceDescription.value.trim() === space.description)
+})
 const spaceError = ref('')
-const initialSpaceMembers = ref<SharedWorkspace['members']>([])
-const spaceMemberOptions = computed(() => platform.users.filter(user =>
-  user.id !== platform.currentUser.id && user.status !== 'disabled'))
 const folderDialog = ref(false)
 const folderName = ref('')
 const folderError = ref('')
@@ -289,10 +297,10 @@ const sharedCards = computed(() => {
         ].sort((a, b) => b.localeCompare(a))[0]
         : space.updatedAt
       return {
-        id: space.id, name: space.name, updatedAt, isOwner,
+        id: space.id, name: space.name, description: space.description, updatedAt, isOwner,
         ownerName: platform.users.find(user => user.id === space.creatorId)?.name ?? '未知成员',
         permission: spacePermissionLabel(space.id, isOwner),
-        collaboratorCount: platform.users.filter(user => shared.canAccess(space.id, user.id)).length,
+        memberCount: space.members.length + 1,
         fileCount: space.files.length + (isEt ? etReferenceFiles.value.length + etReview.confirmed.length : 0),
         to: spaceLocation(space.id),
       }
@@ -326,6 +334,7 @@ watch([sharedScope, currentFolderId, activeSharedGroup, selectedSpace, () => cur
   compactSearchOpen.value = false
   folderDialog.value = false
   spaceAction.value = undefined
+  deletingSpace.value = undefined
   previewOpen.value = false
   checklistId.value = ''
   drawingPreview.value = undefined
@@ -389,52 +398,48 @@ async function toggleCompactSearch() {
 
 function newSpace() {
   spaceName.value = ''
+  spaceDescription.value = ''
   spaceError.value = ''
-  initialSpaceMembers.value = []
   spaceAction.value = { kind: 'create' }
 }
 
-function openSpaceAction(kind: SpaceCardAction, spaceId: string) {
+function openSpaceAction(kind: SpaceCardAction | 'delete', spaceId: string) {
+  if (kind === 'members') {
+    if (shared.canAccess(spaceId)) spaceAction.value = { kind, spaceId }
+    return
+  }
   const space = sharedCards.value.find(card => card.id === spaceId)
   if (!isSharedList.value || !space || (space.isOwner ? kind === 'leave' : kind !== 'leave')) return
+  if (kind === 'delete') {
+    deletingSpace.value = { id: spaceId, name: space.name }
+    return
+  }
   spaceName.value = space.name
+  spaceDescription.value = space.description
   spaceError.value = ''
   spaceAction.value = { kind, spaceId }
 }
 
-function submitSpaceAction() {
+function submitSpaceAction(addMembers = false) {
   const action = spaceAction.value
-  if (!isSharedList.value || !action || action.kind === 'members') return
+  if (!isSharedList.value || !action || action.kind === 'members' || spaceSubmitDisabled.value) return
   switch (action.kind) {
     case 'create': {
-      const availableMembers = initialSpaceMembers.value.filter(member => spaceMemberOptions.value.some(user => user.id === member.userId))
-      if (availableMembers.length !== initialSpaceMembers.value.length) {
-        initialSpaceMembers.value = availableMembers
-        spaceError.value = '部分成员已不可用，请重新选择'
-        return
-      }
-      if (!shared.createWorkspace(spaceName.value, initialSpaceMembers.value)) {
+      const spaceId = shared.createWorkspace(spaceName.value, [], spaceDescription.value)
+      if (!spaceId) {
         spaceError.value = '无法创建空间，请检查名称是否有效或与已有空间重名'
         return
       }
-      sharedSearch.value.created = ''
-      void router.push({ path: workspacePath, query: { scope: 'shared', group: 'created' } })
       ElMessage.success('共享空间已创建')
-      break
+      spaceAction.value = addMembers ? { kind: 'members', spaceId, startAdding: true } : undefined
+      return
     }
-    case 'rename':
-      if (!shared.renameWorkspace(action.spaceId, spaceName.value)) {
-        spaceError.value = '无法重命名，请检查空间名称和权限'
+    case 'edit':
+      if (!shared.updateWorkspaceInfo(action.spaceId, spaceName.value, spaceDescription.value)) {
+        spaceError.value = '无法保存，请检查空间名称是否有效、是否重名及当前管理权限'
         return
       }
-      ElMessage.success('空间已重命名')
-      break
-    case 'delete':
-      if (!shared.deleteWorkspace(action.spaceId)) {
-        spaceError.value = '无法删除空间，请检查空间是否仍可管理'
-        return
-      }
-      ElMessage.success('空间已删除')
+      ElMessage.success('空间信息已更新')
       break
     case 'leave':
       if (!shared.leaveWorkspace(action.spaceId)) {
@@ -669,6 +674,9 @@ function displaySize(bytes: number) {
         <div class="page-toolbar-controls workspace-actions">
           <el-button v-if="isSharedList" :icon="FolderPlus" @click="newSpace">{{ spaceActionTitles.create }}</el-button>
           <template v-else-if="canEditDirectory || (currentSpace && !unavailableSpace)">
+            <el-button v-if="currentSpace" :icon="UsersRound" aria-haspopup="dialog" @click="openSpaceAction('members', currentSpace.id)">
+              {{ shared.canManage(currentSpace.id) ? '管理成员' : '查看成员' }}
+            </el-button>
             <ElTooltip :disabled="canEditDirectory" :trigger="['hover', 'focus']" placement="top" content="新建文件夹需要编辑权限">
               <el-button :icon="FolderPlus" :aria-disabled="!canEditDirectory || undefined" @click="newFolder">新建文件夹</el-button>
             </ElTooltip>
@@ -751,30 +759,36 @@ function displaySize(bytes: number) {
       {{ searchKeyword ? visibleCount + ' / ' + totalCount : totalCount }} {{ isSharedList ? '个空间' : '项' }}
     </p>
 
-    <template v-if="isSharedList">
-      <SharedWorkspaceMembersDialog v-if="spaceAction?.kind === 'members'" v-model="spaceDialogOpen" :space-id="spaceAction.spaceId" />
-      <WorkspaceDialog v-else v-model="spaceDialogOpen" :title="spaceAction ? spaceActionTitles[spaceAction.kind] : ''"
-        :width="spaceAction?.kind === 'create' ? 640 : undefined">
-        <el-form v-if="spaceAction" id="workspace-space-form" class="workspace-dialog-form" label-position="top" @submit.prevent="submitSpaceAction">
-          <el-form-item v-if="spaceAction.kind === 'create' || spaceAction.kind === 'rename'" label="空间名称">
-            <el-input v-model="spaceName" placeholder="请输入空间名称" aria-label="空间名称" @input="spaceError = ''" />
-          </el-form-item>
-          <template v-else>
-            <p class="workspace-dialog-subject">{{ spaceAction.kind === 'delete' ? '删除' : '退出' }}「{{ actionSpace?.name ?? spaceName }}」？</p>
-            <p v-if="spaceAction.kind === 'delete'" class="workspace-dialog-warning">空间中的文件和文件夹将一并删除，所有成员将失去访问权限。</p>
-            <p v-else class="workspace-dialog-note">再次访问需要创建者重新邀请。你上传的文件会留在空间内。</p>
+    <SharedWorkspaceMembersDialog v-if="spaceAction?.kind === 'members'" v-model="spaceDialogOpen"
+      :space-id="spaceAction.spaceId" :start-adding="spaceAction.startAdding" />
+    <template v-else-if="isSharedList">
+      <DeleteByNameDialog v-model="deletingSpace" kind="共享空间" :remove="shared.deleteWorkspace" />
+      <WorkspaceDialog v-model="spaceDialogOpen" :title="spaceAction ? spaceActionTitles[spaceAction.kind] : ''">
+        <el-form v-if="spaceAction" id="workspace-space-form" class="workspace-dialog-form" label-position="top" @submit.prevent="submitSpaceAction()">
+          <template v-if="spaceAction.kind === 'create' || spaceAction.kind === 'edit'">
+            <el-form-item label="空间名称">
+              <el-input v-model="spaceName" placeholder="请输入空间名称" aria-label="空间名称" @input="spaceError = ''" />
+            </el-form-item>
+            <el-form-item label="空间描述（选填）">
+              <el-input v-model="spaceDescription" type="textarea" :autosize="{ minRows: 2, maxRows: 4 }" resize="none"
+                placeholder="简要说明空间用途或存放的资料" aria-label="空间描述" @input="spaceError = ''" />
+            </el-form-item>
           </template>
-          <SharedWorkspaceMemberPicker v-if="spaceAction.kind === 'create'" v-model="initialSpaceMembers"
-            title="空间成员（可选）" :candidates="spaceMemberOptions" @update:model-value="spaceError = ''" />
+          <template v-else>
+            <p class="workspace-dialog-subject">退出「{{ actionSpace?.name ?? spaceName }}」？</p>
+            <p class="workspace-dialog-note">再次访问需要创建者重新邀请。你上传的文件会留在空间内。</p>
+          </template>
           <p v-if="spaceError" class="workspace-dialog-error" role="alert">{{ spaceError }}</p>
         </el-form>
         <template v-if="spaceAction" #footer>
-          <el-button @click="spaceDialogOpen = false">取消</el-button>
-          <el-button native-type="submit" form="workspace-space-form" :type="spaceAction.kind === 'delete' ? 'danger' : 'primary'"
-            :disabled="((spaceAction.kind === 'create' || spaceAction.kind === 'rename') && !spaceName.trim())
-              || (spaceAction.kind === 'rename' && spaceName.trim() === actionSpace?.name)">
+          <el-button :class="{ 'create-space-cancel': spaceAction.kind === 'create' }" @click="spaceDialogOpen = false">取消</el-button>
+          <el-button native-type="submit" form="workspace-space-form"
+            :type="spaceAction.kind === 'create' ? 'default' : 'primary'"
+            :disabled="spaceSubmitDisabled">
             {{ spaceSubmitLabels[spaceAction.kind] }}
           </el-button>
+          <el-button v-if="spaceAction.kind === 'create'" type="primary" :disabled="spaceSubmitDisabled"
+            @click="submitSpaceAction(true)">添加成员</el-button>
         </template>
       </WorkspaceDialog>
     </template>
@@ -932,6 +946,8 @@ function displaySize(bytes: number) {
   overflow: hidden; clip-path: inset(50%); white-space: nowrap;
 }
 .workspace-dialog-form { display: grid; gap: 13px; }
+.workspace-dialog-actions .create-space-cancel { margin-inline-end: auto; }
+#workspace-space-form :deep(.el-input__wrapper.is-focus .el-input__inner:focus-visible) { outline: none; }
 .workspace-dialog-form :deep(.el-form-item) { margin-bottom: 0; }
 .workspace-dialog-form :deep(.el-form-item__label), .workspace-dialog-field > span { color: var(--text); font-weight: 600; }
 .workspace-dialog-field { display: grid; gap: 6px; }

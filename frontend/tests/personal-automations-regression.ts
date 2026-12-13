@@ -1,3 +1,4 @@
+import { demoStorage } from '@/demoStorage'
 import assert from 'node:assert/strict'
 import { createPinia, setActivePinia } from 'pinia'
 import { automationRule, nextAutomationRun, validateAutomationTiming } from '@/automationSchedule'
@@ -36,9 +37,9 @@ assert(validateAutomationTiming({ ...base, startAt: '2027-02-30T09:00' }))
 assert(validateAutomationTiming({ ...base, frequency: 'weekly', weekdays: [] }))
 assert(validateAutomationTiming({ ...base, timeZone: 'invalid-zone' }))
 
-localStorage.setItem('ai-worker-personal-automations-samples-20261207', '1')
-localStorage.setItem('ai-worker-platform-prototype-v2', '')
-localStorage.setItem(
+demoStorage.set('ai-worker-personal-automations-samples-20261207', '1')
+demoStorage.set('ai-worker-platform-prototype-v2', '')
+demoStorage.set(
   'ai-worker-personal-automations-v1',
   JSON.stringify([
     {
@@ -108,7 +109,7 @@ console.log(
 
 const ended = store.tasks.find((item) => item.id === 'legacy-task')!
 store.remove(ended.id)
-localStorage.setItem(
+demoStorage.set(
   'ai-worker-personal-automations-v1',
   JSON.stringify([
     {
@@ -133,8 +134,8 @@ assert.equal(oldOnce.status, 'ended')
 assert(reloaded.save({ ...oldOnce, startAt: '2099-01-01T09:00' }, oldOnce.id, oldOnce.updatedAt))
 assert.equal(oldOnce.status, 'active', 'An ended task with a new timing is rearmed')
 
-localStorage.setItem('ai-worker-personal-automations-samples-20261207', '')
-localStorage.setItem(
+demoStorage.set('ai-worker-personal-automations-samples-20261207', '')
+demoStorage.set(
   'ai-worker-personal-automations-v1',
   JSON.stringify([
     { ...oldOnce, id: 'custom-task', name: '本人创建的任务', runs: [] },
@@ -164,8 +165,8 @@ const restored = usePersonalAutomationsStore()
 assert.equal(restored.tasks.length, upgradedCount)
 assert(
   !restored.tasks.some((item) => item.id === 'automation-demo-meeting-actions'),
-  'Deleted samples must stay deleted after reload',
+  'Recreating the store within a demo must preserve deletions',
 )
 console.log(
-  'Automation sample upgrade checks passed: new samples, per-account data, preserved edits and persistent deletion.',
+  'Automation sample upgrade checks passed: new samples, per-account data, edits and deletions within a demo.',
 )

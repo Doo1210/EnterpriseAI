@@ -8,7 +8,6 @@ import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { ArrowUpRight, Cable, Cpu, Pencil, Plus, Power, Search, Server, Zap } from 'lucide-vue-next'
 import AdminObjectChanges from '@/components/AdminObjectChanges.vue'
-import { useUnsavedChanges } from '@/useUnsavedChanges'
 import { connectionCredentialLabel } from '@/adminDependencies'
 import { usePlatformStore } from '@/stores/platform'
 import { adminCapabilityLink } from '@/adminCatalogs'
@@ -37,10 +36,6 @@ const draft = ref<Pick<AdminConnection, 'name' | 'type' | 'endpoint'> & { creden
 })
 const editorError = ref('')
 const detailTab = field('tab', 'overview')
-const draftSnapshot = ref('')
-const editorDirty = computed(() => editorOpen.value && JSON.stringify(draft.value) !== draftSnapshot.value)
-const { beforeClose, confirmDiscard } = useUnsavedChanges(editorDirty)
-async function cancelEditor() { if (await confirmDiscard()) editorOpen.value = false }
 const selectedId = computed(() => typeof route.params.id === 'string' ? route.params.id : '')
 const selected = computed(() => admin.connections.find(connection => connection.id === selectedId.value))
 const dependentTasks = computed(() => runtime.adminTasks.filter(task => task.attempts.some(attempt => attempt.connectionId === selectedId.value)))
@@ -89,7 +84,6 @@ function openEditor(connection?: AdminConnection) {
     credentialMode: connection?.credentialMode ?? 'environment', credentialValue: '', credentialMemberId: '',
   }
   editorError.value = ''
-  draftSnapshot.value = JSON.stringify(draft.value)
   editorOpen.value = true
 }
 
@@ -97,7 +91,6 @@ watch(() => route.query.create, value => {
   if (value !== 'model' || !admin.canManagePlatform) return
   openEditor()
   draft.value.type = '模型'
-  draftSnapshot.value = JSON.stringify(draft.value)
 }, { immediate: true })
 
 function save() {
@@ -228,7 +221,7 @@ function toggle(connection: AdminConnection) {
       <el-empty v-else :description="admin.connections.length ? '没有符合条件的连接' : '还没有系统连接'" :image-size="84" />
     </section>
 
-    <el-dialog v-model="editorOpen" :before-close="beforeClose" :title="editingId ? '编辑连接' : '添加连接'" width="min(460px, calc(100vw - 28px))" append-to-body>
+    <el-dialog v-model="editorOpen" :title="editingId ? '编辑连接' : '添加连接'" width="min(460px, calc(100vw - 28px))" append-to-body>
       <el-form id="connection-editor" label-position="top" @submit.prevent="save">
         <el-form-item label="连接名称" required>
           <el-input v-model="draft.name" aria-label="连接名称" placeholder="例如企业模型服务" maxlength="60" />
@@ -248,7 +241,7 @@ function toggle(connection: AdminConnection) {
         <p v-if="editorError" class="form-error" role="alert">{{ editorError }}</p>
       </el-form>
       <template #footer>
-        <el-button @click="cancelEditor">取消</el-button>
+        <el-button @click="editorOpen = false">取消</el-button>
         <el-button type="primary" native-type="submit" form="connection-editor">保存连接</el-button>
       </template>
     </el-dialog>

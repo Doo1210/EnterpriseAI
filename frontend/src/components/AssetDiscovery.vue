@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { type AssetType, type DiscoverableAsset } from '@/assetAccess'
+import { resourceCardStatus } from '@/resourceCard'
 import { assetDetailLocation, capabilityExtensionIcons, capabilityExtensionLocation } from '@/resourceNavigation'
 import { useAssetAccessStore } from '@/stores/assetAccess'
 import { usePlatformStore } from '@/stores/platform'
@@ -62,7 +63,7 @@ function start(asset: DiscoverableAsset) {
     <slot />
     <AssetCard v-for="entry in assets" :key="`${platform.currentUser.id}:${entry.asset.id}`" :type="entry.asset.type" :name="entry.asset.name"
       :icon="entry.asset.kind === 'extension' ? capabilityExtensionIcons.get(entry.asset.id) : undefined"
-      :description="entry.asset.description" :status="entry.status"
+      :description="entry.asset.description" :status="resourceCardStatus(entry.status)"
       :detail="entry.asset.kind === 'workbench' ? undefined : assetDetailLocation({ ...entry.asset, kind: entry.asset.kind }, route.query, entry.preview)"
       :detail-label="applyFromDetails ? undefined : '查看详情'" :link-label="entry.asset.type === '工具' ? '查看说明' : undefined">
       <template #notice>

@@ -15,6 +15,7 @@ import { adminDetailLocation, useAdminDetailDialog } from '@/adminDetailDialog'
 import { useOrganizationAdminStore } from '@/stores/organizationAdmin'
 import type { OrganizationGroup } from '@/stores/organizationAdminData'
 import { useUnsavedChanges } from '@/useUnsavedChanges'
+import { changedSelections } from '@/editProtection'
 
 const organization = useOrganizationAdminStore()
 const management = useResourceManagementStore()
@@ -45,12 +46,14 @@ const grants = computed(() => selected.value ? management.grantsForGroup(selecte
 
 const editorOpen = ref(false)
 const editingId = ref('')
-const snapshot = ref('')
 const draft = reactive({ name: '', description: '', enabled: true, memberIds: [] as string[] })
+const original = ref({ ...draft })
 const department = ref('')
 const memberSearch = ref('')
-const dirty = computed(() => editorOpen.value && JSON.stringify(draft) !== snapshot.value)
-const { beforeClose, confirmDiscard } = useUnsavedChanges(dirty)
+const changedMembers = computed(() => changedSelections(original.value.memberIds, draft.memberIds).size)
+const dirty = computed(() => editorOpen.value && (changedMembers.value > 0 || draft.name !== original.value.name
+  || draft.description !== original.value.description || draft.enabled !== original.value.enabled))
+const { beforeClose, confirmDiscard } = useUnsavedChanges(computed(() => editorOpen.value && changedMembers.value >= 2), ['detail'])
 const candidates = computed(() => organization.visibleMembers.filter(member =>
   (!department.value || platform.departmentContains(department.value, member.departmentId))
   && (member.status !== 'disabled' || draft.memberIds.includes(member.id))
@@ -66,7 +69,7 @@ function edit(group?: OrganizationGroup) {
   Object.assign(draft, { name: group?.name ?? '', description: group?.description ?? '', enabled: group?.enabled ?? true, memberIds: [...(group?.memberIds ?? [])] })
   department.value = ''
   memberSearch.value = ''
-  snapshot.value = JSON.stringify(draft)
+  original.value = { ...draft, memberIds: [...draft.memberIds] }
   editorOpen.value = true
 }
 

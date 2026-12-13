@@ -53,11 +53,10 @@ drawer.addEventListener('submit',event=>{
   }
 });
 function finish(message,href) {
-  const saved=persist();
   if(drawer.open) drawer.close();
   checked.clear();
   if(href) go(href); else render();
-  announce(saved?message:`${message}。浏览器存储不足，刷新后可能丢失`);
+  announce(message);
 }
 function field(form,key) { return String(form.get(key)??'').trim(); }
 const values=(form,key)=>[...new Set(form.getAll(key).map(String))];
@@ -138,7 +137,6 @@ function installBundle(packageId='') {
       history:[{at:timestamp(),version,state:'兼容性预检通过',source}]};
     data.bundles.unshift(row);
     auditChange('bundles',row,'安装 Bundle',{状态:'未登记'},{版本:version,状态:row.state,来源:source});
-    persist();
     bundleWizard(row,1,{connectionId:row.connectionIds[0],ownerId:'',roleIds:[]});
   },{label:'登记并核对交付清单'});
 }
@@ -193,7 +191,6 @@ function bundleWizard(row,step,staged={}) {
       staged.connectionId=connection.id;
       if(!row.upgradePending) row.connectionIds=[connection.id];
       else row.requiredConnectionId=connection.id;
-      persist();
       if(persona==='engineer'&&!row.upgradePending) {
         finish('连接已通过检测。业务授权和正式启用由系统管理员完成。',pagePath('bundles',row.id));
       } else bundleWizard(row,3,staged);

@@ -1,0 +1,55 @@
+{
+  "format": "ai-worker-package/v1",
+  "id": "purchase-review",
+  "name": "采购物料复核资产包",
+  "version": "1.0.0",
+  "description": "核对物料主数据、采购清单和计量单位，汇总规格差异。",
+  "agents": [
+    {
+      "id": "buyer",
+      "name": "采购物料复核助理",
+      "description": "查询物料主数据并复核采购清单。",
+      "instructions": "先确认物料编码，再按规格复核规范校对采购清单，列出差异。",
+      "skills": ["check", "report"],
+      "knowledge": ["rules"],
+      "mcps": ["material"],
+      "slots": [
+        { "id": "lookup", "name": "物料查询工具", "type": "工具" },
+        { "id": "erp", "name": "ERP 系统", "type": "连接器" },
+        { "id": "approval", "name": "采购审批流程", "type": "工作流" }
+      ]
+    },
+    {
+      "id": "reporter",
+      "name": "采购差异汇总助理",
+      "description": "汇总已复核的差异并生成采购报告。",
+      "instructions": "按供应商和物料分类汇总采购差异。",
+      "skills": ["report"],
+      "knowledge": ["rules"]
+    }
+  ],
+  "skills": [
+    {
+      "id": "check",
+      "name": "采购规格差异检查",
+      "description": "检查物料规格及计量单位。",
+      "instructions": "按编码核对物料名称、规格和计量单位，分别列出原始值。"
+    },
+    {
+      "id": "report",
+      "name": "采购报告生成",
+      "description": "根据采购差异生成复核报告。",
+      "instructions": "先汇总异常数量，再按物料列出差异明细和处理建议。",
+      "files": [{ "name": "表头.txt", "content": "物料编码、规格、单位、核对结果、建议" }]
+    }
+  ],
+  "knowledge": [
+    {
+      "id": "rules",
+      "name": "采购规范知识库",
+      "description": "采购物料复核的组织规范。",
+      "documents": [{ "title": "规格复核规范", "text": "按编码逐条比对，规格或计量单位不一致的物料须交采购员确认。" }]
+    }
+  ],
+  "mcps": [{ "id": "material", "name": "物料信息服务", "transport": "http" }]
+}

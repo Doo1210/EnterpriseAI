@@ -1,384 +1,210 @@
 <script setup lang="ts">
-import { computed, ref, shallowRef } from 'vue'
-import { ElDrawer, ElMessage } from 'element-plus'
-import { Archive, History, Plug, Upload } from 'lucide-vue-next'
+import { computed, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { ElPagination } from 'element-plus'
+import { Archive, ChevronRight, Clock3, FileArchive, FolderArchive, Search, Upload } from 'lucide-vue-next'
 import PageHeader from '@/components/PageHeader.vue'
-import { businessAssetExamples, businessAssetPackageSizeLimit, demoBusinessApiEndpoint, readBusinessAssetPackage,
-  type BusinessAssetImport, type BusinessAssetPackage } from '@/businessAssetPackage'
-import { useBusinessAssetImportsStore, type ConnectorSetup } from '@/stores/businessAssetImports'
+import AdminAssetImportDialog from '@/components/AdminAssetImportDialog.vue'
+import AdminAssetPackageDetail from '@/components/AdminAssetPackageDetail.vue'
+import { packageListLocation } from '@/assetImportDetail'
+import AdminViewSwitch from '@/components/AdminViewSwitch.vue'
+import AssistantCard from '@/components/AssistantCard.vue'
+import { useAdminListQuery } from '@/adminListQuery'
+import { groups, packageItems, resourceTypes, type BusinessAssetImport, type BusinessAssetPackage } from '@/businessAssetPackage'
+import { executionSteps, useBusinessAssetImportsStore } from '@/stores/businessAssetImports'
 import { usePlatformStore } from '@/stores/platform'
 
 const platform = usePlatformStore()
-const imports = useBusinessAssetImportsStore()
-const fileInput = ref<HTMLInputElement>()
-const importing = ref(false)
-const showingHistory = ref(false)
-const fileName = ref('')
-const pack = shallowRef<BusinessAssetPackage>()
-const choices = ref<Record<string, ConnectorSetup>>({})
-const checkedDrafts = ref<Record<string, string>>({})
-const errors = ref<Record<string, string>>({})
-const editor = ref('')
-const error = ref('')
-const receipt = shallowRef<BusinessAssetImport>()
-let readNumber = 0
-
-const connectors = computed(() => platform.organizationConnections.filter(item => item.type === '业务 API'))
-const members = computed(() => platform.users.filter(item => item.status !== 'disabled'))
-const importIssue = computed(() => pack.value ? imports.packageIssue(pack.value) : '')
-const prior = computed(() => pack.value && !importIssue.value ? imports.priorImport(pack.value) : undefined)
-const verified = (key: string) => checkedDrafts.value[key] === JSON.stringify(choices.value[key])
-const connectorPlans = computed(() => {
-  const packageToImport = pack.value
-  if (!packageToImport) return []
-  return packageToImport.connectors.map(template => {
-    const setup = choices.value[template.id]
-    const issue = imports.connectorIssue(packageToImport, template.id, setup)
-    const targetName = setup?.mode === 'reuse' ? connectors.value.find(item => item.id === setup.id)?.name : setup?.name.trim()
-    const ready = !!setup && !issue && (setup.mode === 'reuse' || verified(template.id))
-    return { template, setup, issue, targetName, ready }
-  })
+const registry = useBusinessAssetImportsStore()
+const route = useRoute()
+const router = useRouter()
+const dialog = ref<InstanceType<typeof AdminAssetImportDialog>>()
+const { field } = useAdminListQuery()
+const keyword = field('q')
+const status = field('status')
+const display = computed({
+  get: () => route.query.view === 'list' ? 'list' : 'cards',
+  set: (view: string) => {
+    void router.replace({ query: { ...route.query, view: view === 'list' ? 'list' : undefined } })
+  },
 })
-const connectorPlanById = computed(() => new Map(connectorPlans.value.map(plan => [plan.template.id, plan])))
-const remainingConnections = computed(() => connectorPlans.value.filter(plan => !plan.ready).length)
-const canImport = computed(() => !!pack.value && !importIssue.value && (!!prior.value || !!editor.value && !remainingConnections.value))
-const dateTime = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'short', timeStyle: 'short' })
-
-function resetImport() {
-  readNumber++
-  pack.value = undefined
-  fileName.value = ''
-  choices.value = {}
-  checkedDrafts.value = {}
-  errors.value = {}
-  editor.value = platform.currentUser.id
-  error.value = ''
-}
-
-function startImport(example?: typeof businessAssetExamples[number]) {
-  if (example) useExample(example)
-  else resetImport()
-  importing.value = true
-}
-
-function selectPack(contents: string, name: string, mode = 'reuse') {
-  const parsed = readBusinessAssetPackage(contents)
-  fileName.value = name
-  choices.value = Object.fromEntries(parsed.connectors.map(item => [item.id, mode === 'create'
-    ? newConnection(item.name) : { mode: 'reuse', id: connectors.value.find(connection =>
-      !imports.connectorIssue(parsed, item.id, { mode: 'reuse', id: connection.id }))?.id ?? '' }]))
-  pack.value = parsed
-}
-
-async function readFile(event: Event) {
-  const input = event.target as HTMLInputElement
-  const file = input.files?.[0]
-  input.value = ''
-  if (!file) return
-  resetImport()
-  const reading = readNumber
-  if (file.size > businessAssetPackageSizeLimit) {
-    error.value = '资产包大小不能超过 256 KB。'
-    return
+const importStatuses = ['待确认', '导入中', '导入成功', '导入失败']
+const formatDate = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Asia/Shanghai', hourCycle: 'h23' })
+const date = (value: string) => formatDate.format(new Date(value))
+function composition(record: BusinessAssetImport | BusinessAssetPackage) {
+  const counts: { type: string; count: number }[] = []
+  for (const key of groups) {
+    const count = record[key]?.length
+    if (count) counts.push({ type: resourceTypes[key], count })
   }
-  try {
-    const contents = await file.text()
-    if (reading === readNumber) selectPack(contents, file.name)
-  } catch (reason) {
-    if (reading === readNumber) error.value = reason instanceof Error ? reason.message : '读取文件失败。'
-  }
+  if ('packageId' in record && record.tools.length) counts.push({ type: '工具', count: record.tools.length })
+  return counts
 }
-
-function useExample(example: typeof businessAssetExamples[number]) {
-  resetImport()
-  selectPack(example.manifest, example.label + '.json', example.mode)
-  if (example.mode === 'create') {
-    for (const setup of Object.values(choices.value)) {
-      if (setup.mode === 'create') setup.endpoint = demoBusinessApiEndpoint
-    }
-  }
+const rows = computed(() => [
+  ...registry.mine.map(task => ({ ...task, name: task.pack.name, version: task.pack.version, packageId: task.pack.id,
+    resources: composition(task.pack), names: packageItems(task.pack).map(item => item.name), pending: 0 })),
+  ...platform.businessAssetImports.map(receipt => {
+    const { assets, pending } = registry.summary(receipt)
+    return { ...receipt, status: '导入成功' as const, progress: executionSteps.length, resources: composition(receipt),
+      names: assets.flatMap(item => [item.original, item.name]), pending }
+  }),
+].sort((a, b) => b.at.localeCompare(a.at)))
+const filtered = computed(() => {
+  const term = keyword.value.trim().toLowerCase()
+  return rows.value.filter(row => (!status.value || row.status === status.value)
+    && [row.name, row.packageId, row.version, ...row.names].some(item => item.toLowerCase().includes(term)))
+})
+const pageSize = 20
+const page = computed(() => Math.min(Math.max(1, parseInt(String(route.query.page)) || 1), Math.max(1, Math.ceil(filtered.value.length / pageSize))))
+const visible = computed(() => filtered.value.slice((page.value - 1) * pageSize, page.value * pageSize))
+const receipt = computed(() => platform.businessAssetImports.find(item => item.id === route.params.id))
+const listLocation = computed(() => packageListLocation(route.query))
+function detailLocation(id: string) {
+  return { ...listLocation.value, params: { id } }
 }
-
-function newConnection(name: string): ConnectorSetup {
-  return { mode: 'create', name, endpoint: '', credentialMode: 'none', credentialValue: '' }
+function detail(id: string) {
+  void router.push(detailLocation(id))
 }
-
-function setMode(key: string, name: string, mode: 'reuse' | 'create') {
-  choices.value[key] = mode === 'create' ? newConnection(name) : { mode: 'reuse', id: '' }
-  delete errors.value[key]
-  delete checkedDrafts.value[key]
+function showLatestImports() {
+  void router.replace({ name: 'admin-business-assets', params: { id: '' }, query: { view: route.query.view } })
 }
-
-function checkConnector(key: string) {
-  if (!pack.value) return
-  const issue = imports.connectorIssue(pack.value, key, choices.value[key])
-  errors.value[key] = issue
-  if (issue) delete checkedDrafts.value[key]
-  else checkedDrafts.value[key] = JSON.stringify(choices.value[key])
-}
-
-function createSetup(key: string) {
-  const setup = choices.value[key]
-  return setup?.mode === 'create' ? setup : undefined
-}
-
-function changeCredential(key: string, mode: 'none' | 'environment' | 'organization') {
-  const setup = createSetup(key)
-  if (setup) {
-    setup.credentialMode = mode
-    setup.credentialValue = ''
-    delete errors.value[key]
-  }
-}
-
-function setCredentialValue(key: string, value: string) {
-  const setup = createSetup(key)
-  if (setup) {
-    setup.credentialValue = value
-    delete errors.value[key]
-  }
-}
-
-function setConnectionField(key: string, field: 'name' | 'endpoint', value: string) {
-  const setup = createSetup(key)
-  if (setup) {
-    setup[field] = value
-    delete errors.value[key]
-  }
-}
-
-function confirmImport() {
-  if (!pack.value || !canImport.value) return
-  try {
-    const duplicate = !!prior.value
-    receipt.value = imports.importPackage(pack.value, choices.value, editor.value)
-    importing.value = false
-    resetImport()
-    ElMessage.success(duplicate ? '已打开原导入结果' : '资产包已导入')
-  } catch (reason) {
-    error.value = reason instanceof Error ? reason.message : '导入失败，请重试。'
-  }
-}
-
-function receiptNames(result: BusinessAssetImport, resourceIds: string[]) {
-  return resourceIds.map(id => result.tools.find(tool => tool.id === id)?.name ?? id).join('、')
-}
+const actions = { 待确认: '继续导入', 导入中: '查看进度', 导入成功: '查看详情', 导入失败: '查看原因' }
+const tones = { 待确认: 'warning', 导入中: 'primary', 导入成功: 'success', 导入失败: 'danger' } as const
 </script>
 
 <template>
-  <section class="page-surface page-with-control-inset list-page" aria-label="资产包管理">
-    <PageHeader title="资产包管理">
-      <template #actions>
-        <el-button :icon="History" @click="showingHistory = true">导入记录</el-button>
-        <el-button type="primary" :icon="Upload" @click="startImport()">导入资产包</el-button>
-      </template>
-    </PageHeader>
-
-    <div class="page-body list-scroll">
-      <section class="asset-package-examples" aria-labelledby="asset-package-examples-title">
-        <h2 id="asset-package-examples-title">业务 API 导入示例</h2>
-        <div class="asset-package-example-grid">
-          <article v-for="example in businessAssetExamples" :key="example.mode" class="panel asset-package-example">
-            <span class="asset-package-icon"><Plug :size="18" aria-hidden="true" /></span>
-            <div>
-              <h3>{{ example.name }}</h3>
-              <p>{{ example.description }}</p>
-            </div>
-            <el-button @click="startImport(example)">{{ example.label }}</el-button>
+  <section class="page-surface page-with-control-inset list-page packages" aria-label="资产包管理">
+    <template v-if="!route.params.id">
+      <PageHeader title="资产包管理">
+        <template #actions><el-button type="primary" :icon="Upload" @click="dialog?.start()">导入资产</el-button></template>
+        <div class="page-toolbar page-tab-toolbar admin-list-toolbar">
+          <el-input v-model="keyword" class="filter-field admin-list-search" :prefix-icon="Search" aria-label="搜索资产包" placeholder="搜索包名称、标识或资源" clearable />
+          <el-select v-model="status" class="filter-field admin-list-select" placeholder="导入状态"
+            aria-label="导入状态筛选" clearable :value-on-clear="''">
+            <el-option v-for="item in importStatuses" :key="item" :label="item" :value="item" />
+          </el-select>
+          <span class="admin-list-count" role="status">{{ filtered.length }} 个资产包</span>
+          <AdminViewSwitch v-model="display" />
+        </div>
+        <el-alert v-if="registry.storageError" title="任务暂存失败，请在离开前核对导入结果。" :closable="false" type="warning" />
+      </PageHeader>
+      <div v-if="visible.length" class="page-body list-column">
+        <div v-if="display === 'list'" class="package-row list-head"><span>资产包名称</span><span>包含资源</span><span>导入状态</span><span>时间 / 操作人</span><span>操作</span></div>
+        <div v-if="display === 'cards'" class="list-scroll admin-resource-grid">
+          <AssistantCard v-for="row in visible" :key="row.id" class="package-card" :name="row.name"
+            :icon-component="FolderArchive" data-resource-kind="资产包"
+            :detail="row.status === '导入成功' ? detailLocation(row.id) : undefined"
+            :opens-dialog="row.status !== '导入成功'" @open="dialog?.start(row.id)">
+            <template #subtitle>
+              <small class="package-version" :title="row.packageId">v{{ row.version }} · {{ row.packageId }}</small>
+            </template>
+            <template #content>
+              <div class="resource-counts">
+                <span v-for="item in row.resources" :key="item.type" :data-type="item.type">
+                  {{ item.type }} <strong>{{ item.count }}</strong>
+                </span>
+              </div>
+              <el-progress v-if="row.status === '导入中'" :percentage="Math.round(row.progress / executionSteps.length * 100)"
+                :stroke-width="4" :show-text="false" />
+            </template>
+            <template #metadata>
+              <time class="imported-at" :datetime="row.at"><Clock3 :size="13" aria-hidden="true" />{{ date(row.at) }}</time>
+              <span>{{ row.actor }}</span>
+              <button v-if="row.status !== '导入成功' || row.pending" type="button" class="card-progress" :data-state="row.status"
+                aria-haspopup="dialog" :title="row.pending ? '查看待配置资源' : actions[row.status]" @click="dialog?.start(row.id)">
+                {{ row.pending ? row.pending + ' 项待配置' : row.status }}
+                <template v-if="row.status === '导入中'">{{ Math.round(row.progress / executionSteps.length * 100) }}%</template>
+              </button>
+            </template>
+          </AssistantCard>
+        </div>
+        <div v-else class="list-scroll">
+          <article v-for="row in visible" :key="row.id" class="package-entry package-row" :aria-label="row.name">
+            <button type="button" class="identity" @click="row.status === '导入成功' ? detail(row.id) : dialog?.start(row.id)">
+              <span class="package-icon"><FileArchive :size="19" /></span>
+              <span class="package-name"><strong :title="row.name">{{ row.name }}</strong><small :title="row.packageId">v{{ row.version }} · {{ row.packageId }}</small></span>
+            </button>
+            <span class="resources">{{ row.resources.map(item => item.count + ' ' + item.type).join(' · ') }}</span>
+            <button class="progress" type="button" :title="row.status === '导入成功' ? '查看导入结果' : actions[row.status]" @click="dialog?.start(row.id)">
+              <el-tag size="small" :type="tones[row.status]" effect="light">{{ row.status }}</el-tag>
+              <el-progress v-if="row.status === '导入中'" :percentage="Math.round(row.progress / executionSteps.length * 100)" :stroke-width="4" />
+              <small v-else-if="row.pending" class="pending">{{ row.pending }} 项待配置</small>
+            </button>
+            <span class="time"><time :datetime="row.at">{{ date(row.at) }}</time> <small>{{ row.actor }}</small></span>
+            <button type="button" class="action" @click="row.status === '导入成功' ? detail(row.id) : dialog?.start(row.id)">
+              {{ actions[row.status] }}<ChevronRight :size="14" />
+            </button>
           </article>
         </div>
-      </section>
-    </div>
-
-    <ElDrawer v-model="showingHistory" title="导入记录" size="min(100vw, 500px)" append-to-body>
-      <el-empty v-if="!platform.businessAssetImports.length" description="暂无资产包导入记录" :image-size="72" />
-      <div v-else class="asset-package-list">
-        <article v-for="item in platform.businessAssetImports" :key="item.id" class="panel asset-package-record">
-          <span class="asset-package-icon"><Archive :size="19" aria-hidden="true" /></span>
-          <div class="asset-package-record-body">
-            <h2>{{ item.name }}</h2>
-            <p>v{{ item.version }} · {{ item.connectors.length }} 个连接器 · {{ item.tools.length }} 个工具 · {{ item.agents.length }} 个 Agent</p>
-            <p>{{ item.actor }} · <time :datetime="item.at">{{ dateTime.format(new Date(item.at)) }}</time></p>
-          </div>
-          <el-tag type="success" effect="plain">导入成功</el-tag>
-          <el-button @click="receipt = item">查看结果</el-button>
-        </article>
+        <ElPagination v-if="filtered.length > pageSize" :current-page="page" :page-size="pageSize" :total="filtered.length"
+          layout="total, prev, pager, next" @update:current-page="router.replace({ query: { ...route.query, page: $event } })" />
       </div>
-    </ElDrawer>
-
-    <el-dialog v-model="importing" title="导入资产包" width="min(680px, calc(100vw - 28px))"
-      class="organization-dialog" align-center append-to-body @close="resetImport">
-      <div class="asset-package-form">
-        <div class="asset-package-actions">
-          <input ref="fileInput" type="file" accept=".json,application/json" aria-label="资产包 JSON 文件" hidden @change="readFile">
-          <el-button :icon="Upload" @click="fileInput?.click()">选择 JSON 文件</el-button>
-          <el-button v-for="example in businessAssetExamples" :key="example.mode" @click="useExample(example)">{{ example.label }}</el-button>
-        </div>
-        <p v-if="!pack" class="muted">上传包含连接器模板、业务工具配置和企业助理的 JSON 资产包。连接地址和凭据在目标组织配置。</p>
-        <el-alert v-if="error" :title="error" type="error" :closable="false" show-icon />
-
-        <template v-if="pack">
-          <section class="asset-package-stage" aria-labelledby="asset-package-contents">
-            <h2 id="asset-package-contents">包内清单</h2>
-            <div class="asset-package-manifest">
-              <div>
-                <strong>{{ pack.name }}</strong><span class="muted"> · v{{ pack.version }}</span>
-                <p class="muted">{{ pack.connectors.length }} 个连接器模板 · {{ pack.tools.length }} 个业务工具 · {{ pack.agents.length }} 个企业助理</p>
-              </div>
-              <small class="muted">{{ fileName }}</small>
-            </div>
-          </section>
-          <el-alert v-if="importIssue" :title="importIssue" type="error" :closable="false" show-icon />
-          <el-alert v-else-if="prior" title="此资产包已导入，可查看已有结果。" type="info" :closable="false" show-icon />
-          <el-form v-else label-position="top" class="asset-package-form" @submit.prevent>
-            <h2 class="asset-package-stage-title">配置现场连接</h2>
-            <section v-for="{ template, setup, ready, issue, targetName } in connectorPlans" :key="template.id" class="asset-package-step panel">
-              <h3>{{ template.name }} <el-tag size="small" effect="plain">包内模板</el-tag></h3>
-              <el-radio-group :model-value="setup?.mode" :aria-label="`${template.name}的连接方式`"
-                @update:model-value="setMode(template.id, template.name, $event as 'reuse' | 'create')">
-                <el-radio-button value="reuse">复用已有连接器</el-radio-button>
-                <el-radio-button value="create">按模板新建</el-radio-button>
-              </el-radio-group>
-
-              <template v-if="setup?.mode === 'reuse'">
-                <el-form-item label="目标业务 API 连接器" required>
-                  <el-select v-model="setup.id" filterable aria-label="业务 API 连接器" placeholder="选择已有连接器">
-                    <el-option v-for="connection in connectors" :key="connection.id" :value="connection.id"
-                      :label="`${connection.name} · ${connection.status}`" />
-                  </el-select>
-                </el-form-item>
-                <p v-if="setup.id && issue" role="alert" class="asset-package-error">
-                  {{ issue }}
-                </p>
-                <p v-else-if="ready" class="asset-package-ready" role="status">将复用 {{ targetName }}，保留原配置和授权。</p>
-              </template>
-              <template v-else-if="setup?.mode === 'create'">
-                <div class="asset-package-fields">
-                  <el-form-item label="连接器名称" required>
-                    <el-input :model-value="createSetup(template.id)?.name" aria-label="连接器名称"
-                      @update:model-value="setConnectionField(template.id, 'name', $event)" />
-                  </el-form-item>
-                  <el-form-item label="API 基础地址" required>
-                    <el-input :model-value="createSetup(template.id)?.endpoint" aria-label="API 基础地址" placeholder="https://api.example.com"
-                      @update:model-value="setConnectionField(template.id, 'endpoint', $event)" />
-                  </el-form-item>
-                  <el-form-item label="凭据方式">
-                    <el-select :model-value="createSetup(template.id)?.credentialMode" aria-label="凭据方式"
-                      @update:model-value="changeCredential(template.id, $event)">
-                      <el-option label="无需凭据" value="none" />
-                      <el-option label="环境配置" value="environment" />
-                      <el-option label="组织凭据" value="organization" />
-                    </el-select>
-                  </el-form-item>
-                  <el-form-item v-if="createSetup(template.id)?.credentialMode === 'organization'" label="演示用组织凭据" required>
-                    <el-input :model-value="createSetup(template.id)?.credentialValue" aria-label="演示用组织凭据" type="password" autocomplete="off"
-                      @update:model-value="setCredentialValue(template.id, $event)" />
-                  </el-form-item>
-                </div>
-                <div class="asset-package-actions">
-                  <el-button @click="checkConnector(template.id)">模拟检测</el-button>
-                  <span v-if="ready" class="asset-package-ready" role="status">模拟预检通过，导入后连接器初始为停用。</span>
-                  <span v-else-if="errors[template.id] || issue" class="asset-package-error" role="status">{{ errors[template.id] || issue }}</span>
-                  <span v-else class="muted">待模拟检测</span>
-                </div>
-              </template>
-            </section>
-            <section class="asset-package-stage" aria-labelledby="asset-package-import-plan">
-              <h2 id="asset-package-import-plan">确认导入计划</h2>
-              <div class="asset-package-plan">
-                <div>
-                  <h3>新建业务工具</h3>
-                  <p v-for="item in pack.tools" :key="item.id">{{ item.name }}
-                    <small>{{ item.operation.method }} {{ item.operation.path }} · {{ connectorPlanById.get(item.connector)?.targetName || '待选择目标连接' }}</small>
-                  </p>
-                </div>
-                <div>
-                  <h3>新建企业助理</h3>
-                  <p v-for="item in pack.agents" :key="item.id">{{ item.name }}
-                    <small>自动绑定 {{ item.tools.map(id => pack?.tools.find(tool => tool.id === id)?.name).join('、') }}</small>
-                  </p>
-                </div>
-              </div>
-              <el-form-item label="助理初始编辑者" required>
-                <el-select v-model="editor" filterable aria-label="助理初始编辑者">
-                  <el-option v-for="member in members" :key="member.id" :label="member.name" :value="member.id" />
-                </el-select>
-              </el-form-item>
-              <p v-if="remainingConnections" class="muted" role="status">还有 {{ remainingConnections }} 个必需连接待选择或检测。</p>
-              <p class="muted">平台先处理连接器，再登记工具和助理。新建对象初始为停用，启用并分配使用权后成员才可使用。</p>
-            </section>
-          </el-form>
-        </template>
+      <div v-else class="page-body list-scroll blank">
+        <span class="package-icon"><Archive :size="26" /></span>
+        <h2>{{ rows.length ? '没有符合条件的资产包' : '暂无导入记录' }}</h2>
+        <p>{{ rows.length ? '请调整搜索关键词或导入状态。' : '批量导入助理、模型、技能、MCP 和知识库，自动恢复包内引用。' }}</p>
       </div>
-      <template #footer>
-        <el-button @click="importing = false">取消</el-button>
-        <el-button type="primary" :disabled="!canImport" @click="confirmImport">{{ prior ? '查看已有结果' : '确认导入' }}</el-button>
-      </template>
-    </el-dialog>
-
-    <el-dialog :model-value="!!receipt" title="资产包导入结果" width="min(620px, calc(100vw - 28px))"
-      class="organization-dialog" align-center append-to-body @update:model-value="receipt = undefined">
-      <div v-if="receipt" class="asset-package-form">
-        <div class="asset-package-manifest">
-          <strong>{{ receipt.name }} · v{{ receipt.version }}</strong>
-          <el-tag type="success" effect="plain">导入成功</el-tag>
-        </div>
-        <dl class="asset-package-result">
-          <dt>连接器</dt>
-          <dd v-for="item in receipt.connectors" :key="item.key">
-            <RouterLink :to="{ name: 'admin-connectors', params: { id: item.id } }">{{ item.name }}</RouterLink>
-            <span class="muted">{{ item.reused ? '复用已有连接' : '按模板新建' }}</span>
-          </dd>
-          <dt>业务工具</dt>
-          <dd v-for="item in receipt.tools" :key="item.key">
-            <RouterLink :to="{ name: 'admin-tools', params: { id: item.id } }">{{ item.name }}</RouterLink>
-            <span class="muted">连接 {{ receipt.connectors.find(connection => connection.id === item.connectionId)?.name }}</span>
-          </dd>
-          <dt>企业助理</dt>
-          <dd v-for="item in receipt.agents" :key="item.key">
-            <RouterLink :to="{ name: 'admin-assistants', params: { id: item.id } }">{{ item.name }}</RouterLink>
-            <span class="muted">已绑定 {{ receiptNames(receipt, item.resourceIds) }}</span>
-          </dd>
-        </dl>
-        <p class="muted">成员使用前，在「能力与资源」启用并检测新连接器，再启用工具和助理，分别分配使用权。</p>
-      </div>
-      <template #footer><el-button @click="receipt = undefined">关闭</el-button></template>
-    </el-dialog>
+    </template>
+    <AdminAssetPackageDetail v-else-if="receipt" :key="receipt.id" :receipt="receipt" />
+    <template v-else>
+      <PageHeader title="未找到资产包" :parent="{ label: '资产包管理', to: listLocation }" />
+      <el-empty description="当前组织没有该导入记录" />
+    </template>
+    <AdminAssetImportDialog ref="dialog" @started="showLatestImports" @detail="detail" />
   </section>
 </template>
 
 <style scoped>
-.asset-package-examples, .asset-package-list, .asset-package-form { display: grid; gap: 12px; }
-.asset-package-examples { max-width: 850px; justify-items: start; }
-.asset-package-examples h2 { margin: 0; font-size: 15px; }
-.asset-package-example-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 12px; width: 100%; }
-.asset-package-example {
-  display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: 1fr auto;
-  align-items: start; gap: 12px; padding: 14px;
+.packages { font-size: 13px; }
+.admin-list-count + .admin-view-switch { margin-inline-start: 0; }
+.package-row { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(0, 1.1fr) 120px 140px 78px; align-items: center; gap: 16px; padding: 15px 12px; overflow-wrap: anywhere; border-bottom: 1px solid var(--el-border-color-lighter); line-height: 1.6; }
+.package-row.list-head { color: var(--text-secondary); background: var(--el-fill-color-extra-light); padding-block: 10px; font-size: 12px; }
+.package-row.package-entry:hover { background: var(--el-fill-color-extra-light); }
+.package-row > :last-child { justify-self: end; }
+.package-entry button { font: inherit; color: inherit; cursor: pointer; background: transparent; padding: 0; border: 0; text-align: left; overflow-wrap: anywhere; }
+.identity, .action, h2 { display: flex; gap: 10px; align-items: center; }
+.package-entry .action { color: var(--accent); gap: 2px; white-space: nowrap; }
+.identity:hover strong { color: var(--accent); }
+.package-icon { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 9px; color: var(--accent); background: var(--el-color-primary-light-9); flex: none; }
+.packages small { display: block; color: var(--text-secondary); font-size: 12px; line-height: 1.65; font-weight: 400; }
+.packages .pending { color: #996013; }
+.progress :deep(.el-progress) { margin-top: 6px; width: 112px; }
+.progress :deep(.el-progress__text) { min-width: 30px; font-size: 12px !important; margin-left: 6px; }
+.package-version { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.resource-counts { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px 0; }
+.resource-counts span {
+  display: inline-flex; align-items: baseline; gap: 5px; padding: 2px 7px; border-radius: 5px;
+  font-size: 12px; line-height: 18px; color: #51677e; background: #eef0f3;
 }
-.asset-package-example .el-button { grid-column: 2; justify-self: start; }
-.asset-package-example h3, .asset-package-record h2 { margin: 0 0 3px; font-size: 15px; }
-.asset-package-example p, .asset-package-record p { margin: 0; font-size: 12px; color: var(--text-secondary); }
-.asset-package-record { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 14px; }
-.asset-package-icon { display: grid; place-items: center; width: 38px; height: 38px; background: var(--soft); color: var(--accent); border-radius: var(--radius-surface); }
-.asset-package-record-body { flex: 1 1 180px; min-width: 0; overflow-wrap: anywhere; }
-.asset-package-actions, .asset-package-manifest { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.asset-package-actions :deep(.el-button + .el-button) { margin-left: 0; }
-.asset-package-manifest { justify-content: space-between; }
-.asset-package-form p { margin: 0; }
-.asset-package-stage, .asset-package-step { display: grid; gap: 8px; }
-.asset-package-stage { border-top: 1px solid var(--line); padding-top: 12px; }
-.asset-package-stage > h2, .asset-package-stage-title { margin: 0; font-size: 15px; }
-.asset-package-step { padding: 12px; }
-.asset-package-step h3, .asset-package-plan h3 { margin: 0; font-size: 14px; }
-.asset-package-step :deep(.el-form-item), .asset-package-stage :deep(.el-form-item) { margin-bottom: 0; }
-.asset-package-fields, .asset-package-plan { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 215px), 1fr)); gap: 12px; }
-.asset-package-plan p { margin-top: 4px; overflow-wrap: anywhere; }
-.asset-package-plan small { display: block; color: var(--text-secondary); }
-.asset-package-ready { color: var(--el-color-success-dark-2); }
-.asset-package-error { color: var(--el-color-danger); }
-.asset-package-result { display: grid; gap: 5px; margin: 0; }
-.asset-package-result dt { font-weight: 650; margin-top: 6px; }
-.asset-package-result dd { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; margin: 0; }
-.asset-package-result a { color: var(--accent); }
+.resource-counts strong { font-weight: 600; font-variant-numeric: tabular-nums; }
+.resource-counts [data-type="助理"] { color: #57599a; background: #efeff7; }
+.resource-counts [data-type="技能"] { color: #715d93; background: #f2eff5; }
+.resource-counts [data-type="模型"] { color: #46689e; background: #ecf0f7; }
+.resource-counts [data-type="MCP"] { color: #367975; background: #ecf3f2; }
+.resource-counts [data-type="知识库"] { color: #41765f; background: #edf3f0; }
+.imported-at, .card-progress { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.card-progress {
+  position: relative; z-index: 1; margin-inline-start: auto; padding: 0; border: 0;
+  color: #996013; background: transparent; font: inherit;
+}
+.card-progress::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.card-progress[data-state="导入中"] { color: var(--accent); }
+.card-progress[data-state="导入失败"] { color: #b53434; }
+.card-progress:hover { text-decoration: underline; }
+.blank { text-align: center; padding-top: min(16vh, 130px); }
+.blank .package-icon { margin: 0 auto 16px; width: 56px; height: 56px; }
+.blank h2 { font-size: 15px; justify-content: center; margin: 0; }
+.blank p { color: var(--text-secondary); margin: 8px 0 18px; line-height: 1.6; }
+@container (max-width: 855px) {
+  .package-row.list-head { display: none; }
+  .package-row.package-entry { grid-template-columns: minmax(0, 1fr) auto; padding: 14px 0; gap: 8px; }
+  .package-row .identity { grid-column: 1 / -1; }
+  .package-row .time small { display: inline; }
+  .package-row .progress { justify-self: end; }
+}
+@container (max-width: 610px) {
+  .admin-list-toolbar > .admin-list-search { flex: 1 1 calc(100% - 92px); }
+  .admin-list-toolbar > .admin-list-select, .admin-list-count { order: 1; }
+  .admin-list-toolbar > .admin-list-select { flex: 0 1 128px; }
+}
 </style>

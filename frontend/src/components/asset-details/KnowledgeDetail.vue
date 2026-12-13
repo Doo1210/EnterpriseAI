@@ -5,7 +5,7 @@ import type { AssetDetailSection } from '@/assetDetailContent'
 import DetailBreadcrumbs from '@/components/DetailBreadcrumbs.vue'
 import DetailBlock from './DetailBlock.vue'
 
-const props = defineProps<{ description?: string; sections: AssetDetailSection[]; discover: boolean }>()
+const props = defineProps<{ description?: string; sections: AssetDetailSection[]; discover: boolean; canEdit?: boolean }>()
 const page = ref<'documents' | 'info'>('documents')
 const query = ref('')
 const category = ref('')
@@ -15,14 +15,16 @@ const documentList = ref<HTMLElement>()
 const readerNav = ref<HTMLElement>()
 const documents = computed(() => (props.sections.find(section => section.title === '知识文档')?.entries ?? []).map(document => {
   const [group = '文档', version] = (document.meta || '文档').split(' · ')
-  return { ...document, group, version }
+  // Rebuild the local search text from the latest saved material whenever it changes.
+  const searchText = [document.title, group, version, document.text,
+    ...(document.paragraphs ?? []).flatMap(part => [part.heading, part.body])].join(' ').toLowerCase()
+  return { ...document, group, version, searchText }
 }))
 const groups = computed(() => [...new Set(documents.value.map(document => document.group))])
 const visibleDocuments = computed(() => {
   const term = query.value.trim().toLowerCase()
   return documents.value.filter(document => (!category.value || document.group === category.value)
-    && (!term || [document.title, document.group, document.version, document.text,
-      ...(document.paragraphs ?? []).flatMap(part => [part.heading, part.body])].join(' ').toLowerCase().includes(term)))
+    && (!term || document.searchText.includes(term)))
 })
 const selected = computed(() => visibleDocuments.value.find(document => document.title === selectedTitle.value) ?? visibleDocuments.value[0])
 const information = computed(() => props.sections.filter(section => section.title !== '知识文档'))
@@ -62,7 +64,10 @@ async function backToDocuments() {
       <button class="page-tab" type="button" :aria-pressed="page === 'info'" @click="page = 'info'"><BookOpen :size="15" aria-hidden="true" />使用说明</button>
     </nav>
 
-    <div v-if="page === 'documents'" class="knowledge-library" :data-reading="reading">
+    <el-empty v-if="page === 'documents' && !documents.length" description="暂无资料" :image-size="80">
+      <span class="muted">{{ canEdit ? '在「配置知识库」中添加资料，保存后即可检索。' : '有编辑权限的成员添加资料后即可检索。' }}</span>
+    </el-empty>
+    <div v-else-if="page === 'documents'" class="knowledge-library" :data-reading="reading">
       <aside class="knowledge-catalog" aria-label="知识文档列表">
         <div class="knowledge-catalog-tools">
           <div class="knowledge-catalog-heading"><h2>文档目录</h2><span role="status">{{ visibleDocuments.length }} 份文档</span></div>
@@ -84,7 +89,7 @@ async function backToDocuments() {
             </button>
           </li>
         </ul>
-        <p v-else class="knowledge-empty">{{ documents.length ? '没有匹配的文档' : '当前知识库暂无文档' }}</p>
+        <p v-else class="knowledge-empty">没有匹配的文档</p>
       </aside>
 
       <article class="knowledge-reader" aria-label="文档阅读">
@@ -98,7 +103,7 @@ async function backToDocuments() {
             <h3>{{ part.heading }}</h3><p>{{ part.body }}</p>
           </section>
         </div>
-        <p v-else class="knowledge-empty">{{ documents.length ? '调整搜索或分类以查看文档。' : '可从「使用说明」查看使用方式。' }}</p>
+        <p v-else class="knowledge-empty">调整搜索或分类以查看文档。</p>
       </article>
     </div>
 

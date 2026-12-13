@@ -1,4 +1,5 @@
-import { computed, onScopeDispose, shallowRef } from 'vue'
+import { demoStorage } from '@/demoStorage'
+import { computed, shallowRef } from 'vue'
 import { defineStore } from 'pinia'
 import { validWorkspaceEntryName as validEntryName, workspaceFolderTree } from '@/workspaceDirectory'
 import { isWorkspaceTextFile, planWorkspaceTextFiles, workspaceFileSizeLimit, workspaceTotalSizeLimit, type WorkspaceTextWrite } from '@/workspaceTextFiles'
@@ -15,6 +16,7 @@ export interface SharedWorkspaceFile extends Omit<WorkspaceFile, 'userId' | 'sou
 export interface SharedWorkspace {
   id: string
   name: string
+  description: string
   creatorId: string
   createdAt: string
   updatedAt: string
@@ -29,7 +31,7 @@ type EntryKind = 'file' | 'folder'
 type EntryKey = { kind: EntryKind; id: string }
 type EntryLocation = { name: string; folderId?: string }
 type StoredWorkspaces = { version: 2; workspaces: SharedWorkspace[] }
-type WorkspaceExample = Pick<SharedWorkspace, 'id' | 'name' | 'creatorId' | 'members'> & {
+type WorkspaceExample = Pick<SharedWorkspace, 'id' | 'name' | 'description' | 'creatorId' | 'members'> & {
   daysAgo: number
   folderName: string
   documents: { name: string; content: string }[]
@@ -51,10 +53,15 @@ export function isEtWorkspaceSystemFolder(spaceId: string, folderId: string) {
   return spaceId === etWorkspaceId && etSystemFolderIds.has(folderId)
 }
 
+const etWorkspaceExample = {
+  id: etWorkspaceId, name: '南区产线 · 电气图纸评审', creatorId: 'lin',
+  description: '存放电气图纸、材料清单和各版出图检查清单。',
+}
+
 function sampleWorkspace(): SharedWorkspace {
   const date = '2026-11-16T00:00:00.000Z'
   return {
-    id: etWorkspaceId, name: '南区产线 · 电气图纸评审', creatorId: 'lin', createdAt: date, updatedAt: date,
+    ...etWorkspaceExample, createdAt: date, updatedAt: date,
     members: [{ userId: 'zhou', permission: 'edit' }],
     folders: [
       { id: 'files', name: '共享资料', updatedAt: date },
@@ -68,6 +75,7 @@ function sampleWorkspace(): SharedWorkspace {
 const joinedWorkspaceExamples: WorkspaceExample[] = [
   {
     id: 'demo-customer-delivery', name: '客户交付资料', creatorId: 'zhou', daysAgo: 0, folderName: '交付准备',
+    description: '汇总本周交付计划、验收清单和客户交接纪要。',
     members: [{ userId: 'lin', permission: 'edit' }, { userId: 'song', permission: 'view' }],
     documents: [
       { name: '本周交付计划.md', content: '# 本周交付计划\n- 周二核对验收范围\n- 周四完成材料复核\n- 周五确认交付安排' },
@@ -77,6 +85,7 @@ const joinedWorkspaceExamples: WorkspaceExample[] = [
   },
   {
     id: 'demo-tender-research', name: '招投标研判', creatorId: 'song', daysAgo: 2, folderName: '初筛资料',
+    description: '跟踪招标机会，核对报名时间、交付周期和资质要求。',
     members: [{ userId: 'lin', permission: 'view' }, { userId: 'zhou', permission: 'edit' }],
     documents: [
       { name: '机会跟踪表.csv', content: '机会,跟进状态\n园区设备改造,待核实\n厂房维保服务,已记录' },
@@ -85,6 +94,7 @@ const joinedWorkspaceExamples: WorkspaceExample[] = [
   },
   {
     id: 'demo-service-library', name: '服务知识库', creatorId: 'zhou', daysAgo: 5, folderName: '服务手册',
+    description: '查阅客户问题处理流程、常见问题解答和服务交接模板。',
     members: [{ userId: 'lin', permission: 'view' }],
     documents: [
       { name: '客户问题处理说明.md', content: '# 客户问题处理说明\n记录问题、影响范围和反馈期限，再按处理进度跟进。' },
@@ -95,16 +105,18 @@ const joinedWorkspaceExamples: WorkspaceExample[] = [
   },
 ]
 
+const workspaceExamples = [etWorkspaceExample, ...joinedWorkspaceExamples]
+
 function seedJoinedWorkspaces(): SharedWorkspace[] {
   const now = new Date()
   const encoder = new TextEncoder()
-  return joinedWorkspaceExamples.map(({ id, name, creatorId, daysAgo, folderName, members, documents }) => {
+  return joinedWorkspaceExamples.map(({ id, name, description, creatorId, daysAgo, folderName, members, documents }) => {
     const date = new Date(now)
     date.setUTCDate(date.getUTCDate() - daysAgo)
     const updatedAt = date.toISOString()
     const folderId = 'materials'
     return {
-      id, name, creatorId, createdAt: updatedAt, updatedAt, members,
+      id, name, description, creatorId, createdAt: updatedAt, updatedAt, members,
       folders: [{ id: folderId, name: folderName, updatedAt }],
       files: documents.map(({ name, content }, index) => ({
         id: `document-${index + 1}`, folderId, name, content,
@@ -122,7 +134,7 @@ function seedWorkspaces() {
 function writeWorkspaces(workspaces: SharedWorkspace[]) {
   try {
     const stored: StoredWorkspaces = { version: 2, workspaces }
-    localStorage.setItem(storageKey, JSON.stringify(stored))
+    demoStorage.set(storageKey, JSON.stringify(stored))
     return true
   } catch {
     return false
@@ -131,8 +143,8 @@ function writeWorkspaces(workspaces: SharedWorkspace[]) {
 
 function readWorkspaces(): SharedWorkspace[] | undefined {
   try {
-    const raw = localStorage.getItem(storageKey)
-    if (raw === null) {
+    const raw = demoStorage.get(storageKey)
+    if (raw === undefined) {
       const seeded = seedWorkspaces()
       writeWorkspaces(seeded)
       return seeded
@@ -142,6 +154,12 @@ function readWorkspaces(): SharedWorkspace[] | undefined {
     if (!Array.isArray(value) || !value.every(item => item && typeof item.id === 'string'
       && typeof item.name === 'string' && typeof item.creatorId === 'string' && typeof item.updatedAt === 'string' && Array.isArray(item.members)
       && Array.isArray(item.folders) && Array.isArray(item.files))) return
+    // 旧数据只给保留原名的内置空间补示例描述，已清空的描述保持为空。
+    for (const space of value) {
+      if (typeof space.description === 'string') continue
+      const example = workspaceExamples.find(item => item.id === space.id && item.name === space.name)
+      space.description = example?.description ?? ''
+    }
     if (!Array.isArray(stored)) return value
 
     const additions = seedJoinedWorkspaces().filter(example => !value.some(space => space.id === example.id)
@@ -208,15 +226,6 @@ export const useSharedWorkspacesStore = defineStore('shared-workspaces', () => {
   const workspaces = computed(() => state.value.filter(workspace => roleFor(workspace, platform.currentUser.id))
     .sort((left, right) => right.updatedAt.localeCompare(left.updatedAt)))
 
-  function updateFromStorage(event: StorageEvent) {
-    if (event.key === storageKey || event.key === null) state.value = readWorkspaces() ?? seedWorkspaces()
-  }
-
-  if (typeof window !== 'undefined') {
-    window.addEventListener('storage', updateFromStorage)
-    onScopeDispose(() => window.removeEventListener('storage', updateFromStorage))
-  }
-
   function loadLatest() {
     const stored = readWorkspaces()
     if (stored) state.value = stored
@@ -242,7 +251,7 @@ export const useSharedWorkspacesStore = defineStore('shared-workspaces', () => {
     return commit(existing.map(item => item.id === id ? changed : item))
   }
 
-  function createWorkspace(name: string, members: SharedWorkspace['members'] = []): string | undefined {
+  function createWorkspace(name: string, members: SharedWorkspace['members'] = [], description = ''): string | undefined {
     const userId = platform.currentUser.id
     const trimmed = name.trim()
     if (!isActive(userId) || !validEntryName(trimmed) || !canAssignMembers(userId, members)) return
@@ -251,24 +260,25 @@ export const useSharedWorkspacesStore = defineStore('shared-workspaces', () => {
     const id = makeId('shared-space')
     const date = nowIso()
     const workspace: SharedWorkspace = {
-      id, name: trimmed, creatorId: userId, createdAt: date, updatedAt: date,
+      id, name: trimmed, description: description.trim(), creatorId: userId, createdAt: date, updatedAt: date,
       members: members.map(({ userId, permission }) => ({ userId, permission })), folders: [], files: [],
     }
     if (commit([...existing, workspace])) return id
   }
 
-  function renameWorkspace(id: string, name: string) {
+  function updateWorkspaceInfo(id: string, name: string, description: string) {
     const trimmed = name.trim()
     if (!validEntryName(trimmed)) return false
     return changeWorkspace(id, 'owner', workspace => {
       if (workspaceNameTaken(state.value, workspace.creatorId, trimmed, id)) return
-      return { name: trimmed }
+      return { name: trimmed, description: description.trim() }
     })
   }
 
-  function deleteWorkspace(id: string) {
+  function deleteWorkspace(id: string, confirmedName: string) {
     const existing = loadLatest()
-    if (!canManage(id)) return false
+    const workspace = existing.find(item => item.id === id)
+    if (!workspace || !confirmedName || confirmedName !== workspace.name || !canManage(id)) return false
     return commit(existing.filter(workspace => workspace.id !== id))
   }
 
@@ -277,6 +287,26 @@ export const useSharedWorkspacesStore = defineStore('shared-workspaces', () => {
     return changeWorkspace(id, 'member', workspace => ({
       members: workspace.members.filter(member => member.userId !== userId),
     }))
+  }
+
+  function saveMemberChanges(
+    id: string, expected: SharedWorkspace['members'], changes: ReadonlyMap<string, SharedWorkspacePermission | null>,
+  ) {
+    if (!changes.size) return false
+    return changeWorkspace(id, 'owner', workspace => {
+      const members = new Map(workspace.members.map(member => [member.userId, member.permission]))
+      if (members.size !== expected.length || expected.some(member => members.get(member.userId) !== member.permission)) return
+      for (const [userId, permission] of changes) {
+        if (userId === workspace.creatorId) return
+        if (permission === null) {
+          if (!members.delete(userId)) return
+        } else {
+          if (!canAssignMember(workspace.creatorId, userId, permission)) return
+          members.set(userId, permission)
+        }
+      }
+      return { members: Array.from(members, ([userId, permission]) => ({ userId, permission })) }
+    })
   }
 
   function inviteMembers(id: string, members: SharedWorkspace['members']) {
@@ -431,8 +461,8 @@ export const useSharedWorkspacesStore = defineStore('shared-workspaces', () => {
   }
 
   return {
-    workspaces, canAccess, canEdit, canManage, createWorkspace, renameWorkspace, deleteWorkspace, leaveWorkspace,
-    inviteMembers, setMember, removeMember, createFolder, addFile, saveArtifact, writeWorkspaceTextFile,
+    workspaces, canAccess, canEdit, canManage, createWorkspace, updateWorkspaceInfo, deleteWorkspace, leaveWorkspace,
+    saveMemberChanges, inviteMembers, setMember, removeMember, createFolder, addFile, saveArtifact, writeWorkspaceTextFile,
     renameEntry, moveEntry, deleteEntry,
   }
 })

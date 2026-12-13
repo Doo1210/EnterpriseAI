@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { demoStorage } from '@/demoStorage'
 import PageHeader from '@/components/PageHeader.vue'
 import { recordWorkbenchOperation } from '@/workbenchUsage'
 import { computed, nextTick, onUnmounted, ref, shallowRef, watch } from 'vue'
@@ -27,7 +28,7 @@ interface Exchange { prompt: string; context?: string; text: string; assistantNa
 
 function loadDesign(): DesignDocument {
   try {
-    const saved = JSON.parse(localStorage.getItem(storageKey) ?? 'null') as Partial<DesignDocument> | null
+    const saved = JSON.parse(demoStorage.get(storageKey) ?? 'null') as Partial<DesignDocument> | null
     if (saved?.labels && saved.styles && saved.notes) return { ...initialDesign, ...saved }
   } catch {
     // The example can open when saved data is unavailable.
@@ -95,7 +96,7 @@ function save(next: DesignDocument, target?: ElementId) {
 function replaceDesign(next: DesignDocument) {
   design.value = next
   try {
-    localStorage.setItem(storageKey, JSON.stringify(next))
+    demoStorage.set(storageKey, JSON.stringify(next))
   } catch {
     ElMessage.warning('浏览器无法保存，本次编辑可继续使用。')
   }

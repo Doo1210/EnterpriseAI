@@ -122,7 +122,7 @@ function submitProject() {
 function save() {
   if (!dirty.value) return
   if (!saveProjects()) {
-    ElMessage.error('保存失败。请检查浏览器存储空间后重试。')
+    ElMessage.error('保存失败，请核对项目内容后重试。')
     return
   }
   savedSnapshot.value = JSON.stringify(projects.value)
@@ -447,7 +447,7 @@ ${current.entries.filter(item => item.kind === 'change').map(item => `${item.tit
           <template v-else-if="section === 'attachments'">
             <div class="cost-section-body">
               <input ref="attachmentInput" type="file" hidden @change="uploadAttachment" />
-              <p class="cost-section-note">单个附件限 512 KB。保存更改后可在本浏览器中再次打开。</p>
+              <p class="cost-section-note">单个附件限 512 KB。保存后可在本轮演示中再次打开，刷新后恢复示例。</p>
               <ul v-if="project.attachments.length" class="cost-attachments">
                 <li v-for="item in project.attachments" :key="item.id" :class="{ 'is-highlighted': highlightedId === item.id }">
                   <Paperclip :size="18" aria-hidden="true" />

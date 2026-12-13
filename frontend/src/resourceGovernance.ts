@@ -8,14 +8,17 @@ export const managedPermissionLabels: Record<ManagedResourcePermission, string> 
   edit: '可编辑',
 }
 
-export function managedGrantLevels(kind: 'assistant' | 'skill'): readonly ResourceGrant['permission'][] {
-  return kind === 'assistant' ? ['use'] : ['use', 'copy']
+type GrantResourceKind = 'assistant' | 'skill' | 'knowledge' | 'connector' | 'model' | 'tool' | 'extension' | 'workbench'
+
+export function managedGrantLevels(kind?: GrantResourceKind): readonly ManagedResourcePermission[] {
+  if (kind === 'knowledge') return ['use', 'edit']
+  return kind === 'skill' ? ['use', 'copy'] : ['use']
 }
 
-export function grantSummaryLabels(kind: 'assistant' | 'skill', rights: {
-  hasUsePermission: boolean; hasCopyPermission?: boolean
+export function grantSummaryLabels(kind: GrantResourceKind, rights: {
+  hasUsePermission: boolean; hasCopyPermission?: boolean; canEdit?: boolean
 }) {
-  const granted = { use: rights.hasUsePermission, copy: rights.hasCopyPermission }
+  const granted = { use: rights.hasUsePermission, copy: rights.hasCopyPermission, edit: rights.canEdit }
   return managedGrantLevels(kind).filter(level => granted[level]).map(level => managedPermissionLabels[level])
 }
 
@@ -47,11 +50,12 @@ export interface ResourceGrant {
   sourceAssistantIds?: string[]
   subject: GrantSubject
   id: string
-  permission: 'use' | 'copy'
+  permission: ManagedResourcePermission
   quota?: number
   period?: 'month' | 'day'
   departmentPolicy?: MemberGrantPolicy
   groupPolicy?: MemberGrantPolicy
+  everyonePolicy?: MemberGrantPolicy
 }
 
 export function isMemberGrantScope(subject: GrantSubject): subject is MemberGrantScope {
@@ -59,7 +63,11 @@ export function isMemberGrantScope(subject: GrantSubject): subject is MemberGran
 }
 
 export function memberGrantPolicy(grant?: ResourceGrant) {
-  return grant?.subject === 'group' ? grant.groupPolicy : grant?.departmentPolicy
+  return grant?.subject === 'group' ? grant.groupPolicy : grant?.subject === 'everyone' ? grant.everyonePolicy : grant?.departmentPolicy
+}
+
+export function grantPolicyField(grant: ResourceGrant) {
+  return grant.subject === 'group' ? 'groupPolicy' : grant.subject === 'everyone' ? 'everyonePolicy' : 'departmentPolicy'
 }
 
 export function memberGrantPermissions(grant: ResourceGrant, memberId?: string): ManagedResourcePermission[] {

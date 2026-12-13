@@ -1,3 +1,4 @@
+import { demoStorage } from '@/demoStorage'
 import type { LocationQuery } from 'vue-router'
 import { workspaceDirectoryKey, workspaceFolderPath, type ResolvedWorkspaceDirectory, type WorkspaceDirectory } from '@/workspaceDirectory'
 import { isWorkspaceTextFile } from '@/workspaceTextFiles'
@@ -43,7 +44,7 @@ export function codingFilesIn(directory: ResolvedWorkspaceDirectory) {
 
 function readStored<T>(key: string, fallback: T): T {
   try {
-    return JSON.parse(localStorage.getItem(key) ?? 'null') ?? fallback
+    return JSON.parse(demoStorage.get(key) ?? 'null') ?? fallback
   } catch {
     return fallback
   }
@@ -54,7 +55,7 @@ export function readCodingBinding(userId: string) {
 }
 
 export function saveCodingBinding(userId: string, directory: WorkspaceDirectory) {
-  localStorage.setItem(bindingKey(userId), JSON.stringify(directory))
+  demoStorage.set(bindingKey(userId), JSON.stringify(directory))
 }
 
 export function readCodingWorkspace(userId: string, directory: WorkspaceDirectory | null): CodingWorkspaceState {
@@ -63,7 +64,7 @@ export function readCodingWorkspace(userId: string, directory: WorkspaceDirector
 }
 
 export function saveCodingWorkspace(userId: string, directory: WorkspaceDirectory, state: CodingWorkspaceState) {
-  localStorage.setItem(stateKey(userId, directory), JSON.stringify(state))
+  demoStorage.set(stateKey(userId, directory), JSON.stringify(state))
 }
 
 interface LegacyWorkspace {
@@ -109,14 +110,14 @@ export function migrateCodingDirectories(platform: Platform, userId: string) {
     const tabs = (Array.isArray(legacy.tabs) ? legacy.tabs : sample ? [inventoryPath, inventoryTestPath] : [])
       .filter(path => current.has(path))
     try {
-      if (!localStorage.getItem(stateKey(userId, directory))) {
+      if (!demoStorage.get(stateKey(userId, directory))) {
         saveCodingWorkspace(userId, directory, {
           original, drafts, tabs, activePath: tabs.includes(legacy.activePath ?? '') ? legacy.activePath! : tabs[0] ?? '',
           turns: Array.isArray(legacy.turns) ? legacy.turns : [],
         })
       }
       migrated.add(project.id)
-      localStorage.setItem(migratedKey, JSON.stringify([...migrated]))
+      demoStorage.set(migratedKey, JSON.stringify([...migrated]))
     } catch {
       failed = true
     }

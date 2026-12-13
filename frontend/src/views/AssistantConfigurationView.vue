@@ -1,9 +1,12 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
+import { packageOrigin } from '@/assetImportDetail'
 import { Search } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { BookOpen, FileText, IdCard, Link2, Sparkles, Wrench, type LucideIcon } from 'lucide-vue-next'
+import { FileText, IdCard, Link2, Sparkles, type LucideIcon } from 'lucide-vue-next'
+import AdminAssetBindings from '@/components/AdminAssetBindings.vue'
+import { initialValues } from '@/assetSlots'
 import AdminAssistantConversation from '@/components/AdminAssistantConversation.vue'
 import AssistantIconPicker from '@/components/AssistantIconPicker.vue'
 import AssistantIdField from '@/components/AssistantIdField.vue'
@@ -18,28 +21,24 @@ import { assistantPromptLimit, assistantPromptParts, containsPromptPartHeading, 
 import { resourceUnavailableReason } from '@/resourceAvailability'
 import { formatEffectivePermissions } from '@/resourceGovernance'
 import { memberResourceBreadcrumbs, portalResourceMenu } from '@/resourceNavigation'
-import { activeConfiguration } from '@/stores/organizationAdminData'
 import { usePlatformStore, type Assistant, type AssistantDraft, type Resource } from '@/stores/platform'
 import { useUnsavedChanges } from '@/useUnsavedChanges'
+import { assistantContents } from '@/editProtection'
 import { readConfigurationDraft, saveConfigurationDraft } from '@/resourceConfigurationDraft'
 
 const informationSection = { id: 'information', label: '基本信息', icon: IdCard, description: '设置助理的展示资料。' } as const
 const instructionsSection = { id: 'instructions', label: '系统提示词', icon: FileText, description: '定义助理负责什么、怎么工作、遵守哪些规范。' } as const
-const skillsSection = { id: 'skills', label: '技能', icon: Sparkles, description: '管理助理引用的技能，保存后在新会话生效。' } as const
-const toolsSection = { id: 'tools', label: '工具', icon: Wrench } as const
-const knowledgeSection = { id: 'knowledge', label: '知识', icon: BookOpen, description: '选择助理可引用的知识库。实际使用时检查使用者的知识引擎和知识库权限。' } as const
-const referencesSection = { id: 'references', label: '连接器与其他引用', icon: Link2 } as const
+const bindingsSection = { id: 'bindings', label: '资源绑定', icon: Link2, description: '绑定组织已有资源。保存后更新当前助理，成员使用权需另行授权。' } as const
 const baseSections = [informationSection, instructionsSection] as const
-const legacySections = [...baseSections, skillsSection, toolsSection, knowledgeSection] as const
 const resourceSections = {
-  技能: skillsSection,
+  技能: { id: 'skills', description: '管理助理引用的技能，保存后在新会话生效。' },
   MCP: { id: 'mcp', description: '选择助理可引用的 MCP 服务。' },
-  知识: knowledgeSection,
-  工具: toolsSection,
+  知识: { id: 'knowledge', description: '选择助理可引用的知识库。实际使用时检查使用者的知识引擎和知识库权限。' },
+  工具: { id: 'tools' },
   连接器: { id: 'connectors', description: '选择助理可引用的企业连接实例。' },
 } as const
 type Section = (typeof baseSections)[number]['id'] | (typeof resourceSections)[keyof typeof resourceSections]['id']
-  | typeof referencesSection.id | `extension:${string}`
+  | typeof bindingsSection.id | `extension:${string}`
 interface ConfigurationSection {
   id: Section
   label: string
@@ -50,26 +49,26 @@ interface ConfigurationSection {
 const platform = usePlatformStore()
 const access = useAssetAccessStore()
 const route = useRoute()
+const router = useRouter()
 const section = ref<Section>('information')
 const admin = useOrganizationAdminStore()
 const memberDetail = computed(() => route.name === 'admin-member-assistant-detail')
-const inAdmin = computed(() => memberDetail.value || route.name === 'admin-assistant-configuration')
+const organizationConfiguration = computed(() => route.name === 'admin-assistant-configuration')
+const inAdmin = computed(() => memberDetail.value || organizationConfiguration.value)
 const backToAdmin = computed(() => inAdmin.value && route.query.from !== 'portal' && admin.canVisitAdmin('admin-assistants'))
 const catalogAssistant = computed(() => {
-  if (memberDetail.value) {
-    const item = admin.assistantForResourceMember(route.params.id, route.params.memberId)
-    return item?.scope === 'organization' ? activeConfiguration(item) : item
-  }
+  if (memberDetail.value) return admin.assistantForResourceMember(route.params.id, route.params.memberId)
   if (!backToAdmin.value) return
-  return platform.assistants.find(item => item.id === route.params.id && (item.scope === 'organization'
-    || (route.query.memberResourceOwner === item.userId && admin.resourceMemberFor(item.userId))))
+  return platform.assistants.find(item => item.id === route.params.id && item.scope === 'organization')
 })
-const resourceMember = computed(() => {
-  if (memberDetail.value) return admin.resourceMemberFor(route.params.memberId)
-  if (catalogAssistant.value?.scope !== 'organization') return admin.resourceMemberFor(catalogAssistant.value?.userId)
-})
+const resourceMember = computed(() => memberDetail.value ? admin.resourceMemberFor(route.params.memberId) : undefined)
+const bindingMemberId = computed(() => resourceMember.value?.id ?? platform.currentUser.id)
 const parent = computed(() => {
   if (resourceMember.value) return memberResourceBreadcrumbs(resourceMember.value, 'assistant', route.query)
+  if (backToAdmin.value && admin.isAdmin) {
+    const origin = packageOrigin(router, route.query.returnTo, platform.businessAssetImports, 'agents', route.params.id)
+    if (origin) return origin
+  }
   return backToAdmin.value
     ? { label: '助理', to: { name: 'admin-assistants', query: { q: route.query.q, page: route.query.page } } }
     : { label: '我的助理', to: { name: 'personal-assistants', query: { scope: route.query.scope, q: route.query.q } } }
@@ -81,45 +80,53 @@ const assistant = computed(() => {
   return item
 })
 const usable = computed(() => platform.visibleAssistants.find(item => item.id === route.params.id))
-const viewedAssistant = computed(() => !inAdmin.value && route.query.view === '1' ? usable.value : undefined)
+const viewedAssistant = computed(() => memberDetail.value ? catalogAssistant.value
+  : !inAdmin.value && route.query.view === '1' ? usable.value : undefined)
 const catalogSummary = computed<Assistant | undefined>(() => {
   const item = catalogAssistant.value
-  if (!item || assistant.value) return
+  if (!item || assistant.value || viewedAssistant.value) return
   return { id: item.id, userId: item.userId, scope: item.scope, name: item.name, description: item.description, icon: item.icon,
     instructions: '', resourceIds: [] }
 })
 const shownAssistant = computed(() => assistant.value ?? viewedAssistant.value ?? catalogSummary.value)
+const memberAssistantIssue = computed(() => {
+  const member = resourceMember.value
+  if (!member || !viewedAssistant.value) return
+  if (member.status === 'disabled') return '账号已停用。'
+  return platform.conversationAssistantIssue(viewedAssistant.value.id, member.id) || platform.modelSelectionForMember(member.id).reason
+})
 const importedAssistant = computed(() => backToAdmin.value && !memberDetail.value && catalogAssistant.value?.deployment
   ? catalogAssistant.value : undefined)
 const deploymentBlockers = computed(() => importedAssistant.value ? platform.organizationResourceIssues(importedAssistant.value.id) : [])
-const activationBlockers = computed(() => importedAssistant.value ? platform.organizationResourceIssues(importedAssistant.value.id, 'enable') : [])
-function toggleImportedAssistant() {
-  const item = importedAssistant.value
-  if (!item) return
-  if (!platform.setImportedResourceEnabled(item.id, item.enabled === false)) ElMessage.error(activationBlockers.value.join('；') || '无法更新助理状态。')
-}
 const hadOwnership = ref(false)
 const draft = ref<AssistantDraft>(copyDraft())
 const shownDraft = computed(() => assistant.value ? draft.value : copyDraft(shownAssistant.value))
-const otherReferences = computed(() => viewedAssistant.value ? shownDraft.value.resourceIds.flatMap(id => {
-  const type = resourceType(id)
-  if (type === '技能' || type === '工具' || type === '知识' || shownDraft.value.disabledSkillIds?.includes(id)) return []
-  return [platform.runtimeBinding(id)]
-}) : [])
 const visibleSections = computed<readonly ConfigurationSection[]>(() => {
   if (catalogSummary.value) return [informationSection]
-  if (viewedAssistant.value) return [...legacySections, referencesSection]
-  if (inAdmin.value) return legacySections
-
-  const resources = portalResourceMenu(platform.capabilityExtensions, access.canOpenExtension)
-  return [...baseSections, ...resources.flatMap((item): ConfigurationSection[] => {
+  const resources = portalResourceMenu(platform.capabilityExtensions, id => access.canOpenExtension(id, bindingMemberId.value))
+  const sections = resources.flatMap((item): ConfigurationSection[] => {
     if (item.type === '模型') return []
     return [item.type === '能力扩展'
       ? { id: `extension:${item.id}`, extensionId: item.id, label: item.label, icon: item.icon }
       : { ...resourceSections[item.type], label: item.label, icon: item.icon }]
-  })]
+  })
+  if (organizationConfiguration.value && assistant.value?.deployment?.slots?.length) sections.push(bindingsSection)
+  return [...baseSections, ...sections]
 })
 const activeSection = computed(() => visibleSections.value.find(item => item.id === section.value))
+const sectionDescription = computed(() => {
+  if (section.value === 'tools') return assistant.value ? '工具按助理创建人的权限调用。启停设置保存后用于新会话。' : '此助理按创建人的权限调用已启用的工具。'
+  if (assistant.value) return activeSection.value?.description
+  if (!viewedAssistant.value || activeSection.value?.extensionId) return
+  switch (section.value) {
+    case 'information': return resourceMember.value ? '查看助理资料、归属和授权情况。' : '查看助理的展示资料。'
+    case 'instructions': return '查看助理的岗位职责、作业流程和工作规范。'
+    case 'skills': return '查看助理已添加的技能和启用状态。'
+    case 'knowledge': return '查看助理已引用的知识库。'
+    case 'mcp': return '查看助理已引用的 MCP 服务。'
+    case 'connectors': return '查看助理已引用的企业连接实例。'
+  }
+})
 const savedDraft = ref('')
 const savedRevision = ref('')
 const draftKey = computed(() => assistant.value && `ai-worker-draft:assistant:${platform.currentUser.id}:${assistant.value.id}`)
@@ -131,7 +138,7 @@ const shownPrompt = computed(() => assistant.value ? promptDraft.value : readAss
 const initialPrompt = ref('')
 const promptChanged = computed(() => JSON.stringify(promptDraft.value) !== initialPrompt.value)
 const promptText = computed(() => promptChanged.value ? writeAssistantPrompt(promptDraft.value) : draft.value.instructions)
-const promptLength = computed(() => Array.from(promptText.value).length)
+const promptLength = computed(() => Array.from(assistant.value ? promptText.value : shownDraft.value.instructions).length)
 const promptError = computed(() => {
   if (!promptChanged.value) return ''
   if (promptLength.value > assistantPromptLimit) return '系统提示词不能超过 20,000 字符。'
@@ -139,10 +146,16 @@ const promptError = computed(() => {
   return ''
 })
 const dirty = computed(() => !!assistant.value && (promptChanged.value || JSON.stringify(draft.value) !== savedDraft.value))
-useUnsavedChanges(dirty, draftStored)
+const recoverableContents = ref('')
+const contentsAtRisk = computed(() => dirty.value && !draftStored.value
+  && assistantContents(draft.value, promptText.value) !== recoverableContents.value)
+useUnsavedChanges(contentsAtRisk, ['view'])
 
 const configurationConflict = computed(() => !!assistant.value && platform.assistantConfigurationRevision(assistant.value) !== savedRevision.value)
-const resourcesById = computed(() => new Map(platform.assistantBindableResources.map(resource => [resource.id, resource])))
+const resourcesById = computed(() => {
+  const resources = resourceMember.value && viewedAssistant.value ? platform.resources : platform.assistantBindableResources
+  return new Map(resources.map(resource => [resource.id, resource]))
+})
 const knownTypes = ref<Record<string, Resource['type']>>({})
 const attachedIds = computed(() => [...new Set([...shownDraft.value.resourceIds, ...(shownDraft.value.disabledSkillIds ?? [])])])
 const installedSkills = computed(() => attachedIds.value.flatMap(id => {
@@ -150,18 +163,54 @@ const installedSkills = computed(() => attachedIds.value.flatMap(id => {
   const type = resource?.type ?? (assistant.value ? knownTypes.value[id] : resourceType(id))
   if (type !== '技能' && !shownDraft.value.disabledSkillIds?.includes(id)) return []
   const reason = viewedAssistant.value && type === '技能'
-    ? platform.runtimeBinding(id, platform.currentUser.id, undefined, viewedAssistant.value).reason
+    ? platform.runtimeBinding(id, bindingMemberId.value, undefined, viewedAssistant.value).reason
     : resourceUnavailableReason(resource)
   return [{ id, resource, active: shownDraft.value.resourceIds.includes(id), reason, source: resource ? source(resource) : '' }]
 }))
+function connectorSections(type: string, personal: boolean): Section[] {
+  if (personal) return ['mcp']
+  return type === 'MCP' ? ['mcp', 'connectors'] : ['connectors']
+}
+
+// 只读页从已保存的引用出发，避免混入管理员自己的候选资源。
+const savedReferences = computed(() => {
+  if (!viewedAssistant.value) return []
+  const memberId = bindingMemberId.value
+  const sections = new Set(visibleSections.value.map(item => item.id))
+  const connections = new Map(platform.portalConnectorsFor(memberId).map(item => [item.id, item]))
+  return shownDraft.value.resourceIds.flatMap(id => {
+    const type = resourceType(id)
+    if (type === '技能' || type === '工具' || shownDraft.value.disabledSkillIds?.includes(id)) return []
+    const binding = platform.runtimeBinding(id, memberId)
+    const instance = assistantExtensionInstances.get(id)
+    const connection = connections.get(id)
+    const resource = resourcesById.value.get(id)
+    const personalMcp = !connection ? platform.personalMcpConnections.find(item => item.id === id) : undefined
+    let targets: Section[] = []
+    if (type === '知识') targets = ['knowledge']
+    else if (instance) targets = [`extension:${instance.extensionId}`]
+    else if (connection) targets = connectorSections(connection.type, connection.personal)
+    else if (personalMcp || type === 'MCP') targets = ['mcp']
+    else if (type === '连接器') targets = ['connectors']
+
+    // 入口关闭或引用已失效时，仍可从基本信息核对原配置。
+    const destinations = targets.filter(target => sections.has(target))
+    if (!destinations.length) destinations.push('information')
+    const reference = instance ?? connection ?? resource
+    const name = binding.name ?? (resourceMember.value ? reference?.name ?? personalMcp?.name ?? id : undefined)
+      ?? (binding.status === '已删除' ? '失效的资源引用' : `未授权的${binding.type ?? '资源'}`)
+    const description = resourceMember.value || binding.name ? reference?.description : undefined
+    return [{ ...binding, name, description, destinations }]
+  })
+})
 const knowledgeOptions = computed(() => {
   const libraries = platform.assistantBindableResources.filter(item => item.type === '知识')
   const bound = new Set(shownDraft.value.resourceIds)
-  const boundLibraries = [...bound].filter(id => (assistant.value ? knownTypes.value[id] : resourceType(id)) === '知识')
-  const ids = new Set(assistant.value ? [...libraries.map(item => item.id), ...boundLibraries] : boundLibraries)
+  const boundLibraries = [...bound].filter(id => knownTypes.value[id] === '知识')
+  const ids = new Set([...libraries.map(item => item.id), ...boundLibraries])
   return [...ids].map(id => {
     const resource = resourcesById.value.get(id)
-    const binding = platform.runtimeBinding(id)
+    const binding = platform.runtimeBinding(id, bindingMemberId.value)
     return { id, description: resource?.description, name: resource?.name ?? binding.name ?? '不可用的知识库',
       canUse: binding.canUse, reason: binding.reason, bound: bound.has(id) }
   })
@@ -172,7 +221,8 @@ const bindingOptions = computed(() => {
     const mcpOnly = section.value === 'mcp'
     const bound = new Set(draft.value.resourceIds)
     return platform.portalConnectors.flatMap(({ id, type, personal }) => {
-      if ((mcpOnly && type !== 'MCP') || (personal && (!mcpOnly || inAdmin.value))) return []
+      if (organizationConfiguration.value && personal) return []
+      if (!connectorSections(type, personal).includes(section.value)) return []
       const resource = resourcesById.value.get(id)
       if (!resource && !bound.has(id)) return []
       const binding = platform.runtimeBinding(id)
@@ -187,11 +237,24 @@ const bindingOptions = computed(() => {
     return { ...item, canUse, reason, bound: draft.value.resourceIds.includes(item.id) }
   })
 })
+const bindingRows = computed(() => assistant.value ? bindingOptions.value
+  : savedReferences.value.filter(item => item.destinations.includes(section.value)))
+const bindingPanelLabel = computed(() => {
+  if (section.value === 'information' && bindingRows.value.length) return '其他已保存引用'
+  if (section.value === 'knowledge') return '助理知识库'
+  if (section.value === 'mcp' || section.value === 'connectors' || activeSection.value?.extensionId) {
+    return `助理${activeSection.value?.label}配置`
+  }
+})
 const bindingEmpty = computed(() => {
+  if (viewedAssistant.value) {
+    if (section.value === 'knowledge') return '尚未引用知识库。'
+    if (section.value === 'mcp') return '尚未引用 MCP 服务。'
+    return `尚未引用${activeSection.value?.label}。`
+  }
   if (section.value === 'mcp') return '暂无已获授权的 MCP 服务。'
   if (section.value === 'connectors') return '暂无已获授权的连接器。'
   if (section.value !== 'knowledge') return '暂无可引用的实例。'
-  if (!assistant.value) return '尚未引用知识库。'
   return platform.canUseKnowledgeEngine() ? '暂无已获授权的知识库。' : '当前账号无法使用知识引擎。'
 })
 const unknownBindings = computed(() => draft.value.resourceIds.filter(id => !resourcesById.value.has(id)
@@ -223,10 +286,10 @@ const filteredPickerOptions = computed(() => {
 const selectedIds = computed(() => pickerSelection.value.filter(id =>
   pickerOptions.value.some(option => option.resource.id === id && option.selectable)))
 
-watch([() => route.params.id, () => platform.currentUser.id, () => !!assistant.value, () => !!viewedAssistant.value, () => !!catalogSummary.value, inAdmin], () => {
+watch([() => route.params.id, () => route.params.memberId, () => platform.currentUser.id, () => !!assistant.value, () => !!viewedAssistant.value, () => !!catalogSummary.value, inAdmin], () => {
   const item = assistant.value
   if (item) hadOwnership.value = true
-  const requested = route.query.section
+  const requested = route.query.section === 'references' || route.query.section === '连接器与其他引用' ? 'connectors' : route.query.section
   section.value = visibleSections.value.find(item => item.id === requested || item.label === requested
     || (item.extensionId && item.extensionId === requested))?.id ?? 'information'
   promptPart.value = 'responsibility'
@@ -241,19 +304,26 @@ watch([draft, promptText], () => {
   const key = draftKey.value
   if (!key) return
   if (dirty.value) {
-    draftStored.value = saveConfigurationDraft(key, {
-      revision: savedRevision.value, fields: { ...draft.value, instructions: promptText.value },
-    })
+    storeDraft(key)
   } else if (draftStored.value && !configurationConflict.value) {
     saveConfigurationDraft(key)
     draftStored.value = false
+    recoverableContents.value = assistantContents(draft.value, promptText.value)
   }
 }, { deep: true })
 
-function copyDraft(item?: Pick<Assistant, 'name' | 'description' | 'icon' | 'instructions' | 'resourceIds' | 'disabledSkillIds' | 'modelId'>): AssistantDraft {
+function storeDraft(key: string) {
+  draftStored.value = saveConfigurationDraft(key, {
+    revision: savedRevision.value, fields: { ...draft.value, instructions: promptText.value },
+  })
+  if (draftStored.value) recoverableContents.value = assistantContents(draft.value, promptText.value)
+}
+
+function copyDraft(item?: Pick<Assistant, 'name' | 'description' | 'icon' | 'instructions' | 'resourceIds' | 'disabledSkillIds' | 'modelId' | 'deployment'> & Pick<AssistantDraft, 'assetBindings'>): AssistantDraft {
   return { name: item?.name ?? '', description: item?.description ?? '', icon: item?.icon, instructions: item?.instructions ?? '',
     resourceIds: platform.assistantResourceIds(item?.resourceIds ?? [], item?.modelId),
     disabledSkillIds: [...new Set(item?.disabledSkillIds ?? [])],
+    assetBindings: item?.assetBindings || (item?.deployment?.slots?.length ? initialValues(item.deployment.slots, item.resourceIds) : undefined),
     allowedUserIds: [] }
 }
 
@@ -277,6 +347,7 @@ function loadDraft(item?: Assistant, restore = true) {
   }))
   promptDraft.value = readAssistantPrompt(draft.value.instructions)
   initialPrompt.value = JSON.stringify(promptDraft.value)
+  recoverableContents.value = assistantContents(draft.value, promptText.value)
   nameError.value = ''
 }
 async function reloadConfiguration() {
@@ -297,9 +368,7 @@ function keepDraftOnLatest() {
   if (!assistant.value) return
   savedDraft.value = JSON.stringify(copyDraft(assistant.value))
   savedRevision.value = platform.assistantConfigurationRevision(assistant.value)
-  if (draftKey.value) draftStored.value = saveConfigurationDraft(draftKey.value, {
-    revision: savedRevision.value, fields: { ...draft.value, instructions: promptText.value },
-  })
+  if (draftKey.value) storeDraft(draftKey.value)
   reviewingLatest.value = false
 }
 function replaceBinding(id: string, replacementId?: string) {
@@ -363,7 +432,7 @@ function applyPickerSelection() {
   picker.value = undefined
 }
 function source(resource: Resource) {
-  return platform.resourceAccess(resource.id).sources.join('、') || '已授权'
+  return platform.resourceAccess(resource.id, bindingMemberId.value).sources.join('、') || (resourceMember.value ? '未授权' : '已授权')
 }
 function save() {
   const id = String(route.params.id)
@@ -391,13 +460,11 @@ function save() {
     <PageHeader class="assistant-config-header" :title="shownAssistant?.name ?? '配置助理'" :parent="parent">
       <template v-if="shownAssistant" #actions>
         <AdminAssistantConversation v-if="inAdmin && shownAssistant.scope === 'organization'" :assistant-id="shownAssistant.id" :name="shownAssistant.name" />
-        <el-button v-if="importedAssistant && admin.isAdmin"
-          :disabled="importedAssistant.enabled === false && activationBlockers.length > 0" @click="toggleImportedAssistant">
-          {{ importedAssistant.enabled === false ? '启用' : '停用' }}
-        </el-button>
         <template v-if="assistant">
           <span class="save-status muted" :class="{ dirty }" aria-live="polite">{{ dirty ? draftStored ? '个人草稿' : '草稿仅保留在当前页面' : '已生效' }}</span>
-          <el-button type="primary" native-type="submit" form="assistant-config-form" :disabled="!dirty || configurationConflict">保存并生效</el-button>
+          <el-button type="primary" native-type="submit" form="assistant-config-form" :disabled="!dirty || configurationConflict">
+            保存并生效
+          </el-button>
         </template>
         <template v-else>
           <span class="save-status muted">{{ catalogSummary ? '配置摘要' : '只读配置' }}</span>
@@ -410,7 +477,7 @@ function save() {
       <nav class="configuration-navigation" aria-label="助理配置导航">
         <ul class="configuration-section-list">
           <li v-for="item in visibleSections" :key="item.id"
-            :class="{ 'configuration-section-break': assistant && !inAdmin && item.id === 'tools' }">
+            :class="{ 'configuration-section-break': item.id === 'tools' }">
             <button type="button" class="configuration-section-button" :aria-current="section === item.id ? 'true' : undefined"
               aria-controls="assistant-config-form" @click="section = item.id">
               <component :is="item.icon" :size="16" :stroke-width="1.75" aria-hidden="true" />
@@ -422,8 +489,7 @@ function save() {
       <el-form id="assistant-config-form" class="configuration-content" label-position="top" @submit.prevent="assistant && save()">
         <div class="configuration-heading">
           <h2>{{ activeSection?.label }}</h2>
-          <p v-if="section === 'tools'">{{ assistant ? '工具按助理创建人的权限调用。启停设置保存后用于新会话。' : '此助理按创建人的权限调用已启用的工具。' }}</p>
-          <p v-else-if="assistant && activeSection?.description">{{ activeSection.description }}</p>
+          <p v-if="sectionDescription">{{ sectionDescription }}</p>
         </div>
         <div v-if="deploymentBlockers.length" class="configuration-conflict" role="status">{{ deploymentBlockers.join('；') }}</div>
         <div v-if="configurationConflict" class="configuration-conflict" role="status">
@@ -431,7 +497,9 @@ function save() {
           <el-button size="small" @click="reviewingLatest = true">核对最新配置</el-button>
           <el-button size="small" @click="reloadConfiguration">重新读取配置</el-button>
         </div>
-        <div v-if="section === 'information'" class="profile-fields">
+        <AdminAssetBindings v-if="section === 'bindings' && assistant?.deployment?.slots && draft.assetBindings"
+          v-model="draft.assetBindings" :slots="assistant.deployment.slots" />
+        <div v-else-if="section === 'information'" class="profile-fields">
           <section class="panel configuration-panel">
             <h3>助理资料</h3>
             <div class="profile-identity">
@@ -447,9 +515,18 @@ function save() {
                     :placeholder="assistant ? '说明这个助理能帮你完成什么工作' : '暂无描述'" @update:model-value="draft.description = $event" />
                 </el-form-item>
                 <el-form-item label="助理 ID"><AssistantIdField :id="shownAssistant.id" /></el-form-item>
-                <el-form-item v-if="backToAdmin" label="归属">
-                  {{ shownAssistant.scope === 'organization' ? '企业组织' : platform.users.find(user => user.id === shownAssistant?.userId)?.name ?? '—' }}
-                </el-form-item>
+                <div v-if="backToAdmin || resourceMember" class="profile-access">
+                  <el-form-item label="归属">
+                    {{ shownAssistant.scope === 'organization' ? '企业组织' : platform.users.find(user => user.id === shownAssistant?.userId)?.name ?? '—' }}
+                  </el-form-item>
+                  <el-form-item v-if="resourceMember && shownAssistant.creatorId" label="创建人">
+                    {{ platform.users.find(user => user.id === shownAssistant?.creatorId)?.name ?? shownAssistant.creatorId }}
+                  </el-form-item>
+                  <el-form-item v-if="resourceMember" label="授权来源">
+                    {{ shownAssistant.scope !== 'organization' && shownAssistant.userId === resourceMember.id ? '自有' : platform.capabilityGrantSources(shownAssistant.id, resourceMember.id).join('、') || '共享' }}
+                  </el-form-item>
+                  <el-form-item v-if="resourceMember" label="当前可用状态">{{ memberAssistantIssue || '可用' }}</el-form-item>
+                </div>
               </div>
             </div>
           </section>
@@ -459,39 +536,31 @@ function save() {
           <el-input v-for="part in assistantPromptParts" v-show="promptPart === part.value" :key="part.value"
             :model-value="shownPrompt[part.value]" :readonly="!assistant" :aria-label="part.label" :aria-invalid="!!promptError"
             type="textarea" :rows="16" :placeholder="assistant ? part.placeholder : '暂无内容'" @update:model-value="promptDraft[part.value] = $event" />
-          <div v-if="assistant" class="prompt-footer">
-            <p class="sharing-note">三段合为一份系统提示词，保存后用于新会话。</p>
+          <div class="prompt-footer">
+            <p class="sharing-note">{{ assistant ? '三段合为一份系统提示词，保存后用于新会话。' : '三段合为一份系统提示词。' }}</p>
             <span class="binding-meta" :class="{ 'binding-warning': promptError }">{{ promptLength.toLocaleString() }} / {{ assistantPromptLimit.toLocaleString() }}</span>
           </div>
           <p v-if="promptError" class="binding-warning prompt-error" role="status">{{ promptError }}</p>
         </section>
-        <AssistantSkillSettings v-else-if="section === 'skills'" :skills="installedSkills" :read-only="!assistant" @add="openPicker()"
+        <AssistantSkillSettings v-else-if="section === 'skills'" :skills="installedSkills" :read-only="!assistant" :show-original="!!resourceMember" @add="openPicker()"
           @toggle="toggleSkill" @replace="openPicker" @remove="replaceBinding" />
         <AssistantToolSettings v-else-if="section === 'tools' && shownAssistant" :assistant="shownAssistant" :enabled-ids="shownDraft.resourceIds" :read-only="!assistant"
-          :show-bound-tool-names="backToAdmin && !!assistant" @toggle="toggleTool" />
-        <section v-else-if="section === 'knowledge' || section === 'mcp' || section === 'connectors' || activeSection?.extensionId" class="panel configuration-panel"
-          :aria-label="section === 'knowledge' ? '助理知识库' : `助理${activeSection?.label}配置`">
-          <div v-for="item in bindingOptions" :key="item.id" class="binding-row">
+          :member-id="resourceMember?.id" :show-bound-tool-names="!!resourceMember || (backToAdmin && !!assistant)" @toggle="toggleTool" />
+        <section v-if="bindingPanelLabel" class="panel configuration-panel" :aria-label="bindingPanelLabel"
+          :class="{ 'additional-references': section === 'information' }">
+          <h3 v-if="section === 'information'">{{ bindingPanelLabel }}</h3>
+          <div v-for="item in bindingRows" :key="item.id" class="binding-row">
             <div class="binding-info">
               <strong>{{ item.name }}</strong>
               <span v-if="item.description" class="binding-meta">{{ item.description }}</span>
               <span v-if="item.reason" class="binding-warning binding-meta">{{ item.reason }}</span>
             </div>
-            <el-checkbox v-if="assistant" :model-value="item.bound" :disabled="!item.bound && !item.canUse"
+            <el-checkbox v-if="assistant && 'bound' in item" :model-value="item.bound" :disabled="!item.bound && !item.canUse"
               :aria-label="`引用 ${item.name}`" @update:model-value="toggleInstance(item.id, Boolean($event))">引用</el-checkbox>
-            <el-tag v-else size="small" effect="plain">已引用</el-tag>
+            <el-tag v-else-if="'status' in item" size="small" effect="plain" disable-transitions
+              :type="item.canUse ? 'success' : 'warning'">{{ item.canUse ? '已引用' : item.status }}</el-tag>
           </div>
-          <p v-if="!bindingOptions.length" class="binding-empty">{{ bindingEmpty }}</p>
-        </section>
-        <section v-else-if="section === 'references'" class="panel configuration-panel" aria-label="连接器与其他引用">
-          <div v-for="item in otherReferences" :key="item.id" class="binding-row">
-            <div class="binding-info">
-              <strong>{{ item.name ?? (item.status === '已删除' ? '失效的资源引用' : `未授权的${item.type ?? '资源'}`) }}</strong>
-              <span v-if="item.reason" class="binding-warning binding-meta">{{ item.reason }}</span>
-            </div>
-            <el-tag size="small" effect="plain" :type="item.canUse ? 'success' : 'warning'">{{ item.status }}</el-tag>
-          </div>
-          <p v-if="!otherReferences.length" class="binding-empty">尚未配置连接器或其他引用。</p>
+          <p v-if="!bindingRows.length" class="binding-empty">{{ bindingEmpty }}</p>
         </section>
         <div v-if="assistant && unknownBindings.length" class="unavailable-bindings">
           <p class="sharing-note">有 {{ unknownBindings.length }} 项已删除或无法识别的历史引用。</p>
@@ -543,6 +612,12 @@ function save() {
 </template>
 
 <style scoped>
+.configuration-page {
+  --admin-stroke: var(--line);
+  --admin-card-radius: 10px;
+  --admin-control-border: var(--line);
+  --admin-control-radius: var(--radius-surface);
+}
 .configuration-section-break { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line); }
 .configuration-section-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .configuration-heading h2 { overflow-wrap: anywhere; }
@@ -555,6 +630,10 @@ function save() {
 .profile-identity { display: grid; grid-template-columns: 176px minmax(0, 1fr); gap: 20px; align-items: start; }
 .profile-identity > :deep(.el-form-item .el-form-item__content) { justify-content: center; }
 .profile-text { display: grid; gap: 12px; min-width: 0; }
+.profile-access {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr));
+  gap: 8px 16px; padding-top: 12px; border-top: 1px solid var(--line); overflow-wrap: anywhere;
+}
 .instructions-layout { padding-top: 0; }
 .prompt-tabs { width: 100%; gap: 16px; padding: 0; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: transparent; }
 .prompt-tabs :deep(.page-segment) { border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: transparent; color: var(--muted); }
@@ -564,6 +643,7 @@ function save() {
 .prompt-footer { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 12px; }
 .prompt-footer .sharing-note, .prompt-error { margin: 0; }
 .prompt-error { font-size: 12px; }
+.additional-references { margin-top: 12px; }
 .binding-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 16px; padding: 10px 0; }
 .binding-row + .binding-row { border-top: 1px solid var(--line); }
 .binding-info { display: grid; flex: 1 1 160px; gap: 3px; min-width: 0; line-height: 1.5; overflow-wrap: anywhere; }

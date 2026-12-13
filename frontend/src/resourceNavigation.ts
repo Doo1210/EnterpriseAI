@@ -18,6 +18,14 @@ const resourceIcons = {
 
 export const resourceTypeItems = resourceTypes.map(type => ({ type, label: type, icon: resourceIcons[type] }))
 const assetNavigationTypes = ['模型', '技能', 'MCP', '知识', '工具', '连接器'] as const
+
+type SearchableResource = Pick<Resource, 'id' | 'name' | 'description' | 'skillSlug' | 'toolIdentifier' | 'modelIdentifier'> & { type?: Resource['type'] }
+
+export function matchesResourceSearch(item: SearchableResource, term: string) {
+  const toolId = item.type === '工具' ? item.id : undefined
+  return [item.name, item.description, item.skillSlug, item.toolIdentifier, item.modelIdentifier, toolId].join(' ').toLowerCase().includes(term)
+}
+
 type PortalResourceMenuItem = { label: string; icon: LucideIcon } & (
   { type: (typeof assetNavigationTypes)[number] } | { type: '能力扩展'; id: string }
 )
@@ -42,6 +50,14 @@ export function portalResourceMenu(extensions: readonly { id: string; name: stri
   })
 }
 
+export function resourceLibraryMenu(...args: Parameters<typeof portalResourceMenu>) {
+  return [
+    ...portalResourceMenu(...args),
+    { type: '能力扩展', id: undefined, label: '能力扩展', icon: Puzzle } as const,
+    { type: '工作台', label: '工作台', icon: LayoutGrid } as const,
+  ]
+}
+
 const ownershipTabs = [{ label: '全部', value: '' }, { label: '我的', value: 'mine' }, { label: '共享', value: 'shared' }] as const
 const discoveryTab = { label: '发现', value: 'discover' } as const
 const availableTabs = [{ label: '我可用的', value: '' }, discoveryTab] as const
@@ -51,9 +67,9 @@ export function assetCatalogTabs(type: AssetType) {
   switch (type) {
     case '模型':
     case 'MCP':
+    case '知识':
     case '技能': return ownershipTabs
-    case '工具':
-    case '知识': return []
+    case '工具': return []
     case '工作台':
     case '连接器':
     case '能力扩展': return resourceApplicationsEnabled ? availableTabs : []
@@ -131,7 +147,7 @@ export function memberManagementBreadcrumb(query: LocationQueryRaw) {
   return { label: '用户管理', to: { name: 'admin-members', query: listQuery } }
 }
 
-export function memberResourceBreadcrumbs(member: Pick<User, 'id' | 'name'>, kind: 'assistant' | 'skill', query: LocationQueryRaw) {
+export function memberResourceBreadcrumbs(member: Pick<User, 'id' | 'name'>, kind: 'assistant' | 'skill' | 'mcp' | 'knowledge', query: LocationQueryRaw) {
   const { memberResourceOwner: _owner, memberResourceId: _resource, memberResourceAction: _action, ...listQuery } = query
   return [
     memberManagementBreadcrumb(query),

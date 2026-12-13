@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { demoStorage } from '@/demoStorage'
 import FilterTabs from '@/components/FilterTabs.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import { recordWorkbenchOperation } from '@/workbenchUsage'
@@ -41,10 +42,10 @@ const emptyQuery: TenderQuery = { keyword: '', type: '', region: '', from: '', t
 const storageKey = 'ai-worker-tender-workbench:' + props.userId
 function loadTask(): Task {
   try {
-    const saved = localStorage.getItem(storageKey)
+    const saved = demoStorage.get(storageKey)
     if (saved) return JSON.parse(saved) as Task
   } catch {
-    // The example still works when browser storage is unavailable.
+    // Fall back to the example if the task is invalid.
   }
   return { query: { ...emptyQuery }, analyzed: [], reviews: {} }
 }
@@ -118,7 +119,7 @@ const amountFormat = new Intl.NumberFormat('zh-CN')
 
 watch(task, () => {
   try {
-    localStorage.setItem(storageKey, JSON.stringify(task.value))
+    demoStorage.set(storageKey, JSON.stringify(task.value))
   } catch {
     // Changes remain available in the open workbench.
   }

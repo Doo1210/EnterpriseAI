@@ -1,19 +1,35 @@
 import type { Pinia } from 'pinia'
-import { createRouter, createWebHashHistory } from 'vue-router'
+import { createRouter, createWebHashHistory, type RouteLocationNormalized, type RouteLocationRaw } from 'vue-router'
 import { resourceModules, type ResourceModule } from '@/resourceGovernance'
 import { adminCatalogs, adminConnectionLocation, catalogForType } from '@/adminCatalogs'
 import { adminRunKind, adminRunLocation, adminRunMenus, isAdminRunRoute } from '@/adminRunRoutes'
 import { adminDetailLocation } from '@/adminDetailDialog'
+import { packageSource } from '@/assetImportDetail'
+import { useMemberResourceCatalog } from '@/memberResourceCatalog'
 import { useAssetAccessStore } from '@/stores/assetAccess'
 import { usePlatformStore } from '@/stores/platform'
 import { useOrganizationAdminStore } from '@/stores/organizationAdmin'
 import { useAdminRuntimeStore } from '@/stores/adminRuntime'
-import { resourceInfoLocation } from '@/resourceNavigation'
+import { assetDetailListLocation, resourceInfoLocation, type AssetDetailKind } from '@/resourceNavigation'
 import { mcpDirectoryExtension, resourceApplicationsEnabled } from '@/assetAccess'
 
 const adminCatalogView = () => import('@/views/AdminCapabilitiesView.vue')
 const resourceManagementView = () => import('@/views/AdminResourceManagementView.vue')
 const adminActivityView = () => import('@/views/AdminActivityView.vue')
+
+function demoEntry(to: RouteLocationNormalized, pinia: Pinia): RouteLocationRaw {
+  // 资源类别和共享空间决定当前目录，保留它们，清除搜索、筛选和弹窗。
+  if (to.name === 'asset-resources') return { path: to.path, query: { type: to.query.type } }
+  if (to.name === 'asset-detail') return assetDetailListLocation(to.params.kind as AssetDetailKind, { type: to.query.type })
+  if (to.name === 'asset-knowledge-extension') return { name: 'asset-extensions' }
+  if (to.path === '/work/workspace' && to.query.scope === 'shared') return { path: to.path, query: { scope: 'shared' } }
+  if (to.name === 'workbench' && to.params.id) {
+    return usePlatformStore(pinia).openableWorkbenches.some(item => item.id === to.params.id)
+      ? to.path : { name: 'asset-workbenches' }
+  }
+  // 其余详情的首个动态参数之前是对应目录，避免刷新后引用本轮新建的对象。
+  return to.matched[0]?.path.split('/:')[0] || to.path
+}
 
 export function makeRouter(pinia: Pinia) {
   const router = createRouter({
@@ -65,6 +81,8 @@ export function makeRouter(pinia: Pinia) {
       { path: '/admin/members', name: 'admin-members', component: () => import('@/views/AdminMembersView.vue') },
       { path: '/admin/members/:id/resources', name: 'admin-member-resources', component: () => import('@/views/AdminMemberResourcesView.vue') },
       { path: '/admin/members/:memberId/resources/assistants/:id', name: 'admin-member-assistant-detail', component: () => import('@/views/AssistantConfigurationView.vue') },
+      { path: '/admin/members/:memberId/resources/skills/:id', name: 'admin-member-skill-detail', component: () => import('@/views/AssetDetailView.vue') },
+      { path: '/admin/members/:memberId/resources/:kind(mcp|knowledge)/:id', name: 'admin-member-asset-detail', component: () => import('@/views/AdminMemberAssetDetailView.vue') },
       { path: '/admin/members/:id', redirect: to => adminDetailLocation('admin-members', String(to.params.id), to.query) },
       { path: '/admin/departments', name: 'admin-departments', redirect: to => ({ name: 'admin-members', query: to.query }) },
       { path: '/admin/roles', name: 'admin-roles', component: () => import('@/views/AdminRolesView.vue') },
@@ -77,7 +95,7 @@ export function makeRouter(pinia: Pinia) {
       })),
       { path: '/admin/employees/:id?', name: 'admin-employees', component: adminCatalogView },
       { path: '/admin/resources/:id?', name: 'admin-resources', component: adminCatalogView },
-      { path: '/admin/business-assets', name: 'admin-business-assets', component: () => import('@/views/AdminBusinessAssetsView.vue') },
+      { path: '/admin/business-assets/:id?', name: 'admin-business-assets', component: () => import('@/views/AdminBusinessAssetsView.vue') },
       { path: '/admin/asset-requests', name: 'admin-asset-requests', component: () => import('@/views/AdminAssetRequestsView.vue') },
       { path: '/admin/capabilities/:id?', name: 'admin-capabilities', component: adminCatalogView },
       { path: '/admin/connections/:id?', name: 'admin-connections', redirect: to => {
@@ -95,7 +113,14 @@ export function makeRouter(pinia: Pinia) {
     ],
   })
 
+  // 仅浏览器刷新时回到当前功能入口。直接打开链接和站内返回仍按原地址处理。
+  let resetting = (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined)?.type === 'reload'
   router.beforeEach(to => {
+    if (resetting) {
+      resetting = false
+      const target = router.resolve(demoEntry(to, pinia))
+      if (target.fullPath !== to.fullPath) return { path: target.path, query: target.query, replace: true }
+    }
     if (to.name === 'personal-automations' && typeof to.query.task === 'string' && to.query.task) {
       const { task, ...query } = to.query
       return { name: 'personal-automation-detail', params: { id: task }, query, replace: true }
@@ -153,10 +178,15 @@ export function makeRouter(pinia: Pinia) {
     if (!resourceApplicationsEnabled && to.name === 'admin-asset-requests') {
       return { path: organization.adminHome, replace: true }
     }
-    if (to.name === 'admin-member-assistant-detail') {
+    if (to.name === 'admin-member-assistant-detail' || to.name === 'admin-member-skill-detail' || to.name === 'admin-member-asset-detail') {
       const member = organization.resourceMemberFor(to.params.memberId)
       if (!member) return { path: organization.adminHome, replace: true }
-      if (organization.assistantForResourceMember(to.params.id, member.id)) return true
+      const resource = to.name === 'admin-member-asset-detail'
+        ? useMemberResourceCatalog(pinia).detailFor(member.id, to.params.kind === 'mcp' ? 'MCP' : '知识', String(to.params.id))
+        : to.name === 'admin-member-assistant-detail'
+          ? organization.assistantForResourceMember(to.params.id, member.id)
+          : organization.skillForResourceMember(to.params.id, member.id)
+      if (resource) return true
       return { name: 'admin-member-resources', params: { id: member.id }, query: to.query, replace: true }
     }
     if (to.name === 'personal-assistant-configuration') {
@@ -189,7 +219,10 @@ export function makeRouter(pinia: Pinia) {
         const member = organization.resourceMemberFor(target.ownerId)
         if (!member) return organization.canVisitAdmin(directory)
           ? { name: directory, params: { id: '' }, replace: true } : { path: organization.adminHome, replace: true }
-        if (to.query.memberResourceOwner === member.id && (to.name === 'admin-assistant-configuration' || to.name === 'admin-skill-detail')) return true
+        if (to.query.memberResourceOwner === member.id && (to.name === 'admin-assistant-configuration' || to.name === 'admin-skill-detail')) {
+          return { name: target.kind === 'assistant' ? 'admin-member-assistant-detail' : 'admin-member-skill-detail',
+            params: { memberId: member.id, id }, query: to.query, replace: true }
+        }
         return { name: 'admin-member-resources', params: { id: member.id }, query: {
           memberResourceType: target.kind, memberResourceId: id,
           memberResourceAction: to.query.tab === 'sharing' || to.query.tab === 'members' ? 'permissions' : undefined,
@@ -198,6 +231,12 @@ export function makeRouter(pinia: Pinia) {
       if ((assistantDirectory || skillDirectory) && to.query.ownership !== undefined) {
         const { ownership: _ownership, ...query } = to.query
         return { path: to.path, query, hash: to.hash, replace: true }
+      }
+      // 普通技能旧链接与目录卡片共用详情，授权和资产包管理仍在原入口办理。
+      if (to.name === 'admin-skills' && target?.kind === 'skill'
+        && !['authorization', 'sharing', 'members'].includes(String(to.query.tab))
+        && !(admin && packageSource(to.query.returnTo, store.businessAssetImports, 'skills', id))) {
+        return { name: 'admin-skill-detail', params: to.params, query: to.query, replace: true }
       }
     }
     if (to.name === 'admin-assistant-configuration') {
@@ -257,7 +296,7 @@ export function makeRouter(pinia: Pinia) {
         if (item) catalog = catalogForType(item.type)
         else if (catalog === 'admin-resources' && !to.params.id) {
           if (type === 'MCP') catalog = 'admin-connectors'
-          else if (type === undefined || ['模型', '技能', '工具'].includes(String(type))) catalog = catalogForType(type ?? '模型')
+          else if (type === undefined || ['模型', '技能', '工具', '知识'].includes(String(type))) catalog = catalogForType(type ?? '模型')
         }
         else if (catalog === 'admin-capabilities') catalog = typeof type === 'string' && type ? catalogForType(type) : 'admin-workbenches'
         else if (catalog === 'admin-workbenches' && !to.params.id && type === '组织助理') catalog = 'admin-assistants'
@@ -297,7 +336,7 @@ export function makeRouter(pinia: Pinia) {
     }
     if (admin && to.name === 'resource-management') {
       const item = store.resources.find(resource => resource.id === to.params.id)
-      if (!item || ['模型', '技能', '工具'].includes(item.type)) {
+      if (!item || ['模型', '技能', '工具', '知识'].includes(item.type)) {
         return { name: catalogForType(item?.type ?? '模型'), params: { id: item?.id }, replace: true }
       }
     }

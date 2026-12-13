@@ -5,13 +5,9 @@ import type { AssetType } from '@/assetAccess'
 import type { ModelCategory } from '@/modelConfiguration'
 import { assetTypeIcons } from '@/resourceNavigation'
 import ModelCategoryTag from './ModelCategoryTag.vue'
+import ResourceCardStatus from './ResourceCardStatus.vue'
 
 defineProps<{ type: AssetType | '助理'; name: string; description?: string; status?: string; metadata?: string; icon?: LucideIcon; detail?: RouteLocationRaw; detailLabel?: string; linkLabel?: string; modelCategory?: ModelCategory }>()
-
-const statusTones: Record<string, string> = {
-  可用: 'positive', 已获得: 'positive', 已添加: 'positive',
-  未连接: 'warning', 审核中: 'warning', 额度不足: 'warning', 待绑定本人身份: 'warning', 暂不可用: 'warning', 未通过: 'negative',
-}
 </script>
 
 <template>
@@ -20,7 +16,7 @@ const statusTones: Record<string, string> = {
       <span class="asset-card-icon" aria-hidden="true"><component :is="icon ?? (type === '助理' ? Bot : assetTypeIcons.get(type))" :size="22" :stroke-width="1.7" /></span>
       <div v-if="type === '模型' || status" class="asset-card-labels">
         <ModelCategoryTag v-if="type === '模型'" :model-category="modelCategory" />
-        <span v-if="status" class="asset-card-status" :data-tone="statusTones[status] ?? 'neutral'">{{ status }}</span>
+        <ResourceCardStatus v-if="status" :status="status" />
       </div>
       <div v-if="type === '工作台' && $slots.action" class="asset-card-actions"><slot name="action" /></div>
     </div>
@@ -70,23 +66,6 @@ const statusTones: Record<string, string> = {
   background: var(--soft);
   color: var(--asset-link, #2347d9);
 }
-.asset-card-status {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 3px 8px;
-  border-radius: var(--radius-pill);
-  background: var(--surface-muted);
-  color: var(--text-secondary);
-  font-size: 12px;
-  font-weight: 650;
-  line-height: 1.5;
-  white-space: nowrap;
-}
-.asset-card-status::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
-.asset-card-status[data-tone='positive'] { background: #eaf5ed; color: #24533a; }
-.asset-card-status[data-tone='warning'] { background: #fff3df; color: #694311; }
-.asset-card-status[data-tone='negative'] { background: #fceef0; color: #832f38; }
 .asset-card-title {
   margin: 12px 0 6px;
   font-size: 18px;

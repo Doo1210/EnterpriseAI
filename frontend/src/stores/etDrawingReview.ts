@@ -1,3 +1,4 @@
+import { demoStorage } from '@/demoStorage'
 import { computed, shallowRef } from 'vue'
 import { defineStore } from 'pinia'
 import type { EtReviewFinding, EtReviewVersion } from '@/components/etReviewDrawing'
@@ -33,13 +34,13 @@ interface EtDrawingReviewState {
 
 function readReviewState(): EtDrawingReviewState | undefined {
   try {
-    const data = localStorage.getItem(storageKey)
+    const data = demoStorage.get(storageKey)
     if (data) {
       const saved = JSON.parse(data) as EtDrawingReviewState
       if (saved?.drafts && Array.isArray(saved.confirmed)) return saved
     }
   } catch {
-    // The review remains available for the current session without browser storage.
+    // Ignore an invalid review snapshot.
   }
 }
 
@@ -63,7 +64,7 @@ export const useEtDrawingReviewStore = defineStore('et-drawing-review', () => {
     state.value = next
     if (!storageWritable) return
     try {
-      localStorage.setItem(storageKey, JSON.stringify(next))
+      demoStorage.set(storageKey, JSON.stringify(next))
     } catch {
       storageWritable = false
     }

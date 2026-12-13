@@ -1,5 +1,10 @@
 import type { Resource } from '@/stores/platform'
 
+// Skills and libraries follow grants and dependencies, with no resource-wide switch.
+export function isContentResource(type: string) {
+  return type === '技能' || type === '知识'
+}
+
 export function resourceUnavailableReason(resource?: Resource) {
   if (!resource) return '当前账号已无权访问此资源。'
   if (resource.status === '停用') return '资源已停用，请更换为其他可用资源。'

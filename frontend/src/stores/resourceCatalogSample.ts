@@ -213,8 +213,8 @@ export function addResourceCatalogSamples(state: PlatformState) {
 
     if (activeUsers.has('sample-user-quality-1')) addResource({
       id: 'sample-catalog-skill-archived-inspection', name: '旧版来料验收检查',
-      description: '停用的旧版检查清单，保留供管理员查看历史配置。',
-      type: '技能', scope: 'personal', ownerId: 'sample-user-quality-1', allowedUserIds: [], status: '停用',
+      description: '按原版来料验收清单核对历史批次的检查结果。',
+      type: '技能', scope: 'personal', ownerId: 'sample-user-quality-1', allowedUserIds: [], status: '可用',
     })
   }
 

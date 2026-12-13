@@ -7,7 +7,9 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import AssistantCard from '@/components/AssistantCard.vue'
 import AssistantCardAction from '@/components/AssistantCardAction.vue'
 import AssistantCreateDialog from '@/components/AssistantCreateDialog.vue'
+import DeleteByNameDialog, { type DeleteTarget } from '@/components/DeleteByNameDialog.vue'
 import ResourcePermissionDialog from '@/components/ResourcePermissionDialog.vue'
+import { portalAuthorizedCount } from '@/resourceCard'
 import { usePlatformStore, type Assistant } from '@/stores/platform'
 
 const platform = usePlatformStore()
@@ -40,9 +42,11 @@ const assistantCards = computed(() => [
   }
 }))
 const creating = ref(false)
+const deletingAssistant = ref<DeleteTarget>()
 const permissionId = ref('')
 const permissionOpen = ref(false)
 watch(() => platform.currentUser.id, () => {
+  deletingAssistant.value = undefined
   permissionOpen.value = false
   permissionId.value = ''
 })
@@ -86,17 +90,17 @@ function copyAssistant(id: string) {
 }
 
 async function removeCard(card: Assistant & { owned: boolean }) {
+  if (card.owned) {
+    deletingAssistant.value = { id: card.id, name: card.name }
+    return
+  }
   try {
-    await ElMessageBox.confirm(card.owned
-      ? `删除「${card.name}」后，已获授权的成员将无法继续使用它。历史会话仍可查阅。`
-      : `移除「${card.name}」后，你将失去对它的授权。助理原件、其他成员的授权和你的历史会话都会保留。`,
-    card.owned ? '删除助理' : '移除共享助理',
-    { type: 'warning', confirmButtonText: card.owned ? '删除' : '移除', cancelButtonText: '取消' })
+    await ElMessageBox.confirm(`移除「${card.name}」后，你将失去对它的授权。助理原件、其他成员的授权和你的历史会话都会保留。`,
+      '移除共享助理', { type: 'warning', confirmButtonText: '移除', cancelButtonText: '取消' })
   } catch {
     return
   }
-  const ok = card.owned ? platform.removeAssistant(card.id, 'portal') : platform.dismissSharedAssistant(card.id)
-  if (ok) ElMessage.success(card.owned ? '已删除助理' : '已从我的助理移除')
+  if (platform.dismissSharedAssistant(card.id)) ElMessage.success('已从我的助理移除')
   else ElMessage.error('权限已变更，请刷新后重试')
 }
 
@@ -124,8 +128,8 @@ async function removeCard(card: Assistant & { owned: boolean }) {
 
     <div v-if="assistantCards.length" class="page-body assistant-grid list-scroll">
       <AssistantCard v-for="card in assistantCards" :key="card.id" :name="card.name" :description="card.description"
-        :icon="card.icon" :detail="configurationLocation(card.id, undefined, !card.canConfigure)"
-        :authorized-count="card.owned ? platform.assistantAuthorizedMemberCount(card.id) : undefined"
+        kind="助理" :detail="configurationLocation(card.id, undefined, !card.canConfigure)"
+        :authorized-count="card.owned ? portalAuthorizedCount(platform.assistantAuthorizedMemberCount(card.id)) : undefined"
         :grant="card.owned ? undefined : platform.assistantGrantDetails(card)">
         <template #more>
           <el-dropdown-item v-if="card.canCopy" @click="copyAssistant(card.id)">复制</el-dropdown-item>
@@ -133,7 +137,7 @@ async function removeCard(card: Assistant & { owned: boolean }) {
         </template>
         <template #actions>
           <AssistantCardAction kind="chat" text="对话" :name="card.name" :to="conversationLocation(card.id)" />
-          <AssistantCardAction :kind="card.canConfigure ? 'configure' : 'view'" :name="card.name"
+          <AssistantCardAction :kind="card.canConfigure ? 'configure' : 'view'" :label="card.canConfigure ? '配置助理' : '查看配置'" :name="card.name"
             :to="configurationLocation(card.id, undefined, !card.canConfigure)" />
           <AssistantCardAction v-if="card.canShare" kind="grant" :name="card.name" @click="openPermissions(card.id)" />
         </template>
@@ -143,6 +147,7 @@ async function removeCard(card: Assistant & { owned: boolean }) {
 
     <ResourcePermissionDialog v-if="permissionId" v-model:open="permissionOpen" :resource-id="permissionId" via="portal" />
     <AssistantCreateDialog v-model="creating" scope="personal" @created="id => router.push(configurationLocation(id, 'instructions'))" />
+    <DeleteByNameDialog v-model="deletingAssistant" kind="助理" :remove="(id, name) => platform.removeAssistant(id, 'portal', name)" />
   </section>
 </template>
 
@@ -151,12 +156,12 @@ async function removeCard(card: Assistant & { owned: boolean }) {
 .assistant-filters { flex: 1 1 min(440px, 100%); }
 .assistant-search { flex: 0 1 188px; min-width: 0; }
 .assistant-count { flex: none; align-self: center; margin-inline-start: auto; color: var(--muted); font-size: 13px; white-space: nowrap; }
-.assistant-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: 1fr; gap: 14px; }
+.assistant-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: max-content; gap: 16px; }
 .empty { margin: 0; text-align: center; padding: 25px 18px; color: var(--muted); }
-@container (max-width: 780px) {
+@container (max-width: 951px) {
   .assistant-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
-@container (max-width: 640px) {
-  .assistant-grid { grid-template-columns: minmax(0, 1fr); grid-auto-rows: auto; gap: 10px; }
+@container (max-width: 609px) {
+  .assistant-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; }
 }
 </style>

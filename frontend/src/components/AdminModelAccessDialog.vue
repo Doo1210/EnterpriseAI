@@ -12,7 +12,6 @@ import {
 import { capabilityConnectionId } from '@/stores/organizationAdminData'
 import { usePlatformStore, type Resource } from '@/stores/platform'
 import { useResourceManagementStore, type PublicModelAccessFields } from '@/stores/resourceManagement'
-import { useUnsavedChanges } from '@/useUnsavedChanges'
 
 const props = defineProps<{ modelId?: string; connectionId?: string }>()
 const emit = defineEmits<{ saved: [model: Resource, created: boolean] }>()
@@ -37,23 +36,15 @@ const configuration = computed(() => JSON.stringify([form.value.modelIdentifier.
   form.value.credentialValue.trim(), connection.value?.status, connection.value?.credentialMode, connection.value?.credentialRef,
   connection.value?.memberCredentialRefs?.[platform.currentUser.id], connection.value?.endpoint]))
 const currentTest = computed(() => testResult.value?.configuration === configuration.value ? testResult.value : undefined)
-const snapshot = ref('')
-const dirty = computed(() => open.value && JSON.stringify(form.value) !== snapshot.value)
-const { beforeClose, confirmDiscard } = useUnsavedChanges(dirty)
 const hasSavedCredential = computed(() => connection.value?.credentialRef || connection.value?.credentialMode === 'environment'
   || connection.value?.memberCredentialRefs?.[platform.currentUser.id])
 
 watch([open, () => props.modelId, () => props.connectionId], ([active]) => {
   testResult.value = undefined
   form.value = initialFields()
-  snapshot.value = JSON.stringify(form.value)
   if (active && props.modelId && !model.value) open.value = false
 }, { immediate: true })
 watch(() => platform.currentUser.id, () => { open.value = false })
-
-async function cancel() {
-  if (await confirmDiscard()) open.value = false
-}
 
 function test() {
   const issue = management.publicModelAccessIssue(form.value, props.modelId, true)
@@ -77,7 +68,7 @@ function save() {
 </script>
 
 <template>
-  <AssetDialog v-model="open" type="模型" :title="model ? '编辑模型' : '接入模型'" :before-close="beforeClose">
+  <AssetDialog v-model="open" type="模型" :title="model ? '编辑模型' : '接入模型'" :close-on-click-modal="false">
     <el-form label-position="top" @submit.prevent="save">
       <section class="model-access-fields" aria-label="连接配置">
         <ModelProviderFields v-if="open" :key="modelId ?? connectionId" v-model:provider="form.modelProvider"
@@ -101,7 +92,7 @@ function save() {
       </section>
     </el-form>
     <template #footer>
-      <el-button @click="cancel">取消</el-button>
+      <el-button @click="open = false">取消</el-button>
       <el-button type="primary" @click="save">{{ modelId ? '保存' : '保存并授权' }}</el-button>
     </template>
   </AssetDialog>

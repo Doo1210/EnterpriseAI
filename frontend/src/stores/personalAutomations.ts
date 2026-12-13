@@ -1,4 +1,5 @@
-import { computed, onScopeDispose, ref } from 'vue'
+import { demoStorage } from '@/demoStorage'
+import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 import { makeId, nowIso, usePlatformStore } from './platform'
 import {
@@ -106,8 +107,8 @@ function sampleTasks(): OwnedAutomation[] {
 
 function readTasks(): OwnedAutomation[] | undefined {
   try {
-    const saved = localStorage.getItem(storageKey)
-    const records: unknown = saved === null ? null : JSON.parse(saved)
+    const saved = demoStorage.get(storageKey)
+    const records: unknown = JSON.parse(saved ?? 'null')
     if (Array.isArray(records)) {
       return records.filter(
         (record) =>
@@ -141,18 +142,14 @@ function readTasks(): OwnedAutomation[] | undefined {
 
 function loadTasks(): OwnedAutomation[] {
   const stored = readTasks()
-  try {
-    if (localStorage.getItem(sampleUpgradeKey) === '1') return stored ?? sampleTasks()
-  } catch {
-    // The seeded data remains available when browser storage cannot be read.
-  }
+  if (demoStorage.get(sampleUpgradeKey) === '1') return stored ?? sampleTasks()
   const existingIds = new Set(stored?.map((task) => task.id))
   const tasks = stored
     ? [...stored, ...makePersonalAutomationSamples().filter((task) => !existingIds.has(task.id))]
     : sampleTasks()
   try {
-    localStorage.setItem(storageKey, JSON.stringify(tasks))
-    localStorage.setItem(sampleUpgradeKey, '1')
+    demoStorage.set(storageKey, JSON.stringify(tasks))
+    demoStorage.set(sampleUpgradeKey, '1')
   } catch {
     // Keep samples in memory and retry the upgrade on the next visit.
   }
@@ -165,19 +162,11 @@ export const usePersonalAutomationsStore = defineStore('personal-automations', (
   const runningIds = ref<string[]>([])
   const tasks = computed(() => records.value.filter((task) => task.userId === platform.currentUser.id))
 
-  function refresh(event: StorageEvent) {
-    if (event.key === storageKey && runningIds.value.length === 0) records.value = loadTasks()
-  }
-  if (typeof window !== 'undefined') {
-    window.addEventListener('storage', refresh)
-    onScopeDispose(() => window.removeEventListener('storage', refresh))
-  }
-
   function persist() {
     try {
-      localStorage.setItem(storageKey, JSON.stringify(records.value))
+      demoStorage.set(storageKey, JSON.stringify(records.value))
     } catch {
-      // Keep the current session usable when browser storage is unavailable.
+      // Keep the current task state if the snapshot cannot be saved.
     }
   }
 

@@ -1,5 +1,8 @@
 import type { AdminCapability, AdminConnection } from '@/stores/organizationAdmin'
 import { resourceTypes } from '@/resourceNavigation'
+import { isContentResource } from '@/resourceAvailability'
+import { resourceCardStatus } from '@/resourceCard'
+import type { Resource } from '@/stores/platform'
 import { resourceModules } from '@/resourceGovernance'
 
 export const adminScenarioRunsVisible = false
@@ -17,9 +20,17 @@ export function adminEnabledStatus(enabled: boolean) {
   return enabled ? '已启用' : '已停用'
 }
 
+export function adminCardStatus(status?: string, pendingUpgrades = 0) {
+  return pendingUpgrades > 0 ? '待升级' : resourceCardStatus(status)
+}
+
 interface AdminCatalog {
   title: string
   types: readonly AdminCapability['type'][]
+}
+
+export function adminModelStatus(status: Resource['status'], connection?: AdminConnection) {
+  return status === '可用' && connection && connection.status !== '正常' ? '未连接' : status
 }
 
 export const adminCatalogs = {
@@ -71,7 +82,8 @@ export function adminConnectionLocation(connection: Pick<AdminConnection, 'type'
     : { name: 'admin-connectors', params: { id: connection.id } }
 }
 
-export function resourceLifecycle(item: Pick<AdminCapability, 'enabled' | 'version' | 'availableVersions'>) {
+export function resourceLifecycle(item: Pick<AdminCapability, 'type' | 'enabled' | 'version' | 'availableVersions'>) {
+  if (item.type === '组织助理' || isContentResource(item.type)) return undefined
   if (!item.availableVersions.length) return '待发布'
   if (item.enabled) return '已启用'
   return item.version ? '已停用' : '待启用'

@@ -5,15 +5,16 @@ import type { AssetDetailSection } from '@/assetDetailContent'
 import DetailBlock from './DetailBlock.vue'
 
 const props = defineProps<{ title: string; description?: string; sections: AssetDetailSection[]; discover: boolean }>()
-const active = ref('instructions')
+// 空路径代表入口正文。附件按包内完整路径选择，文件名可以是 instructions。
+const active = ref('')
 const instructions = computed(() => props.sections.filter(section => section.title !== '参考资料'))
 const entryPath = computed(() => instructions.value.some(section => section.title === '使用指令') ? 'SKILL.md' : '使用说明')
-const files = computed(() => props.sections.find(section => section.title === '参考资料')?.entries ?? [])
-const packageFiles = computed(() => [{ id: 'instructions', name: entryPath.value }, ...files.value.map(item => ({ id: item.title, name: item.meta ?? item.title }))])
+const files = computed(() => (props.sections.find(section => section.title === '参考资料')?.entries ?? [])
+  .map(item => ({ ...item, path: item.meta ?? item.title })))
 const fileFolders = computed(() => {
-  const folders = new Map<string, typeof packageFiles.value>()
-  for (const file of packageFiles.value.slice(1)) {
-    const parts = file.name.split('/')
+  const folders = new Map<string, typeof files.value>()
+  for (const file of files.value) {
+    const parts = file.path.split('/')
     const folder = parts.slice(0, -1).join('/')
     const items = folders.get(folder) ?? []
     items.push(file)
@@ -21,8 +22,8 @@ const fileFolders = computed(() => {
   }
   return [...folders]
 })
-const currentFile = computed(() => files.value.find(item => item.title === active.value))
-const currentPath = computed(() => currentFile.value?.meta ?? currentFile.value?.title ?? entryPath.value)
+const currentFile = computed(() => files.value.find(item => item.path === active.value))
+const currentPath = computed(() => currentFile.value?.path ?? entryPath.value)
 </script>
 
 <template>
@@ -34,17 +35,22 @@ const currentPath = computed(() => currentFile.value?.meta ?? currentFile.value?
     <aside class="skill-files" aria-label="技能包文件">
       <header><FolderOpen :size="17" aria-hidden="true" /><h2>{{ files.length ? '技能包' : '技能内容' }}</h2></header>
       <ul class="skill-file-tree">
-        <li><button type="button" :aria-current="active === 'instructions' ? 'true' : undefined" @click="active = 'instructions'"><FileText :size="15" aria-hidden="true" /><span>{{ entryPath }}</span></button></li>
+        <li><button type="button" :aria-current="!currentFile ? 'true' : undefined" @click="active = ''"><FileText :size="15" aria-hidden="true" /><span>{{ entryPath }}</span></button></li>
         <li v-for="[folder, items] in fileFolders" :key="folder" class="skill-folder">
           <span v-if="folder" class="skill-folder-name"><FolderOpen :size="14" aria-hidden="true" />{{ folder }}</span>
           <ul :class="{ 'skill-nested-files': folder }">
-            <li v-for="file in items" :key="file.id"><button type="button" :aria-label="file.name" :aria-current="active === file.id ? 'true' : undefined" @click="active = file.id"><FileText :size="15" aria-hidden="true" /><span>{{ file.name.split('/').at(-1) }}</span></button></li>
+            <li v-for="file in items" :key="file.path">
+              <button type="button" :aria-label="file.path" :aria-current="active === file.path ? 'true' : undefined" @click="active = file.path">
+                <FileText :size="15" aria-hidden="true" /><span>{{ file.path.split('/').at(-1) }}</span>
+              </button>
+            </li>
           </ul>
         </li>
       </ul>
       <label v-if="files.length" class="skill-file-select">文件
         <select v-model="active" class="filter-field" aria-label="切换技能文件">
-          <option v-for="file in packageFiles" :key="file.id" :value="file.id">{{ file.name }}</option>
+          <option value="">{{ entryPath }}</option>
+          <option v-for="file in files" :key="file.path" :value="file.path">{{ file.path }}</option>
         </select>
       </label>
     </aside>

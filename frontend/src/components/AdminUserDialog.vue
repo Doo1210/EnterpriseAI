@@ -5,7 +5,6 @@ import { capabilityResponsibilities, useOrganizationAdminStore } from '@/stores/
 import { buildDepartmentTree } from '@/stores/organizationAdminData'
 import { roleRequiresDepartmentScope } from '@/stores/organizationRoles'
 import { usePlatformStore, type User } from '@/stores/platform'
-import { useUnsavedChanges } from '@/useUnsavedChanges'
 
 const props = defineProps<{ member?: User; defaultDepartmentId?: string }>()
 const open = defineModel<boolean>({ required: true })
@@ -19,9 +18,6 @@ const initialPassword = ref('')
 const minimumPasswordLength = 10
 const validPassword = computed(() => !!initialPassword.value.trim() && Array.from(initialPassword.value).length >= minimumPasswordLength)
 const passwordError = computed(() => initialPassword.value && !validPassword.value ? `初始密码至少 ${minimumPasswordLength} 位` : '')
-const snapshot = ref('')
-const dirty = computed(() => open.value && (!!initialPassword.value || JSON.stringify(draft) !== snapshot.value))
-const { beforeClose, confirmDiscard } = useUnsavedChanges(dirty)
 const tree = computed(() => buildDepartmentTree(organization.visibleDepartments))
 const currentRole = computed(() => props.member && organization.managementRoleFor(props.member))
 const roleOptions = computed(() => {
@@ -49,12 +45,7 @@ watch(open, visible => {
     departmentId: member?.departmentId ?? props.defaultDepartmentId ?? '', status: member?.status ?? 'active',
     roleId: currentRole.value?.id ?? '', groupIds: [], managementDepartmentIds: [...(member?.managementDepartmentIds ?? [])],
     assignableCapabilityIds: [...(member?.assignableCapabilityIds ?? [])] })
-  snapshot.value = JSON.stringify(draft)
 })
-
-async function cancel() {
-  if (await confirmDiscard()) open.value = false
-}
 
 async function save() {
   if (!valid.value) return
@@ -81,7 +72,7 @@ async function save() {
 </script>
 
 <template>
-  <el-dialog v-model="open" :before-close="beforeClose" :close-on-click-modal="false" :title="props.member ? '编辑用户' : '新增用户'"
+  <el-dialog v-model="open" :close-on-click-modal="false" :title="props.member ? '编辑用户' : '新增用户'"
     width="min(660px, calc(100vw - 24px))" class="user-editor-dialog" align-center append-to-body>
     <el-form id="organization-user-form" label-position="top" class="user-form" @submit.prevent="save">
       <section v-if="!props.member && open" class="user-form-credentials" aria-labelledby="user-credentials-title">
@@ -141,7 +132,7 @@ async function save() {
     </el-form>
     <template #footer>
       <div class="user-form-actions">
-        <el-button @click="cancel">取消</el-button>
+        <el-button @click="open = false">取消</el-button>
         <el-button type="primary" native-type="submit" form="organization-user-form" :disabled="!valid">{{ props.member ? '保存修改' : '保存' }}</el-button>
       </div>
     </template>

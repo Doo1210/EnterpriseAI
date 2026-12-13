@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { demoStorage } from '@/demoStorage'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { AlertCircle, ArrowDown, ArrowUp, Bot, Check, ChevronDown, Clock, Copy, Database, FileText, FolderOpen, LoaderCircle, PanelRight, Paperclip, Plus, Shield, ShieldAlert, ShieldCheck, Square, X } from 'lucide-vue-next'
@@ -59,7 +60,6 @@ const sidebarExpanded = computed(() => !!sidebarLayout.value.expanded)
 const sidebarBreakpoint = window.matchMedia('(max-width: 767px)')
 const narrowScreen = ref(sidebarBreakpoint.matches)
 const sidebarOverlay = computed(() => sidebarLayout.value.open && (sidebarExpanded.value || narrowScreen.value))
-const sidebarCache = new Map<string, SidebarLayout>()
 const sidebarWidth = computed(() => sidebarLayout.value.width ? sidebarLayout.value.width + 'px' : '45vw')
 
 const requestedConversation = computed(() => typeof route.params.id === 'string' ? route.params.id : '')
@@ -199,27 +199,12 @@ watch([() => sidebarLayout.value.open, sidebarOverlay], ([open, overlay], [wasOp
 watch([sidebarSession, () => platform.currentUser.id], ([id]) => {
   sidebarLayout.value = { ...sidebarGuide, open: false }
   const key = sidebarStorageKey(id)
-  const cached = sidebarCache.get(key)
-  if (cached) {
-    sidebarLayout.value = cached
-    return
-  }
-  try {
-    const saved = readSidebarLayout(JSON.parse(sessionStorage.getItem(key) ?? 'null'))
-    if (saved) sidebarLayout.value = saved
-  } catch {
-    // The sidebar still works when browser storage is unavailable.
-  }
+  const saved = readSidebarLayout(JSON.parse(demoStorage.get(key) ?? 'null'))
+  if (saved) sidebarLayout.value = saved
 }, { immediate: true })
 
 function storeSidebarLayout(id: string, layout: SidebarLayout) {
-  const key = sidebarStorageKey(id)
-  sidebarCache.set(key, layout)
-  try {
-    sessionStorage.setItem(key, JSON.stringify(layout))
-  } catch {
-    // The current layout remains available while this conversation view is open.
-  }
+  demoStorage.set(sidebarStorageKey(id), JSON.stringify(layout))
 }
 
 function updateSidebarLayout(layout: SidebarLayout) {

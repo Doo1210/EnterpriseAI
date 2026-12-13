@@ -11,7 +11,7 @@ import EmployeeRecentContacts from '@/components/EmployeeRecentContacts.vue'
 import ConversationHistory from '@/components/ConversationHistory.vue'
 import { adminCatalogs } from '@/adminCatalogs'
 import { resourceModules } from '@/resourceGovernance'
-import { portalResourceMenu, capabilityExtensionLocation, resourceLibraryLocation, resourceTypeFromQuery } from '@/resourceNavigation'
+import { capabilityExtensionLocation, resourceLibraryLocation, resourceTypeFromQuery } from '@/resourceNavigation'
 import { useAssetAccessStore } from '@/stores/assetAccess'
 import { usePlatformStore } from '@/stores/platform'
 import { useOrganizationAdminStore } from '@/stores/organizationAdmin'
@@ -26,13 +26,7 @@ const main = ref<HTMLElement>()
 const mobileViewport = window.matchMedia('(max-width: 700px)')
 const isMobile = ref(mobileViewport.matches)
 const mobileMenu = ref(false)
-const sidebarStorageKey = 'ai-worker-sidebar-collapsed'
 const sidebarCollapsed = ref(false)
-try {
-  sidebarCollapsed.value = localStorage.getItem(sidebarStorageKey) === 'true'
-} catch {
-  // The sidebar can still be used without browser storage.
-}
 const isCompact = computed(() => sidebarCollapsed.value && !isMobile.value)
 const sidebarAction = computed(() => isCompact.value ? '展开导航栏' : '收起导航栏')
 const portalTabs = [
@@ -103,16 +97,28 @@ const activeResourceType = computed(() => resourceTypeFromQuery(route.query))
 const assetDetailKind = computed(() => route.name === 'asset-detail' ? route.params.kind : undefined)
 const mcpDetail = computed(() => assetDetailKind.value === 'connector' && route.query.type === 'MCP')
 const inResourceCatalog = computed(() => route.path === '/work/resources' || assetDetailKind.value === 'resource' || mcpDetail.value)
-const resourceNavigationItems = computed(() => portalResourceMenu(store.capabilityExtensions, assetAccess.canOpenExtension))
-const otherAssetDirectories = [
-  { name: '能力扩展', route: 'asset-extensions', kind: 'extension', icon: Puzzle },
-  { name: '工作台', route: 'asset-workbenches', kind: 'workbench', icon: LayoutGrid },
-] as const
 function isExtensionDetail(id: string) {
   return assetDetailKind.value === id || (assetDetailKind.value === 'extension' && route.params.id === id)
 }
-const activeDirectoryDetail = computed(() => resourceNavigationItems.value.some(item => item.type === '能力扩展' && isExtensionDetail(item.id))
-  ? undefined : assetDetailKind.value)
+const resourceNavigationItems = computed(() => {
+  const menu = assetAccess.libraryMenu
+  const inExtension = menu.some(item => item.type === '能力扩展' && item.id && isExtensionDetail(item.id))
+  return menu.map(item => {
+    if (item.type === '能力扩展' && item.id) {
+      return { ...item, key: 'extension:' + item.id, to: capabilityExtensionLocation(item.id),
+        active: isExtensionDetail(item.id) || (route.name === 'asset-knowledge-extension' && route.params.id === item.id) }
+    }
+    if (item.type === '能力扩展' || item.type === '工作台' || item.type === '连接器') {
+      const name = item.type === '能力扩展' ? 'asset-extensions' : item.type === '工作台' ? 'asset-workbenches' : 'asset-connectors'
+      const kind = item.type === '能力扩展' ? 'extension' : item.type === '工作台' ? 'workbench' : 'connector'
+      return { ...item, key: item.type, to: { name }, active: route.name === name
+        || (assetDetailKind.value === kind && !inExtension && !mcpDetail.value) }
+    }
+    return { ...item, key: item.type, to: resourceLibraryLocation(inResourceCatalog.value ? route.query : {}, item.type),
+      active: inResourceCatalog.value && activeResourceType.value === item.type }
+  })
+})
+
 const enterAdminLabel = '管理后台'
 const returnToPortalLabel = '返回工作门户'
 
@@ -147,14 +153,6 @@ function updateViewport(event: MediaQueryListEvent) {
 
 onMounted(() => mobileViewport.addEventListener('change', updateViewport))
 onUnmounted(() => mobileViewport.removeEventListener('change', updateViewport))
-
-watch(sidebarCollapsed, collapsed => {
-  try {
-    localStorage.setItem(sidebarStorageKey, String(collapsed))
-  } catch {
-    // Keep the current preference for this session.
-  }
-})
 
 watch(() => route.fullPath, async (path, previous) => {
   if (!route.matched.length) return
@@ -244,33 +242,17 @@ async function switchAccount(id: string) {
           </div>
         </nav>
         <nav v-else-if="portalTab === 'resources'" class="sidebar-nav" aria-label="资源库">
-          <template v-for="item in resourceNavigationItems" :key="item.type === '能力扩展' ? item.id : item.type">
-            <hr v-if="item.type === '工具'" class="asset-nav-divider" />
-            <RouterLink v-if="item.type === '能力扩展'" :to="capabilityExtensionLocation(item.id)"
-              class="side-link" :class="{ active: isExtensionDetail(item.id) }" exact-active-class="active"
-              :aria-label="item.label" :title="isCompact ? item.label : undefined" @click="mobileMenu = false">
-              <component :is="item.icon" :size="18" :stroke-width="1.8" aria-hidden="true" /><span>{{ item.label }}</span>
-            </RouterLink>
-            <RouterLink v-else-if="item.type === '连接器'" :to="{ name: 'asset-connectors' }"
-              class="side-link" :class="{ active: assetDetailKind === 'connector' && !mcpDetail }" exact-active-class="active"
-              :aria-label="item.label" :title="isCompact ? item.label : undefined" @click="mobileMenu = false">
-              <component :is="item.icon" :size="18" :stroke-width="1.8" aria-hidden="true" /><span>{{ item.label }}</span>
-            </RouterLink>
-            <RouterLink v-else :to="resourceLibraryLocation(inResourceCatalog ? route.query : {}, item.type)"
-              custom v-slot="{ href, navigate }">
-              <a :href="href" class="side-link" :class="{ active: inResourceCatalog && activeResourceType === item.type }"
-                :aria-current="inResourceCatalog && activeResourceType === item.type ? (assetDetailKind ? 'location' : 'page') : undefined"
+          <template v-for="item in resourceNavigationItems" :key="item.key">
+            <hr v-if="item.key === '工具' || item.key === '能力扩展'" class="asset-nav-divider" />
+            <RouterLink :to="item.to" custom v-slot="{ href, navigate }">
+              <a :href="href" class="side-link" :class="{ active: item.active }"
+                :aria-current="item.active ? (assetDetailKind ? 'location' : 'page') : undefined"
                 :aria-label="item.label" :title="isCompact ? item.label : undefined" @click="mobileMenu = false; navigate($event)">
-                <component :is="item.icon" :size="18" :stroke-width="1.8" aria-hidden="true" /><span>{{ item.label }}</span>
+                <component :is="item.icon" :size="18" :stroke-width="1.8" aria-hidden="true" />
+                <span>{{ item.label }}</span>
               </a>
             </RouterLink>
           </template>
-          <hr class="asset-nav-divider" />
-          <RouterLink v-for="item in otherAssetDirectories" :key="item.route" :to="{ name: item.route }"
-            class="side-link" :class="{ active: activeDirectoryDetail === item.kind }" exact-active-class="active" :aria-label="item.name" :title="isCompact ? item.name : undefined"
-            @click="mobileMenu = false">
-            <component :is="item.icon" :size="18" :stroke-width="1.8" aria-hidden="true" /><span>{{ item.name }}</span>
-          </RouterLink>
         </nav>
         <template v-else-if="portalTab === 'employees'">
           <EmployeesSidebar :compact="isCompact" @navigate="mobileMenu = false" />
@@ -285,7 +267,8 @@ async function switchAccount(id: string) {
               <RouterLink v-for="item in workItems" :key="item.name" :to="item.to" custom v-slot="{ href, navigate }">
                 <a :href="href" class="side-link" :class="{ active: item.active }" :aria-current="item.active ? 'location' : undefined"
                   :aria-label="item.name" :title="isCompact ? item.name : undefined" @click="mobileMenu = false; navigate($event)">
-                  <component :is="item.icon" :size="18" :stroke-width="1.8" aria-hidden="true" /><span>{{ item.name }}</span>
+                  <component :is="item.icon" :size="18" :stroke-width="1.8" aria-hidden="true" />
+                  <span>{{ item.name }}</span>
                 </a>
               </RouterLink>
             </div>

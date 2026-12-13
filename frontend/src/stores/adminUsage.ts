@@ -1,3 +1,4 @@
+import { demoStorage } from '@/demoStorage'
 import { ref, watch } from 'vue'
 import { defineStore } from 'pinia'
 import { assistantCatalogSampleIds, makeAssistantCatalogRunSamples } from './assistantCatalogSample'
@@ -81,7 +82,7 @@ const workbenchOperations: Record<string, readonly string[]> = {
 }
 export const useAdminUsageStore = defineStore('admin-usage', () => {
   let saved: { version?: number; records?: AdminUsageRecord[] } = {}
-  try { saved = JSON.parse(localStorage.getItem(key) ?? '{}') } catch { /* Browser storage is optional. */ }
+  try { saved = JSON.parse(demoStorage.get(key) ?? '{}') } catch { /* Ignore an invalid usage snapshot. */ }
   const records = ref<AdminUsageRecord[]>(Array.isArray(saved.records) ? saved.records : [])
   const version = ref(saved.version ?? 0)
   function seed(members: { id: string; status?: string }[], assistants: Pick<Assistant, 'id' | 'allowedUserIds' | 'resourceIds'>[], workbenches: { id: string }[], modelIds: string[]) {
@@ -138,7 +139,7 @@ export const useAdminUsageStore = defineStore('admin-usage', () => {
     records.value.unshift({ ...draft, id: `run-${crypto.randomUUID()}`, at: Date.now() })
   }
   watch([records, version], () => {
-    try { localStorage.setItem(key, JSON.stringify({ version: version.value, records: records.value })) } catch { /* Keep the current session usable. */ }
+    try { demoStorage.set(key, JSON.stringify({ version: version.value, records: records.value })) } catch { /* Keep the current session usable. */ }
   }, { deep: true })
   return { records, seed, record }
 })

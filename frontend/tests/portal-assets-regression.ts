@@ -1,3 +1,6 @@
+import { libraryCardStatus } from '@/resourceCard'
+import { demoStorage } from '@/demoStorage'
+import { upgradeSampleAuthorization } from './upgradeSampleAuthorization'
 import assert from 'node:assert/strict'
 import { createPinia, setActivePinia } from 'pinia'
 import { nextTick } from 'vue'
@@ -11,7 +14,7 @@ import { useOrganizationAdminStore } from '@/stores/organizationAdmin'
 import { useResourceManagementStore } from '@/stores/resourceManagement'
 import { useAssetAccessStore } from '@/stores/assetAccess'
 
-localStorage.setItem('ai-worker-platform-prototype-v2', '')
+demoStorage.set('ai-worker-platform-prototype-v2', '')
 setActivePinia(createPinia())
 const platform = usePlatformStore()
 const admin = useOrganizationAdminStore()
@@ -288,6 +291,7 @@ assert(!platform.savePersonalAssistant({ ...assistantDraft, resourceIds: [connec
 
 platform.setCurrentUser('lin')
 assert.equal(platform.resolveConnectorId('mcp-files'), 'connection-mcp-files')
+upgradeSampleAuthorization(platform, 'connection-mcp-files')
 assert(platform.saveResourceAssignments('connection-mcp-files', [{ subject: 'member', id: 'lin', permission: 'use' }], 'admin'))
 assert.equal(platform.assistantBindableResources.filter(item => item.id === 'connection-mcp-files').length, 1, JSON.stringify(platform.connectorAccess('connection-mcp-files')))
 assert(!platform.assistantBindableResources.some(item => item.type === 'MCP'))
@@ -475,12 +479,29 @@ const originalEngineGrants = platform.resourceAssignments('knowledge')
 const knowledgeDraft = { name: '知识库绑定验收', description: '独立知识库', documents: [{ title: '交付须知', text: '按交付单编号核对。' }] }
 const libraryId = admin.saveKnowledgeLibrary(knowledgeDraft)!
 assert(libraryId)
-assert(!admin.setKnowledgeLibraryEnabled(libraryId, true), 'A new library requires a ready index')
-assert(admin.buildKnowledgeIndex(libraryId))
-assert(admin.setKnowledgeLibraryEnabled(libraryId, true))
+assert.deepEqual(platform.resourceAssignments(libraryId), [])
+assert(!platform.runtimeBinding(libraryId).canUse)
+assert(!admin.setCapabilityEnabled(libraryId, false) && !governance.toggle(libraryId, false))
+const updatedDocuments = [{ title: '新版须知', text: '按交付编号复核。' }]
+assert(admin.saveKnowledgeLibrary({ ...knowledgeDraft, documents: updatedDocuments }, libraryId))
+assert.equal(platform.resources.find(item => item.id === libraryId)?.status, '可用')
+const emptyLibraryId = admin.saveKnowledgeLibrary({ ...knowledgeDraft, name: '空知识库校验', documents: [] })!
+assert(emptyLibraryId && !governance.toggle(emptyLibraryId, true))
+const emptyLibraryGrant = [{ subject: 'member' as const, id: 'lin', permission: 'edit' as const }]
+assert(platform.saveResourceAssignments(emptyLibraryId, emptyLibraryGrant, 'admin'))
+assert(platform.resourceAccess(emptyLibraryId).canEdit && !platform.runtimeBinding(emptyLibraryId).canUse)
+assert.match(platform.runtimeBinding(emptyLibraryId).reason ?? '', /暂无资料/)
+const libraryLabel = () => libraryCardStatus(platform.catalogResources.find(item => item.id === emptyLibraryId)!)
+assert.equal(libraryLabel(), '暂无资料')
+assert(admin.saveKnowledgeLibrary({ ...knowledgeDraft, name: '空知识库校验' }, emptyLibraryId, 'portal'))
+assert(platform.runtimeBinding(emptyLibraryId).canUse)
+assert.equal(libraryLabel(), undefined)
+assert(platform.saveResourceAssignments(emptyLibraryId, [], 'admin'))
+assert(!platform.runtimeBinding(emptyLibraryId).canUse)
 assert(!platform.saveOrganizationAssistant({ ...newAssistantDraft, resourceIds: [libraryId] }), 'Management does not grant library access')
 const knowledgeGrants = ['lin', 'song'].map(id => ({ subject: 'member' as const, id, permission: 'use' as const }))
 assert(platform.saveResourceAssignments(libraryId, knowledgeGrants, 'admin'))
+upgradeSampleAuthorization(platform, 'knowledge')
 assert(platform.saveResourceAssignments('knowledge', knowledgeGrants.slice(0, 1), 'admin'))
 const knowledgeAgent = platform.saveOrganizationAssistant({ ...newAssistantDraft, name: '引用知识库验收', resourceIds: [libraryId] })!
 assert.deepEqual(knowledgeAgent.resourceIds, [libraryId])
@@ -492,6 +513,10 @@ assert(platform.runtimeBinding(libraryId, 'song').canUse)
 assert(platform.saveResourceAssignments(libraryId, knowledgeGrants.slice(0, 1), 'admin'))
 assert.equal(platform.runtimeBinding(libraryId, 'song').status, '未授权')
 assert.deepEqual(knowledgeAgent.resourceIds, [libraryId], 'Revoking library access keeps the agent binding for repair')
+assert(platform.saveResourceAssignments(libraryId, knowledgeGrants, 'admin'))
+assert(platform.runtimeBinding(libraryId, 'song').canUse)
+assert.deepEqual(knowledgeAgent.resourceIds, [libraryId])
+assert(platform.saveResourceAssignments(libraryId, knowledgeGrants.slice(0, 1), 'admin'))
 platform.setCurrentUser('song')
 assert(!platform.savePersonalAssistant({ ...newAssistantDraft, resourceIds: [libraryId] }), 'The configuration cannot add a revoked library')
 
@@ -506,15 +531,22 @@ access.setExtensionEntryEnabled('workflow', true)
 const extensionAssistant = platform.savePersonalAssistant(extensionDraft)!
 assert.deepEqual(extensionAssistant.resourceIds, extensionInstanceIds)
 assert.deepEqual(platform.copyAssistant(extensionAssistant.id)?.configuration.resourceIds, extensionInstanceIds)
+const organizationBindings = { ...organizationDraft, resourceIds: [...extensionInstanceIds, 'connection-demo-mcp-project-calendar'] }
+assert(platform.saveOrganizationAssistant(organizationBindings, organizationAssistantId))
+assert.deepEqual(organizationAssistant.resourceIds, organizationBindings.resourceIds)
+assert.deepEqual(platform.resourceAssignments(organizationAssistantId), [])
 access.setExtensionEntryEnabled('ontology', false)
 access.setExtensionEntryEnabled('workflow', false)
 assert(extensionInstanceIds.every(id => platform.runtimeBinding(id).canUse), 'Hiding entries keeps saved instances available')
 
 const originalOntologyGrants = platform.resourceAssignments('ontology')
+upgradeSampleAuthorization(platform, 'ontology')
 assert(platform.saveResourceAssignments('ontology', [], 'admin'))
 assert.equal(platform.runtimeBinding(extensionInstanceIds[0]).status, '未授权')
 assert(platform.savePersonalAssistant(extensionDraft, extensionAssistant.id), 'An existing instance may be retained after revocation')
 assert(!platform.savePersonalAssistant(extensionDraft), 'A revoked extension cannot be added to another assistant')
+assert(platform.saveOrganizationAssistant(organizationBindings, organizationAssistantId), 'An existing organization binding survives revocation')
+assert(!platform.saveOrganizationAssistant(organizationBindings, knowledgeAgent.id), 'An editor cannot add a revoked instance to an organization assistant')
 assert(platform.saveResourceAssignments('ontology', originalOntologyGrants, 'admin'))
 platform.setCurrentUser('song')
 
@@ -525,7 +557,7 @@ useOrganizationAdminStore()
 const restoredAccess = useAssetAccessStore()
 assert(restoredAccess.canOpenExtension(mcpDirectoryExtension.id))
 restored.setCurrentUser('lin')
-assert(!restoredAccess.canOpenExtension(mcpDirectoryExtension.id), 'The disabled MCP directory stays hidden after reload')
+assert(!restoredAccess.canOpenExtension(mcpDirectoryExtension.id), 'The disabled MCP directory stays hidden within this demo')
 restoredAccess.setExtensionEntryEnabled(mcpDirectoryExtension.id, true)
 assert(restoredAccess.canOpenExtension(mcpDirectoryExtension.id))
 restored.setCurrentUser('song')
@@ -542,6 +574,6 @@ assert(!restored.connectorAccess(connector.id, 'song').hasUsePermission)
 assert.equal(restored.assistants.find(item => item.id === bound.id)?.userId, 'zhou')
 assert.equal(restored.assistants.find(item => item.id === reservedAssistantId)?.icon, 'clipboard-list')
 assert.deepEqual(restored.assistants.find(item => item.id === knowledgeAgent.id)?.resourceIds, [libraryId])
-assert.deepEqual(restored.resources.find(item => item.id === libraryId)?.knowledgeDocuments, knowledgeDraft.documents)
+assert.deepEqual(restored.resources.find(item => item.id === libraryId)?.knowledgeDocuments, updatedDocuments)
 assert.deepEqual(restored.assistants.find(item => item.id === extensionAssistant.id)?.resourceIds, extensionInstanceIds)
-console.log('Portal phases 3–4 passed: model fields and quotas, explicit selection, personal fallback, canonical connector aliases and approvals, own credentials, configuration/grant isolation, invalid bindings, ownership transfer and persistence.')
+console.log('Portal phases 3–4 passed: model fields and quotas, explicit selection, personal fallback, canonical connector aliases and approvals, own credentials, configuration/grant isolation, invalid bindings, ownership transfer and in-memory snapshots.')

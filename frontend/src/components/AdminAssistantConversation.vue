@@ -68,7 +68,7 @@ onBeforeUnmount(clearSession)
 
 <template>
   <template v-if="allowed">
-    <AssistantCardAction v-if="iconOnly" kind="chat" :name="name" @click="startConversation" />
+    <AssistantCardAction v-if="iconOnly" kind="chat" label="临时对话" :name="name" @click="startConversation" />
     <el-button v-else :icon="MessageSquare" @click="startConversation">对话</el-button>
     <el-dialog v-model="open" :title="`临时对话 · ${name}`" width="calc(100vw - 44px)"
       class="admin-assistant-conversation" modal-class="admin-assistant-conversation-overlay" append-to-body

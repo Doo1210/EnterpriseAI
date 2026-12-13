@@ -1,3 +1,4 @@
+import { demoStorage } from '@/demoStorage'
 import assert from 'node:assert/strict'
 import { createPinia, setActivePinia } from 'pinia'
 import { nextTick } from 'vue'
@@ -5,7 +6,7 @@ import { departmentImportHeaders, userImportHeaders } from '@/organizationImport
 import { useOrganizationAdminStore } from '@/stores/organizationAdmin'
 import { usePlatformStore } from '@/stores/platform'
 
-localStorage.setItem('ai-worker-platform-prototype-v2', '{}')
+demoStorage.set('ai-worker-platform-prototype-v2', '{}')
 setActivePinia(createPinia())
 const platform = usePlatformStore()
 const admin = useOrganizationAdminStore()
@@ -72,4 +73,4 @@ assert.equal(admin.importOrganization(outside, outsidePlan), undefined)
 await nextTick()
 setActivePinia(createPinia())
 assert(usePlatformStore().users.some(item => item.loginName === 'delegated.import' && item.role === 'member'))
-console.log('Organization import checks passed: nested departments, duplicate handling, no partial writes, stale preview, delegated scope, audit and reload.')
+console.log('Organization import checks passed: nested departments, duplicate handling, no partial writes, stale preview, delegated scope, audit and snapshot restoration.')

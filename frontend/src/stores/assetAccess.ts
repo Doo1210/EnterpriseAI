@@ -1,10 +1,24 @@
+import { organizationUseGrant } from '@/resourceCard'
+import { resourceLibraryMenu } from '@/resourceNavigation'
+import { grantSummaryLabels } from '@/resourceGovernance'
 import { computed, reactive } from 'vue'
 import { defineStore } from 'pinia'
 import { isAssetDiscoverable, isDemoWorkbench, mcpDirectoryExtension, resourceApplicationsEnabled, type AssetAccessRequest, type DiscoverableAsset } from '@/assetAccess'
 import { connectorOperations, mcpOperations, type ConnectorTool } from '@/connectorTools'
 import { makeId, nowIso, usePlatformStore } from './platform'
 import { useOrganizationAdminStore } from './organizationAdmin'
+import { mcpExample } from './mcpCatalogSample'
 import { capabilityNodes, dependencyIssues } from '@/adminDependencies'
+
+const connectorLabels = { '业务系统': '业务系统', '业务 API': '业务接口', '企业消息': '企业消息', MCP: '企业服务' } as const
+const enterpriseServiceSummaries = new Map([
+  ['企业文档 MCP', { name: '企业文档服务', description: '查阅获授权的企业文档与制度资料。' }],
+  ['资产演示 MCP 网关', { name: '企业业务资料服务', description: '查询项目资料、采购台账、质检记录和内部制度。' }],
+])
+export function mcpDescription(item: { name: string; description: string; personal: boolean }) {
+  return item.personal ? item.description : enterpriseServiceSummaries.get(item.name)?.description ?? item.description
+}
+const withoutProtocol = (value: string) => value.replace(/[（(]\s*MCP\s*[）)]|MCP/gi, '').replace(/ {2,}/g, ' ').trim()
 
 type AssetReference = Pick<DiscoverableAsset, 'id' | 'kind'>
 const assetKey = (asset: AssetReference) => `${asset.kind}:${asset.id}`
@@ -80,10 +94,39 @@ export const useAssetAccessStore = defineStore('asset-access', () => {
     const id = platform.resolveConnectorId(connectorId)
     if (!id || (via === 'admin' ? !organization.canVisitAdmin('admin-mcp') || !connectionsForConnector(id).length
       : !platform.connectorAccess(id).hasUsePermission)) return []
-    const tools = [...(connectorOperations[id] ?? []), ...platform.resources.flatMap(resource =>
+    return registeredTools(id)
+  }
+
+  function registeredTools(id: string): ConnectorTool[] {
+    const tools = [...(mcpExample(id)?.tools ?? connectorOperations[id] ?? []), ...platform.resources.flatMap(resource =>
       resource.type === 'MCP' && platform.resolveConnectorId(resource.id) === id ? mcpOperations[resource.id] ?? [] : [],
     )]
     return [...new Map(tools.map(tool => [tool[0], tool])).values()]
+  }
+
+  function connectorDirectoryFor(memberId: string, mcpOnly: boolean) {
+    if (mcpOnly && !canOpenExtension(mcpDirectoryExtension.id, memberId)) return []
+    const items = memberId === platform.currentUser.id ? connectors.value : platform.portalConnectorsFor(memberId)
+    return items.flatMap(item => {
+      if (mcpOnly ? item.type !== 'MCP' : item.personal) return []
+      const rights = platform.connectorAccess(item.id, memberId)
+      if (!rights.hasUsePermission) return []
+      const owned = item.personal && item.ownerId === memberId
+      const summary = mcpOnly ? { name: item.name, description: mcpDescription(item) } : enterpriseServiceSummaries.get(item.name) ?? {
+        name: withoutProtocol(item.name) || '企业服务',
+        description: item.type === 'MCP' ? item.description.replace(/MCP/gi, '企业服务') : withoutProtocol(item.description),
+      }
+      const grant = owned ? undefined : item.personal
+        ? { authorizationLabel: rights.sources[0]!, permissions: grantSummaryLabels('connector', rights) }
+        : organizationUseGrant
+      return [{ ...item, ...summary, owned, grant, categoryLabel: connectorLabels[item.type],
+        authorizedCount: owned ? personalMcpRecipientCount(item.id, item.ownerId) : undefined,
+        unavailableReason: mcpOnly ? rights.reason : rights.reason.replace(/MCP/gi, '企业服务'), tools: registeredTools(item.id) }]
+    })
+  }
+
+  function personalMcpRecipientCount(id: string, ownerId: string) {
+    return platform.users.filter(user => user.id !== ownerId && platform.connectorAccess(id, user.id).hasUsePermission).length
   }
 
   function hasAccess(asset: AssetReference, memberId: string) {
@@ -100,14 +143,24 @@ export const useAssetAccessStore = defineStore('asset-access', () => {
         || (usesDemoActivation(canonical) && demoExtensionsByMember.get(memberId)?.has(canonical.id) === true))
   }
 
-  function extensionEntryEnabled(id: string) {
-    return platform.currentUser.extensionEntrySettings?.[id]
+  function extensionEntryEnabled(id: string, memberId = platform.currentUser.id) {
+    return platform.users.find(user => user.id === memberId)?.extensionEntrySettings?.[id]
       ?? portalExtensions.value.find(item => item.id === id)?.defaultEnabled ?? false
   }
 
-  function canOpenExtension(id: string) {
-    return extensionEntryEnabled(id) && hasAccess({ kind: 'extension', id }, platform.currentUser.id)
+  function canOpenExtension(id: string, memberId = platform.currentUser.id) {
+    return extensionEntryEnabled(id, memberId) && hasAccess({ kind: 'extension', id }, memberId)
   }
+
+  function extensionDirectoryFor(memberId: string) {
+    return portalExtensions.value.filter(item => hasAccess(item, memberId))
+      .map(item => ({ ...item, entryEnabled: extensionEntryEnabled(item.id, memberId) }))
+  }
+
+  const mcpDirectory = computed(() => connectorDirectoryFor(platform.currentUser.id, true))
+  const connectorDirectory = computed(() => connectorDirectoryFor(platform.currentUser.id, false))
+  const extensionDirectory = computed(() => extensionDirectoryFor(platform.currentUser.id))
+  const libraryMenu = computed(() => resourceLibraryMenu(platform.capabilityExtensions, canOpenExtension))
 
   function setExtensionEntryEnabled(id: string, enabled: boolean) {
     const member = platform.currentUser
@@ -213,6 +266,7 @@ export const useAssetAccessStore = defineStore('asset-access', () => {
   }
 
   return { canonicalAsset, isMcpAsset, connectors, usesDemoActivation, discoveryEntries, reviewQueue, latestRequest,
-    portalExtensions, hasAccess, extensionEntryEnabled, canOpenExtension, setExtensionEntryEnabled,
+    libraryMenu, mcpDirectory, connectorDirectory, extensionDirectory,
+    portalExtensions, connectorDirectoryFor, personalMcpRecipientCount, extensionDirectoryFor, hasAccess, extensionEntryEnabled, canOpenExtension, setExtensionEntryEnabled,
     hasConnectorAccess, connectorConnections, connectorTools, canRequest, canActivateDemo, activateDemo, submitRequest, reviewRequest }
 })

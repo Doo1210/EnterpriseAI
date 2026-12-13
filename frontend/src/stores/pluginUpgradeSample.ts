@@ -1,3 +1,4 @@
+import type { AdminChange, AdminPlugin } from './organizationAdminData'
 import type { PlatformState } from './platform'
 
 type UpgradeExample = readonly [
@@ -101,13 +102,26 @@ const descriptionsByReleaseId = new Map(examples.flatMap(([capabilityId, version
   versions.slice(1).map((version, index) => [sampleReleaseId(bundleId, version), upgradeDescriptions[capabilityId]?.[index]] as const),
 ))
 
-export function addPluginUpgradeSamples(state: Pick<PlatformState, 'organizationPlugins' | 'organizationChanges'>) {
+function sampleHistory(bundle: AdminPlugin, versions: readonly string[]): AdminChange[] {
+  return versions.map((version, index) => ({
+    id: sampleReleaseId(bundle.id, version), at: releaseTimes[index]!, actor: '林知远', target: bundle.name,
+    targetId: bundle.id, targetType: 'plugin', action: index === 0 ? '安装并登记插件包' : '覆盖升级插件包',
+    before: versions[index - 1] ?? '无', after: version, relatedIds: [...bundle.capabilityIds],
+  }))
+}
+
+export function addPluginUpgradeSamples(
+  state: Pick<PlatformState, 'organizationPlugins' | 'organizationChanges'>,
+  presets = state.organizationPlugins,
+) {
   const bundles = new Map(state.organizationPlugins.map(bundle => [bundle.id, bundle]))
   const loggedBundleIds = new Set(state.organizationChanges.filter(change => change.targetType === 'plugin').map(change => change.targetId))
   let changed = false
 
   for (const [capabilityId, versions, authorizedVersion, bundleId = `plugin-sample-${capabilityId}`] of examples) {
     const bundle = bundles.get(bundleId)
+    // These examples have their own initial version, even when the current version is newer.
+    bundles.delete(bundleId)
     const currentVersion = versions[versions.length - 1]!
     // The auxiliary design sample already ships on 2.0.0 and only needs history backfilled.
     const alreadyUpgraded = capabilityId === 'workbench-eid'
@@ -122,13 +136,15 @@ export function addPluginUpgradeSamples(state: Pick<PlatformState, 'organization
     bundle.previousVersions = [...new Set([...versions.slice(0, -1), ...(bundle.previousVersions ?? [])])]
     if (!savedAuthorization && authorizedVersion) bundle.authorizedVersion = authorizedVersion
 
-    for (const [index, version] of versions.entries()) {
-      state.organizationChanges.push({
-        id: sampleReleaseId(bundleId, version), at: releaseTimes[index]!, actor: '林知远', target: bundle.name,
-        targetId: bundleId, targetType: 'plugin', action: index === 0 ? '安装并登记插件包' : '覆盖升级插件包',
-        before: versions[index - 1] ?? '无', after: version, relatedIds: [capabilityId],
-      })
-    }
+    state.organizationChanges.push(...sampleHistory(bundle, versions))
+    changed = true
+  }
+  // Failed loads and disabled plugins still have an installed instance. Pending imports do not.
+  for (const preset of presets) {
+    const bundle = bundles.get(preset.id)
+    if (!bundle || preset.pendingInstallation || bundle.pendingInstallation || !bundle.capabilityIds.length
+      || loggedBundleIds.has(bundle.id) || bundle.version !== preset.version || bundle.previousVersions?.length) continue
+    state.organizationChanges.push(...sampleHistory(preset, [preset.version]))
     changed = true
   }
   for (const change of state.organizationChanges) {

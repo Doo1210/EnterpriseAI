@@ -1,6 +1,10 @@
 import { assetUsageGuidance, capabilityExtensionDirectories, type AssetType, type DiscoverableAsset } from '@/assetAccess'
 import { mcpOperations, type ConnectorTool } from '@/connectorTools'
+import { mcpTransportLabels } from '@/mcpConnection'
+import type { AdminConnection } from '@/stores/organizationAdminData'
 import type { Resource } from '@/stores/platform'
+
+export const connectionModes = { member: '成员本人身份', organization: '组织共享身份', none: '无需凭据', environment: '环境配置' } as const
 
 export interface AssetDetailFact {
   label: string
@@ -26,6 +30,14 @@ export interface AssetDetailSection {
   code?: string
 }
 
+export function connectorIdentityFacts(item: { id: string; type: string }): AssetDetailFact[] {
+  return [
+    { label: '类型', value: '连接器' },
+    { label: '接入类型', value: item.type },
+    { label: '实例标识', value: item.id },
+  ]
+}
+
 export function connectorToolSection(tools: ConnectorTool[]): AssetDetailSection {
   return {
     title: '工具列表',
@@ -34,8 +46,50 @@ export function connectorToolSection(tools: ConnectorTool[]): AssetDetailSection
   }
 }
 
-export function skillResourceSections(resource: Resource, ownsSkill: boolean): AssetDetailSection[] {
-  if (!ownsSkill) return [{ title: '使用方式', description: assetUsageGuidance.技能 }]
+// 只传入当前查看范围可查阅的连接。成员共享的个人服务只展示工具和使用说明。
+export function connectorDetailSections({ category, connection, memberId, personal, tools }: {
+  category?: string; connection?: AdminConnection; memberId?: string; personal?: boolean; tools?: ConnectorTool[]
+}): AssetDetailSection[] {
+  if (personal) {
+    const toolList = connectorToolSection(tools ?? [])
+    if (!connection) return [toolList,
+      { title: '使用说明', description: '可在个人助理中引用此服务。连接配置和凭据由服务归属人维护。' }]
+    const { endpoint, mcpConfig, checks, lastCheckedAt } = connection
+    const probe = lastCheckedAt ? checks?.[0] : undefined
+    return [{ title: '连接配置', entries: [
+      { title: '连接方式', text: mcpTransportLabels[mcpConfig?.transport ?? 'http'] },
+      mcpConfig?.transport === 'stdio' ? { title: '启动程序', text: mcpConfig.command } : { title: '服务地址', text: endpoint },
+      ...(probe ? [{ title: '最近检测', text: probe.message }] : []),
+    ] }, toolList]
+  }
+  const sections: AssetDetailSection[] = [
+    { title: '支持范围', entries: [{ title: '接入类型', text: category ?? '按组织接入配置确定' }] },
+  ]
+  if (tools) {
+    sections.push(connectorToolSection(tools))
+    if (connection) {
+      const name = connection.id.startsWith('connection-demo-') || connection.id === 'connection-business'
+        ? connection.name.replace(/（演示）$/, '') : connection.name
+      let state: string = connection.status
+      if (state === '正常') {
+        if (memberId && connection.credentialMode === 'member' && !connection.memberCredentialRefs?.[memberId]) state = '需配置本人凭据'
+        if (connection.credentialMode === 'organization' && !connection.credentialRef) state = '待管理员配置'
+      }
+      sections.push({ title: '相关连接', columns: ['连接名称', '状态', '调用身份'],
+        rows: [[name, state, connectionModes[connection.credentialMode ?? 'environment']]] })
+      if (connection.mcpConfig?.transport === 'stdio') {
+        if (!memberId) sections.push({ title: '启动程序', description: connection.mcpConfig.command })
+      } else if (connection.endpoint) sections.push({ title: '接入地址', description: connection.endpoint })
+    } else sections.push({ title: '相关连接', description: '当前没有可查看的连接。' })
+  }
+  sections.push({ title: '开通与使用', steps: ['由管理员配置连接、完成检测并开放具体实例的使用权。', '需要成员身份时，通过「绑定本人凭据」补齐本人身份。', '在助理配置中绑定已就绪的实例；具体业务操作仍受原系统权限约束。'] })
+  return sections
+}
+
+export function skillResourceSections(resource: Resource, canReadOriginal: boolean): AssetDetailSection[] {
+  if (!canReadOriginal) return [{ title: '使用方式', description: assetUsageGuidance.技能 }]
+  const example = skillInstructions[resource.id]
+  if (example && resource.skillInstructions === undefined && !resource.skillFiles && !resource.skillMetadata) return example
   return [
     { title: '使用指令', code: resource.skillInstructions || '尚未填写技能指令。' },
     ...(resource.skillFiles?.length ? [{ title: '参考资料', entries: resource.skillFiles.map(file => ({
@@ -134,6 +188,28 @@ export const knowledgeDirectoryAssets: Record<'ontology' | 'workflow', Directory
       overview: [{ title: '所需材料', entries: [{ title: '输入', text: '规范版本、变更说明和适用范围。' }, { title: '产出', text: '受影响项目及通知对象清单。' }] }, { title: '流程梗概', steps: ['登记规范变更', '核验项目适用范围', '整理并发送通知'] }],
     },
   ],
+}
+
+export function knowledgeDirectoryItems(kind: 'ontology' | 'workflow', search: string, discover = false) {
+  const term = search.trim().toLowerCase()
+  return knowledgeDirectoryAssets[kind].filter(item => {
+    if (!!item.discover !== discover) return false
+    if (!term) return true
+    const values = [...item.overview, ...item.sections].flatMap(section => [
+      section.description, ...(section.rows ?? []).flat(), ...(section.steps ?? []),
+      ...(section.entries ?? []).flatMap(entry => [entry.title, entry.text, entry.meta]),
+    ])
+    return [item.name, item.description, ...values].join(' ').toLowerCase().includes(term)
+  }).map(item => {
+    if (item.discover) return { ...item, summary: '目录模板' }
+    if (kind === 'workflow') {
+      const steps = item.sections.find(section => section.title === '流程步骤')?.rows?.length ?? 0
+      return { ...item, summary: `${steps} 个步骤` }
+    }
+    const objects = item.sections.find(section => section.title === '对象类型')?.rows?.length ?? 0
+    const relations = item.sections.find(section => section.title === '关联关系')?.rows?.length ?? 0
+    return { ...item, summary: `${objects} 类对象 · ${relations} 种关系` }
+  })
 }
 
 export const assistantExtensionInstances = new Map(capabilityExtensionDirectories.flatMap(extension =>
@@ -373,9 +449,8 @@ export function knowledgeDocumentsFor(asset: Pick<Resource, 'id' | 'knowledgeDoc
   return asset.knowledgeDocuments ?? knowledgeDocuments[asset.id] ?? (personalGroup ? personalKnowledgeDocuments[personalGroup] : undefined) ?? []
 }
 
-export function knowledgeIndexStatusFor(asset: Pick<Resource, 'id' | 'knowledgeDocuments' | 'knowledgeIndexStatus'>) {
-  if (!knowledgeDocumentsFor(asset).length) return '待索引'
-  return asset.knowledgeIndexStatus ?? '已就绪'
+export function hasKnowledgeContent(asset: Pick<Resource, 'id' | 'knowledgeDocuments'>) {
+  return knowledgeDocumentsFor(asset).length > 0
 }
 
 export function ownedResourceSections(asset: DiscoverableAsset & Pick<Resource, 'knowledgeDocuments'>): AssetDetailSection[] {

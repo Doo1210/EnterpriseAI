@@ -9,7 +9,8 @@ import { defineStore } from 'pinia'
 import { managementPermissions, managementRoleFor as resolveManagementRole, permissionsForRole, permissionsForSystemRole, roleRequiresDepartmentScope, type ManagementPermission, type OrganizationRole } from './organizationRoles'
 import { makeId, nowIso, usePlatformStore, type Assistant, type Employee, type Resource, type User, type Workbench } from './platform'
 import { isAssetDiscoverable, resourceApplicationsEnabled } from '@/assetAccess'
-import { knowledgeDocumentsFor, knowledgeIndexStatusFor, type KnowledgeDocument } from '@/assetDetailContent'
+import { isContentResource } from '@/resourceAvailability'
+import { knowledgeDocumentsFor, hasKnowledgeContent, type KnowledgeDocument } from '@/assetDetailContent'
 import { planDepartmentImport, planUserImport, type OrganizationImportKind, type OrganizationImportPlan } from '@/organizationImport'
 import type { ImportSheetRow } from '@/importWorkbook'
 import {
@@ -97,7 +98,7 @@ function currentVersion(target: Target) {
 
 function isEnabled(target: Target) {
   switch (target.kind) {
-    case 'assistant': return target.item.enabled !== false
+    case 'assistant': return true
     case 'employee': return target.item.status === 'published'
     case 'workbench': return target.item.status === 'active'
     case 'resource': return target.item.status === '可用'
@@ -279,6 +280,9 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
   }
 
   function readyToEnable(target: Target) {
+    if (target.kind === 'resource' && isContentResource(target.item.type)) {
+      return (target.item.type !== '知识' || hasKnowledgeContent(target.item)) && !capabilityIssues(target.item.id).length
+    }
     return (target.kind === 'workbench' || target.kind === 'assistant' || versionsOf(target).length > 0
       || (target.kind === 'resource' && target.item.type === '工具' && !!target.item.deployment))
       && capabilityIssues(target.item.id).length === 0
@@ -317,7 +321,7 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
 
   function canAssignGroups(id: string) {
     const kind = findTarget(id)?.kind
-    return isAdmin.value && (kind === 'assistant' || kind === 'workbench')
+    return isAdmin.value && (kind === 'assistant' || kind === 'workbench') && !platform.needsAuthorizationUpgrade(id)
   }
 
   function previewGroupAccess(id: string, nextGroups: OrganizationGroup[], affectedIds: string[]): GroupAccessImpact | undefined {
@@ -526,7 +530,7 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
 
   function setCapabilityMembers(id: string, memberIds: string[], includePaired = false) {
     const target = findTarget(id)
-    if (!target || !canEditCapabilityMembers(id)) return false
+    if (!target || !canEditCapabilityMembers(id) || platform.needsAuthorizationUpgrade(id)) return false
     const previous = platform.users.filter(member => directCapabilityIds(member.id).includes(target.item.id)).map(member => member.id)
     const editable = target.kind === 'assistant' ? platform.users : platform.users.filter(canManageMember)
     const editableIds = new Set(editable.map(member => member.id))
@@ -535,7 +539,7 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
     if (added.length && platform.organizationResourceIssues(id).length) return false
     if (editable.some(member => member.status === 'disabled' && added.includes(member.id))) return false
     const counterpart = includePaired && added.length ? pairedTarget(target) : undefined
-    if (counterpart && !canEditCapabilityMembers(counterpart.item.id)) return false
+    if (counterpart && (!canEditCapabilityMembers(counterpart.item.id) || platform.needsAuthorizationUpgrade(counterpart.item.id))) return false
     if (counterpart && platform.organizationResourceIssues(counterpart.item.id).length
       && added.some(memberId => !directCapabilityIds(memberId).includes(counterpart.item.id))) return false
 
@@ -596,7 +600,7 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
     if (capabilityIds.some(id => !previous.includes(id) && platform.organizationResourceIssues(id).length)) return false
     const requested = new Set(capabilityIds)
     return targets.value.every(({ item }) =>
-      canAssignCapability(item.id) || directCapabilityIds(memberId).includes(item.id) === requested.has(item.id))
+      previous.includes(item.id) === requested.has(item.id) || (canAssignCapability(item.id) && !platform.needsAuthorizationUpgrade(item.id)))
   }
 
   function applyMemberCapabilities(memberId: string, capabilityIds: string[]) {
@@ -677,7 +681,7 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
       || draft.maintainerId !== previousOwner && !!draft.maintainerId && !active.has(draft.maintainerId)
       || draft.configuratorIds.some(member => !previousConfigurators.includes(member) && !active.has(member))
       || draft.publisherIds.some(member => !previousPublishers.includes(member) && !active.has(member))) return false
-    setCapabilityMembers(id, draft.memberIds, draft.includePair)
+    if (!setCapabilityMembers(id, draft.memberIds, draft.includePair)) return false
     if (draft.maintainerId !== previousOwner) setCapabilityMaintainer(id, draft.maintainerId)
     if (target.kind === 'employee' && !sameIds(previousConfigurators, draft.configuratorIds)) setEmployeeConfigurators(id, draft.configuratorIds)
     if (!sameIds(previousPublishers, draft.publisherIds)) setCapabilityPublishers(id, draft.publisherIds)
@@ -687,7 +691,7 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
   function setCapabilityEnabled(id: string, enabled: boolean) {
     const target = findTarget(id)
     if (!isAdmin.value || !target) return false
-    if (target.kind === 'assistant') return platform.setImportedResourceEnabled(id, enabled)
+    if (target.kind === 'assistant' || (target.kind === 'resource' && isContentResource(target.item.type))) return false
     if (enabled && platform.organizationResourceIssues(id, 'enable').length) return false
     if (isEnabled(target) === enabled) return true
     if (enabled && !readyToEnable(target)) return false
@@ -708,11 +712,11 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
       || !adminCatalogs['admin-resources'].types.some(type => type === draft.type)) return
     const resource: Resource = {
       id: makeId('resource'), name, description, type: draft.type, scope: 'organization', ownerId: 'org',
-      maintainerId: platform.currentUser.id, status: '停用', allowedUserIds: [], availableVersions: [],
+      maintainerId: platform.currentUser.id, status: isContentResource(draft.type) ? '可用' : '停用', allowedUserIds: [], availableVersions: [],
       ...(draft.type === '模型' || draft.type === 'MCP' ? { connectionId: null } : {}),
     }
     platform.resources.push(resource)
-    record('新增组织资源', { id: resource.id, name, type: 'capability' }, '无', `${draft.type} · 待发布`)
+    record('新增组织资源', { id: resource.id, name, type: 'capability' }, '无', isContentResource(draft.type) ? draft.type : `${draft.type} · 待发布`)
     return resource.id
   }
 
@@ -720,43 +724,33 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
     return platform.resources.find(item => item.id === id && item.type === '知识' && item.scope === 'organization')
   }
 
-  function saveKnowledgeLibrary(draft: KnowledgeLibraryDraft, id?: string) {
-    const existing = organizationKnowledgeLibrary(id)
+  function editableKnowledgeLibrary(id: string, via: 'admin' | 'portal') {
+    if (via === 'admin') return isAdmin.value ? organizationKnowledgeLibrary(id) : undefined
+    if (!platform.canEditResourceConfiguration(id)) return
+    return platform.resources.find(item => item.id === id && item.type === '知识')
+  }
+
+  function saveKnowledgeLibrary(draft: KnowledgeLibraryDraft, id?: string, via: 'admin' | 'portal' = 'admin') {
+    const existing = id ? editableKnowledgeLibrary(id, via) : undefined
     const name = draft.name.trim()
     const description = draft.description.trim()
-    if (!isAdmin.value || (id && !existing) || !name || name.length > 60 || description.length > 400
-      || platform.resources.some(item => item.id !== id && item.type === '知识' && item.scope === 'organization' && item.name === name)) return
-    const documents = draft.documents.map(doc => ({ title: doc.title.trim(), text: doc.text.trim(), meta: doc.meta?.trim() || undefined,
-      paragraphs: doc.paragraphs?.map(part => ({ heading: part.heading.trim(), body: part.body.trim() })) }))
+    if (id ? !existing : via !== 'admin' || !isAdmin.value) return
+    if (!name || name.length > 60 || description.length > 400
+      || platform.resources.some(item => item.id !== id && item.type === '知识' && item.name === name
+        && (existing && existing.scope !== 'organization'
+          ? item.scope !== 'organization' && item.ownerId === existing.ownerId : item.scope === 'organization'))) return
+    const normalize = (doc: KnowledgeDocument) => ({ title: doc.title.trim(), text: doc.text.trim(), meta: doc.meta?.trim() || undefined,
+      paragraphs: doc.paragraphs?.map(part => ({ heading: part.heading.trim(), body: part.body.trim() })) })
+    const documents = draft.documents.map(normalize)
     if (documents.some(doc => !doc.title || !doc.text || doc.paragraphs?.some(part => !part.heading || !part.body))
       || new Set(documents.map(doc => doc.title)).size !== documents.length) return
     const target = existing ?? { id: makeId('knowledge'), name, description, type: '知识' as const,
-      scope: 'organization' as const, ownerId: 'org', status: '停用' as const, allowedUserIds: [], grants: [] } satisfies Resource
+      scope: 'organization' as const, ownerId: 'org', status: '可用' as const, allowedUserIds: [], grants: [] } satisfies Resource
     const before = existing ? `${existing.name} · ${knowledgeDocumentsFor(existing).length} 份资料` : '无'
-    const documentsChanged = JSON.stringify(knowledgeDocumentsFor(target)) !== JSON.stringify(documents)
-    Object.assign(target, { name, description, knowledgeDocuments: documents,
-      knowledgeIndexStatus: documentsChanged || !existing ? '待索引' : existing.knowledgeIndexStatus })
+    Object.assign(target, { name, description, knowledgeDocuments: documents })
     if (!existing) platform.resources.push(target)
     record(existing ? '保存知识库' : '新建知识库', { id: target.id, name, type: 'capability' }, before, `${name} · ${documents.length} 份资料`)
     return target.id
-  }
-
-  function buildKnowledgeIndex(id: string) {
-    const item = organizationKnowledgeLibrary(id)
-    if (!isAdmin.value || !item || !knowledgeDocumentsFor(item).length) return false
-    const before = item.knowledgeIndexStatus ?? '未登记索引'
-    item.knowledgeIndexStatus = '已就绪'
-    record('模拟建立知识库索引', { id, name: item.name, type: 'capability' }, before, '已就绪')
-    return true
-  }
-
-  function setKnowledgeLibraryEnabled(id: string, enabled: boolean) {
-    const item = organizationKnowledgeLibrary(id)
-    if (!isAdmin.value || !item || (enabled && knowledgeIndexStatusFor(item) === '待索引')) return false
-    const before = item.status
-    item.status = enabled ? '可用' : '停用'
-    if (before !== item.status) record(enabled ? '启用知识库' : '停用知识库', { id, name: item.name, type: 'capability' }, before, item.status)
-    return true
   }
 
   function publishCapability(id: string) {
@@ -1141,6 +1135,14 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
     return false
   }
 
+  function organizationAssistantReferences(id: string, connector = false) {
+    if (!canVisitAdmin('admin-assistants')) return []
+    return platform.assistants.filter(item => item.scope === 'organization'
+      && item.resourceIds.some(key => (connector ? platform.canonicalBindingId(key) : key) === id))
+      .map(item => ({ id: item.id, name: item.name, kind: connector ? '引用此连接器的助理' : '引用此资产的助理',
+        to: { name: 'admin-assistant-configuration', params: { id: item.id } } }))
+  }
+
   function resourceMemberFor(id: unknown) {
     if (typeof id === 'string' && canVisitAdmin('admin-member-resources')) {
       return visibleMembers.value.find(member => member.id === id)
@@ -1150,10 +1152,17 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
   function assistantForResourceMember(assistantId: unknown, memberId: unknown) {
     const member = resourceMemberFor(memberId)
     if (!member) return
-    const item = platform.assistants.find(assistant => assistant.id === assistantId)
-    if (item && ((item.scope !== 'organization' && item.userId === member.id)
-      || platform.capabilityMemberIds(item.id, item.allowedUserIds).includes(member.id)
-      || platform.canEditResourceConfiguration(item.id, member.id))) return item
+    const { owned, shared } = platform.portalAssistantsFor(member.id)
+    return [...owned, ...shared].find(item => item.id === assistantId)
+  }
+
+  function skillForResourceMember(skillId: unknown, memberId: unknown) {
+    const member = resourceMemberFor(memberId)
+    if (!member) return
+    const item = platform.resources.find(resource => resource.type === '技能' && resource.id === skillId)
+    if (!item) return
+    if (item.scope !== 'organization' && item.ownerId === member.id) return item
+    if (platform.catalogResourcesFor(member.id, '技能').some(resource => resource.id === item.id)) return item
   }
   const visibleChanges = computed(() => changes.value.filter(change => isAdmin.value
     || (canViewRuns.value || canManagePlatform.value) && ['capability', 'connection', 'plugin'].includes(change.targetType ?? '')
@@ -1286,11 +1295,11 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
   }
 
   return {
-    adminHome, canVisitAdmin, resourceMemberFor, assistantForResourceMember, canViewRuns, canManagePlatform, canViewCapabilities, visibleChanges, capabilityIssues,
+    adminHome, canVisitAdmin, organizationAssistantReferences, resourceMemberFor, assistantForResourceMember, skillForResourceMember, canViewRuns, canManagePlatform, canViewCapabilities, visibleChanges, capabilityIssues,
     plugins, affectedByPlugin, affectedByPluginIds, affectedByCapability, affectedByConnection, savePlugin, setPluginEnabled, checkPlugin, setPluginVersion, saveWorkbenchConfiguration, workbenchConfigurationIssues,
     capabilities, connections, changes, myEmployeeMaintenance,
     canConfigureCapability, canPublishCapability, employeeResponsibles, prepareCapabilityEdit, setCapabilityPublishers, publishCapability,
-    setEmployeeConfigurators, createOrganizationResource, saveKnowledgeLibrary, buildKnowledgeIndex, setKnowledgeLibraryEnabled,
+    setEmployeeConfigurators, createOrganizationResource, saveKnowledgeLibrary,
     setCapabilityMembers, setCapabilityDiscoverable, setCapabilityPersonnel, setCapabilityPair, setMembersCapabilities, setCapabilityEnabled, setCapabilityVersion, setCapabilityMaintainer,
     setCapabilityConnection, saveConnection, saveConnectionRecord, importMcpConnection, testConnection, setConnectionEnabled, createMember, updateMember,
     departments, visibleDepartments, visibleMembers, isAdmin, canOpenAdmin, canManageMember, canEditMemberRole, canAssignCapability, canEditCapabilityMembers, managementRoleFor, hasManagementPermission,

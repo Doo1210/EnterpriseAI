@@ -15,10 +15,6 @@ const identities = {
   engineer: {name:'平台运维人员', actor:'许锋', pages:['overview','runs','logs','workbenches','employees','assistants','assets','bundles','models','connections','audit']},
 };
 let persona = 'admin';
-try {
-  const storedPersona = sessionStorage.getItem('governance-persona');
-  if (Object.hasOwn(identities, storedPersona)) persona = storedPersona;
-} catch { /* The console can still run without browser storage. */ }
 const departments = {eng:'工程中心', design:'电气设计部', delivery:'交付质量部', sales:'市场商务部', procurement:'招采管理部', ops:'平台运维部'};
 const parents = {design:'eng', delivery:'eng', procurement:'sales'};
 function inDepartment(id, root) {
@@ -192,19 +188,8 @@ function makeDemo() {
       retention:{sessions:180,runs:365,audit:730,company:'启衡制造集团',archive:true, personalMb:1024},
     }};
 }
-const stateKey='enterprise-governance-demo-v3';
-let data;
-try {
-  const saved = JSON.parse(localStorage.getItem(stateKey) || 'null');
-  data = saved && Array.isArray(saved.bundles) && saved.settings ? saved : makeDemo();
-} catch { data = makeDemo(); }
-Object.assign(departments,data.departments??{});
-if(data.departments) for(const id of Object.keys(departments)) if(!(id in data.departments)) delete departments[id];
-if(data.parents) {for(const id of Object.keys(parents)) delete parents[id]; Object.assign(parents,data.parents);}
-function persist() {
-  try { data.departments={...departments}; data.parents={...parents}; localStorage.setItem(stateKey, JSON.stringify(data)); return true; } catch { return false; }
-}
-persist();
+// 本轮演示共用这份数据，刷新后从初始样例重新开始。
+const data = makeDemo();
 
 const records=(page)=>data[page]??[];
 const get=(page,id)=>records(page).find(item=>item.id===id);
@@ -272,6 +257,5 @@ function seedPendingApprovals() {
   });
   data.requests.unshift(...requests);
   data.pendingApprovalSamplesVersion=1;
-  persist();
 }
 seedPendingApprovals();

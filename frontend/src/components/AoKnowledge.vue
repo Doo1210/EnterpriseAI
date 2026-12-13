@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { demoStorage } from '@/demoStorage'
 import FilterTabs from '@/components/FilterTabs.vue'
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { ArrowDownLeft, ArrowUp, AtSign, BookOpen, Check, ChevronRight, Copy, FileText, History, MessageCircle, Plus, RefreshCw, Search, Sparkles } from 'lucide-vue-next'
@@ -23,12 +24,12 @@ const modeDescriptions: Record<AoKnowledgeMode, string> = {
 
 function loadHistory(): { conversations: AoKnowledgeConversation[]; activeId?: string } {
   try {
-    const stored = JSON.parse(localStorage.getItem(storageKey) ?? 'null')
+    const stored = JSON.parse(demoStorage.get(storageKey) ?? 'null')
     if (Array.isArray(stored?.conversations)) {
       return { ...stored, conversations: stored.conversations.filter((item: AoKnowledgeConversation) => item?.id && Array.isArray(item.turns)) }
     }
   } catch {
-    // History is optional when browser storage is unavailable.
+    // Ignore an unreadable conversation snapshot.
   }
   const examples = ['AO 工序正文应包含哪些内容？', '装配检验记录需要哪些字段？', '符合性审核和规范性审核有什么区别？']
   return {
@@ -92,7 +93,7 @@ watch(sourceKinds, kinds => {
 
 watch([conversations, activeId], () => {
   try {
-    localStorage.setItem(storageKey, JSON.stringify({ conversations: conversations.value, activeId: activeId.value }))
+    demoStorage.set(storageKey, JSON.stringify({ conversations: conversations.value, activeId: activeId.value }))
     storeError.value = false
   } catch {
     storeError.value = true
@@ -185,7 +186,7 @@ async function copyAnswer(id: string, text: string, checks: string[]) {
 
 <template>
   <div class="page-body ao-knowledge-page">
-    <p v-if="storeError" class="ao-storage-error" role="alert">浏览器无法保存会话，刷新后可能丢失本次对话。</p>
+    <p v-if="storeError" class="ao-storage-error" role="alert">本次对话暂存失败，请在离开工作台前复制需要的内容。</p>
     <div class="ao-card ao-chat">
       <div class="ao-chat-mobile-controls">
         <button class="ao-button" type="button" aria-controls="ao-chat-history" :aria-expanded="historyOpen" @click="historyOpen = !historyOpen"><History :size="16" aria-hidden="true" />问答导航</button>

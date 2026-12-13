@@ -10,6 +10,8 @@ import { addOrganizationUserSamples } from './organizationUserSample'
 import { addResourcePermissionSamples } from './resourcePermissionSample'
 import { addResourceCatalogSamples } from './resourceCatalogSample'
 import { addPluginPackageSamples } from './pluginPackageSamples'
+import { addBusinessAssetImportSamples } from './businessAssetImportSamples'
+import { initialPluginDirectory } from '@/pluginDirectory'
 
 const date = (day: number, time = '09:30:00') => `2026-11-${String(day).padStart(2, '0')}T${time}+08:00`
 const memberIds = ['lin', 'zhou', 'song']
@@ -141,9 +143,10 @@ export function makeSampleState(): PlatformState {
     assetDiscoverySampleVersion,
     pluginPackageSampleVersion: 0,
     organizationConnections,
-    personalMcpConnections: [],
+    personalMcpConnections: discovery.personalMcpConnections,
     organizationExtensions: [],
     organizationPlugins: [],
+    pluginDirectory: initialPluginDirectory(),
     organizationChanges: makeAdminChanges(),
     organizationRoles: makeOrganizationRoles(),
     organizationRoleAssignments: [],
@@ -183,6 +186,7 @@ export function makeSampleState(): PlatformState {
   addResourcePermissionSamples(state)
   addConversationHistorySamples(state)
   addPluginPackageSamples(state)
+  addBusinessAssetImportSamples(state)
   for (const resource of state.resources) {
     if (resource.type !== '模型' || resource.modelIdentifier) continue
     resource.modelIdentifier = /^[A-Za-z0-9._-]+$/.test(resource.name) ? resource.name.toLowerCase()

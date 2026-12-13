@@ -1,10 +1,11 @@
 import { capabilityExtensionCatalog } from '@/assetAccess'
-import type { BundlePluginEntry } from '@/pluginPackage'
+import { pluginFeatureId, type BundlePluginEntry, type PluginPackage } from '@/pluginPackage'
 import { makeAdminPlugins, pluginManifest, pluginPackageFeatureIds, type AdminPlugin } from './organizationAdminData'
 import type { PlatformState } from './platform'
 import { toolCatalogSamplePrefix } from './toolCatalogSample'
+import { mcpExample } from './mcpCatalogSample'
 
-const pluginPackageSampleVersion = 5
+const pluginPackageSampleVersion = 7
 const inventoryTrialId = 'plugin-sample-inventory-trial'
 const splitBundleId = (capabilityId: string) => `plugin-sample-${capabilityId}`
 const engineeringFeatures = [
@@ -158,9 +159,97 @@ function sampleRuntimePlugins(capability: { name: string; type: keyof typeof run
   ]
 }
 
+const equipmentId = 'plugin-sample-inspection-equipment'
+type InstallationSample = {
+  id: string
+  name: string
+  description: string
+  groupId?: string
+} & (
+  | { type: '工具' | '工作台'; dependencies: PluginPackage['dependencies'] }
+  | { type: '工具' | '连接器'; lastError: string }
+)
+
+const installationSamples: InstallationSample[] = [
+  {
+    id: 'plugin-sample-packing-check', type: '工具', name: '装箱清单核对',
+    description: '对照发货单核对箱号、物料编码和装箱数量，列出差异项。',
+    dependencies: [{ id: 'plugin-sample-knowledge-files' }],
+  },
+  {
+    id: 'plugin-sample-drawing-compare', type: '工具', name: '图纸版本比对',
+    description: '按图号比对两版图纸，标出新增、修改和删除的图纸。',
+    lastError: '图纸解析组件启动超时，请重新加载插件。',
+  },
+  {
+    id: 'plugin-sample-receiving', type: '工作台', name: '到货验收工作台', groupId: 'procurement',
+    description: '读取 ERP 物料信息，核对采购订单与到货批次并登记验收结果。',
+    dependencies: [{ id: 'plugin-sample-erp-material', versions: ['1.3.1'] }],
+  },
+  {
+    id: equipmentId, type: '连接器', name: '检验设备连接器', groupId: 'quality-followup',
+    description: '接收检验设备上传的测量值，按批次查询原始检验记录。',
+    lastError: '设备通信模块初始化失败，请重新加载插件。',
+  },
+  {
+    id: 'plugin-sample-measurement-check', type: '工具', name: '检验数据比对', groupId: 'quality-followup',
+    description: '对照检验标准核对设备测量值，列出超出公差的项目。',
+    dependencies: [{ id: equipmentId }],
+  },
+]
+
+function addInstallationSamples(state: PlatformState) {
+  const added: AdminPlugin[] = []
+  for (const sample of installationSamples) {
+    const { id, name, type, description, groupId } = sample
+    const pluginName = `${name}插件`
+    const featureId = pluginFeatureId(id, 'main')
+    if (state.organizationPlugins.some(item => item.id === id || item.name === pluginName || item.capabilityIds.includes(featureId))) continue
+    const catalog = type === '工具' ? state.resources : type === '连接器' ? state.organizationConnections : state.workbenches
+    if (catalog.some(item => item.id === featureId || item.name === name)) continue
+
+    // A pending plugin keeps its manifest only. A failed load keeps its registered instance.
+    const pending = 'dependencies' in sample
+    const version = '1.0.0'
+    const manifest: PluginPackage = {
+      format: 'ai-worker-plugin/v1', id, name: pluginName, description, deliveryType: 'Bundle', version,
+      dependencies: pending ? structuredClone(sample.dependencies) : [],
+      features: [{ id: 'main', type, name, description, requires: [], optional: [] }],
+      plugins: sampleRuntimePlugins(sample),
+    }
+    if (!pending) {
+      const deployment = { kind: 'plugin' as const, packageId: id }
+      if (type === '连接器') {
+        state.organizationConnections.push({ id: featureId, name, deployment, type: '业务 API', status: '已停用', endpoint: '', grants: [] })
+      } else {
+        state.resources.push({ id: featureId, name, description, deployment, type: '工具', scope: 'organization',
+          ownerId: 'org', status: '停用', allowedUserIds: [], grants: [], risk: '常规' })
+      }
+    }
+    added.push({
+      id, name: pluginName, description, deliveryType: 'Bundle', source: '项目定制（演示）',
+      version, versions: [version], packageManifests: { [version]: manifest }, plugins: manifest.plugins,
+      dependencyIds: manifest.dependencies.map(item => item.id), capabilityIds: pending ? [] : [featureId],
+      pendingInstallation: pending, enabled: !pending, loadStatus: pending ? '未加载' : '加载失败',
+      lastError: pending ? undefined : sample.lastError,
+    })
+    const groups = state.pluginDirectory.groups
+    if (groupId && !groups.some(group => group.pluginIds.includes(id))) {
+      groups.find(group => group.id === groupId)?.pluginIds.push(id)
+    }
+  }
+  state.organizationPlugins.unshift(...added)
+}
+
 export function addPluginPackageSamples(state: PlatformState) {
   if (state.pluginPackageSampleVersion >= pluginPackageSampleVersion) return false
+  if (state.pluginPackageSampleVersion < 6) addCatalogPlugins(state)
+  addInstallationSamples(state)
+  state.pluginPackageSampleVersion = pluginPackageSampleVersion
+  return true
+}
 
+function addCatalogPlugins(state: PlatformState) {
   const includePreviousSamples = state.pluginPackageSampleVersion < 4
   const toolSamples = state.resources
     .filter(tool => tool.type === '工具' && tool.scope === 'organization' && tool.id.startsWith(toolCatalogSamplePrefix))
@@ -168,7 +257,13 @@ export function addPluginPackageSamples(state: PlatformState) {
       id: splitBundleId(tool.id), name: tool.name, description: tool.description,
       capabilityIds: [tool.id], deliveryType: 'Bundle', source: '平台预置',
     }))
-  const presetsToAdd = includePreviousSamples ? [...samples, ...toolSamples] : toolSamples
+  const mcpSamples = state.organizationConnections.flatMap((item): PluginPackageSample[] => {
+    const example = mcpExample(item.id)
+    if (!example || item.type !== 'MCP') return []
+    return [{ id: splitBundleId(item.id), name: item.name, description: example.description,
+      capabilityIds: [item.id], deliveryType: 'Bundle', source: '标准插件库（演示）' }]
+  })
+  const presetsToAdd = [...(includePreviousSamples ? samples : []), ...(state.pluginPackageSampleVersion < 5 ? toolSamples : []), ...mcpSamples]
   const groups = [...(includePreviousSamples ? makeAdminPlugins() : []), ...presetsToAdd.map((sample): AdminPlugin => {
     const { version = '1.0.0', enabled = true, dependencyIds = [], ...details } = structuredClone(sample)
     return {
@@ -240,6 +335,4 @@ export function addPluginPackageSamples(state: PlatformState) {
       names.add(plugin.name)
     }
   }
-  state.pluginPackageSampleVersion = pluginPackageSampleVersion
-  return true
 }

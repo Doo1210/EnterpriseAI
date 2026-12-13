@@ -1,12 +1,18 @@
 <script setup lang="ts">
-import { computed, useTemplateRef } from 'vue'
+import { useTemplateRef } from 'vue'
 import type { ButtonInstance, DropdownInstance } from 'element-plus'
 import { Ellipsis, type LucideIcon } from 'lucide-vue-next'
+import ResourceCardFooter from './ResourceCardFooter.vue'
+import ResourceCardField from './ResourceCardField.vue'
+import ResourceCardText from './ResourceCardText.vue'
+import ResourceCardStatus from './ResourceCardStatus.vue'
 import type { RouteLocationRaw } from 'vue-router'
 
-const props = defineProps<{
+defineProps<{
   name: string
   icon?: LucideIcon
+  currentVersion?: string
+  authorizedCount: number
   status?: string
   description?: string
   detail?: RouteLocationRaw
@@ -14,11 +20,6 @@ const props = defineProps<{
   compact?: boolean
 }>()
 
-const tone = computed(() => {
-  if (['已启用', '默认启用', '可用', '正常'].includes(props.status ?? '')) return 'success'
-  if (['已停用', '默认停用', '停用'].includes(props.status ?? '')) return 'info'
-  return 'warning'
-})
 const moreMenu = useTemplateRef<DropdownInstance>('moreMenu')
 const moreButton = useTemplateRef<ButtonInstance>('moreButton')
 
@@ -33,25 +34,30 @@ function closeMore() {
     <header class="resource-card-heading">
       <span v-if="icon" class="resource-card-icon" aria-hidden="true"><component :is="icon" :size="20" /></span>
       <div class="resource-card-identity">
-        <h2><RouterLink v-if="detail" :to="detail">{{ name }}</RouterLink><template v-else>{{ name }}</template></h2>
+        <h2>
+          <RouterLink v-if="detail" :to="detail"><ResourceCardText :text="name" /></RouterLink>
+          <ResourceCardText v-else :text="name" />
+        </h2>
         <slot name="subtitle" />
       </div>
       <div class="resource-card-controls">
-        <el-tag v-if="status" size="small" effect="plain" :type="tone" disable-transitions>{{ status }}</el-tag>
+        <ResourceCardStatus v-if="status" :status="status" />
         <slot name="selection" />
+        <el-dropdown v-if="$slots.more" ref="moreMenu" class="resource-card-more" trigger="click" placement="bottom-end" :persistent="false">
+          <el-button ref="moreButton" size="small" :icon="Ellipsis" :aria-label="`更多操作：${name}`" @keydown.esc.stop="closeMore">{{ compact ? '' : '更多' }}</el-button>
+          <template #dropdown>
+            <el-dropdown-menu @keydown.esc.capture.stop="closeMore"><slot name="more" /></el-dropdown-menu>
+          </template>
+        </el-dropdown>
       </div>
     </header>
-    <p v-if="description" class="resource-card-description" :title="description">{{ description }}</p>
+    <ResourceCardField v-if="description" class="resource-card-description" :text="description"
+      :detail="openOnCard ? detail : undefined" />
     <slot />
-    <footer v-if="$slots.actions || $slots.more" class="resource-card-actions">
-      <div v-if="$slots.actions" class="resource-card-primary-actions"><slot name="actions" /></div>
-      <el-dropdown v-if="$slots.more" ref="moreMenu" class="resource-card-more" trigger="click" placement="bottom-end" :persistent="false">
-        <el-button ref="moreButton" size="small" :icon="Ellipsis" :aria-label="`更多操作：${name}`" @keydown.esc.stop="closeMore">{{ compact ? '' : '更多' }}</el-button>
-        <template #dropdown>
-          <el-dropdown-menu @keydown.esc.capture.stop="closeMore"><slot name="more" /></el-dropdown-menu>
-        </template>
-      </el-dropdown>
+    <footer v-if="$slots.actions" class="resource-card-actions">
+      <div class="resource-card-primary-actions"><slot name="actions" /></div>
     </footer>
+    <ResourceCardFooter :current-version="currentVersion" :authorized-count="authorizedCount" />
   </article>
 </template>
 
@@ -88,20 +94,10 @@ function closeMore() {
 }
 .resource-card-identity { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .resource-card-identity h2 { margin: 0; font-size: 15px; line-height: 1.45; }
-.resource-card-identity h2 a { color: inherit; }
+.resource-card-identity h2 a { display: block; color: inherit; }
 .resource-card-identity h2 a:hover { color: var(--accent); }
 .resource-card-controls { display: flex; flex: none; align-items: center; gap: 6px; min-height: 22px; }
 .resource-card-controls :deep(.el-checkbox) { height: 22px; margin: 0; }
-.resource-card-description {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
-  overflow-wrap: anywhere;
-  margin: 0;
-  color: var(--text-secondary);
-  font-size: 13px;
-}
 .resource-card-actions {
   display: flex;
   flex-wrap: wrap;

@@ -1,3 +1,4 @@
+import { demoStorage } from '@/demoStorage'
 import { computed, onScopeDispose, ref } from 'vue'
 import { defineStore } from 'pinia'
 import { useEmployeeAutonomousTasks } from './employeeAutonomousTasks'
@@ -103,7 +104,7 @@ const tenderReviews = [
 
 function loadTasks(): ScenarioTask[] {
   try {
-    const stored: unknown = JSON.parse(localStorage.getItem(storageKey) ?? '[]')
+    const stored: unknown = JSON.parse(demoStorage.get(storageKey) ?? '[]')
     return Array.isArray(stored) ? stored : []
   } catch {
     return []
@@ -194,9 +195,9 @@ export const useScenarioTaskStore = defineStore('scenario-tasks', () => {
 
   function persist() {
     try {
-      localStorage.setItem(storageKey, JSON.stringify(tasks.value))
+      demoStorage.set(storageKey, JSON.stringify(tasks.value))
     } catch {
-      // The current tab can continue the demonstration without browser storage.
+      // Keep the current task state if the snapshot cannot be saved.
     }
   }
 
