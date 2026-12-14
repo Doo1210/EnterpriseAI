@@ -72,6 +72,7 @@ export function makeRouter(pinia: Pinia) {
       { path: '/admin/plugins/:id?', name: 'admin-plugins', component: () => import('@/views/AdminPluginsView.vue') },
       { path: '/admin/extensions', name: 'admin-extensions', component: () => import('@/views/AdminCapabilityExtensionsView.vue') },
       { path: '/admin/mcp', name: 'admin-mcp', component: () => import('@/views/AdminMcpView.vue') },
+      { path: '/admin/agent-directory/:directoryId/:id?', name: 'admin-agent-directory', component: () => import('@/views/AdminAgentDirectoryView.vue') },
       { path: '/admin/knowledge/:id?', name: 'admin-knowledge', component: () => import('@/views/AdminKnowledgeView.vue') },
       { path: '/admin/activity', name: 'admin-activity', component: adminActivityView },
       { path: adminRunMenus.assistant.path, name: adminRunMenus.assistant.route, component: adminActivityView, props: { kind: 'assistant' } },
@@ -100,7 +101,7 @@ export function makeRouter(pinia: Pinia) {
       { path: '/admin/capabilities/:id?', name: 'admin-capabilities', component: adminCatalogView },
       { path: '/admin/connections/:id?', name: 'admin-connections', redirect: to => {
         const organization = useOrganizationAdminStore(pinia)
-        if (!organization.canManagePlatform) return organization.adminHome
+        if (!organization.isAdmin) return organization.adminHome
         const connection = organization.connections.find(item => item.id === to.params.id)
         if (connection) return adminConnectionLocation(connection)
         if (to.query.create === 'model') return { name: 'admin-models', params: { id: '' }, query: { modelConnection: 'new' } }
@@ -268,6 +269,9 @@ export function makeRouter(pinia: Pinia) {
       }
     }
     if (to.path.startsWith('/admin')) {
+      if (to.name === 'admin-agent-directory' || to.name === 'admin-knowledge') {
+        return organization.canVisitAdmin(to.name, String(to.params.directoryId)) || { path: organization.adminHome, replace: true }
+      }
       if (to.name === 'admin-member-resources' && !organization.canVisitAdmin('admin-member-resources')) {
         return { path: organization.adminHome, replace: true }
       }

@@ -4,7 +4,7 @@ import { demoStorage } from '@/demoStorage'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { AlertCircle, ArrowDown, ArrowUp, Bot, Check, ChevronDown, Clock, Copy, Database, FileText, FolderOpen, LoaderCircle, PanelRight, Paperclip, Plus, Shield, ShieldAlert, ShieldCheck, Square, X } from 'lucide-vue-next'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { ElMessage, ElMessageBox, ElTooltip } from 'element-plus'
 import { usePlatformStore, type Assistant, type Message } from '@/stores/platform'
 import { ET_DESIGN_WORKBENCH_ID } from '@/stores/sample'
 import { usePersonalAutomationsStore } from '@/stores/personalAutomations'
@@ -694,7 +694,10 @@ function adoptPlan(message: Message) {
     <div class="conversation-main" :inert="sidebarOverlay">
       <header class="conversation-header" :class="{ 'is-blank': !conversation }">
         <div v-if="conversation" class="session-heading">
-          <h1 :title="conversation.title">{{ conversation.title }}</h1>
+          <ElTooltip :content="conversation.title" placement="bottom-start" popper-class="session-title-tip"
+            :show-after="100" :hide-after="0" :offset="6" :show-arrow="false" :enterable="false" :persistent="false">
+            <h1>{{ conversation.title }}</h1>
+          </ElTooltip>
           <div class="session-bindings" role="group" aria-label="会话绑定">
             <span :title="assistantDisplay"><Bot :size="14" aria-hidden="true" /><span>{{ assistantDisplay ?? '原助理' }}</span><small v-if="historyBindingIssues?.assistant">不可用</small></span>
             <span :title="directoryDisplay?.path"><FolderOpen :size="14" aria-hidden="true" /><span>{{ directoryDisplay?.label ?? '原工作目录' }}</span><small v-if="historyBindingIssues?.directory">不可用</small></span>
@@ -985,8 +988,12 @@ function adoptPlan(message: Message) {
 .conversation-header.is-blank { justify-content: flex-end; border-bottom: 0; }
 .session-heading { display: flex; flex: 1; align-items: center; gap: 14px; min-width: 0; }
 .session-heading h1 {
-  min-width: 0; max-width: 50%; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  min-width: 0; max-width: min(16em, 50%); margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   font-size: 15px; line-height: 20px; font-weight: 650;
+}
+:global(.el-popper.session-title-tip) {
+  max-width: min(480px, calc(100vw - 24px)); padding: 3px 7px; line-height: 1.5;
+  overflow-wrap: anywhere; transition-duration: 80ms;
 }
 .session-bindings { display: flex; align-items: center; gap: 12px; min-width: 0; color: var(--muted); font-size: 12px; }
 .session-bindings > span { display: inline-flex; align-items: center; gap: 5px; min-width: 0; }

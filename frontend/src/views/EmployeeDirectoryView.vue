@@ -124,7 +124,6 @@ function taskOverviewRoute(id: string) {
       <UsersRound :size="25" :stroke-width="1.6" aria-hidden="true" />
       <h2>{{ query ? '没有匹配的 AI 员工' : '暂无可联系的 AI 员工' }}</h2>
       <p v-if="!query">获得使用授权后，员工会出现在这里。</p>
-      <el-button v-else text type="primary" @click="search = ''">清除搜索</el-button>
     </div>
   </section>
 </template>

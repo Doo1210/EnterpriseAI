@@ -1,9 +1,10 @@
 <script setup lang="ts">
+import { useListPaging } from '@/useListPaging'
+import ListPagination from '@/components/ListPagination.vue'
 import FilterTabs from '@/components/FilterTabs.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ElPagination } from 'element-plus'
 import { useAdminListQuery } from '@/adminListQuery'
 import { usagePeriods } from '@/stores/adminUsage'
 import { ChevronDown, Search } from 'lucide-vue-next'
@@ -20,27 +21,31 @@ const period = field('period')
 const objectType = field('objectType')
 const actors = computed(() => [...new Set(admin.visibleChanges.map(item => item.actor))])
 const objectTypes = { member: '成员', role: '角色', capability: '能力与资源', connection: '系统连接', plugin: '插件', department: '部门', group: '用户分组' }
-const targetFilter = computed(() => typeof route.query.target === 'string' ? route.query.target.trim() : '')
+const targetId = computed(() => typeof route.query.targetId === 'string' ? route.query.targetId : '')
+const targetFilter = computed(() => (typeof route.query.target === 'string' && route.query.target.trim()) || targetId.value)
 const actions = computed(() => [...new Set(admin.visibleChanges.map(change => change.action))])
 const visibleChanges = computed(() => {
   const keyword = query.value.trim().toLocaleLowerCase()
   const target = targetFilter.value.toLocaleLowerCase()
-  const targetId = typeof route.query.targetId === 'string' ? route.query.targetId : ''
   return admin.visibleChanges
     .filter(change =>
       (!actionFilter.value || actionFilter.value === change.action)
       && (!actor.value || change.actor === actor.value)
       && (!objectType.value || change.targetType === objectType.value)
       && (!period.value || Date.parse(change.at) >= Date.now() - ({ '24h': 1, '7d': 7, '30d': 30 }[period.value] ?? 30) * 86_400_000)
-      && (targetId ? change.targetId === targetId || !!change.relatedIds?.includes(targetId) : !target || [change.target, change.before, change.after].some(value => value.toLocaleLowerCase().includes(target)))
+      && (targetId.value ? change.targetId === targetId.value || !!change.relatedIds?.includes(targetId.value) : !target || [change.target, change.before, change.after].some(value => value.toLocaleLowerCase().includes(target)))
       && [change.target, change.actor, change.action, change.before, change.after]
         .some(value => value.toLocaleLowerCase().includes(keyword)),
     )
     .sort((first, second) => Date.parse(second.at) - Date.parse(first.at))
 })
 
-const page = computed(() => Math.min(Math.max(1, Math.trunc(Number(route.query.page)) || 1), Math.max(1, Math.ceil(visibleChanges.value.length / 20))))
-const rows = computed(() => visibleChanges.value.slice((page.value - 1) * 20, page.value * 20))
+const paging = useListPaging({
+  directory: 'AdminChanges', rows: true, routePage: true,
+  total: () => visibleChanges.value.length,
+  filters: () => [query.value, actionFilter.value, actor.value, period.value, objectType.value, targetFilter.value, targetId.value],
+})
+const rows = computed(() => paging.slice(visibleChanges.value))
 const dateTime = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'short', timeStyle: 'medium' })
 
 function formatDate(value: string) {
@@ -50,7 +55,7 @@ function formatDate(value: string) {
 
 function clearTarget() {
   const { target: _target, targetId: _id, ...query } = route.query
-  void router.replace({ path: route.path, query })
+  void router.replace({ path: route.path, query: { ...query, page: undefined } })
 }
 </script>
 
@@ -70,15 +75,12 @@ function clearTarget() {
           <el-option v-for="name in actors" :key="name" :label="name" :value="name" />
         </el-select>
         <el-tag v-if="targetFilter" class="audit-target-filter" effect="plain" closable @close="clearTarget">对象 {{ targetFilter }}</el-tag>
-        <div class="page-toolbar-controls">
-          <el-button @click="router.replace({ name: 'admin-changes' })">重置</el-button>
-          <span class="admin-list-count" role="status">{{ visibleChanges.length }} 条记录</span>
-        </div>
+        <span class="admin-list-count" role="status">{{ visibleChanges.length }} 条记录</span>
       </div>
     </PageHeader>
     <section class="page-body list-column" aria-label="变更记录列表">
       <template v-if="visibleChanges.length">
-        <div class="list-scroll">
+        <div :ref="paging.bind" class="list-scroll">
           <div class="audit-columns audit-labels list-head" aria-hidden="true">
             <span>变更对象</span><span>操作</span><span>操作人</span><span>时间</span><span></span>
           </div>
@@ -96,7 +98,7 @@ function clearTarget() {
             </div>
           </details>
         </div>
-        <ElPagination v-if="visibleChanges.length > 20" :total="visibleChanges.length" :page-size="20" :current-page="page" layout="total, prev, pager, next" class="admin-pagination" @update:current-page="router.replace({ query: { ...route.query, page: $event } })" />
+        <ListPagination :paging="paging" />
       </template>
       <el-empty v-else :image-size="84" :description="admin.visibleChanges.length ? '没有符合条件的记录' : '还没有变更记录'" />
     </section>

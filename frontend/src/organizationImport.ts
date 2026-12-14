@@ -71,7 +71,6 @@ function departmentNameIssue(name: string) {
 export function planDepartmentImport(sheet: readonly ImportSheetRow[], departments: readonly OrganizationDepartment[]): OrganizationImportPlan {
   const data = requireHeaders(sheet, [departmentImportHeaders, ['Department Name', 'Parent Department Path'], ['department_name', 'parent_path']])
   const knownPaths = new Map([...departmentPaths(departments)].map(([id, path]) => [path, id]))
-  const names = new Set(departments.map(department => department.name))
   const seenPaths = new Set<string>()
   const entries: DepartmentImportRow[] = []
   const rows: PreviewRow[] = []
@@ -89,7 +88,6 @@ export function planDepartmentImport(sheet: readonly ImportSheetRow[], departmen
     else if (!validDepartmentPath(parentPath)) message = '请填写有效的上级部门完整路径，用 / 分隔。'
     else if (path.split('/').length > 20) message = '部门路径不能超过 20 层。'
     else if (seenPaths.has(path)) message = '同一部门路径在文件中重复。'
-    else if (!knownPaths.has(path) && names.has(name)) message = '该部门名称已在其他路径使用。'
     else if (!knownPaths.has(parentPath)) message = '找不到上级部门，请核对完整路径或先在本表添加上级部门。'
     seenPaths.add(path)
     if (message) rows.push({ ...result, action: 'error', message })
@@ -98,7 +96,6 @@ export function planDepartmentImport(sheet: readonly ImportSheetRow[], departmen
       rows.push({ ...result, action: 'create' })
       entries.push({ name, path, parentPath, parentId: knownPaths.get(parentPath) || undefined })
       knownPaths.set(path, '')
-      names.add(name)
     }
   }
   return { kind: 'department', entries, rows: rows.sort((left, right) => left.number - right.number) }
@@ -113,7 +110,6 @@ export function planUserImport(sheet: readonly ImportSheetRow[], context: {
   if (!sheet[0]?.cells.includes('密码')) throw new Error('用户导入模板缺少「密码」列，请下载最新模板。')
   const data = requireHeaders(sheet, [userImportHeaders, previousUserImportHeaders])
   const byPath = new Map([...departmentPaths(context.departments)].map(([id, path]) => [path, id]))
-  const names = new Set(context.departments.map(department => department.name))
   const pending = new Map<string, DepartmentImportRow>()
   const existing = new Map(context.users.map(user => [(user.loginName ?? user.id).toLowerCase(), user]))
   const seen = new Set<string>()
@@ -134,7 +130,6 @@ export function planUserImport(sheet: readonly ImportSheetRow[], context: {
       else if (!pending.has(childPath)) {
         const issue = departmentNameIssue(name)
         if (issue) return issue
-        if (names.has(name) || missing.some(item => item.name === name)) return `部门「${name}」已在其他路径使用。`
         missing.push({ name, path: childPath, parentPath, parentId: byPath.get(parentPath) })
       }
       parentPath = childPath
@@ -163,10 +158,7 @@ export function planUserImport(sheet: readonly ImportSheetRow[], context: {
     if (issue) return { ...result, action: 'error', message: issue }
     const entry = { name, loginName, departmentId, departmentPath: department, mobile, email }
     if (!context.validateProfile(entry)) return { ...result, action: 'error', message: '请检查姓名、登录名、手机号或邮箱格式。' }
-    for (const item of missing) {
-      pending.set(item.path, item)
-      names.add(item.name)
-    }
+    for (const item of missing) pending.set(item.path, item)
     entries.push(entry)
     return { ...result, action: 'create' }
   })

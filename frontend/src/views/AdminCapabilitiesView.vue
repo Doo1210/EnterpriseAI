@@ -1,12 +1,12 @@
 <script setup lang="ts">
+import { useListPaging } from '@/useListPaging'
+import ListPagination from '@/components/ListPagination.vue'
 import FilterTabs from '@/components/FilterTabs.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import { useAdminListQuery } from '@/adminListQuery'
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import {
-  ArrowUpRight, BookOpen, Bot, Cpu, LayoutGrid, Plug, Plus, Search, Server, Sparkles, Wrench,
-} from 'lucide-vue-next'
+import { ArrowUpRight, Bot, Plus, Search } from 'lucide-vue-next'
 import { ElMessage, ElSwitch } from 'element-plus'
 import { adminCatalogs, adminCapabilityLink, adminCardStatus, adminConnectionLocation, adminEnabledStatus, adminEnabledStatusOptions, resourceLifecycle, type AdminCatalogName } from '@/adminCatalogs'
 import { adminDetailLocation } from '@/adminDetailDialog'
@@ -15,7 +15,8 @@ import { isAssetDiscoverable, resourceApplicationsEnabled } from '@/assetAccess'
 import { useOrganizationAdminStore, type AdminCapability, type AdminConnection } from '@/stores/organizationAdmin'
 import AdminObjectChanges from '@/components/AdminObjectChanges.vue'
 import AdminAssistantConfiguration from '@/components/AdminAssistantConfiguration.vue'
-import { resourceCardVersion } from '@/resourceCard'
+import { isPluginType, resourceCardVersion } from '@/resourceCard'
+import { resourceIcons } from '@/resourceNavigation'
 import ResourceCardFooter from '@/components/ResourceCardFooter.vue'
 import AdminResourceDirectory from '@/components/AdminResourceDirectory.vue'
 import OrganizationResourceCreateDialog from '@/components/OrganizationResourceCreateDialog.vue'
@@ -34,10 +35,7 @@ const canBrowseCatalog = computed(() => organization.canViewCapabilities)
 const canViewItem = (item: AdminCapability) => canBrowseCatalog.value || organization.canEditCapabilityMembers(item.id)
 const showsUsage = (item: AdminCapability) => canBrowseCatalog.value && organization.canVisitAdmin('admin-usage') && ['工作台', '组织助理', '模型'].includes(item.type)
 
-const typeIcons = {
-  组织助理: Sparkles, 'AI 员工': Bot, 工作台: LayoutGrid, 模型: Cpu,
-  技能: Wrench, MCP: Plug, 连接器: Plug, 知识: BookOpen, 工具: Wrench, 可调用服务: Server,
-}
+const typeIcons = { ...resourceIcons, 组织助理: resourceIcons.助理, 'AI 员工': Bot }
 const connectionTypes: Partial<Record<AdminCapability['type'], AdminConnection['type']>> = {
   模型: '模型', MCP: 'MCP', 工作台: '业务系统', 工具: '业务 API', 可调用服务: '业务 API',
 }
@@ -75,7 +73,8 @@ const statusFilter = computed({
   set: (value: string) => { requestedStatus.value = value },
 })
 const selected = computed(() => organization.capabilities.find(item => item.id === route.params.id && typeOptions.value.includes(item.type) && canViewItem(item)))
-const pendingUpgrade = computed(() => !!selected.value && platform.needsAuthorizationUpgrade(selected.value.id))
+const hasVersions = computed(() => selected.value?.type === 'AI 员工' || isPluginType(selected.value?.type))
+const pendingUpgrade = computed(() => hasVersions.value && !!selected.value && platform.needsAuthorizationUpgrade(selected.value.id))
 const canEditMembers = computed(() => !!selected.value && !pendingUpgrade.value && organization.canEditCapabilityMembers(selected.value.id))
 const assistant = computed(() => selected.value?.type === '组织助理'
   ? platform.assistants.find(item => item.scope === 'organization' && item.id === selected.value?.id) : undefined)
@@ -142,7 +141,7 @@ const detailTabs = computed(() => [
   ...(canBrowseCatalog.value ? [
     ...(isWorkbench.value ? [{ id: 'configuration', name: '工作台配置' }] : []),
     ...(assistant.value ? [{ id: 'configuration', name: '配置' }] : []),
-    { id: 'release', name: assistant.value ? '版本' : isWorkbench.value ? '启停' : '启停与版本' },
+    ...(!assistant.value ? [{ id: 'release', name: hasVersions.value && !isWorkbench.value ? '启停与版本' : '启停' }] : []),
     { id: 'dependencies', name: '接入与配套' },
     { id: 'changes', name: '变更记录' },
   ] : []),
@@ -239,6 +238,11 @@ const filtered = computed(() => {
     if (canBrowseCatalog.value) values.push(employeeRole(item.id) ?? '', memberName(item.maintainerId) ?? '', ...item.configuratorIds.map(id => memberName(id) ?? ''))
     return values.some(value => value.toLocaleLowerCase().includes(keyword))
   })
+})
+
+const paging = useListPaging({
+  directory: () => 'capabilities:' + catalogName.value, total: () => filtered.value.length,
+  filters: () => [search.value, statusFilter.value, typeFilter.value],
 })
 
 function differentMembers(draft: string[], saved: string[]) {
@@ -346,13 +350,14 @@ function saveActivation() {
               :options="statusOptions" />
             <el-input v-model="search" class="filter-field admin-list-search" :prefix-icon="Search"
               :placeholder="canBrowseCatalog ? '搜索名称、说明或负责人' : '搜索名称或说明'" :aria-label="`搜索${catalog.title}`" clearable />
+            <span class="admin-list-count" role="status">{{ filtered.length }} 项</span>
           </div>
         </PageHeader>
         <div class="page-body list-column">
           <AdminResourceDirectory v-if="isResourceCatalog" :resources="filtered" />
           <div v-else class="resource-capability-results list-column">
-            <ul v-if="filtered.length" class="capability-grid list-scroll">
-              <li v-for="item in filtered" :key="item.id">
+            <ul v-if="filtered.length" :ref="paging.bind" class="capability-grid list-scroll">
+              <li v-for="item in paging.slice(filtered)" :key="item.id">
                 <RouterLink class="panel capability-card" :to="{ ...adminCapabilityLink(item), query: { ...route.query, tab: undefined } }" :aria-label="`查看${item.name}详情`">
                   <div class="capability-card-top">
                     <span class="capability-icon" aria-hidden="true">
@@ -377,6 +382,7 @@ function saveActivation() {
               </li>
             </ul>
             <el-empty v-else description="没有符合条件的记录" :image-size="84" />
+            <ListPagination :paging="paging" />
           </div>
         </div>
         <OrganizationResourceCreateDialog v-if="isResourceCatalog && isAdmin" v-model="resourceCreateOpen" :default-type="resourceCreateType" @saved="showResourceDraft" />
@@ -412,7 +418,7 @@ function saveActivation() {
             <span v-if="hasConnectionIssue(selected)" class="status-note">接入未就绪</span>
           </dd>
         </div>
-        <div v-if="selected.type !== 'MCP'"><dt>{{ isWorkbench ? '插件版本' : '生效版本' }}</dt><dd>{{ versionLabel(selected) }}</dd></div>
+        <div v-if="hasVersions"><dt>{{ isWorkbench ? '插件版本' : '生效版本' }}</dt><dd>{{ versionLabel(selected) }}</dd></div>
         <div><dt>授权成员</dt><dd>{{ selected.memberIds.length }} 人</dd></div>
         <div v-if="showsUsage(selected)">
           <dt>近 7 天用量</dt>
@@ -437,14 +443,14 @@ function saveActivation() {
               <p class="muted authorization-note">资源授权可来自直接分配、用户分组或已有资源角色。</p>
               <el-checkbox v-if="paired && newPairedMemberCount" v-model="includePair" class="paired-grant">同时分配「{{ paired.name }}」 · {{ newPairedMemberCount }} 人</el-checkbox>
             </div>
-            <h3 v-if="isAdmin && !isWorkbench">维护与发布职责</h3>
+            <h3 v-if="isAdmin && !isWorkbench">{{ hasVersions ? '维护与发布职责' : '维护职责' }}</h3>
             <div v-if="isAdmin && !isWorkbench" class="admin-form-grid">
               <el-form-item :label="selected.type === 'AI 员工' ? '主要负责人' : '维护负责人'">
                 <el-select v-model="maintainerDraft" filterable clearable :value-on-clear="''" aria-label="维护负责人">
                   <el-option v-for="member in staffOptions" :key="member.id" :label="member.name" :value="member.id" :disabled="member.status === 'disabled'" />
                 </el-select>
               </el-form-item>
-              <el-form-item label="版本发布人员">
+              <el-form-item v-if="hasVersions" label="版本发布人员">
                 <el-select v-model="publisherDraft" multiple filterable clearable aria-label="发布权限">
                   <el-option v-for="member in staffOptions" :key="member.id" :label="member.name" :value="member.id" :disabled="member.status === 'disabled'" />
                 </el-select>
@@ -502,7 +508,7 @@ function saveActivation() {
         </section>
 
         <section v-if="detailTab === 'release'" class="panel detail-card" aria-labelledby="capability-version-title">
-          <div class="card-heading"><h2 id="capability-version-title">{{ assistant ? '版本' : isWorkbench || selected.type === 'MCP' ? '启停' : '启停与版本' }}</h2></div>
+          <div class="card-heading"><h2 id="capability-version-title">{{ hasVersions && !isWorkbench ? '启停与版本' : '启停' }}</h2></div>
           <div v-if="!assistant" class="control-row">
             <div>
               <strong>组织启用状态</strong>
@@ -521,7 +527,7 @@ function saveActivation() {
               <ElSwitch :model-value="isAssetDiscoverable(discoverableAsset)" aria-label="开放申请" @change="updateDiscoverability($event === true)" />
             </div>
           </template>
-          <template v-if="!isWorkbench && selected.type !== 'MCP'">
+          <template v-if="hasVersions && !isWorkbench">
           <div v-if="!assistant" class="card-divider"></div>
           <el-form v-if="isAdmin && selected.availableVersions.length" label-position="top" @submit.prevent="versionOpen = true">
             <el-form-item label="生效版本">
@@ -579,7 +585,7 @@ function saveActivation() {
         <section v-if="detailTab === 'changes'" class="panel detail-card"><AdminObjectChanges :target-id="selected.id" /></section>
       </div>
 
-      <el-dialog v-if="!isWorkbench" v-model="versionOpen" title="切换生效版本" width="min(480px, calc(100vw - 28px))" append-to-body>
+      <el-dialog v-if="hasVersions && !isWorkbench" v-model="versionOpen" title="切换生效版本" width="min(480px, calc(100vw - 28px))" append-to-body>
         <p>将「{{ selected.name }}」从 {{ selected.version ?? '未生效' }} 切换为 {{ versionDraft }}。</p>
         <p>影响 {{ affectedMembers.length }} 位授权成员及 {{ dependents.length }} 项直接依赖能力。切换前将检查目标版本依赖。</p>
         <template #footer><el-button @click="versionOpen = false">取消</el-button><el-button type="primary" @click="saveVersion(); versionOpen = false">确认切换</el-button></template>

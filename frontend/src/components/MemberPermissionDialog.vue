@@ -8,6 +8,7 @@ import {
 } from '@/grantMembers'
 import { useUnsavedChanges } from '@/useUnsavedChanges'
 import ResourceGrantPicker from './ResourceGrantPicker.vue'
+import DepartmentPathTooltip from './DepartmentPathTooltip.vue'
 import ResourceGrantPermissionSelect from './ResourceGrantPermissionSelect.vue'
 
 const props = defineProps<{
@@ -92,7 +93,7 @@ function selectRows(rows: Row[], checked: boolean) {
     else selected.value.delete(row.id)
   }
 }
-function choose({ ids, checked, scope }: GrantSelection) {
+function choose({ ids, checked, scope, groupId }: GrantSelection) {
   if (props.readOnly || props.blockAdd) return
   undo.value = undefined
   for (const id of ids) {
@@ -100,7 +101,15 @@ function choose({ ids, checked, scope }: GrantSelection) {
     if (!checked) {
       selected.value.delete(id)
       edits.value.delete(id)
-    } else if (!edits.value.has(id)) edits.value.set(id, { permission: props.levels[0]!, scope })
+    } else {
+      const current = edits.value.get(id)
+      if (!current) edits.value.set(id, { permission: props.levels[0]!, scope, sourceGroupIds: groupId ? [groupId] : undefined })
+      else if (groupId && (current.sourceGroupIds || current.scope) && !current.sourceGroupIds?.includes(groupId)) {
+        edits.value.set(id, { ...current, sourceGroupIds: [...(current.sourceGroupIds ?? []), groupId] })
+      } else if (!groupId && current.sourceGroupIds) {
+        edits.value.set(id, { ...current, scope, sourceGroupIds: scope ? current.sourceGroupIds : undefined })
+      }
+    }
   }
   if (checked) {
     search.value = ''
@@ -223,11 +232,15 @@ async function cancel() {
                   <small v-else-if="!row.user || row.user.status === 'disabled'">已停用</small>
                   <small v-else-if="row.retained">{{ row.retained }}</small>
                   <small v-else-if="edits.has(row.id) && !section.adding && !removed.has(row.id)" class="changed">已修改</small>
-                  <small class="grant-sub">{{ row.login }}<span> · {{ row.department }}</span></small>
+                  <small class="grant-sub">{{ row.login }}<DepartmentPathTooltip :path="row.path">
+                    <span title=""> · {{ row.department }}</span>
+                  </DepartmentPathTooltip></small>
                 </div>
               </div>
               <span class="grant-login" :title="row.login">{{ row.login }}</span>
-              <span class="grant-dept" :title="row.path">{{ row.department }}</span>
+              <DepartmentPathTooltip :path="row.path">
+                <span class="grant-dept">{{ row.department }}</span>
+              </DepartmentPathTooltip>
               <span v-if="removed.has(row.id)" class="revoke">待{{ removeLabel }}</span>
               <span v-else-if="!row.value" class="creator-role">可管理</span>
               <span v-else-if="readOnly || (!canChangePermission(row) && !row.retained)">{{ row.dismissed ? '已移除' : permissionLabels[row.value.permission] }}</span>

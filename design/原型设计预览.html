@@ -789,7 +789,7 @@
             </footer>
           </article>
         </div>
-        <div class="panel empty" id="assistant-empty" hidden><span>没有符合条件的助理</span><button class="button" id="clear-assistants">清除筛选</button></div>
+        <div class="panel empty" id="assistant-empty" hidden><span>没有符合条件的助理</span></div>
         <div class="card-grid" aria-label="其他卡片样式">
           <article class="card"><div class="row card-heading"><span class="card-icon" aria-hidden="true">模</span><span class="tag card-sharing">组织分配</span></div><h3>DeepSeek 模型</h3><p class="muted">资产卡片</p><footer><button class="button compact" data-open="details-drawer" data-name="DeepSeek 模型">查看详情</button></footer></article>
           <article class="card"><span class="card-icon" aria-hidden="true">连</span><h3>项目系统连接器</h3><p class="muted">后台资源卡片</p><footer><span>业务系统</span><button class="button compact" data-open="details-drawer" data-name="项目系统连接器">配置摘要</button></footer></article>
@@ -1465,12 +1465,6 @@
 
     search.addEventListener('input', filterAssistants);
     for (const scope of scopes) scope.addEventListener('change', filterAssistants);
-    document.querySelector('#clear-assistants').addEventListener('click', () => {
-      search.value = '';
-      document.querySelector('input[name="scope"][value="all"]').checked = true;
-      filterAssistants();
-      search.focus();
-    });
     for (const item of document.querySelectorAll('input[name="library"], input[name="files"]')) {
       item.addEventListener('change', () => {
         const output = document.querySelector(item.name === 'library' ? '#library-view' : '#file-view');

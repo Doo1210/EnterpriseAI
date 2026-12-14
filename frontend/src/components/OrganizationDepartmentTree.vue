@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed, nextTick, reactive, ref, watch } from 'vue'
-import { ElMessage, ElMessageBox, ElTree, ElTreeSelect } from 'element-plus'
-import { Building2, FolderInput, FolderTree, Pencil, Plus, Search, Trash2, UsersRound } from 'lucide-vue-next'
+import { ElMessage, ElMessageBox, ElTree } from 'element-plus'
+import { Building2, FolderTree, Move, Pencil, Plus, Search, Trash2, UsersRound } from 'lucide-vue-next'
 import { useOrganizationAdminStore } from '@/stores/organizationAdmin'
 import { buildDepartmentTree, type OrganizationDepartment } from '@/stores/organizationAdminData'
+import DepartmentSelectField from './DepartmentSelectField.vue'
 
 const props = defineProps<{ selectedId?: string }>()
 const emit = defineEmits<{ select: [id: string] }>()
@@ -21,7 +22,7 @@ type DepartmentAction = 'create' | 'edit' | 'move'
 const action = ref<DepartmentAction>('create')
 const editing = ref(false)
 const target = ref<OrganizationDepartment>()
-const draft = reactive({ name: '', parentId: '', leaderId: '' })
+const draft = reactive({ name: '', parentId: '' })
 const title = computed(() => action.value === 'move' ? '移动部门 · ' + draft.name : action.value === 'edit' ? '编辑部门' : '新建部门')
 const canSave = computed(() => action.value === 'move'
   ? !!draft.parentId && draft.parentId !== target.value?.parentId
@@ -35,8 +36,6 @@ const parentOptions = computed(() => {
   }
   return excludeBranch(tree.value)
 })
-const leaderOptions = computed(() => organization.visibleMembers.filter(member =>
-  member.departmentId === target.value?.id && member.status !== 'disabled'))
 
 function openDialog(mode: DepartmentAction) {
   if (mode === 'move' && !isMovable.value) return
@@ -44,7 +43,8 @@ function openDialog(mode: DepartmentAction) {
   if (mode !== 'create' && !department) return
   action.value = mode
   target.value = department
-  Object.assign(draft, { name: department?.name ?? '', parentId: department ? department.parentId ?? '' : selected.value?.id ?? 'department-hq', leaderId: department?.leaderId ?? '' })
+  draft.name = department?.name ?? ''
+  draft.parentId = department ? department.parentId ?? '' : selected.value?.id ?? 'department-hq'
   editing.value = true
 }
 
@@ -52,9 +52,13 @@ async function save() {
   if (!canSave.value) return
   const department = target.value
   const moving = action.value === 'move'
-  const fields = moving && department ? { ...department, parentId: draft.parentId } : draft
-  if (!organization.saveDepartment(fields, department?.id)) {
-    ElMessage.warning(moving ? '无法移动部门，请检查所选上级部门和操作权限' : '请检查部门名称、上级部门及负责人')
+  const fields = department
+    ? { ...department, ...(moving ? { parentId: draft.parentId } : { name: draft.name }) }
+    : draft
+  const savedId = organization.saveDepartment(fields, department?.id)
+  if (!savedId) {
+    ElMessage.warning(organization.departmentNameConflict(fields, department?.id)
+      || (moving ? '无法移动部门，请检查所选上级部门和操作权限' : '请检查部门名称和操作权限'))
     return
   }
   editing.value = false
@@ -66,9 +70,8 @@ async function save() {
     treeScroll.value?.querySelector('.is-current > .el-tree-node__content')?.scrollIntoView({ block: 'nearest' })
     ElMessage.success('部门已移动')
   } else if (!department) {
-    const added = organization.departments.find(department => department.name === draft.name.trim())
     keyword.value = ''
-    if (added) emit('select', added.id)
+    emit('select', savedId)
     ElMessage.success('已新建部门')
   } else ElMessage.success('部门信息已更新')
 }
@@ -108,7 +111,7 @@ watch([treeRef, currentKey], ([instance, key]) => instance?.setCurrentKey(key))
       <div v-if="organization.canManageUsers">
         <el-button text :icon="Plus" aria-label="新增部门" title="新增部门" @click="openDialog('create')" />
         <el-button text :icon="Pencil" aria-label="编辑当前部门" title="编辑当前部门" :disabled="!selected" @click="openDialog('edit')" />
-        <el-button text :icon="FolderInput" aria-label="移动部门" title="移动部门" :disabled="!isMovable" @click="openDialog('move')" />
+        <el-button text :icon="Move" aria-label="移动部门" title="移动部门" :disabled="!isMovable" @click="openDialog('move')" />
         <el-button text :icon="Trash2" aria-label="删除当前部门" title="删除当前部门" :disabled="!isMovable" @click="removeDepartment" />
       </div>
     </header>
@@ -125,16 +128,9 @@ watch([treeRef, currentKey], ([instance, key]) => instance?.setCurrentKey(key))
     <el-dialog v-model="editing" :title="title" width="min(440px, calc(100vw - 32px))" append-to-body destroy-on-close>
       <el-form label-position="top" @submit.prevent="save">
         <el-form-item v-if="action !== 'move'" label="部门名称" required><el-input v-model="draft.name" aria-label="部门名称" maxlength="50" /></el-form-item>
-        <el-form-item v-if="action !== 'edit'" label="上级部门" :required="action === 'move'">
-          <ElTreeSelect v-model="draft.parentId" :data="parentOptions" node-key="id" :props="{ label: 'name' }" check-strictly filterable
-            :render-after-expand="false" :default-expanded-keys="parentOptions.map(node => node.id)" :clearable="action === 'create'"
-            aria-label="上级部门" :placeholder="action === 'move' ? '请选择上级部门' : '顶级部门'" />
-        </el-form-item>
-        <el-form-item v-if="action === 'edit'" label="部门负责人">
-          <el-select v-model="draft.leaderId" aria-label="部门负责人" placeholder="未指定" clearable>
-            <el-option v-for="item in leaderOptions" :key="item.id" :value="item.id" :label="item.name" />
-          </el-select>
-        </el-form-item>
+        <DepartmentSelectField v-if="action !== 'edit'" v-model="draft.parentId" label="上级部门"
+          :active="editing" :options="parentOptions" :required="action === 'move'"
+          :placeholder="action === 'move' ? '请选择上级部门' : '顶级部门'" />
         <div class="page-toolbar-controls">
           <el-button @click="editing = false">取消</el-button>
           <el-button type="primary" native-type="submit" :disabled="!canSave">{{ action === 'move' ? '确认移动' : '保存部门' }}</el-button>

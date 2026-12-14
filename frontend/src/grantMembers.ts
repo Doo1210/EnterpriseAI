@@ -7,11 +7,11 @@ import type { OrganizationDepartment, OrganizationGroup } from './stores/organiz
 import type { User } from './stores/platform'
 
 export type GrantScope = { subject: Exclude<ResourceGrant['subject'], 'member'>; id: string }
-export type GrantSelection = { ids: string[]; checked: boolean; scope?: GrantScope }
+export type GrantSelection = { ids: string[]; checked: boolean; scope?: GrantScope; groupId?: string }
 export const permissionLabels = { ...managedPermissionLabels, view: '可查看' }
 export type PermissionLevel = keyof typeof permissionLabels
 export type MemberValue<P extends PermissionLevel = ManagedResourcePermission> =
-  Pick<ResourceGrant, 'quota' | 'period'> & { permission: P; scope?: GrantScope }
+  Pick<ResourceGrant, 'quota' | 'period' | 'sourceGroupIds'> & { permission: P; scope?: GrantScope }
 export type MemberEdits<P extends PermissionLevel = ManagedResourcePermission> = Map<string, MemberValue<P> | null>
 export const scopeKey = ({ subject, id }: Pick<ResourceGrant, 'subject' | 'id'>) => subject + ':' + id
 
@@ -78,6 +78,7 @@ export const sameLimit = (a: MemberValue<PermissionLevel>, b: MemberValue<Permis
 
 function personalGrant(id: string, value: MemberValue): ResourceGrant {
   const grant: ResourceGrant = { subject: 'member', id, permission: value.permission }
+  if (value.sourceGroupIds?.length) grant.sourceGroupIds = [...value.sourceGroupIds]
   if (value.quota != null) {
     grant.quota = value.quota
     grant.period = value.period ?? 'month'
@@ -119,8 +120,10 @@ export function applyMemberEdits(
     if (!existing) {
       if (!edit) continue
       const scope = edit.scope
-      if (!scope || edit.quota != null) direct.set(id, personalGrant(id, edit))
-      else if (savedKeys.has(scopeKey(scope))) setOverride(scopeKey(scope), id, edit.permission)
+      // Overlapping bulk selections can include both a live department and a fixed group roster.
+      if (!scope || edit.quota != null || edit.sourceGroupIds?.length) direct.set(id, personalGrant(id, edit))
+      if (!scope || edit.quota != null) continue
+      if (savedKeys.has(scopeKey(scope))) setOverride(scopeKey(scope), id, edit.permission)
       else addedScopes.set(scopeKey(scope), scope)
       continue
     }

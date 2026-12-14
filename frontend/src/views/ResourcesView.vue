@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { knowledgeDocumentsFor } from '@/assetDetailContent'
+import { toolCategories, toolPresentation } from '@/toolPresentation'
 import AssetCatalog from '@/components/AssetCatalog.vue'
 import AssistantCard from '@/components/AssistantCard.vue'
 import AssistantCardAction from '@/components/AssistantCardAction.vue'
@@ -57,12 +58,15 @@ const permissionsOpen = ref(false)
 const permissionResourceId = ref('')
 const visible = computed(() => {
   const term = search.value.trim().toLowerCase()
-  return platform.catalogResources.filter(resource => {
+  const matches = platform.catalogResources.filter(resource => {
     if (resource.type !== typeFilter.value) return false
     if (!matchesResourceSearch(resource, term)) return false
     if (tab.value !== 'mine' && tab.value !== 'shared') return true
     return (resource.scope !== 'organization' && platform.resourceAccess(resource.id).isOwner) === (tab.value === 'mine')
   })
+  if (typeFilter.value !== '工具') return matches
+  const buckets = matches.map(item => ({ item, category: toolPresentation(item).category }))
+  return toolCategories.flatMap(category => buckets.filter(row => row.category === category).map(row => row.item))
 })
 function personalGrantCount(resource: Resource, ownerId: string | undefined) {
   const members = platform.capabilityMemberIds(resource.id, resource.allowedUserIds)
@@ -214,9 +218,9 @@ async function removeSkill(resource: Resource, owned: boolean) {
     <template #actions>
       <el-button v-if="canAdd" type="primary" :icon="addIcon" @click="open()">{{ addLabel }}</el-button>
     </template>
-    <template #cards>
+    <template #cards="{ paging }">
       <template v-if="typeFilter === '模型'">
-        <ModelCatalogCard v-for="resource in visible" :key="`${platform.currentUser.id}:${resource.id}`"
+        <ModelCatalogCard v-for="resource in paging.slice(visible)" :key="`${platform.currentUser.id}:${resource.id}`"
           :name="resource.name" :description="resource.description" :identifier="resource.modelIdentifier" :model-category="resource.modelCategory"
           :capabilities="resource.modelCapabilities" :management="resource.scope === 'organization' ? 'authorized' : 'owner'"
           v-bind="modelCardState(resource)"
@@ -224,7 +228,7 @@ async function removeSkill(resource: Resource, owned: boolean) {
           @remove="removeModel(resource)" />
       </template>
       <template v-else-if="typeFilter === '技能'">
-        <AssistantCard v-for="card in skillCards" :key="card.resource.id" :name="card.resource.name"
+        <AssistantCard v-for="card in paging.slice(skillCards)" :key="card.resource.id" :name="card.resource.name"
           :description="card.resource.description || '暂无用途说明'" kind="技能"
           :status="libraryCardStatus(card.resource)"
           :detail="assetDetailLocation({ kind: 'resource', id: card.resource.id, type: '技能' }, route.query)"
@@ -239,9 +243,9 @@ async function removeSkill(resource: Resource, owned: boolean) {
           </template>
         </AssistantCard>
       </template>
-      <ToolCatalogGroups v-else-if="typeFilter === '工具'" :tools="visible" />
+      <ToolCatalogGroups v-else-if="typeFilter === '工具'" :tools="paging.slice(visible)" />
       <template v-else-if="typeFilter === '知识'">
-        <AssistantCard v-for="card in libraryCards" :key="card.resource.id" :name="card.resource.name"
+        <AssistantCard v-for="card in paging.slice(libraryCards)" :key="card.resource.id" :name="card.resource.name"
           :description="card.resource.description || '暂无用途说明'" kind="知识"
           :status="libraryCardStatus(card.resource)"
           :detail="card.canEdit && !card.owned ? undefined : assetDetailLocation({ kind: 'resource', id: card.resource.id, type: '知识' }, route.query)"
@@ -260,7 +264,7 @@ async function removeSkill(resource: Resource, owned: boolean) {
         </AssistantCard>
       </template>
       <template v-else>
-        <AssistantCard v-for="{ resource, grant, authorizedCount } in libraryCards" :key="resource.id" :name="resource.name"
+        <AssistantCard v-for="{ resource, grant, authorizedCount } in paging.slice(libraryCards)" :key="resource.id" :name="resource.name"
           :kind="resource.type" :description="resource.description || '暂无用途说明'"
           :status="resourceCardStatus(resource.status)"
           :grant="grant" :authorized-count="authorizedCount"
@@ -275,8 +279,7 @@ async function removeSkill(resource: Resource, owned: boolean) {
       <div class="asset-empty resource-empty">
         <el-icon><Collection /></el-icon>
         <p>{{ emptyMessage }}</p>
-        <el-button v-if="search.trim()" @click="search = ''">清除搜索</el-button>
-        <el-button v-else-if="canAdd" :icon="addIcon" @click="open()">{{ addLabel }}</el-button>
+        <el-button v-if="!search.trim() && canAdd" :icon="addIcon" @click="open()">{{ addLabel }}</el-button>
       </div>
     </template>
 

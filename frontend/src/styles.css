@@ -222,6 +222,9 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
 .list-split > .list-column { align-self: stretch; }
 .list-scroll { flex: 0 1 auto; min-height: 0; min-width: 0; overflow: auto; overscroll-behavior-y: contain; align-content: start; }
 .list-scroll .list-head, .list-scroll > table > thead { position: sticky; top: 0; z-index: 2; }
+.list-page > .list-pager, .records-panel > .list-pager { margin-inline: var(--page-control-inline); }
+.page-body.list-column:has(.list-pager) { padding-bottom: 0; }
+.list-scroll:has(+ .list-pager) { overflow-anchor: none; }
 .list-scroll:focus-visible { outline-offset: -2px; }
 .resource-card-elevated:not([data-resource-kind]) {
   border-radius: 12px;
@@ -370,8 +373,17 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
 .organization-dialog .dialog-tab-content { padding-top: 14px; }
 .organization-dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 .organization-dialog-actions .el-button { margin-left: 0; }
-.organization-list-actions { display: flex; justify-content: flex-end; align-items: center; gap: 8px; }
-.organization-list-actions .el-button { margin-left: 0; }
+.organization-list-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 0 10px; }
+.organization-list-actions .el-button.is-link {
+  gap: 3px;
+  min-height: 28px;
+  margin: 0;
+  padding: 4px 0;
+  border: 0;
+  font-size: 12px;
+}
+.organization-list-actions .el-icon { font-size: 13px; }
+.organization-list-actions .el-button .el-icon + span { margin-inline-start: 0; }
 .page-title-row + .page-tabs .page-tab { min-height: var(--page-tab-height, 40px); font-weight: 600; }
 .page-tab:focus-visible, .page-segment:focus-visible { outline-offset: -3px; }
 .page-controls > .page-tabs:last-child { border-bottom: 0; }
@@ -466,7 +478,11 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
 .el-popper.sidebar-recent-popover { width: 256px; padding: 0; border-radius: 8px; box-shadow: 0 5px 18px #1f2d4822; }
 .sidebar-recent-panel { padding: 8px; }
 .sidebar-recent-popover .sidebar-label { padding: 4px 10px 7px; }
-.sidebar-recent-scroll { max-height: min(320px, calc(100dvh - 70px)); overflow-y: auto; overscroll-behavior: contain; padding: 4px; }
+.sidebar-recent-scroll {
+  /* Constrain the history list so it can scroll within the popover. */
+  display: flex; flex-direction: column; max-height: min(320px, calc(100dvh - 70px));
+  overflow-y: auto; overscroll-behavior: contain; padding: 4px;
+}
 
 @media (width > 700px) and (prefers-reduced-motion: no-preference) {
   .shell-sidebar { transition: width 160ms ease; }

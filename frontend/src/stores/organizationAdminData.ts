@@ -16,6 +16,7 @@ export interface PackageDeployment {
 }
 
 export interface ImportedCapabilityExtension {
+  directoryName?: string
   id: string
   name: string
   description: string
@@ -117,6 +118,8 @@ export interface AdminPlugin extends PluginManifest {
   authorizedVersion?: string
   sourceFile?: string
   pendingInstallation?: boolean
+  /** 首次安装时沿用门户演示目录的标识，待安装时不登记能力应用。 */
+  presetExtensionId?: string
   loadStatus: '已加载' | '未加载' | '加载失败'
   lastError?: string
   checkedAt?: string
@@ -203,7 +206,7 @@ export const organizationRoleLabels = {
   admin: '系统管理员',
   operator: '运行运营人员',
   'platform-operator': '平台运维人员',
-  member: '普通成员',
+  member: '普通用户',
 }
 
 export interface AdminChange {

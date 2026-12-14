@@ -90,11 +90,6 @@ function updateFilter(key: Filter, value: string) {
   void router.replace({ name: 'employee-task-overview', query: filterQuery.value })
 }
 
-function resetTaskFilters() {
-  Object.assign(filters, readFilters({ employee: filters.employee }))
-  void router.replace({ name: 'employee-task-overview', query: filterQuery.value })
-}
-
 const overviewTasks = computed<OverviewTask[]>(() => [
   ...platform.myTasks.map(task => ({
     id: task.id,
@@ -194,9 +189,6 @@ const dateFormat = new Intl.DateTimeFormat('zh-CN', { month: 'short', day: 'nume
             :options="[{ value: '', label: '全部时间' }, ...Object.entries(periodOptions).map(([value, period]) => ({ value, label: period.label }))]"
             @update:model-value="updateFilter('period', $event)" />
         </div>
-        <div v-if="hasTaskFilters" class="page-toolbar-controls">
-          <button class="reset-filters" type="button" @click="resetTaskFilters">清除任务筛选</button>
-        </div>
       </div>
     </PageHeader>
 
@@ -253,8 +245,6 @@ const dateFormat = new Intl.DateTimeFormat('zh-CN', { month: 'short', day: 'nume
 .overview-scope h2 { margin: 0; font-size: 17px; font-weight: 680; overflow-wrap: anywhere; }
 .overview-scope .muted { font-size: 12px; }
 .search-field { width: 225px; }
-.reset-filters { padding: 6px 8px; border: 0; border-radius: 6px; background: none; color: var(--accent); font: inherit; font-size: 13px; cursor: pointer; }
-.reset-filters:hover { text-decoration: underline; }
 .task-list ul { margin: 0; padding: 0; list-style: none; }
 .task-columns { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(86px, .7fr) 70px 75px minmax(0, 1.45fr); align-items: center; gap: 12px; padding: 12px 14px; }
 .is-scoped .task-columns { grid-template-columns: minmax(0, 1.2fr) 70px 75px minmax(0, 1.45fr); }

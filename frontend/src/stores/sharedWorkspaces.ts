@@ -326,6 +326,13 @@ export const useSharedWorkspacesStore = defineStore('shared-workspaces', () => {
     })
   }
 
+  function removeDeletedMember(userId: string) {
+    if (platform.users.some(user => user.id === userId)) return
+    const spaces = loadLatest()
+    if (!spaces.some(space => space.members.some(member => member.userId === userId))) return
+    commit(spaces.map(space => ({ ...space, members: space.members.filter(member => member.userId !== userId) })))
+  }
+
   function removeMember(id: string, userId: string) {
     return changeWorkspace(id, 'owner', workspace => {
       if (workspace.creatorId === userId || !workspace.members.some(member => member.userId === userId)) return
@@ -462,7 +469,7 @@ export const useSharedWorkspacesStore = defineStore('shared-workspaces', () => {
 
   return {
     workspaces, canAccess, canEdit, canManage, createWorkspace, updateWorkspaceInfo, deleteWorkspace, leaveWorkspace,
-    saveMemberChanges, inviteMembers, setMember, removeMember, createFolder, addFile, saveArtifact, writeWorkspaceTextFile,
+    saveMemberChanges, inviteMembers, setMember, removeMember, removeDeletedMember, createFolder, addFile, saveArtifact, writeWorkspaceTextFile,
     renameEntry, moveEntry, deleteEntry,
   }
 })

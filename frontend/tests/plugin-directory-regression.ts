@@ -30,6 +30,21 @@ for (const plugin of admin.plugins) {
   assert(first.actor && Number.isFinite(Date.parse(first.at)))
 }
 assert.deepEqual(installationStatuses, ['已安装', '待安装', '异常'])
+assert.deepEqual(state.installedExtensions.map(item => item.id), ['knowledge'])
+for (const id of ['ontology', 'workflow']) {
+  const bundle = 'plugin-sample-' + id
+  assert.equal(status(bundle), '待安装')
+  assert.equal(get(bundle).packageManifests?.[get(bundle).version]?.features[0]?.type, '能力扩展')
+  assert.deepEqual(get(bundle).capabilityIds, [])
+  assert.equal(state.sourceBundleFor(id), undefined)
+  assert(!admin.canVisitAdmin('admin-agent-directory', id))
+  imports.retryInstallation(bundle)
+  assert.equal(status(bundle), '已安装')
+  assert.equal(state.sourceBundleFor(id)?.id, bundle)
+  assert.equal(state.installedExtensions.filter(item => item.id === id).length, 1)
+  assert.equal(installations(bundle).length, 1)
+  assert(admin.canVisitAdmin('admin-agent-directory', id))
+}
 const packing = 'plugin-sample-packing-check'
 const drawing = 'plugin-sample-drawing-compare'
 const receiving = 'plugin-sample-receiving'

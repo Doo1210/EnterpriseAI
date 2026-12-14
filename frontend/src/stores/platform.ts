@@ -1,4 +1,5 @@
-import { demoStorage } from '@/demoStorage'
+import { clearMemberDrafts, demoStorage } from '@/demoStorage'
+import { changeGroupGrants, groupGrant, type GroupAction, type GroupDecision } from '@/groupGrants'
 import { isContentResource } from '@/resourceAvailability'
 import {
   grantPolicyField, grantSummaryLabels, managedGrantLevels, managedPermissionLabels, managedPermissionLevel, memberGrantPermissions, memberGrantPolicy, validResourceEndpoint,
@@ -42,11 +43,14 @@ import { conversationAttachmentLimit, conversationAttachmentName, conversationPe
   type ConversationAttachment, type ConversationPermission } from '@/conversationPermission'
 import { conversationDirectoryDisplay, validWorkspaceEntryName, workspaceFolderTree, type ResolvedWorkspaceDirectory, type WorkspaceDirectory, type WorkspaceDirectoryDisplay } from '@/workspaceDirectory'
 import { isWorkspaceTextFile, planWorkspaceTextFiles, workspaceFileSizeLimit, workspaceTotalSizeLimit, type WorkspaceTextWrite } from '@/workspaceTextFiles'
-import { managementRoleFor, migrateOrganizationRoles, permissionsForRole, permissionsForSystemRole, type OrganizationRole, type RoleAssignment } from './organizationRoles'
+import { managementRoleFor, migrateOrganizationRoles, permissionsForRole, permissionsForSystemRole, type ManagementPermission, type OrganizationRole, type RoleAssignment } from './organizationRoles'
 import { organizationDepartmentSampleVersion, upgradeSampleOrganizationDepartments } from './organizationDepartmentSample'
 import { addOrganizationUserSamples } from './organizationUserSample'
 import { addResourcePermissionSamples } from './resourcePermissionSample'
 import { etWorkspaceId, useSharedWorkspacesStore } from './sharedWorkspaces'
+import { usePersonalAutomationsStore } from './personalAutomations'
+import { useConversationUi } from './conversationUi'
+import { useEtDrawingReviewStore } from './etDrawingReview'
 import {
   activeCapabilityVersion, activeConfiguration, capabilityConnectionId, capabilityVersions, migratePluginPackageContents,
   type AdminPlugin, type AdminChange, type AdminConnection, type ImportedCapabilityExtension, type OrganizationCapabilityFields, type OrganizationDepartment,
@@ -65,6 +69,7 @@ export interface User {
   name: string
   email?: string
   mobile?: string
+  roleAssignedAt?: string
   role: keyof typeof organizationRoleLabels
   department: string
   departmentId?: string
@@ -197,6 +202,8 @@ interface ArtifactSaveOptions {
   content: string
   folderId?: string
 }
+
+export type ResourceAssignmentSource = 'admin' | 'admin-mcp' | 'portal'
 
 export interface Resource extends OrganizationCapabilityFields {
   editorIds?: string[]
@@ -926,7 +933,9 @@ export const usePlatformStore = defineStore('platform', () => {
     ?? state.users.find(user => user.status !== 'disabled') ?? state.users[0]!)
   watch(() => currentUser.value.id, () => debugSessionsByDirectory.clear(), { flush: 'sync' })
   const nodes = computed(() => capabilityNodes(state))
+  // 门户保留预置演示入口，后台只管理已安装插件登记的扩展。
   const capabilityExtensions = computed(() => [...capabilityExtensionCatalog, ...state.organizationExtensions])
+  const installedExtensions = computed(() => capabilityExtensions.value.filter(item => sourceBundleFor(item.id)))
   const myMcpConnections = computed(() => state.personalMcpConnections.filter(item => item.ownerId === currentUser.value.id))
   const activeMemberIds = computed(() => new Set(state.users.filter(user => user.status !== 'disabled').map(user => user.id)))
 
@@ -958,20 +967,41 @@ export const usePlatformStore = defineStore('platform', () => {
     if (extension) return { item: { ...extension, grants: state.organizationExtensionGrants[extension.id], defaultAccess: undefined }, ownerId: 'org', kind: 'extension' as const, direct: [] }
   }
 
-  function managesResourceCatalog(actor: User, kind: NonNullable<ReturnType<typeof sharingTarget>>['kind'] | 'mcp') {
+  const agentDirectories = computed(() => capabilityExtensions.value.flatMap(extension => {
+    const name = extension.id === 'knowledge' ? '知识' : 'directoryName' in extension && extension.directoryName
+    if (!name) return []
+    const plugin = sourceBundleFor(extension.id)
+    if (!plugin) return []
+    const id: ManagementPermission = extension.id === 'knowledge' ? 'knowledge' : `directory:${extension.id}`
+    return [{ id, name, extensionId: extension.id, paused: !plugin.enabled || plugin.loadStatus !== '已加载',
+      path: extension.id === 'knowledge' ? '/admin/knowledge' : '/admin/agent-directory/' + encodeURIComponent(extension.id) }]
+  }))
+
+  function hasAdminPermission(actor: User, kind: ManagementPermission) {
     if (actor.status === 'disabled') return false
+    if ((kind === 'knowledge' || kind.startsWith('directory:'))
+      && !agentDirectories.value.some(menu => menu.id === kind && !menu.paused)) return false
     if (actor.role === 'admin') return true
     const role = managementRoleFor(actor, state.organizationRoles, state.organizationRoleAssignments)
     return role ? role.enabled && permissionsForRole(role).includes(kind) : permissionsForSystemRole(actor.role).includes(kind)
+  }
+
+  const canManageAssets = computed(() => hasAdminPermission(currentUser.value, 'assets'))
+
+  function canManageMcpServiceGrants(id: string) {
+    const target = sharingTarget(id)
+    return target?.kind === 'connector' && !target.ownerId && target.item.type === 'MCP'
+      && hasAdminPermission(currentUser.value, 'mcp')
   }
 
   function canDistributeResource(id: string) {
     const target = sharingTarget(id)
     const actor = currentUser.value
     if (!target || actor.status === 'disabled') return false
+    if (target.kind === 'extension' && !sourceBundleFor(id)) return false
     if ((target.kind === 'connector' && target.ownerId) || (target.kind === 'knowledge' && target.item.scope !== 'organization')) return false
-    if (target.kind === 'connector' && target.item.type === 'MCP' && managesResourceCatalog(actor, 'mcp')) return true
-    return managesResourceCatalog(actor, target.kind)
+    if (target.kind === 'connector' && target.item.type === 'MCP' && hasAdminPermission(actor, 'mcp')) return true
+    return hasAdminPermission(actor, target.kind)
   }
 
   function organizationResourceIssues(id: string, stage: 'enable' | 'assign' | 'connect' = 'assign') {
@@ -1061,7 +1091,8 @@ export const usePlatformStore = defineStore('platform', () => {
     if (!target || (target.kind !== 'assistant' && target.kind !== 'skill' && target.kind !== 'tool')
       || target.item.scope !== 'organization' || target.item.deployment?.kind !== 'asset') return false
     const actor = state.users.find(item => item.id === memberId)
-    return !!actor && managesResourceCatalog(actor, target.kind)
+    // Keep legacy catalog maintenance separate from new, per-menu distribution roles.
+    return !!actor && hasAdminPermission(actor, 'catalog') && hasAdminPermission(actor, target.kind)
   }
 
   function canEditResourceConfiguration(id: string, memberId = currentUser.value.id) {
@@ -1124,10 +1155,11 @@ export const usePlatformStore = defineStore('platform', () => {
     return false
   }
 
-  function resourceAssignmentSubject({ subject, id }: ResourceGrant) {
+  function resourceAssignmentSubject({ subject, id, sourceGroupIds }: ResourceGrant) {
     if (subject === 'everyone') return { name: '全员', detail: '全部启用账号' }
     if (subject === 'member') {
       const member = state.users.find(user => user.id === id)
+      if (sourceGroupIds) return { name: member?.name ?? id, detail: '分组 · ' + groupNames(sourceGroupIds).join('、') }
       return { name: member?.name ?? id, detail: member?.department ? `个人 · ${member.department}` : '个人' }
     }
     if (subject === 'department') {
@@ -1190,11 +1222,14 @@ export const usePlatformStore = defineStore('platform', () => {
     return grant.subject === 'group' && groups.some(group => group.id === grant.id && group.enabled && group.memberIds.includes(memberId))
   }
 
-  function assignmentMatches(grant: ResourceGrant, memberId: string, groups = state.organizationGroups) {
-    if (!activeMemberIds.value.has(memberId)) return false
+  function assignmentIncludes(grant: ResourceGrant, memberId: string, groups = state.organizationGroups) {
     if (grant.subject === 'everyone') return memberGrantPermissions(grant, memberId).length > 0
     if (grant.subject === 'member') return grant.id === memberId
     return memberInGrantScope(grant, memberId, groups) && memberGrantPermissions(grant, memberId).length > 0
+  }
+
+  function assignmentMatches(grant: ResourceGrant, memberId: string, groups = state.organizationGroups) {
+    return activeMemberIds.value.has(memberId) && assignmentIncludes(grant, memberId, groups)
   }
 
   function matchingAssignments(id: string, memberId: string, groups = state.organizationGroups) {
@@ -1376,6 +1411,10 @@ export const usePlatformStore = defineStore('platform', () => {
   }
   const portalConnectors = computed(() => portalConnectorsFor(currentUser.value.id))
 
+  function groupNames(ids: string[]) {
+    return ids.map(id => state.organizationGroups.find(group => group.id === id)?.name ?? id)
+  }
+
   function capabilityGrantSources(id: string, memberId: string) {
     const connectorId = resolveConnectorId(id)
     if (connectorId && connectorId !== id) return capabilityGrantSources(connectorId, memberId)
@@ -1385,7 +1424,8 @@ export const usePlatformStore = defineStore('platform', () => {
     if (target?.kind === 'extension' && target.item.grants === undefined) return target.item.defaultEnabled ? ['平台默认'] : []
     return [
       ...(target?.kind !== 'tool' && target?.item.defaultAccess ? ['默认全员'] : []),
-      ...matchingAssignments(id, memberId).map(grant => {
+      ...matchingAssignments(id, memberId).flatMap(grant => {
+        if (grant.sourceGroupIds) return groupNames(grant.sourceGroupIds).map(name => '分组 · ' + name)
         if (grant.subject === 'everyone') return '全员授权'
         if (grant.subject === 'member') return '直接分配'
         if (grant.subject === 'department') return '部门 · ' + (state.organizationDepartments.find(item => item.id === grant.id)?.name ?? grant.id)
@@ -1453,10 +1493,14 @@ export const usePlatformStore = defineStore('platform', () => {
     })
   }
 
-  function validResourceAssignments(id: string, grants: ResourceGrant[], via: 'admin' | 'portal') {
+  function validResourceAssignments(id: string, grants: ResourceGrant[], source: ResourceAssignmentSource) {
     const target = sharingTarget(id)
     if (!target || (target.kind === 'model' && target.item.scope !== 'organization')) return false
-    if (via === 'admin' ? !canDistributeResource(id) || needsAuthorizationUpgrade(id) : !canShareInPortal(id)) return false
+    const via = source === 'admin-mcp' ? 'admin' : source
+    // MCP 服务授权与连接器插件的授权版本分开管理。
+    if (source === 'admin-mcp') {
+      if (!canManageMcpServiceGrants(id)) return false
+    } else if (via === 'admin' ? !canDistributeResource(id) || needsAuthorizationUpgrade(id) : !canShareInPortal(id)) return false
     const keys = new Set<string>()
     const previous = resourceAssignments(id)
     if (((via === 'admin' && organizationResourceIssues(id).length) || (target.kind === 'connector' && target.item.status !== '正常')) && grants.some(grant => {
@@ -1472,6 +1516,13 @@ export const usePlatformStore = defineStore('platform', () => {
     for (const grant of grants) {
       const key = grant.subject + ':' + grant.id
       const original = previous.find(item => item.subject === grant.subject && item.id === grant.id)
+      if (grant.sourceGroupIds !== undefined) {
+        const ids = grant.sourceGroupIds
+        if (grant.subject !== 'member' || !Array.isArray(ids) || !ids.length || new Set(ids).size !== ids.length) return false
+        if (!original && ids.some(id => !state.organizationGroups.some(group =>
+          group.enabled && group.id === id && group.memberIds.includes(grant.id)))) return false
+      }
+      if (original && JSON.stringify(original.sourceGroupIds) !== JSON.stringify(grant.sourceGroupIds)) return false
       if (keys.has(key) || (!levels.includes(grant.permission)
         && !(target.kind === 'assistant' && grant.permission === 'copy' && original?.permission === 'copy'))) return false
       if (via === 'portal' && (target.kind === 'knowledge' || target.kind === 'connector')
@@ -1537,8 +1588,12 @@ export const usePlatformStore = defineStore('platform', () => {
     return true
   }
 
-  function writeResourceAssignments(id: string, grants: ResourceGrant[], via: 'admin' | 'portal', action = '更新资源使用权限') {
+  function writeResourceAssignments(id: string, grants: ResourceGrant[], via: ResourceAssignmentSource, action = '更新资源使用权限') {
     if (!validResourceAssignments(id, grants, via)) return false
+    return commitResourceAssignments(id, grants, action)
+  }
+
+  function commitResourceAssignments(id: string, grants: ResourceGrant[], action: string) {
     const target = sharingTarget(id)!
     const previous = resourceAssignments(id)
     const next = grants.map(grant => {
@@ -1583,7 +1638,7 @@ export const usePlatformStore = defineStore('platform', () => {
     }
     const replacesExtensionDefaults = target.kind === 'extension' && target.item.grants === undefined
     if (JSON.stringify(previous) !== JSON.stringify(next) || replacesExtensionDefaults) {
-      const subjectKey = (grant: ResourceGrant) => `${grant.subject}:${grant.id}:${grant.permission}:${JSON.stringify(memberGrantPolicy(grant))}`
+      const subjectKey = (grant: ResourceGrant) => JSON.stringify([grant.subject, grant.id, grant.permission, memberGrantPolicy(grant), grant.sourceGroupIds])
       const previousKeys = new Set(previous.map(subjectKey))
       const nextKeys = new Set(next.map(subjectKey))
       const names = (items: ResourceGrant[]) => items.map(grant => resourceAssignmentSubject(grant).name
@@ -1603,9 +1658,74 @@ export const usePlatformStore = defineStore('platform', () => {
     return true
   }
 
-  function saveResourceAssignments(id: string, grants: ResourceGrant[], via: 'admin' | 'portal', options: ResourceAssignmentOptions = {}) {
+  function groupGrantChanges(group: OrganizationGroup, action: GroupAction, decision: GroupDecision) {
+    const records = [...state.assistants, ...state.resources, ...state.workbenches,
+      ...state.organizationConnections, ...state.personalMcpConnections]
+    const ids = new Set([...group.capabilityIds, ...records.filter(item => item.grants?.some(grant => groupGrant(grant, group.id))).map(item => item.id)])
+    for (const [id, grants] of Object.entries(state.organizationExtensionGrants)) {
+      if (grants?.some(grant => groupGrant(grant, group.id))) ids.add(id)
+    }
+    return [...ids].flatMap(id => {
+      const target = sharingTarget(id)
+      // Personal MCP grants belong to the service owner, who may be a different demo account.
+      const record = records.find(item => item.id === id)
+      const before = target ? resourceAssignments(id) : record?.grants ?? state.organizationExtensionGrants[id] ?? []
+      if (!before.some(grant => groupGrant(grant, group.id))) return []
+      return [{ id, target, record, before, ...changeGroupGrants(before, group, action, decision) }]
+    })
+  }
+
+  function groupActionImpact(groupId: string) {
+    const group = state.organizationGroups.find(item => item.id === groupId)
+    if (!group || !hasAdminPermission(currentUser.value, 'groups')) return []
+    const changes = groupGrantChanges(group, 'delete', 'revoke')
+    return state.users.flatMap(user => {
+      const id = user.id
+      const affected = changes.filter(change => change.affected.has(id))
+      if (!affected.length) return []
+      let effect: 'lost' | 'lower' | 'kept' = 'kept'
+      for (const change of affected) {
+        const level = (grants: ResourceGrant[]) => {
+          const levels = grants.filter(grant => assignmentIncludes(grant, id)).flatMap(grant => memberGrantPermissions(grant, id))
+          if (resourceEditorIds(change.id).includes(id)) levels.push('copy')
+          if (change.target?.item.defaultAccess || legacyCapabilityRoles(change.id, id).length) levels.push('use')
+          return managedPermissionLevel(levels)
+        }
+        const before = level(change.before)
+        const after = level(change.grants)
+        if (before && !after) { effect = 'lost'; break }
+        if (before !== after) effect = 'lower'
+      }
+      return [{ name: user.name, effect }]
+    })
+  }
+
+  function applyGroupAction(groupId: string, action: GroupAction, decision: GroupDecision) {
+    const index = state.organizationGroups.findIndex(item => item.id === groupId)
+    const group = state.organizationGroups[index]
+    if (!group || !hasAdminPermission(currentUser.value, 'groups') || !['disable', 'delete'].includes(action)
+      || !['keep', 'revoke'].includes(decision) || (action === 'disable' && !group.enabled)) return false
+    const title = action === 'delete' ? '删除用户分组' : '停用用户分组'
+    const handling = decision === 'keep' ? '保留已有权限' : '撤回本组授权'
+    const changes = groupGrantChanges(group, action, decision)
+    for (const { id, target, record, before, grants } of changes) {
+      if (JSON.stringify(before) === JSON.stringify(grants)) continue
+      if (target) commitResourceAssignments(id, grants, title + ' · ' + handling)
+      else if (record) record.grants = grants
+      else state.organizationExtensionGrants[id] = grants
+    }
+    state.organizationChanges.unshift({ id: makeId('admin-change'), at: nowIso(), actor: currentUser.value.name,
+      targetId: groupId, targetType: 'group', target: group.name, action: title, before: group.enabled ? '已启用' : '已停用',
+      after: (action === 'delete' ? '已删除' : '已停用') + ' · ' + handling, relatedIds: [...group.memberIds, ...changes.map(item => item.id)] })
+    if (action === 'delete') state.organizationGroups.splice(index, 1)
+    else group.enabled = false
+    return true
+  }
+
+  function saveResourceAssignments(id: string, grants: ResourceGrant[], source: ResourceAssignmentSource, options: ResourceAssignmentOptions = {}) {
     if (options.expectedGrants !== undefined && options.expectedGrants !== JSON.stringify(resourceAssignments(id))) return false
-    if (!validEditorChange(id, via, options.editors) || !writeResourceAssignments(id, grants, via)) return false
+    const via = source === 'admin-mcp' ? 'admin' : source
+    if (!validEditorChange(id, via, options.editors) || !writeResourceAssignments(id, grants, source)) return false
     writeEditors(id, options.editors)
     return true
   }
@@ -2208,6 +2328,66 @@ export const usePlatformStore = defineStore('platform', () => {
     if (state.users.some(user => user.id === id && user.status !== 'disabled')) state.currentUserId = id
   }
 
+  function purgeDeletedMemberData(id: string) {
+    if (!id || id === 'org' || state.users.some(user => user.id === id)) return
+    // 按当前归属清除个人原件。已移交的资产和其他用户的独立副本各自保留。
+    const ownAssistant = (item: Assistant) => item.scope !== 'organization' && item.userId === id
+    const ownResource = (item: Resource) => item.scope !== 'organization' && item.ownerId === id
+    const removed = new Set([
+      ...state.assistants.filter(ownAssistant), ...(state.retiredAssistants ?? []).filter(ownAssistant),
+      ...state.resources.filter(ownResource), ...state.personalMcpConnections.filter(item => item.ownerId === id),
+    ].map(item => item.id))
+    state.assistants = state.assistants.filter(item => !ownAssistant(item))
+    if (state.retiredAssistants) state.retiredAssistants = state.retiredAssistants.filter(item => !ownAssistant(item))
+    state.resources = state.resources.filter(item => !ownResource(item))
+    state.personalMcpConnections = state.personalMcpConnections.filter(item => item.ownerId !== id)
+    const retained = (itemId: string) => !removed.has(itemId)
+    for (const source of [...state.organizationGroups, ...state.organizationRoles,
+      ...state.organizationRoleAssignments, ...state.organizationPlugins]) {
+      if (source.capabilityIds.some(key => removed.has(key))) source.capabilityIds = source.capabilityIds.filter(retained)
+    }
+    for (const [memberId, ids] of Object.entries(state.organizationDirectGrants)) {
+      if (ids.some(key => removed.has(key))) state.organizationDirectGrants[memberId] = ids.filter(retained)
+    }
+    for (const user of state.users) {
+      if (user.defaultModelId && removed.has(user.defaultModelId)) delete user.defaultModelId
+      for (const key of ['removedModelIds', 'removedSkillIds', 'removedKnowledgeIds'] as const) {
+        if (user[key]?.some(value => removed.has(value))) user[key] = user[key]?.filter(retained)
+      }
+    }
+
+    for (const chat of state.conversations) {
+      if (chat.userId === id) pendingConversations.get(chat.id)?.abort()
+    }
+    for (const task of state.tasks) {
+      if (task.userId !== id) continue
+      clearTimeout(timers.get(task.id))
+      timers.delete(task.id)
+    }
+    const otherUser = (item: { userId: string }) => item.userId !== id
+    state.conversations = state.conversations.filter(otherUser)
+    state.workspaceFolders = state.workspaceFolders.filter(otherUser)
+    state.files = state.files.filter(otherUser)
+    state.threads = state.threads.filter(otherUser)
+    state.tasks = state.tasks.filter(otherUser)
+    state.assetAccessRequests = state.assetAccessRequests.filter(item => item.memberId !== id)
+    state.organizationChanges = state.organizationChanges.filter(change =>
+      change.targetId !== id && (!change.targetId || !removed.has(change.targetId)))
+    const usage = useAdminUsageStore()
+    usage.records = usage.records.filter(otherUser)
+    usePersonalAutomationsStore().purgeDeletedMemberTasks(id)
+    useSharedWorkspacesStore().removeDeletedMember(id)
+    useEtDrawingReviewStore().clearDeletedMemberDrafts(id)
+    workbenchShortcuts.delete(id)
+    if (etDrawingLaunch.value?.userId === id) etDrawingLaunch.value = undefined
+    const ui = useConversationUi()
+    if (ui.blank?.userId === id) ui.blank = undefined
+    for (const key of ui.drafts.keys()) {
+      if (key.startsWith('[' + JSON.stringify(id) + ',')) ui.drafts.delete(key)
+    }
+    clearMemberDrafts(id, removed)
+  }
+
   function importPersonalMcp(draft: McpImportDraft, enabled: boolean, tested: boolean) {
     const actor = currentUser.value
     if (actor.status === 'disabled' || actor.extensionEntrySettings?.[mcpDirectoryExtension.id] === false) return
@@ -2298,10 +2478,7 @@ export const usePlatformStore = defineStore('platform', () => {
     connections: AdminConnection[]; extensions: ImportedCapabilityExtension[]; change: AdminChange
   }[] = [], removal?: { plugin: AdminPlugin; change: AdminChange }) {
     const actor = currentUser.value
-    const role = managementRoleFor(actor, state.organizationRoles, state.organizationRoleAssignments)
-    const allowed = role ? role.enabled && permissionsForRole(role).includes('platform')
-      : permissionsForSystemRole(actor.role).includes('platform')
-    if (!allowed || actor.status === 'disabled') return false
+    if (!hasAdminPermission(actor, 'platform')) return false
     const plugins = registrations.map(({ plugin }) => {
       const previous = state.organizationPlugins.find(item => item.id === plugin.id)
       const [capabilityId] = plugin.capabilityIds
@@ -2325,8 +2502,21 @@ export const usePlatformStore = defineStore('platform', () => {
       organizationExtensions: upsert(state.organizationExtensions, registrations.flatMap(entry => entry.extensions)),
       organizationChanges: [...(removal ? [removal.change] : registrations.map(entry => entry.change)), ...state.organizationChanges],
     }
-    if (!persistState({ ...state, ...changes })) return false
-    Object.assign(state, changes)
+    // A reinstalled directory starts with no custom-role access.
+    const retired = state.organizationExtensions.filter(item => item.directoryName
+      && !changes.organizationExtensions.some(next => next.id === item.id && next.directoryName))
+    const organizationRoles = state.organizationRoles.map(role => {
+      const lost = retired.filter(item => role.managementPermissions?.includes(`directory:${item.id}`))
+      if (!lost.length) return role
+      changes.organizationChanges.unshift({ id: makeId('admin-change'), at: nowIso(), actor: actor.name,
+        action: '移除扩展菜单权限', targetId: role.id, targetType: 'role', target: role.name,
+        before: lost.map(item => item.directoryName).join('、'), after: '目录已移除' })
+      return { ...role, version: role.version + 1,
+        managementPermissions: role.managementPermissions?.filter(id => !lost.some(item => id === 'directory:' + item.id)) }
+    })
+    const next = { ...changes, organizationRoles }
+    if (!persistState({ ...state, ...next })) return false
+    Object.assign(state, next)
     return true
   }
 
@@ -2354,7 +2544,7 @@ export const usePlatformStore = defineStore('platform', () => {
 
   function commitImportedResources(assistants: Assistant[], resources: Resource[], changes: AdminChange[],
     assetPackage?: { connections: AdminConnection[]; receipt?: BusinessAssetImport }) {
-    if (currentUser.value.role !== 'admin') return false
+    if (currentUser.value.status === 'disabled' || (currentUser.value.role !== 'admin' && (!assetPackage?.receipt || !canManageAssets.value))) return false
     const importedAssistants = assistants.map(assistant => {
       const existing = state.assistants.find(item => item.id === assistant.id)
       return { ...assistant, creatorId: existing ? existing.creatorId : currentUser.value.id }
@@ -2385,7 +2575,8 @@ export const usePlatformStore = defineStore('platform', () => {
   }
 
   function slotOptions(type: Parameters<typeof bindingOptions>[1]) {
-    return bindingOptions(state, type, id => !organizationResourceIssues(id).length)
+    return bindingOptions(state, type, id => !organizationResourceIssues(id).length
+      && (sharingTarget(id)?.kind !== 'extension' || !!sourceBundleFor(id)))
   }
 
   function skillConfigurationRevision(skill: Resource) {
@@ -2513,11 +2704,14 @@ export const usePlatformStore = defineStore('platform', () => {
       }
       return !allowedResources.some(resource => resource.id === id && resource.type === '技能')
     })
-    if (!name || invalidDisabledSkill
+    const invalidReference = resourceIds.some(id => {
+      if (previousIds.includes(id) || allowedResources.some(resource => resource.id === id)) return false
+      const instance = assistantExtensionInstances.get(id)
+      return !instance || (!personalAssistant && !sourceBundleFor(instance.extensionId)) || !runtimeBinding(id).canUse
+    })
+    if (!name || invalidDisabledSkill || invalidReference
       || (!personalAssistant && state.personalMcpConnections.some(item => resourceIds.includes(item.id) && !previousIds.includes(item.id)))
-      || allowedUserIds.some(id => !state.users.some(user => user.id === id))
-      || resourceIds.some(id => !previousIds.includes(id) && !allowedResources.some(resource => resource.id === id)
-        && !(assistantExtensionInstances.has(id) && runtimeBinding(id).canUse))) return
+      || allowedUserIds.some(id => !state.users.some(user => user.id === id))) return
 
     const values = {
       userId: existing?.userId ?? userId, scope: existing?.scope ?? scope, name, description: draft.description.trim(), instructions: draft.instructions.trim(),
@@ -3284,6 +3478,7 @@ export const usePlatformStore = defineStore('platform', () => {
   state.tasks.filter(task => task.status === '进行中').forEach(runTask)
 
   return {
+    purgeDeletedMemberData,
     assignmentMatches, memberInGrantScope, effectiveAssignmentMembers, runtimeBinding, extensionAvailableForMember, canUseKnowledgeEngine,
     matchingAssignments, modelQuota, modelSelectionStatus, modelSelectionForMember,
     setDefaultModel, testPersonalModel, modelRemovedForMember, removeMyModel,
@@ -3291,9 +3486,9 @@ export const usePlatformStore = defineStore('platform', () => {
     portalConnectors, myMcpConnections, importPersonalMcp, testPersonalMcp, setPersonalMcpEnabled, connectorAccess,
     resolveConnectorId, connectorIsDiscoverable, saveMyConnectorCredential, setAssetDiscoverable, canonicalBindingId, assistantResourceIds,
     ...toRefs(state), currentUser, myAssistants, sharedAssistants, editableAssistants, organizationAssistants, memberGroupGrants, capabilityMemberIds, catalogResources, capabilityExtensions,
-    organizationResourceIssues, optionalDeploymentIssues, memberDeploymentIssues, setImportedResourceEnabled, commitPluginChanges,
+    installedExtensions, slotOptions, organizationResourceIssues, optionalDeploymentIssues, memberDeploymentIssues, setImportedResourceEnabled, commitPluginChanges,
     bundleAuthorizedMemberIds, sourcePluginsFor, sourceBundleFor, bundleAuthorization, needsAuthorizationUpgrade, upgradeBundleAuthorization,
-    canDistributeResource, canDistributeEditors, canShareInPortal, canManagePackageAsset, canEditResourceConfiguration, resourceEditorIds,
+    agentDirectories, canManageAssets, hasAdminPermission, canManageMcpServiceGrants, canDistributeResource, canDistributeEditors, canShareInPortal, canManagePackageAsset, canEditResourceConfiguration, resourceEditorIds,
     canDebugOrganizationAssistant, startOrganizationAssistantDebug, readOrganizationAssistantDebug, sendOrganizationAssistantDebug, endOrganizationAssistantDebug,
     preferredAssistantId, resolveAssistantId, assistantGrantDetails, assistantAuthorizedMemberCount, assistantDismissedForMember,
     dismissSharedAssistant, restoreDismissedAssistant, removeAssistant, visibleAssistants, myFiles, myFolders,
@@ -3303,7 +3498,7 @@ export const usePlatformStore = defineStore('platform', () => {
     dismissSharedKnowledgeLibrary: (id: string) => dismissSharedResource(id, '知识'),
     restoreDismissedSkill: (id: string, memberId: string, via: 'portal' | 'admin') => restoreDismissedResource(id, memberId, via, '技能'),
     restoreDismissedKnowledgeLibrary: (id: string, memberId: string, via: 'portal' | 'admin') => restoreDismissedResource(id, memberId, via, '知识'),
-    legacyCapabilityRoles, capabilityGrantSources, resourceAccess,
+    legacyCapabilityRoles, capabilityGrantSources, resourceAccess, groupActionImpact, applyGroupAction,
     assistantBindableResources, visibleResources, availableComposerModels, resolveComposerModel, personalConversations, visibleEmployees, employeeThreads, myTasks, visibleWorkbenches,
     openableWorkbenches, workbenchNavigationItems, workbenchCatalogItems, workbenchDirectoryItems, workbenchEntryEnabled, setWorkbenchEntryEnabled,
     hasDemoWorkbenchShortcut, rememberWorkbenchShortcut,

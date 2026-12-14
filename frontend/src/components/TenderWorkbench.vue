@@ -294,13 +294,13 @@ function downloadCsv() {
       </nav>
       <form v-if="stage === 'search'" id="tender-query-form" class="page-toolbar page-tab-toolbar tender-query" @submit.prevent="runQuery">
         <div class="page-toolbar-filters">
-          <label class="tender-keyword">关键词<input v-model="query.keyword" class="filter-field" placeholder="项目名称、单位或编号" /></label>
+          <label class="tender-keyword">关键词<input v-model="query.keyword" type="search" class="filter-field" placeholder="项目名称、单位或编号" /></label>
           <FilterTabs v-model="query.type" label="机会类型"
             :options="[{ value: '', label: '全部类型' }, ...['招标公告', '拟建项目'].map(value => ({ value, label: value }))]" />
           <FilterTabs v-model="query.region" label="地区"
             :options="[{ value: '', label: '全部地区' }, ...regions.map(value => ({ value, label: value }))]" />
-          <label>发布起始日期<input v-model="query.from" class="filter-field" type="date" /></label>
-          <label>发布结束日期<input v-model="query.to" class="filter-field" type="date" /></label>
+          <label>发布起始日期<el-input v-model="query.from" class="filter-field" type="date" aria-label="发布起始日期" clearable /></label>
+          <label>发布结束日期<el-input v-model="query.to" class="filter-field" type="date" aria-label="发布结束日期" clearable /></label>
         </div>
         <span class="scene-chip">示例数据</span>
       </form>
@@ -475,10 +475,8 @@ function downloadCsv() {
 .tender-rules { display: flex; flex-wrap: wrap; align-items: end; gap: 9px; }
 .tender-rules > button { margin-inline-start: auto; }
 .tender-query .page-toolbar-filters > label, .tender-rules label, .tender-review label { display: grid; flex: 1 0 110px; gap: 5px; color: var(--muted); font-size: 12px; }
-.tender-query .page-toolbar-filters > label { flex: 0 1 110px; min-width: 0; }
-.tender-query .tender-keyword { flex-basis: 170px; }
+.tender-query .page-toolbar-filters > label { flex: 0 1 170px; min-width: 0; }
 .tender-query .filter-field { width: 100%; }
-.tender-query input[type="date"] { padding-inline: 8px; }
 .tender-rules input, .tender-review :is(select, textarea) { min-width: 0; width: 100%; min-height: 33px; padding: 5px 8px; border: 1px solid var(--line); border-radius: 7px; background: white; color: var(--text); }
 .tender-impact { margin-top: 14px; }
 .tender-counts { display: grid; grid-template-columns: repeat(auto-fit, minmax(70px, 1fr)); gap: 6px; }

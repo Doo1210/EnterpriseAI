@@ -56,6 +56,10 @@ try {
   await switchAccount('周可欣')
   await open('/work/resources/extensions')
   for (const name of ['本体引擎', '工作流']) await page.locator(`.assistant-card[aria-label="${name}"] .portal-entry-toggle`).click()
+  for (const [label, resource] of [['本体', '项目交付本体'], ['工作流', '知识入库流程']]) {
+    await link(label).click()
+    await page.locator(`.assistant-card[aria-label="${resource}"]`).waitFor()
+  }
   await enterPortal()
   await capture('portal')
   const portal = await sections()
@@ -182,6 +186,15 @@ try {
   await config.getByText('工作笔记 MCP', { exact: true }).waitFor()
   await open(orgPath)
   await page.getByRole('heading', { name: '招投标合规审查助理', exact: true }).waitFor()
+  assert.deepEqual(await sections(), shared)
+  for (const [id, label] of [['ontology', '本体'], ['workflow', '工作流']]) {
+    await open('/admin/plugins/plugin-sample-' + id)
+    await button('重试安装').click()
+    await button('确认重试安装').click()
+    await link(label).waitFor()
+  }
+  await open(orgPath)
+  await page.getByRole('heading', { name: '招投标合规审查助理', exact: true }).waitFor()
   assert.deepEqual(await sections(), editorSections)
   const reference = name => config.locator('.binding-row').filter({ hasText: name }).locator('.el-checkbox')
   const assigned = { MCP: '项目日历 MCP', 本体: '项目交付本体', 工作流: '知识入库流程' }
@@ -229,6 +242,15 @@ try {
   await page.getByText('配置摘要', { exact: true }).waitFor()
   assert.deepEqual(await sections(), ['基本信息'])
   await assertReadOnly()
+  await open('/admin/plugins/plugin-sample-workflow')
+  await button('升级').waitFor()
+  await page.reload()
+  await page.getByLabel('搜索插件或插件包').waitFor()
+  await open('/admin/plugins?status=待安装&feature=能力扩展')
+  for (const name of ['本体引擎插件', '工作流插件']) {
+    await page.locator(`.assistant-card[aria-label="${name}"] .plugin-state[data-state="待安装"]`).waitFor()
+  }
+  for (const name of ['本体', '工作流']) assert.equal(await link(name).count(), 0)
   assert.deepEqual(errors, [])
   console.log('PASS — organization editing, MCP scope, extension saves, package slots, debug and summary permissions')
 } finally {

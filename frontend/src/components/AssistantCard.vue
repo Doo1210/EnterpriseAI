@@ -6,14 +6,14 @@ import ResourceCardIcon from './ResourceCardIcon.vue'
 import ResourceCardField from './ResourceCardField.vue'
 import ResourceCardText from './ResourceCardText.vue'
 import ResourceCardStatus from './ResourceCardStatus.vue'
-import type { ResourceCardInfo, ResourceCardKind } from '@/resourceCard'
+import { isPluginType, type ResourceCardInfo, type ResourceCardKind } from '@/resourceCard'
 import ResourceCardFooter from './ResourceCardFooter.vue'
 
 const props = defineProps<ResourceCardInfo & {
   name: string; description?: string; kind?: ResourceCardKind; ownerLabel?: string; iconComponent?: LucideIcon; detail?: RouteLocationRaw
   compact?: boolean; status?: string; opensDialog?: boolean; unavailableReason?: string
 }>()
-const hasVersion = computed(() => Boolean(props.bundle || props.currentVersion))
+const hasVersion = computed(() => isPluginType(props.kind) && Boolean(props.bundle || props.currentVersion))
 const cardStatus = computed(() => props.status || (props.unavailableReason?.trim() ? '暂不可用' : undefined))
 const emit = defineEmits<{ open: [] }>()
 </script>
@@ -58,7 +58,8 @@ const emit = defineEmits<{ open: [] }>()
       </div>
     </div>
     <ResourceCardFooter class="assistant-card-footer" :metadata="hasVersion ? undefined : metadata" :owner-label="ownerLabel"
-      :bundle="bundle" :current-version="currentVersion" :grant="grant" :authorized-count="authorizedCount">
+      :bundle="hasVersion ? bundle : undefined" :current-version="hasVersion ? currentVersion : undefined"
+      :grant="grant" :authorized-count="authorizedCount">
       <template v-if="$slots.actions" #actions><slot name="actions" /></template>
       <template v-if="$slots.metadata" #default><slot name="metadata" /></template>
     </ResourceCardFooter>

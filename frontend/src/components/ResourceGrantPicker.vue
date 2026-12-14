@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { ChevronDown, ChevronRight, Search } from 'lucide-vue-next'
 import { matchesMember, scopeKey, type GrantDirectory, type GrantScope, type GrantSelection } from '@/grantMembers'
 import FilterTabs from './FilterTabs.vue'
+import DepartmentPathTooltip from './DepartmentPathTooltip.vue'
 
 const props = defineProps<{
   directory: GrantDirectory
@@ -11,6 +12,7 @@ const props = defineProps<{
   removed: ReadonlySet<string>
   ownerId?: string
   workspace?: boolean
+  organizationOnly?: boolean
   allowEveryone: boolean
   membersOnly: boolean
 }>()
@@ -26,6 +28,7 @@ watch([term, tab], () => { if (list.value) list.value.scrollTop = 0 })
 
 interface Node {
   key: string; depth: number; name: string; detail?: string; status?: string
+  groupId?: string; departmentPath?: string
   scope?: GrantScope; ids: string[]; checked: boolean; partial?: boolean; open?: boolean
 }
 const rows = computed(() => {
@@ -40,8 +43,9 @@ const rows = computed(() => {
     const status = person.user.status === 'disabled' ? '停用' : id === ownerId ? (props.workspace ? '创建者' : '归属人')
       : props.removed.has(id) ? (props.workspace ? '待移除' : '待撤回')
       : existing.has(id) ? existingLabel : disabled ? '分组停用' : undefined
-    out.push({ key: (group || 'org') + ':member:' + id, depth, name: person.name,
+    out.push({ key: (group || 'org') + ':member:' + id, depth, name: person.name, groupId: group,
       detail: group ? person.login + ' · ' + person.department : person.login,
+      departmentPath: group ? person.path : undefined,
       status, ids: status ? [] : [id], checked: !status && pending.has(id) })
   }
   function addScope(scope: GrantScope, name: string, depth: number, disabled = false) {
@@ -86,16 +90,20 @@ function toggle(key: string) {
 }
 function choose(row: Node, checked: boolean) {
   if (!row.ids.length) return
-  // 共享空间按人添加。只有未筛选的资源授权才绑定整个部门或分组。
-  emit('choose', { ids: row.ids, checked, scope: props.workspace || term.value ? undefined : row.scope })
+  // 分组仅用来选人。整组选取、筛选后选取和逐人选取都保留相同的来源。
+  const groupId = row.scope?.subject === 'group' ? row.scope.id : row.groupId
+  emit('choose', { ids: row.ids, checked, groupId: props.workspace ? undefined : groupId,
+    scope: props.workspace || term.value || groupId ? undefined : row.scope })
 }
 </script>
 
 <template>
-  <aside class="grant-picker" :aria-label="workspace ? '新增成员' : '新增授权'">
-    <FilterTabs v-if="!membersOnly" v-model="tab" :options="tabs" :label="workspace ? '新增成员来源' : '新增授权对象类型'" />
-    <el-input v-model="query" :prefix-icon="Search" :aria-label="workspace ? '搜索新增成员' : '搜索新增授权用户'"
-      :placeholder="tab === 'groups' ? '搜索分组或成员' : '搜索组织成员'" clearable />
+  <aside class="grant-picker" :aria-label="organizationOnly ? '选择组员' : workspace ? '新增成员' : '新增授权'">
+    <strong v-if="organizationOnly">组织树</strong>
+    <FilterTabs v-else-if="!membersOnly" v-model="tab" :options="tabs" :label="workspace ? '新增成员来源' : '新增授权对象类型'" />
+    <el-input v-model="query" :prefix-icon="Search" :aria-label="organizationOnly ? '搜索组织成员' : workspace ? '搜索新增成员' : '搜索新增授权用户'"
+      :placeholder="tab === 'groups' ? '搜索分组或成员' : organizationOnly ? '搜索姓名、用户名或部门' : '搜索组织成员'" clearable />
+    <small v-if="!workspace && tab === 'groups'" class="muted">可整组或逐人勾选。保存后增减组员不影响已有授权。</small>
     <div ref="list" class="grant-tree" role="group" :aria-label="tab === 'groups' ? '用户分组列表' : '组织树列表'">
       <div v-for="row in rows" :key="row.key" class="grant-node" :class="{ picked: row.checked, branch: row.scope }"
         :style="{ '--depth': Math.min(row.depth, 7) }">
@@ -105,7 +113,13 @@ function choose(row: Node, checked: boolean) {
         </button>
         <span v-else class="tree-arrow" />
         <label>
-          <span class="tree-name"><span>{{ row.name }}</span><small>{{ row.detail }}</small></span>
+          <span class="tree-name">
+            <span>{{ row.name }}</span>
+            <DepartmentPathTooltip v-if="row.departmentPath" :path="row.departmentPath">
+              <small>{{ row.detail }}</small>
+            </DepartmentPathTooltip>
+            <small v-else>{{ row.detail }}</small>
+          </span>
           <small v-if="row.status" class="tree-status">{{ row.status }}</small>
           <input v-else-if="row.ids.length" type="checkbox" :checked="row.checked" :indeterminate.prop="row.partial"
             :aria-label="'选中 ' + row.name" @change="choose(row, ($event.target as HTMLInputElement).checked)" />

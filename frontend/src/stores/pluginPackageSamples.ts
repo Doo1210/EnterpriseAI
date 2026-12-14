@@ -1,4 +1,4 @@
-import { capabilityExtensionCatalog } from '@/assetAccess'
+import { capabilityExtensionCatalog, capabilityExtensionDirectories } from '@/assetAccess'
 import { pluginFeatureId, type BundlePluginEntry, type PluginPackage } from '@/pluginPackage'
 import { makeAdminPlugins, pluginManifest, pluginPackageFeatureIds, type AdminPlugin } from './organizationAdminData'
 import type { PlatformState } from './platform'
@@ -10,7 +10,7 @@ const inventoryTrialId = 'plugin-sample-inventory-trial'
 const splitBundleId = (capabilityId: string) => `plugin-sample-${capabilityId}`
 const engineeringFeatures = [
   'workbench-eid', 'demo-workbench-acceptance-review', 'connection-demo-contract-archive',
-  'workflow', 'demo-tool-file-name-check', 'demo-tool-document-checksum',
+  'demo-tool-file-name-check', 'demo-tool-document-checksum',
   'demo-expanded-dxf-layer-list', 'sample-catalog-tool-delivery-document-check',
 ]
 
@@ -88,12 +88,12 @@ const samples: PluginPackageSample[] = [
   },
   {
     id: 'plugin-sample-material-governance', name: '物料主数据校核包', deliveryType: 'Bundle', source: '企业自研（演示）',
-    description: '通过物料编码接口查询主数据，用本体梳理分类关系并筛查台账差异。',
-    capabilityIds: ['connection-demo-material-lookup', 'ontology', 'demo-expanded-difference-filter', 'demo-mine-assigned-tool'],
+    description: '通过物料编码接口查询主数据并筛查台账差异。',
+    capabilityIds: ['connection-demo-material-lookup', 'demo-expanded-difference-filter', 'demo-mine-assigned-tool'],
   },
   {
     id: 'plugin-sample-engineering-delivery', name: '工程交付综合包', deliveryType: 'Bundle', source: '项目定制（演示）',
-    description: '提供辅助设计、阶段验收、合同档案连接、工作流与交付文档核对工具。',
+    description: '提供辅助设计、阶段验收、合同档案连接与交付文档核对工具。',
     version: '2.0.0', capabilityIds: engineeringFeatures, previousVersions: ['1.9.0'],
     versionManifests: {
       '1.9.0': { dependencyIds: [], capabilityIds: engineeringFeatures.filter(id => id !== 'demo-tool-document-checksum') },
@@ -160,17 +160,28 @@ function sampleRuntimePlugins(capability: { name: string; type: keyof typeof run
 }
 
 const equipmentId = 'plugin-sample-inspection-equipment'
+const pendingExtensions = {
+  ontology: { version: '1.1.0', source: '企业自研（演示）' },
+  workflow: { version: '1.3.0', source: '项目定制（演示）' },
+}
 type InstallationSample = {
   id: string
   name: string
   description: string
   groupId?: string
+  version?: string
+  source?: string
 } & (
   | { type: '工具' | '工作台'; dependencies: PluginPackage['dependencies'] }
+  | { type: '能力扩展'; extensionId: string; directoryName: string; dependencies: PluginPackage['dependencies'] }
   | { type: '工具' | '连接器'; lastError: string }
 )
 
 const installationSamples: InstallationSample[] = [
+  ...capabilityExtensionDirectories.map(({ id, name, type, description, directoryName }) => ({
+    id: splitBundleId(id), name, type, description, directoryName, extensionId: id,
+    ...pendingExtensions[id], dependencies: [],
+  })),
   {
     id: 'plugin-sample-packing-check', type: '工具', name: '装箱清单核对',
     description: '对照发货单核对箱号、物料编码和装箱数量，列出差异项。',
@@ -200,21 +211,22 @@ const installationSamples: InstallationSample[] = [
 
 function addInstallationSamples(state: PlatformState) {
   const added: AdminPlugin[] = []
+  const catalogs = { 工具: state.resources, 连接器: state.organizationConnections, 能力扩展: state.organizationExtensions, 工作台: state.workbenches }
   for (const sample of installationSamples) {
-    const { id, name, type, description, groupId } = sample
+    const { id, name, type, description, groupId, version = '1.0.0', source = '项目定制（演示）' } = sample
     const pluginName = `${name}插件`
-    const featureId = pluginFeatureId(id, 'main')
+    const presetExtensionId = type === '能力扩展' ? sample.extensionId : undefined
+    const featureId = presetExtensionId ?? pluginFeatureId(id, 'main')
     if (state.organizationPlugins.some(item => item.id === id || item.name === pluginName || item.capabilityIds.includes(featureId))) continue
-    const catalog = type === '工具' ? state.resources : type === '连接器' ? state.organizationConnections : state.workbenches
-    if (catalog.some(item => item.id === featureId || item.name === name)) continue
+    if (catalogs[type].some(item => item.id === featureId || item.name === name)) continue
 
     // A pending plugin keeps its manifest only. A failed load keeps its registered instance.
     const pending = 'dependencies' in sample
-    const version = '1.0.0'
     const manifest: PluginPackage = {
       format: 'ai-worker-plugin/v1', id, name: pluginName, description, deliveryType: 'Bundle', version,
       dependencies: pending ? structuredClone(sample.dependencies) : [],
-      features: [{ id: 'main', type, name, description, requires: [], optional: [] }],
+      features: [{ id: presetExtensionId ?? 'main', type, name, description, requires: [], optional: [],
+        ...(type === '能力扩展' ? { directoryName: sample.directoryName } : {}) }],
       plugins: sampleRuntimePlugins(sample),
     }
     if (!pending) {
@@ -227,7 +239,7 @@ function addInstallationSamples(state: PlatformState) {
       }
     }
     added.push({
-      id, name: pluginName, description, deliveryType: 'Bundle', source: '项目定制（演示）',
+      id, name: pluginName, description, deliveryType: 'Bundle', source, presetExtensionId,
       version, versions: [version], packageManifests: { [version]: manifest }, plugins: manifest.plugins,
       dependencyIds: manifest.dependencies.map(item => item.id), capabilityIds: pending ? [] : [featureId],
       pendingInstallation: pending, enabled: !pending, loadStatus: pending ? '未加载' : '加载失败',

@@ -284,5 +284,14 @@ export const usePersonalAutomationsStore = defineStore('personal-automations', (
     persist()
   }
 
-  return { tasks, runningIds, save, setPaused, runNow, remove, clearEnded }
+  function purgeDeletedMemberTasks(userId: string) {
+    if (platform.users.some(user => user.id === userId)) return
+    const removed = new Set(records.value.filter(task => task.userId === userId).map(task => task.id))
+    if (!removed.size) return
+    records.value = records.value.filter(task => task.userId !== userId)
+    runningIds.value = runningIds.value.filter(id => !removed.has(id))
+    persist()
+  }
+
+  return { tasks, runningIds, save, setPaused, runNow, remove, clearEnded, purgeDeletedMemberTasks }
 })

@@ -6,6 +6,7 @@ export interface PackagePluginDependency {
 }
 
 export interface PluginPackageFeature {
+  directoryName?: string
   id: string
   type: typeof pluginPackageFeatureTypes[number]
   name: string
@@ -116,15 +117,17 @@ function readBundle(parsed: unknown): PluginPackage {
   const dependencies = dependencyDeclarations(pack.dependencies)
   if (dependencies.some(item => item.id === id)) throw new Error('插件不能依赖自身。')
   const features = list(pack.features, '包内功能').map((entry): PluginPackageFeature => {
-    const item = object(entry, ['id', 'name', 'description', 'type', 'requires', 'optional'], '包内功能')
+    const item = object(entry, ['id', 'name', 'description', 'type', 'requires', 'optional', 'directoryName'], '包内功能')
     const type = pluginPackageFeatureTypes.find(type => type === item.type)
     if (!type) throw new Error('包内功能须为工作台、工具、连接器或能力扩展。')
+    if (item.directoryName !== undefined && type !== '能力扩展') throw new Error('仅能力扩展可以声明 Agent 资源目录。')
     const references = (value: unknown) => unique(list(value, '功能依赖').map(ref => string(ref, '功能依赖标识', 180, referencePattern)), '功能依赖')
     const requires = references(item.requires)
     const optional = references(item.optional)
     if (optional.some(id => requires.includes(id))) throw new Error('同一功能依赖不能同时为必需和可选。')
     return { id: string(item.id, '功能标识', 80, idPattern), type, name: string(item.name, '功能名称', 100),
-      description: string(item.description, '功能说明', 500), requires, optional }
+      description: string(item.description, '功能说明', 500), requires, optional,
+      ...(item.directoryName === undefined ? {} : { directoryName: string(item.directoryName, '目录名称', 30) }) }
   })
   if (pack.deliveryType === 'Bundle' && !features.length) throw new Error('Bundle 须声明至少一项功能。')
   unique(features.map(item => item.id), '包内功能')
@@ -172,6 +175,14 @@ export const pluginDeliveryExample = JSON.stringify({
     { format: 'ai-worker-plugin/v1', id: 'contract-archive-demo', name: '合同归档插件',
       description: '将已审批合同按编号归档。', version: '1.0.0', deliveryType: 'Bundle',
       features: [{ type: '工具', id: 'archive', name: '合同归档', description: '按合同编号归档资料。' }] },
+  ],
+}, null, 2)
+
+export const pluginDirectoryExample = JSON.stringify({
+  format: 'ai-worker-plugin/v1', id: 'rules-engine-demo', name: '业务规则引擎插件', description: '提供规则库目录，用于维护业务校验规则。',
+  deliveryType: 'Bundle', version: '1.0.0',
+  features: [
+    { id: 'rules', type: '能力扩展', name: '业务规则引擎', directoryName: '规则库', description: '集中管理业务校验规则。' },
   ],
 }, null, 2)
 

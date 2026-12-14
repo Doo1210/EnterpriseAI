@@ -1,18 +1,22 @@
 <script setup lang="ts">
+import { useListPaging } from '@/useListPaging'
+import ListPagination from '@/components/ListPagination.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import { useAdminListQuery } from '@/adminListQuery'
 import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ElMessage, ElMessageBox, ElPagination, ElSwitch } from 'element-plus'
-import { ChevronDown, FolderOpen, PanelLeftClose, PanelLeftOpen, Pencil, Search, Upload, UserPlus } from 'lucide-vue-next'
+import { ElMessage, ElMessageBox, ElSwitch } from 'element-plus'
+import { ChevronDown, Eye, PanelLeftClose, PanelLeftOpen, Pencil, Search, Trash2, Upload, UserPlus } from 'lucide-vue-next'
 import { useAdminDetailDialog } from '@/adminDetailDialog'
 import { capabilityResponsibilities, useOrganizationAdminStore } from '@/stores/organizationAdmin'
 import { organizationRoleLabels } from '@/stores/organizationAdminData'
 import { usePlatformStore, type User } from '@/stores/platform'
 import OrganizationDepartmentTree from '@/components/OrganizationDepartmentTree.vue'
+import DepartmentPathTooltip from '@/components/DepartmentPathTooltip.vue'
 import AdminObjectChanges from '@/components/AdminObjectChanges.vue'
 import AdminUserDialog from '@/components/AdminUserDialog.vue'
 import AdminOrganizationImportDialog from '@/components/AdminOrganizationImportDialog.vue'
+import DeleteByNameDialog, { type DeleteTarget } from '@/components/DeleteByNameDialog.vue'
 import type { OrganizationImportKind } from '@/organizationImport'
 
 const organization = useOrganizationAdminStore()
@@ -50,9 +54,13 @@ const members = computed(() => {
     && (!statusFilter.value || (member.status ?? 'active') === statusFilter.value)
     && [member.name, member.loginName, member.mobile, member.email, member.department].some(value => value?.toLowerCase().includes(search)))
 })
-const page = computed(() => Math.min(Math.max(1, Math.trunc(Number(route.query.page)) || 1), Math.max(1, Math.ceil(members.value.length / 20))))
-const pageMembers = computed(() => members.value.slice((page.value - 1) * 20, page.value * 20))
-const tableViewport = ref<HTMLDivElement>()
+const paging = useListPaging({
+  directory: 'AdminMembers', rows: true, routePage: true,
+  total: () => members.value.length,
+  filters: () => [query.value, route.query.department, roleFilter.value, statusFilter.value],
+})
+const pageMembers = computed(() => paging.slice(members.value))
+const tableViewport = computed(() => paging.viewport)
 const hasColumnsLeft = ref(false)
 const hasColumnsRight = ref(false)
 
@@ -134,6 +142,13 @@ async function setMemberStatus(member: User, enabled: boolean) {
   else ElMessage.warning('账号状态或操作权限已变化，请重新检查')
 }
 
+const deletingMember = ref<DeleteTarget>()
+
+function requestMemberDeletion(member: User) {
+  if (!organization.canDeleteMember(member)) return
+  deletingMember.value = { id: member.id, name: member.name, loginName: member.loginName || member.id }
+}
+
 function setDepartment(id: string) {
   department.value = id
   void router.replace({ query: { ...route.query, department: id || undefined, page: undefined } })
@@ -156,7 +171,11 @@ function setDepartment(id: string) {
             <div><dt>用户名</dt><dd>{{ detailMember.loginName || '—' }}</dd></div>
             <div><dt>手机号</dt><dd>{{ detailMember.mobile || '—' }}</dd></div>
             <div><dt>邮箱</dt><dd>{{ detailMember.email || '—' }}</dd></div>
-            <div><dt>部门</dt><dd>{{ detailMember.department || '未分配' }}</dd></div>
+            <div><dt>部门</dt>
+              <DepartmentPathTooltip :path="organization.departmentPath(detailMember.departmentId)">
+                <dd>{{ detailMember.department || '未分配' }}</dd>
+              </DepartmentPathTooltip>
+            </div>
             <div><dt>角色</dt><dd>{{ organization.managementRoleFor(detailMember)?.name ?? organizationRoleLabels[detailMember.role] }}</dd></div>
             <div v-if="organization.canManageGroups"><dt>用户分组</dt><dd>{{ groupsByMember.get(detailMember.id)?.join('、') || '—' }}</dd></div>
             <div><dt>账号状态</dt><dd>{{ detailMember.status === 'disabled' ? '已停用' : '已启用' }}</dd></div>
@@ -210,7 +229,7 @@ function setDepartment(id: string) {
             <span class="muted member-total">{{ members.length }} 人</span>
           </div>
         </div>
-        <div ref="tableViewport" class="member-table list-scroll" tabindex="0" role="region" aria-label="用户资料列表"
+        <div :ref="paging.bind" class="member-table list-scroll" tabindex="0" role="region" aria-label="用户资料列表"
           :class="{ 'scroll-left': hasColumnsLeft, 'scroll-right': hasColumnsRight }" @scroll.passive="updateColumnShadows">
           <table aria-label="用户资料">
             <thead>
@@ -231,36 +250,41 @@ function setDepartment(id: string) {
                   <button class="member-name" type="button" @click="showDetail(member.id)">{{ member.name }}</button>
                   <small class="member-login" :title="member.loginName">{{ member.loginName || '—' }}</small>
                 </td>
-                <td class="member-department">{{ member.department || '—' }}</td>
+                <DepartmentPathTooltip :path="organization.departmentPath(member.departmentId)">
+                  <td class="member-department">{{ member.department || '—' }}</td>
+                </DepartmentPathTooltip>
                 <td class="member-role">{{ organization.managementRoleFor(member)?.name ?? organizationRoleLabels[member.role] }}</td>
                 <td v-if="organization.canManageGroups" class="member-groups">{{ groupsByMember.get(member.id)?.join('、') || '—' }}</td>
                 <td class="member-mobile">{{ member.mobile || '—' }}</td>
                 <td class="member-email">{{ member.email || '—' }}</td>
                 <td class="member-state">
                   <ElSwitch :model-value="member.status !== 'disabled'" :disabled="!canToggleStatus(member)"
-                    :aria-label="`账号状态：${member.name}`" inline-prompt active-text="启用" inactive-text="停用" :width="54"
+                    :aria-label="`账号状态：${member.name}`"
                     :title="member.id === platform.currentUser.id ? '不能停用当前账号' : member.status === 'disabled' ? '已停用' : '已启用'"
                     @change="setMemberStatus(member, $event === true)" />
                 </td>
                 <td class="member-operations">
-                  <div class="member-actions">
+                  <div class="organization-list-actions member-actions">
                     <el-button v-if="organization.canManageMember(member)" link type="primary" :icon="Pencil"
                       :aria-label="'编辑' + member.name" @click="editProfile(member)">编辑</el-button>
                     <RouterLink v-if="canViewMemberResources" class="el-button is-link el-button--primary member-resource-link"
                       :to="resourceLocation(member.id)" :aria-label="`查看资源：${member.name}`">
-                      <FolderOpen :size="14" aria-hidden="true" /><span>查看资源</span>
+                      <Eye :size="13" aria-hidden="true" /><span>查看资源</span>
                     </RouterLink>
+                    <el-button v-if="organization.canDeleteMember(member)" link type="danger" :icon="Trash2"
+                      :aria-label="`删除用户：${member.name}`" aria-haspopup="dialog" @click="requestMemberDeletion(member)">删除</el-button>
                   </div>
                 </td>
               </tr>
             </tbody>
           </table>
-          <el-empty v-if="!members.length" :description="query || roleFilter || statusFilter ? '没有符合条件的用户' : '当前范围内暂无用户'" :image-size="72"><el-button @click="router.replace({ name: 'admin-members' })">查看全部用户</el-button></el-empty>
+          <el-empty v-if="!members.length" :description="query || roleFilter || statusFilter ? '没有符合条件的用户' : '当前范围内暂无用户'" :image-size="72" />
         </div>
-        <ElPagination v-if="members.length > 20" :current-page="page" :page-size="20" :total="members.length" layout="total, prev, pager, next" class="admin-pagination" @update:current-page="router.replace({ query: { ...route.query, page: $event } })" />
+        <ListPagination :paging="paging" />
       </section>
     </div>
     <AdminUserDialog v-model="profileOpen" :member="profileMember" :default-department-id="newUserDepartment" />
+    <DeleteByNameDialog v-model="deletingMember" kind="用户" :remove="organization.deleteMember" />
     <AdminOrganizationImportDialog v-model="importOpen" :kind="importKind" :default-department-id="newUserDepartment" />
   </div>
 </template>
@@ -288,14 +312,14 @@ function setDepartment(id: string) {
 .member-table {
   --name-width: 180px;
   --state-width: 82px;
-  --actions-width: 78px;
+  --actions-width: 120px;
   --middle-width: calc(100cqi - var(--name-width) - var(--state-width) - var(--actions-width));
   --field-width: clamp(138px, var(--middle-width) / 3, 190px);
   flex: 1 1 0;
   overscroll-behavior-x: contain;
   scroll-padding-top: 40px;
 }
-.with-resource-link .member-table { --actions-width: 164px; }
+.with-resource-link .member-table { --actions-width: 196px; }
 .member-table table { width: 100%; table-layout: fixed; border-spacing: 0; text-align: left; font-size: 13px; }
 .member-table :is(th, td) { padding: 8px 12px; border-bottom: 1px solid var(--admin-stroke); overflow-wrap: anywhere; }
 .member-table th { height: 40px; color: var(--muted); background: var(--admin-header-surface); font-size: 12px; font-weight: 600; }
@@ -315,11 +339,7 @@ function setDepartment(id: string) {
 .member-table .el-empty { position: sticky; left: 0; }
 .member-name { padding: 0; border: 0; background: transparent; color: inherit; text-align: left; font: inherit; font-weight: 600; cursor: pointer; }
 .member-name:hover { color: var(--accent); }
-.member-state .el-switch { --el-switch-off-color: #747f92; }
-.member-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 16px; }
-.member-actions .el-button { min-height: 28px; margin: 0; padding: 4px 0; border: 0; font-size: inherit; }
-.member-actions .el-button:hover { color: var(--accent-hover); }
-.member-resource-link { gap: 4px; }
+.member-actions .el-button--primary:hover { color: var(--accent-hover); }
 @media (max-width: 780px) {
   .organization-members-layout { grid-template-columns: minmax(0, 1fr); }
   .organization-members-layout:not(.tree-collapsed) { grid-template-rows: auto auto minmax(0, 1fr); }
@@ -342,7 +362,6 @@ function setDepartment(id: string) {
   .member-table .member-identity { padding-inline: 6px; }
   .member-table .member-state, .member-table .member-operations { padding-inline: 4px; }
   .member-actions :deep(svg), .member-actions :deep(.el-icon) { display: none; }
-  .member-actions :deep(.el-icon + span) { margin-left: 0; }
   .member-table { scroll-snap-type: x proximity; }
   .member-head :is(.member-department, .member-role, .member-groups, .member-mobile, .member-email) {
     width: var(--middle-width);

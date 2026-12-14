@@ -1,7 +1,7 @@
 import type { Assistant, Conversation, Employee, EmployeeThread, Message, PlatformState, Resource, Task, Workbench, WorkspaceFile, WorkspaceFolder } from './platform'
 import { makeScenarioWorkbenches } from './workbenchScenarios'
-import { makeAdminChanges, makeAdminConnections } from './organizationAdminData'
-import { makeOrganizationRoles } from './organizationRoles'
+import { makeAdminChanges, makeAdminConnections, organizationRoleLabels } from './organizationAdminData'
+import { makeOrganizationRoles, resourceMenus, type ManagementPermission } from './organizationRoles'
 import { makeSampleOrganizationDepartments, organizationDepartmentSampleVersion } from './organizationDepartmentSample'
 import { assetDiscoverySampleVersion, makeAssetDiscoverySamples, makePendingAssetRequests } from './assetDiscoverySample'
 import { addAssistantCatalogSamples } from './assistantCatalogSample'
@@ -168,7 +168,7 @@ export function makeSampleState(): PlatformState {
     resourcePermissionSampleVersion: 0,
     users: [
       { id: 'lin', loginName: 'lin', name: '林知远', role: 'admin', department: '产品与交付中心', departmentId: 'department-delivery', title: '系统管理员', initials: '林' },
-      { id: 'zhou', loginName: 'zhou', name: '周可欣', role: 'member', department: '客户服务部', departmentId: 'department-service', title: '普通成员', initials: '周' },
+      { id: 'zhou', loginName: 'zhou', name: '周可欣', role: 'member', department: '客户服务部', departmentId: 'department-service', title: organizationRoleLabels.member, initials: '周' },
       { id: 'song', loginName: 'song', name: '宋予安', role: 'member', department: '客户服务部', departmentId: 'department-service', title: 'AI 员工负责人', initials: '宋' },
     ],
     assistants: [
@@ -181,7 +181,9 @@ export function makeSampleState(): PlatformState {
     resources, files, workspaceFolders, conversations, employees, threads, tasks, workbenches,
   }
   addOrganizationUserSamples(state)
+  addRoleSamples(state)
   for (const [index, user] of state.users.entries()) {
+    user.roleAssignedAt ??= '2026-12-01T09:00:00+08:00'
     user.mobile = `1380000${1001 + index}`
     user.email = `${user.id.replace(organizationUserSamplePrefix, '')}@example.com`
   }
@@ -197,4 +199,34 @@ export function makeSampleState(): PlatformState {
       : resource.id.replace(/^(demo|sample-catalog)-model-/, '')
   }
   return state
+}
+
+function addRoleSamples(state: PlatformState) {
+  const examples: [string, string, string, ManagementPermission[], string[]][] = [
+    ['role-resource', '资源管理员', '向个人、部门或用户分组分配和撤回资源使用权。', resourceMenus.map(item => item.id), ['product-1', 'delivery-2']],
+    ['role-hr', '人事管理员', '维护部门、普通用户账号和用户分组。', ['members', 'groups'], ['hr-1', 'hr-2']],
+    ['role-maintenance', '平台运维人员', '安装和升级插件，导入业务资产包。', ['platform', 'assets'], ['delivery-1']],
+    ['role-knowledge', '知识管理员', '管理企业知识库的使用和编辑授权。', ['knowledge'], []],
+  ]
+  for (const [id, name, description, managementPermissions, users] of examples) {
+    const enabled = id !== 'role-knowledge'
+    const version = id === 'role-resource' ? 2 : 1
+    state.organizationRoles.push({ id, name, description, kind: 'management', systemRole: 'member',
+      enabled, managementPermissions, capabilityIds: [], version })
+    const members = state.users.filter(member => users.some(key => member.id === organizationUserSamplePrefix + key))
+    const at = '2026-12-11T10:15:00+08:00'
+    for (const member of members) {
+      state.organizationRoleAssignments.push({ memberId: member.id, roleId: id, capabilityIds: [], version })
+      member.roleAssignedAt = at
+    }
+    const target = { targetId: id, target: name, targetType: 'role' as const, actor: '林知远' }
+    state.organizationChanges.unshift({ ...target, id: id + '-created', at: '2026-12-10T09:30:00+08:00',
+      action: '新建角色', before: '无', after: id === 'role-resource' ? '助理、模型、技能、MCP、知识、工具、连接器'
+        : id === 'role-hr' ? '用户管理、用户分组' : id === 'role-maintenance' ? '插件管理、资产包管理' : '知识' })
+    if (members.length) state.organizationChanges.unshift({ ...target, id: id + '-assigned', at, action: '分配角色',
+      before: organizationRoleLabels.member, after: members.map(member => member.name).join('、'), relatedIds: members.map(member => member.id) })
+    if (!enabled) state.organizationChanges.unshift({ ...target, id: id + '-disabled', at, action: '停用角色', before: '已启用', after: '已停用' })
+    if (version === 2) state.organizationChanges.unshift({ ...target, id: id + '-updated', at: '2026-12-13T14:20:00+08:00',
+      action: '调整菜单权限', before: '', after: '能力扩展、工作台' })
+  }
 }

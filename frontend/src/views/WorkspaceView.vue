@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useListPaging } from '@/useListPaging'
+import ListPagination from '@/components/ListPagination.vue'
 import { computed, defineAsyncComponent, nextTick, ref, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Download, Search, Upload } from '@element-plus/icons-vue'
@@ -371,8 +373,10 @@ function revealCurrentFolder() {
   if (address.value) address.value.scrollLeft = address.value.scrollWidth
 }
 
-function selectSharedGroup(group: SharedGroup) {
-  void router.push({ path: workspacePath, query: { ...sharedLocation.value.query, group } })
+function selectSharedGroup(group?: SharedGroup) {
+  // 手动切换范围时恢复各自的搜索词，点清除时只移除范围限制。
+  if (!group) sharedSearch.value.all = search.value
+  void router.push({ path: workspacePath, query: { ...sharedLocation.value.query, group: group ?? 'all' } })
 }
 
 function openFolder(id?: string) {
@@ -635,6 +639,11 @@ function displaySize(bytes: number) {
   if (bytes < 1024) return bytes + ' B'
   return new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 1 }).format(bytes / 1024) + ' KB'
 }
+
+const paging = useListPaging({
+  directory: 'Workspace', total: () => filteredCards.value.length,
+  filters: () => [activeSharedGroup.value, sharedSearch.value[activeSharedGroup.value]],
+})
 </script>
 
 <template>
@@ -657,7 +666,7 @@ function displaySize(bytes: number) {
           </RouterLink>
         </nav>
         <el-select v-if="isSharedList" class="shared-scope-filter filter-field" :model-value="activeSharedGroup" aria-label="空间范围"
-          @update:model-value="selectSharedGroup">
+          :clearable="activeSharedGroup !== 'all'" @update:model-value="selectSharedGroup">
           <el-option v-for="group in sharedGroups" :key="group.id" :value="group.id" :label="group.name" />
         </el-select>
         <el-input ref="searchInput" class="directory-search filter-field" v-model="search" :prefix-icon="Search"
@@ -671,6 +680,7 @@ function displaySize(bytes: number) {
           :aria-expanded="compactSearchOpen" @click="toggleCompactSearch">
           <component :is="compactSearchOpen ? X : Search" :size="16" aria-hidden="true" />
         </button>
+        <span v-if="isSharedList" class="muted shared-total">{{ filteredCards.length }} 个空间</span>
         <div class="page-toolbar-controls workspace-actions">
           <el-button v-if="isSharedList" :icon="FolderPlus" @click="newSpace">{{ spaceActionTitles.create }}</el-button>
           <template v-else-if="canEditDirectory || (currentSpace && !unavailableSpace)">
@@ -713,7 +723,7 @@ function displaySize(bytes: number) {
       </div>
     </nav>
 
-    <SharedWorkspaceCards v-if="isSharedList && filteredCards.length" class="list-scroll" :cards="filteredCards" @action="openSpaceAction" />
+    <SharedWorkspaceCards v-if="isSharedList && filteredCards.length" :ref="paging.bind" class="list-scroll" :cards="paging.slice(filteredCards)" @action="openSpaceAction" />
     <div v-else-if="!isSharedList && filteredEntries.length" class="workspace-directory list-scroll" :aria-label="sharedScope ? '共享目录' : '个人文件'">
       <div class="file-table">
         <div class="file-row file-head list-head" aria-hidden="true">
@@ -755,6 +765,7 @@ function displaySize(bytes: number) {
       <p>{{ emptyMessage }}</p>
     </div>
 
+    <ListPagination v-if="isSharedList" :paging="paging" />
     <p class="workspace-status" role="status">
       {{ searchKeyword ? visibleCount + ' / ' + totalCount : totalCount }} {{ isSharedList ? '个空间' : '项' }}
     </p>
@@ -941,6 +952,7 @@ function displaySize(bytes: number) {
   background: var(--surface-hover);
   cursor: not-allowed;
 }
+.shared-total { flex: none; font-size: 13px; }
 .workspace-status {
   position: absolute; width: 1px; height: 1px; margin: 0;
   overflow: hidden; clip-path: inset(50%); white-space: nowrap;

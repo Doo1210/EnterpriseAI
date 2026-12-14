@@ -74,7 +74,12 @@ const optionList = (values, selected) => values.map(option => {
   const [value,label]=Array.isArray(option)?option:[option,option];
   return `<option value="${markup(value)}"${(Array.isArray(selected)?selected.includes(value):value===selected)?' selected':''}>${markup(label)}</option>`;
 }).join('');
-const filterSelect = (key,name,options,defaultValue='') => `<label><span class="sr-only">${markup(name)}</span><select name="${key}" aria-label="${markup(name)}">${optionList([...(defaultValue?[]:[['',name]]),...options],route.query[key]||defaultValue)}</select></label>`;
+const clearControl = (label,active) => `<button type="button" class="clear-field" aria-label="清除${markup(label)}"${active?'':' hidden'}>${uiIcon('close')}</button>`;
+function filterSelect(key,name,options,defaultValue='') {
+  const selected=route.query[key]||defaultValue;
+  const choices=defaultValue?options:[['',name],...options];
+  return `<span class="filter-select"><select name="${key}" data-default="${defaultValue}" aria-label="${markup(name)}">${optionList(choices,selected)}</select>${clearControl(name.replace(/^全部(可见)?/,''),selected!==defaultValue)}</span>`;
+}
 const selectField = (name,label,options,value='',{optional=false,multiple=false,full=false}={}) =>
   `<label${full?' class="full"':''}>${markup(label)}<select name="${name}"${multiple?' multiple':''}${!optional&&!multiple?' required':''}>${optionList([...(optional&&!multiple?[['','请选择']]:[]),...options],value)}</select></label>`;
 const textField = (name,label,value='',opts={}) =>
@@ -83,10 +88,12 @@ const checkField = (name,label,value) => `<label>${markup(label)}<input name="${
 const textArea = (name,label,value='',required=false) => `<label class="full">${markup(label)}<textarea name="${name}" rows="3" maxlength="500"${required?' required':''}>${markup(value)}</textarea></label>`;
 
 function filterBar(filters=[], search='搜索名称或编号', actions='') {
-  const reset=pagePath(route.page,undefined,undefined,undefined,{view:route.query.view});
-  return `<form data-filter class="toolbar">${search?`<label class="search-field"><span>搜索</span><span class="search-input">${uiIcon('search')}<input type="search" name="q" aria-label="${markup(search)}" placeholder="${markup(search)}" value="${markup(route.query.q||'')}"></span></label>`:''}
-    <div class="filter-controls">${filters.join('')}
-      <button class="button filter-button" type="submit">${uiIcon('filter')}筛选</button><a class="text-action" href="${markup(reset)}">清空筛选</a>
+  const context = route.page==='logs' ? {meter:'仅含模型调用', audience:'仅个人工作'} : route.page==='audit' ? {target:route.query.target} : {};
+  const chips=Object.entries(context).filter(([key])=>route.query[key]).map(([key,label])=>
+    `<a class="filter-chip" aria-label="清除${markup(label)}" href="${markup(pageWith({[key]:null,page:null}))}">${markup(label)}${uiIcon('close')}</a>`).join('');
+  return `<form data-filter class="toolbar">${search?`<div class="search-field"><span>搜索</span><span class="search-input">${uiIcon('search')}<input type="search" name="q" aria-label="${markup(search)}" placeholder="${markup(search)}" value="${markup(route.query.q||'')}">${clearControl('关键词',route.query.q)}</span></div>`:''}
+    <div class="filter-controls">${filters.join('')}${chips}
+      <button class="button filter-button" type="submit">${uiIcon('filter')}筛选</button>
     </div>${actions?`<div class="filter-actions">${actions}</div>`:''}</form>`;
 }
 const fromQuery = (key) => route.query[key]||'';
@@ -540,6 +547,19 @@ document.addEventListener('keydown',event=>{
 });
 sidebar.addEventListener('click',event=>{if(event.target.closest('a')) toggleMenu(false);});
 window.addEventListener('hashchange',()=>{if(drawer.open) drawer.close(); render({focus:true});});
+content.addEventListener('input',event=>{
+  const field=event.target;
+  if(field.matches('[data-filter] input, [data-filter] select')) {
+    field.nextElementSibling.hidden=field.value===(field.dataset.default||'');
+  }
+});
+content.addEventListener('click',event=>{
+  const clear=event.target.closest('[data-filter] .clear-field');
+  if(!clear) return;
+  const field=clear.previousElementSibling;
+  field.value=field.dataset.default||'';
+  field.form.requestSubmit();
+});
 content.addEventListener('submit',event=>{
   const form=event.target;
   if(!form.matches('[data-filter]')) return;

@@ -51,7 +51,7 @@ defineExpose({ open })
     @visible-change="menuOpen = $event" @command="modelId = $event">
     <button ref="trigger" type="button" class="composer-model-trigger" aria-label="选择模型" :aria-expanded="menuOpen"
       :title="pickerTitle" :disabled="disabled || !models.length">
-      <span>{{ label }}</span><small v-if="selectedModel">默认</small><ChevronDown :size="12" aria-hidden="true" />
+      <span>{{ label }}</span><ChevronDown :size="12" aria-hidden="true" />
     </button>
     <template #dropdown>
       <el-dropdown-menu>
@@ -64,7 +64,7 @@ defineExpose({ open })
   </el-dropdown>
   <label v-else class="composer-model-select" :class="{ 'is-disabled': disabled || !models.length }" :title="pickerTitle">
     <Cpu :size="14" aria-hidden="true" />
-    <span>{{ label }}</span><small v-if="selectedModel">默认</small>
+    <span>{{ label }}</span>
     <ChevronDown :size="12" aria-hidden="true" />
     <select ref="picker" v-model="selectedValue" aria-label="选择模型" :disabled="disabled || !models.length">
       <option v-if="!selectedModel" :value="selectedId" disabled hidden>{{ label }}</option>
@@ -103,8 +103,7 @@ defineExpose({ open })
   padding-inline: 7px; border: 0; border-radius: 6px; background: transparent; color: var(--text-secondary); font-size: 13px;
 }
 .composer-model-trigger span, .composer-model-option { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.composer-model-trigger svg, .composer-model-trigger small, .composer-model-select small { flex: none; color: var(--muted); }
-.composer-model-trigger small, .composer-model-select small { font-size: inherit; white-space: nowrap; }
+.composer-model-trigger svg { flex: none; color: var(--muted); }
 .composer-model-trigger:enabled:is(:hover, [aria-expanded='true']) { background: var(--surface-muted); color: var(--text); }
 .composer-model-trigger:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .composer-model-trigger[aria-expanded='true'] svg { rotate: 180deg; }

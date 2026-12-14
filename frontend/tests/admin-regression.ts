@@ -9,6 +9,7 @@ import { usePlatformStore } from '@/stores/platform'
 import { capabilityResponsibilities, useOrganizationAdminStore } from '@/stores/organizationAdmin'
 import { activeConfiguration, migratePluginPackageContents, pluginManifest, pluginPackageFeatureTypes, type OrganizationDepartment } from '@/stores/organizationAdminData'
 import { addPluginPackageSamples, pluginDeliverySamples } from '@/stores/pluginPackageSamples'
+import { usePluginPackageImportsStore } from '@/stores/pluginPackageImports'
 import { addPluginUpgradeSamples } from '@/stores/pluginUpgradeSample'
 import { upgradeSampleOrganizationDepartments } from '@/stores/organizationDepartmentSample'
 import { useAdminRuntimeStore } from '@/stores/adminRuntime'
@@ -238,7 +239,7 @@ const assetMcpIds = new Set(platform.businessAssetImports.flatMap(receipt =>
 const exampleFeatureTypes = new Map<string, string>([
   ...platform.workbenches.map(item => [item.id, '工作台'] as const),
   ...platform.organizationConnections.filter(item => item.type !== '模型' && !assetMcpIds.has(item.id)).map(item => [item.id, '连接器'] as const),
-  ...capabilityExtensionCatalog.map(item => [item.id, '能力扩展'] as const),
+  ...platform.installedExtensions.map(item => [item.id, '能力扩展'] as const),
   ...platform.resources.filter(item => item.type === '工具' && item.scope === 'organization').map(item => [item.id, '工具'] as const),
 ])
 const registeredPlugins = admin.plugins.filter(item => !item.pendingInstallation)
@@ -384,7 +385,7 @@ function updateUserRole(store: ReturnType<typeof useOrganizationAdminStore>, sta
   const member = state.users.find(item => item.id === id)!
   return store.updateMember(id, { ...member, roleId })
 }
-assert.deepEqual(admin.roles.map(role => [role.name, role.builtin]), [['系统管理员', true], ['普通成员', true]])
+assert.deepEqual(admin.roles.filter(role => role.builtin).map(role => [role.name, role.builtin]), [['系统管理员', true], ['普通用户', true]])
 assert(admin.saveRole({ name: '通用办公', description: '', kind: 'business', capabilityIds: ['assistant-org-documents', 'model-deepseek', 'skill-summary'] }))
 const office = admin.roles.find(role => role.name === '通用办公')!
 const officeRole = office.id
@@ -411,7 +412,8 @@ assert(!admin.canVisitAdmin('admin-activity') && !admin.canVisitAdmin('admin-rol
 assert(runKinds.every(kind => !admin.canVisitAdmin(adminRunMenus[kind].route)))
 assert(admin.canVisitAdmin('admin-assistants') && admin.canVisitAdmin('admin-workbenches'))
 assert(admin.canVisitAdmin('admin-extensions'))
-assert(platform.canDistributeResource('ontology'), 'Resource menu access includes authorization for that resource')
+assert(platform.canDistributeResource('knowledge'), 'Resource menu access includes authorization for that resource')
+assert(!platform.canDistributeResource('ontology'), 'A pending extension is not registered for distribution')
 assert(!admin.canVisitAdmin('admin-member-resources'), 'Catalog access alone does not allow viewing members’ resources')
 assert(!admin.testConnection(modelConnection) && !admin.setCapabilityEnabled('assistant-org-documents', false))
 assert(!admin.saveRole({ name: 'unauthorized', description: '', kind: 'business', capabilityIds: [] }))
@@ -1533,7 +1535,8 @@ const extensionGrants = [
   { subject: 'group', id: extensionGroup, permission: 'use' },
 ] as const
 assert(!restoredSkills.saveResourceAssignments(ontology.id, [...extensionGrants], 'portal'))
-upgradeSampleAuthorization(restoredSkills, ontology.id)
+assert(!restoredSkills.saveResourceAssignments(ontology.id, [...extensionGrants], 'admin'))
+usePluginPackageImportsStore().retryInstallation('plugin-sample-ontology')
 assert(!restoredSkills.saveResourceAssignments(ontology.id, [{ ...extensionGrants[0], permission: 'copy' }], 'admin'))
 assert(restoredSkills.saveResourceAssignments(ontology.id, [...extensionGrants], 'admin'))
 assert(managedExtensionAccess.hasAccess(ontology, 'song'))
@@ -1574,3 +1577,4 @@ await import('./knowledge-mcp-regression')
 await import('./grant-members-regression')
 await import('./edit-protection-regression')
 await import('./member-resources-regression')
+await import('./role-permissions-regression')

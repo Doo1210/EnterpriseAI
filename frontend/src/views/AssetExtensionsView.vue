@@ -57,19 +57,19 @@ async function updateEntry(item: { id: string; name: string }, enabled: boolean)
 
 <template>
   <AssetCatalog v-model:search="search" type="能力扩展" :discover="discover" search-label="搜索能力扩展" :count="myExtensions.length">
-    <div v-if="myExtensions.length" class="page-body asset-grid list-scroll">
-      <AssistantCard v-for="item in myExtensions" :key="item.id" compact :name="item.name" :description="item.description"
-        kind="能力扩展"
-        :grant="item.id === mcpDirectoryExtension.id ? undefined : organizationUseGrant"
-        :current-version="item.id === mcpDirectoryExtension.id ? undefined : management.sourceBundleFor(item.id)?.version"
-        :detail="item.entryEnabled ? capabilityExtensionLocation(item.id, route.query) : undefined">
-        <template #switch>
-          <PortalEntrySwitch :enabled="item.entryEnabled" :label="`${item.name}入口`" @change="updateEntry(item, $event)" />
-        </template>
-      </AssistantCard>
-    </div>
-    <el-empty v-else class="asset-empty" :description="search.trim() ? '没有符合搜索条件的能力扩展' : '暂无可用能力扩展'" :image-size="80">
-      <el-button v-if="search.trim()" @click="search = ''">清除搜索</el-button>
-    </el-empty>
+    <template #default="{ paging }">
+      <div v-if="myExtensions.length" :ref="paging.bind" class="page-body asset-grid list-scroll">
+        <AssistantCard v-for="item in paging.slice(myExtensions)" :key="item.id" compact :name="item.name" :description="item.description"
+          kind="能力扩展"
+          :grant="item.id === mcpDirectoryExtension.id ? undefined : organizationUseGrant"
+          :current-version="management.portalCardVersion(item)"
+          :detail="item.entryEnabled ? capabilityExtensionLocation(item.id, route.query) : undefined">
+          <template #switch>
+            <PortalEntrySwitch :enabled="item.entryEnabled" :label="`${item.name}入口`" @change="updateEntry(item, $event)" />
+          </template>
+        </AssistantCard>
+      </div>
+      <el-empty v-else class="asset-empty" :description="search.trim() ? '没有符合搜索条件的能力扩展' : '暂无可用能力扩展'" :image-size="80" />
+    </template>
   </AssetCatalog>
 </template>

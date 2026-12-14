@@ -1,4 +1,4 @@
-import { BookOpen, Cable, Cpu, Layers3, LayoutGrid, Network, Plug, Puzzle, Server, Workflow, Wrench, type LucideIcon } from 'lucide-vue-next'
+import { BookOpen, Bot, Cable, Cpu, Layers3, LayoutGrid, Network, Plug, Puzzle, Server, Workflow, Wrench, type LucideIcon } from 'lucide-vue-next'
 import type { LocationQueryRaw, RouteLocationRaw } from 'vue-router'
 import type { AssetKind, AssetType } from '@/assetAccess'
 import { mcpDirectoryExtension, resourceApplicationsEnabled } from '@/assetAccess'
@@ -6,7 +6,8 @@ import type { Resource, User } from '@/stores/platform'
 
 export const resourceTypes = ['模型', '技能', '工具', 'MCP', '知识', '可调用服务'] as const satisfies readonly Resource['type'][]
 
-const resourceIcons = {
+export const resourceIcons = {
+  助理: Bot,
   模型: Cpu,
   技能: Layers3,
   MCP: Cable,
@@ -14,7 +15,9 @@ const resourceIcons = {
   工具: Wrench,
   可调用服务: Server,
   连接器: Plug,
-} satisfies Record<Resource['type'], LucideIcon>
+  能力扩展: Puzzle,
+  工作台: LayoutGrid,
+} satisfies Record<AssetType | '助理', LucideIcon>
 
 export const resourceTypeItems = resourceTypes.map(type => ({ type, label: type, icon: resourceIcons[type] }))
 const assetNavigationTypes = ['模型', '技能', 'MCP', '知识', '工具', '连接器'] as const
@@ -29,18 +32,18 @@ export function matchesResourceSearch(item: SearchableResource, term: string) {
 type PortalResourceMenuItem = { label: string; icon: LucideIcon } & (
   { type: (typeof assetNavigationTypes)[number] } | { type: '能力扩展'; id: string }
 )
-export const assetTypeIcons = new Map<AssetType, LucideIcon>([
-  ...resourceTypeItems.map(({ type, icon }) => [type, icon] as const),
-  ['工作台', LayoutGrid], ['连接器', Plug], ['能力扩展', Puzzle],
-])
 export const capabilityExtensionIcons = new Map<string, LucideIcon>([
-  [mcpDirectoryExtension.id, Cable], ['knowledge', BookOpen], ['ontology', Network], ['workflow', Workflow],
+  [mcpDirectoryExtension.id, resourceIcons.MCP], ['knowledge', resourceIcons.知识], ['ontology', Network], ['workflow', Workflow],
 ])
+
+export function extensionMenuIcon(id: string) {
+  return capabilityExtensionIcons.get(id) ?? resourceIcons.能力扩展
+}
 
 export function portalResourceMenu(extensions: readonly { id: string; name: string; directoryName?: string }[], canOpenExtension: (id: string) => boolean) {
   const extensionItems = extensions.filter(item => item.id !== 'knowledge' && canOpenExtension(item.id))
     .map((item): PortalResourceMenuItem => ({
-      type: '能力扩展', id: item.id, label: item.directoryName ?? item.name, icon: capabilityExtensionIcons.get(item.id) ?? Puzzle,
+      type: '能力扩展', id: item.id, label: item.directoryName ?? item.name, icon: extensionMenuIcon(item.id),
     }))
   return assetNavigationTypes.flatMap((type): PortalResourceMenuItem[] => {
     if (type === 'MCP' && !canOpenExtension(mcpDirectoryExtension.id)) return []
@@ -53,8 +56,8 @@ export function portalResourceMenu(extensions: readonly { id: string; name: stri
 export function resourceLibraryMenu(...args: Parameters<typeof portalResourceMenu>) {
   return [
     ...portalResourceMenu(...args),
-    { type: '能力扩展', id: undefined, label: '能力扩展', icon: Puzzle } as const,
-    { type: '工作台', label: '工作台', icon: LayoutGrid } as const,
+    { type: '能力扩展', id: undefined, label: '能力扩展', icon: resourceIcons.能力扩展 } as const,
+    { type: '工作台', label: '工作台', icon: resourceIcons.工作台 } as const,
   ]
 }
 

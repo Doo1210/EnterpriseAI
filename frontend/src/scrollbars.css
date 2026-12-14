@@ -1,33 +1,40 @@
 :root {
-  --scrollbar-size: 6px;
-  --scrollbar-thumb: #7e8a9b66;
-  --scrollbar-thumb-hover: #7e8a9b99;
+  --scrollbar-size: 11px;
+  --scrollbar-thumb: #72829a3b;
+  --scrollbar-moving: #72829a6b;
+  --scrollbar-hover: #72829a94;
+  --scrollbar-active: #72829ab3;
 }
 
 @media not (forced-colors: active) {
-  @supports (scrollbar-width: thin) and (scrollbar-color: auto) {
+  /* The transparent edges are draggable too. Neither hover nor drag changes layout. */
+  ::-webkit-scrollbar { width: var(--scrollbar-size); height: var(--scrollbar-size); }
+  ::-webkit-scrollbar-thumb {
+    border: 4px solid transparent;
+    border-radius: var(--scrollbar-size);
+    background: var(--scrollbar-thumb) padding-box;
+  }
+  .is-list-scrolling::-webkit-scrollbar-thumb { background-color: var(--scrollbar-moving); }
+  ::-webkit-scrollbar-thumb:hover { border-width: 3px; background-color: var(--scrollbar-hover); }
+  ::-webkit-scrollbar-thumb:active { border-width: 3px; background-color: var(--scrollbar-active); }
+  ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+
+  @supports not selector(::-webkit-scrollbar) {
     :root { scrollbar-color: var(--scrollbar-thumb) transparent; }
     :where(*) { scrollbar-width: thin; }
-  }
-
-  @supports not ((scrollbar-width: thin) and (scrollbar-color: auto)) {
-    ::-webkit-scrollbar {
-      width: var(--scrollbar-size);
-      height: var(--scrollbar-size);
-    }
-    ::-webkit-scrollbar-thumb {
-      border-radius: var(--scrollbar-size);
-      background: var(--scrollbar-thumb);
-    }
-    ::-webkit-scrollbar-thumb:hover { background: var(--scrollbar-thumb-hover); }
-    ::-webkit-scrollbar-track,
-    ::-webkit-scrollbar-corner { background: transparent; }
+    .is-list-scrolling { scrollbar-color: var(--scrollbar-moving) transparent; }
   }
 
   .el-scrollbar {
     --el-scrollbar-bg-color: var(--scrollbar-thumb);
-    --el-scrollbar-hover-bg-color: var(--scrollbar-thumb-hover);
+    --el-scrollbar-hover-bg-color: var(--scrollbar-hover);
     --el-scrollbar-opacity: 1;
     --el-scrollbar-hover-opacity: 1;
   }
+  .el-scrollbar__bar.is-vertical { width: var(--scrollbar-size); right: 0; }
+  .el-scrollbar__bar.is-horizontal { height: var(--scrollbar-size); bottom: 0; }
+  .el-scrollbar__thumb { border: 4px solid transparent; box-sizing: border-box; background-clip: padding-box; }
+  .el-scrollbar__thumb:hover, .el-scrollbar__thumb:active { border-width: 3px; }
+  .el-scrollbar__wrap.is-list-scrolling ~ .el-scrollbar__bar .el-scrollbar__thumb:not(:hover, :active) { background-color: var(--scrollbar-moving); }
+  .el-scrollbar__bar .el-scrollbar__thumb:active { background-color: var(--scrollbar-active); }
 }

@@ -88,7 +88,7 @@ function openEditor(connection?: AdminConnection) {
 }
 
 watch(() => route.query.create, value => {
-  if (value !== 'model' || !admin.canManagePlatform) return
+  if (value !== 'model' || !admin.isAdmin) return
   openEditor()
   draft.value.type = '模型'
 }, { immediate: true })

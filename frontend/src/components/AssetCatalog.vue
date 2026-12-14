@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { useListPaging } from '@/useListPaging'
+import ListPagination from '@/components/ListPagination.vue'
+import { useRoute } from 'vue-router'
 import { computed, useId } from 'vue'
 import { Search } from 'lucide-vue-next'
 import type { AssetType } from '@/assetAccess'
@@ -31,6 +34,12 @@ const discoveryEntries = computed(() => {
     && `${asset.name} ${asset.description}`.toLowerCase().includes(term))
 })
 const resultCount = computed(() => (showAssetDiscovery.value ? 0 : props.count) + discoveryEntries.value.length)
+const route = useRoute()
+const paging = useListPaging({
+  directory: () => 'portal:' + title.value, total: () => resultCount.value,
+  filters: () => [route.query.tab, search.value],
+})
+const pageEntries = computed(() => paging.slice(discoveryEntries.value, showAssetDiscovery.value ? 0 : props.count))
 </script>
 
 <template>
@@ -51,11 +60,12 @@ const resultCount = computed(() => (showAssetDiscovery.value ? 0 : props.count) 
       </div>
     </PageHeader>
 
-    <AssetDiscovery v-if="showAssetDiscovery || $slots.cards" :type="type" :entries="discoveryEntries" :search="search" @clear-search="search = ''">
-      <template v-if="!showAssetDiscovery && count && $slots.cards" #default><slot name="cards" /></template>
+    <AssetDiscovery v-if="showAssetDiscovery || $slots.cards" :type="type" :entries="pageEntries" :bind-viewport="paging.bind" :search="search">
+      <template v-if="!showAssetDiscovery && count && $slots.cards" #default><slot name="cards" :paging="paging" /></template>
       <template v-if="!showAssetDiscovery && $slots.empty" #empty><slot name="empty" /></template>
     </AssetDiscovery>
-    <slot v-if="!showAssetDiscovery" />
+    <slot v-if="!showAssetDiscovery" :paging="paging" />
+    <ListPagination :paging="paging" />
   </section>
 </template>
 

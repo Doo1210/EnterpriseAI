@@ -27,13 +27,13 @@ const visible = computed(() => {
 <template>
   <AssetCatalog v-if="extension" v-model:search="search" type="能力扩展" :title="extension.directoryName" :discover="discover"
     :search-label="`搜索${extension.directoryName}`" :count="visible.length" custom-discovery>
-    <div v-if="visible.length" class="page-body asset-grid list-scroll">
-      <AssistantCard v-for="item in visible" :key="item.id" compact :name="item.name" :description="item.description"
-        :icon-component="capabilityExtensionIcons.get(extension.id)" :metadata="item.summary"
-        :detail="assetDetailLocation({ kind: extension.id, id: item.id }, route.query)" />
-    </div>
-    <el-empty v-else class="asset-empty" :description="`没有符合搜索条件的${extension.directoryName}`" :image-size="80">
-      <el-button @click="search = ''">清除搜索</el-button>
-    </el-empty>
+    <template #default="{ paging }">
+      <div v-if="visible.length" :ref="paging.bind" class="page-body asset-grid list-scroll">
+        <AssistantCard v-for="item in paging.slice(visible)" :key="item.id" compact :name="item.name" :description="item.description"
+          :icon-component="capabilityExtensionIcons.get(extension.id)" :metadata="item.summary"
+          :detail="assetDetailLocation({ kind: extension.id, id: item.id }, route.query)" />
+      </div>
+      <el-empty v-else class="asset-empty" :description="`没有符合搜索条件的${extension.directoryName}`" :image-size="80" />
+    </template>
   </AssetCatalog>
 </template>

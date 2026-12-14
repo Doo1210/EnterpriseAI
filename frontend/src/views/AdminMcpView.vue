@@ -1,11 +1,12 @@
 <script setup lang="ts">
+import { useListPaging } from '@/useListPaging'
+import ListPagination from '@/components/ListPagination.vue'
 import { computed, ref, watch, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { packageOrigin, packageSource } from '@/assetImportDetail'
 import { connectionCredentialLabel } from '@/adminDependencies'
 import { mcpTransportLabels } from '@/mcpConnection'
 import { Plus, Search } from 'lucide-vue-next'
-import AdminCapabilityCardActions from '@/components/AdminCapabilityCardActions.vue'
 import AdminConnectorDialog from '@/components/AdminConnectorDialog.vue'
 import McpImportDialog from '@/components/McpImportDialog.vue'
 import AssistantCard from '@/components/AssistantCard.vue'
@@ -34,14 +35,12 @@ const editorOpen = ref(false)
 const editingId = ref<string>()
 const editing = computed(() => platform.organizationConnections.find(item => item.type === 'MCP' && item.id === editingId.value))
 const instances = computed(() => platform.portalConnectors.filter(item => item.type === 'MCP' && !item.personal).map(item => {
-  const bundle = platform.sourceBundleFor(item.id)
   const connection = platform.organizationConnections.find(connection => connection.id === item.id)
   return {
-    ...item, bundle, connection, description: mcpDescription(item),
+    ...item, connection, description: mcpDescription(item),
     status: connection?.status,
     reason: connection?.status === '异常' ? connection.lastError : undefined,
     tools: access.connectorTools(item.id, 'admin'),
-    pendingMemberIds: bundle && platform.bundleAuthorization(item.id, bundle).pendingMemberIds,
   }
 }))
 const visible = computed(() => {
@@ -79,7 +78,7 @@ watch(() => platform.currentUser.id, () => {
 })
 
 watch(() => route.query.configure, async id => {
-  if (typeof id !== 'string' || !admin.canManagePlatform) return
+  if (typeof id !== 'string' || !admin.isAdmin) return
   editingId.value = id
   await nextTick()
   if (editing.value) editorOpen.value = true
@@ -92,10 +91,15 @@ function returnToPackage(id?: string) {
 }
 
 function openPermissions(id: string) {
-  if (!platform.canDistributeResource(id) || platform.needsAuthorizationUpgrade(id)) return
+  if (!platform.canManageMcpServiceGrants(id)) return
   permissionId.value = id
   permissionOpen.value = true
 }
+
+const paging = useListPaging({
+  directory: 'AdminMcp', total: () => visible.value.length,
+  filters: () => [query.value],
+})
 </script>
 
 <template>
@@ -103,13 +107,13 @@ function openPermissions(id: string) {
     :description="selected.description" :sections="sections" :facts="facts" :notice="selected.reason"
     :references="admin.organizationAssistantReferences(selected.id, true)">
     <template #actions>
-      <el-button v-if="admin.canManagePlatform" type="primary" @click="editingId = selected.id; editorOpen = true">配置 MCP 服务</el-button>
+      <el-button v-if="admin.isAdmin" type="primary" @click="editingId = selected.id; editorOpen = true">配置 MCP 服务</el-button>
       <RouterLink :to="adminConnectionLocation(selected)" class="el-button">查看连接器</RouterLink>
     </template>
   </AssetDetailPage>
   <section v-else class="page-surface page-with-control-inset list-page" aria-label="MCP">
     <PageHeader title="MCP">
-      <template v-if="admin.canManagePlatform" #actions>
+      <template v-if="admin.isAdmin" #actions>
         <el-button type="primary" :icon="Plus" @click="creating = true">导入 MCP 服务</el-button>
       </template>
       <div class="page-toolbar page-tab-toolbar admin-list-toolbar admin-resource-toolbar">
@@ -118,25 +122,25 @@ function openPermissions(id: string) {
       </div>
     </PageHeader>
     <div class="page-body list-column">
-      <div v-if="visible.length" class="admin-resource-grid list-scroll" aria-label="MCP 实例">
-        <AssistantCard v-for="item in visible" :key="item.id" compact :detail="detailLocation(item.id)" :name="item.name" :description="item.description"
-          kind="MCP" :status="adminCardStatus(item.status, item.pendingMemberIds?.length)" :bundle="item.bundle"
+      <div v-if="visible.length" :ref="paging.bind" class="admin-resource-grid list-scroll" aria-label="MCP 实例">
+        <AssistantCard v-for="item in paging.slice(visible)" :key="item.id" compact :detail="detailLocation(item.id)" :name="item.name" :description="item.description"
+          kind="MCP" :status="adminCardStatus(item.status)"
           :unavailable-reason="item.reason"
           :metadata="`${item.tools.length} 个工具`" :authorized-count="platform.capabilityMemberIds(item.id).length">
           <template #actions>
-            <AdminCapabilityCardActions v-slot="{ hasPrimary }" :id="item.id" :name="item.name" :bundle="item.bundle"
-              :pending-member-ids="item.pendingMemberIds" :can-authorize="platform.canDistributeResource(item.id)" @authorize="openPermissions(item.id)">
-              <AssistantCardAction v-if="admin.canManagePlatform && item.status" kind="configure" text="配置" label="配置 MCP" :name="item.name"
-                :secondary="hasPrimary" :to="detailLocation(item.id)" />
-            </AdminCapabilityCardActions>
+            <AssistantCardAction v-if="platform.canManageMcpServiceGrants(item.id)" kind="grant" text="管理授权"
+              :name="item.name" @click="openPermissions(item.id)" />
+            <AssistantCardAction v-if="admin.isAdmin && item.status" kind="configure" text="配置" label="配置 MCP"
+              :name="item.name" secondary :to="detailLocation(item.id)" />
           </template>
         </AssistantCard>
       </div>
       <el-empty v-else description="没有符合条件的 MCP 实例" :image-size="80" />
+      <ListPagination :paging="paging" />
     </div>
   </section>
-  <AdminConnectorDialog v-if="admin.canManagePlatform" v-model="editorOpen" :connection="editing"
+  <AdminConnectorDialog v-if="admin.isAdmin" v-model="editorOpen" :connection="editing"
     @update:model-value="value => { if (!value && route.query.configure) returnToPackage(editingId) }" />
-  <McpImportDialog v-if="admin.canManagePlatform" v-model="creating" scope="organization" @saved="name => query = name.replace(/（演示）$/, '')" />
-  <ResourcePermissionDialog v-if="permissionId" v-model:open="permissionOpen" :resource-id="permissionId" via="admin" />
+  <McpImportDialog v-if="admin.isAdmin" v-model="creating" scope="organization" @saved="name => query = name.replace(/（演示）$/, '')" />
+  <ResourcePermissionDialog v-if="permissionId" v-model:open="permissionOpen" :resource-id="permissionId" via="admin-mcp" />
 </template>

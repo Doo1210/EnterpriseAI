@@ -3,9 +3,9 @@ import { computed, ref, watch } from 'vue'
 import { defineStore } from 'pinia'
 import {
   groups, packageItems, readBusinessAssetPackage, resourceTypes,
-  type AssetGroup, type AssetSlot, type BusinessAssetImport, type BusinessAssetPackage,
+  type AssetGroup, type BusinessAssetImport, type BusinessAssetPackage,
 } from '@/businessAssetPackage'
-import { bindingOptions, slotValue, validateSlot } from '@/assetSlots'
+import { slotValue, validateSlot } from '@/assetSlots'
 import { pluginRequirementIssues } from '@/adminDependencies'
 import { connectionTargetIssue } from '@/mcpConnection'
 import { libraryCardStatus, resourceBindingState } from '@/resourceCard'
@@ -52,7 +52,7 @@ export const useBusinessAssetImportsStore = defineStore('business-asset-imports'
   }, { deep: true })
 
   function assertAdmin(task?: ImportTask) {
-    if (platform.currentUser.role !== 'admin' || platform.currentUser.status === 'disabled'
+    if (!platform.canManageAssets
       || (task && task.actorId !== platform.currentUser.id)) throw new Error('当前账号无权导入资产。')
   }
   function priorImport(pack: BusinessAssetPackage) {
@@ -110,7 +110,7 @@ export const useBusinessAssetImportsStore = defineStore('business-asset-imports'
       return [{ ...item, matches, chosen: matches.find(other => task.reuse[item.key] === other.id) }]
     })
   }
-  const slotOptions = (type: AssetSlot['type']) => bindingOptions(platform, type, id => !platform.organizationResourceIssues(id).length)
+  const slotOptions = platform.slotOptions
   function validate(task: ImportTask) {
     assertAdmin(task)
     const issue = packageIssue(task.pack)
@@ -163,7 +163,7 @@ export const useBusinessAssetImportsStore = defineStore('business-asset-imports'
     } finally { running.delete(id) }
   }
   function resume() {
-    if (platform.currentUser.role !== 'admin') return
+    if (!platform.canManageAssets) return
     for (const task of mine.value) if (task.status === '导入中') void submit(task.id)
   }
   watch(() => platform.currentUser.id, resume, { immediate: true })
@@ -189,7 +189,7 @@ export const useBusinessAssetImportsStore = defineStore('business-asset-imports'
       } else if (item.type === '知识') {
         current = libraryCardStatus(item)
       } else if ('endpoint' in item) {
-        const bundle = platform.sourceBundleFor(item.id)
+        const bundle = entry.group === 'mcps' ? undefined : platform.sourceBundleFor(item.id)
         const upgrades = bundle ? platform.bundleAuthorization(item.id, bundle).pendingMemberIds.length : 0
         current = adminCardStatus(item.status, upgrades)
         if (item.type === 'MCP' && connectionTargetIssue(item.endpoint, item.mcpConfig)) {

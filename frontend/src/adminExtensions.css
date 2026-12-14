@@ -19,8 +19,6 @@
 @media (max-width: 1000px) { .admin-detail-grid { grid-template-columns: 1fr; } .admin-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 700px) { .admin-detail-card { padding: 15px; }.admin-filter-grid .el-input { width: 100%; } }
 
-.admin-pagination { justify-content: flex-end; margin-top: 18px; }
-
 .admin-mode .shell-main { display: flex; flex-direction: column; }
 .admin-mode .shell-main > .page-surface { flex: 1 0 auto; min-height: 0; }
 .admin-section-heading { display: flex; justify-content: space-between; gap: 12px; align-items: center; margin: 0 0 16px; }
@@ -112,17 +110,6 @@ body:has(.app-shell.admin-mode) :is(.el-dialog, .el-drawer) :is(.el-input, .el-s
 body:has(.app-shell.admin-mode) :is(.el-dialog, .el-drawer) .el-button:not(.is-circle, .is-link, .is-text) {
   border-radius: var(--admin-control-radius);
 }
-.admin-mode .organization-list-actions .el-button {
-  min-height: 27px;
-  padding: 3px 8px;
-  border: 1px solid #d3def1;
-  border-radius: 6px;
-  background: var(--admin-panel-tint);
-  color: var(--accent);
-  font-size: 12px;
-}
-.admin-mode .organization-list-actions .el-button:last-child:not(:only-child) { background: var(--soft); }
-.admin-mode .organization-list-actions .el-button:hover { border-color: #a9bdf0; background: #e8efff; }
 .admin-mode .el-table {
   border: 1px solid var(--admin-stroke);
   border-radius: 10px;
@@ -138,13 +125,6 @@ body:has(.app-shell.admin-mode) :is(.el-dialog, .el-drawer) .el-button:not(.is-c
 .admin-mode :is(.admin-data-table th, .el-table th.el-table__cell) { background: var(--admin-header-surface); }
 .admin-mode .admin-data-table :is(th, td) { border-color: var(--admin-stroke); }
 .admin-mode .admin-data-table tbody tr:hover { background: var(--admin-row-hover); }
-.admin-mode .admin-pagination {
-  justify-content: center;
-  flex-wrap: wrap;
-  margin-top: 12px;
-  padding: 10px 0;
-  border-top: 1px solid var(--admin-stroke);
-}
 .admin-mode .el-tag { border-radius: var(--radius-pill); }
 .admin-mode .el-tag:not(.el-tag--dark).el-tag--success { --el-tag-bg-color: #e9f7ee; --el-tag-border-color: #cbebd6; --el-tag-text-color: #22613c; }
 .admin-mode .el-tag:not(.el-tag--dark).el-tag--warning { --el-tag-bg-color: #fff5df; --el-tag-border-color: #f0dfb5; --el-tag-text-color: #805000; }

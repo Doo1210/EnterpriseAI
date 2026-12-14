@@ -647,7 +647,7 @@ assert(!collaboration.canEditResourceConfiguration(cascadeAssistant, productEdit
 assert(collaboration.capabilityMemberIds(cascadeAssistant).includes(projectException), 'An independent group continues to grant use to the excluded member')
 collaboration.setCurrentUser('lin')
 const assistantDepartment = collaboration.resourceAssignments(cascadeAssistant).find(grant => grant.subject === 'department' && grant.id === 'department-delivery')!
-const assistantDraft = collaboration.resourceAssignments(cascadeAssistant).filter(grant => grant.subject !== 'group')
+const assistantDraft = collaboration.resourceAssignments(cascadeAssistant).filter(grant => !grant.sourceGroupIds?.includes('sample-group-operations'))
 assert(collaboration.saveResourceAssignments(cascadeAssistant, assistantDraft, 'admin'))
 assert(!collaboration.capabilityMemberIds(cascadeAssistant).includes(projectException))
 assert(!collaboration.canEditResourceConfiguration(cascadeAssistant, productEditor))

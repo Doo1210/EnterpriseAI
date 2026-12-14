@@ -1,9 +1,11 @@
 <script setup lang="ts">
+import { useListPaging } from '@/useListPaging'
+import ListPagination from '@/components/ListPagination.vue'
 import ModelCatalogCard from '@/components/ModelCatalogCard.vue'
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
-  ElDescriptions, ElDescriptionsItem, ElDialog, ElDrawer, ElMessage, ElMessageBox, ElPagination,
+  ElDescriptions, ElDescriptionsItem, ElDialog, ElDrawer, ElMessage, ElMessageBox,
 } from 'element-plus'
 import { Plus, Search } from 'lucide-vue-next'
 import AdminAssistantConversation from '@/components/AdminAssistantConversation.vue'
@@ -20,7 +22,7 @@ import PageHeader from '@/components/PageHeader.vue'
 import ResourcePermissionDialog from '@/components/ResourcePermissionDialog.vue'
 import ToolCatalogCard from '@/components/ToolCatalogCard.vue'
 import SkillImportDialog from '@/components/SkillImportDialog.vue'
-import { useAssetAccessStore } from '@/stores/assetAccess'
+import { useAdminListQuery } from '@/adminListQuery'
 import { packageSource } from '@/assetImportDetail'
 import { connectionCredentialLabel } from '@/adminDependencies'
 import { assistantExtensionInstances } from '@/assetDetailContent'
@@ -31,7 +33,7 @@ import { mcpTransportLabels } from '@/mcpConnection'
 import { pluginFeatureId } from '@/pluginPackage'
 import { resourceModules, type ResourceModule } from '@/resourceGovernance'
 import { useOrganizationAdminStore } from '@/stores/organizationAdmin'
-import { capabilityConnectionId, type AdminConnection, type AdminPlugin } from '@/stores/organizationAdminData'
+import { activeCapabilityVersion, capabilityConnectionId, type AdminConnection, type AdminPlugin } from '@/stores/organizationAdminData'
 import { usePlatformStore, type Resource } from '@/stores/platform'
 import { useResourceManagementStore } from '@/stores/resourceManagement'
 import { isAssetDiscoverable, resourceApplicationsEnabled } from '@/assetAccess'
@@ -39,7 +41,6 @@ import { toolCategories, toolPresentation, type ToolCategory } from '@/toolPrese
 
 const props = defineProps<{ module: ResourceModule }>()
 const platform = usePlatformStore()
-const access = useAssetAccessStore()
 const admin = useOrganizationAdminStore()
 const management = useResourceManagementStore()
 const route = useRoute()
@@ -47,21 +48,11 @@ const router = useRouter()
 const title = computed(() => resourceModules[props.module])
 const mode = computed(() => props.module.slice('admin-'.length))
 const canOperate = computed(() => admin.isAdmin)
-const canEditConnectors = computed(() => mode.value === 'connectors' && admin.canManagePlatform)
+const canEditConnectors = computed(() => mode.value === 'connectors' && admin.isAdmin)
 const companyCatalog = computed(() => mode.value === 'assistants' || mode.value === 'skills')
 const infrastructureCatalog = computed(() => mode.value === 'workbenches' || mode.value === 'connectors')
 const summaryInDialog = computed(() => infrastructureCatalog.value || mode.value === 'tools')
-const query = ref(typeof route.query.q === 'string' ? route.query.q : '')
-const search = computed({
-  get: () => query.value,
-  set(value: string) {
-    query.value = value
-    if (mode.value === 'tools') void router.replace({ query: { ...route.query, q: value || undefined } })
-  },
-})
-const catalog = ref<HTMLDivElement | null>(null)
-const pageSize = 12
-const page = ref(1)
+const query = useAdminListQuery().field('q')
 
 interface Row {
   id: string
@@ -104,7 +95,7 @@ const rows = computed<Row[]>(() => {
       const status = adminModelStatus(item.status, connection)
       if (item.scope !== 'organization') {
         return { id: item.id, name: item.name, description: '', ownerId: item.ownerId, modelCategory: item.modelCategory,
-          status, enabled: item.status !== '停用', personalModel: true }
+          modelCapabilities: item.modelCapabilities, status, enabled: item.status !== '停用', personalModel: true }
       }
       return { ...item, status, enabled: item.status !== '停用', connection }
     })
@@ -129,8 +120,14 @@ const filtered = computed(() => rows.value.filter(row => {
     row.connection?.endpoint, row.tool?.id, row.tool?.toolIdentifier, row.toolCategory].some(value => value?.toLowerCase().includes(term))
 }))
 
+const paging = useListPaging({
+  directory: () => props.module, total: () => filtered.value.length, filters: () => [query.value], routePage: true,
+})
+const ordered = computed(() => mode.value === 'tools'
+  ? toolCategories.flatMap(category => filtered.value.filter(row => row.toolCategory === category))
+  : filtered.value)
 const visible = computed(() => {
-  const items = mode.value === 'tools' ? filtered.value : filtered.value.slice((page.value - 1) * pageSize, page.value * pageSize)
+  const items = paging.slice(ordered.value)
   return items.map(row => ({
     ...row,
     authorization: row.bundle ? management.bundleAuthorization(row.id, row.bundle) : undefined,
@@ -140,11 +137,8 @@ const visible = computed(() => {
 })
 const toolGroups = computed(() => toolCategories.flatMap(category => {
   const items = visible.value.filter(row => row.toolCategory === category)
-  return items.length ? [{ category, items }] : []
+  return items.length ? [{ category, items, total: filtered.value.filter(row => row.toolCategory === category).length }] : []
 }))
-if (companyCatalog.value || mode.value === 'workbenches') {
-  page.value = Math.min(Math.max(1, Number.parseInt(String(route.query.page), 10) || 1), Math.max(1, Math.ceil(filtered.value.length / pageSize)))
-}
 const permissionId = ref('')
 const permissionOpen = ref(false)
 const summaryId = ref<string>()
@@ -204,7 +198,6 @@ const modelDraftConnectionId = ref<string>()
 const modelConnectionOpen = ref(false)
 const modelConnectionId = ref('')
 watch(() => props.module, () => {
-  query.value = typeof route.query.q === 'string' ? route.query.q : ''
   permissionOpen.value = false
   summaryId.value = undefined
   assistantCreateOpen.value = false
@@ -213,17 +206,7 @@ watch(() => props.module, () => {
   editor.value = undefined
   modelConnectionOpen.value = false
 })
-watch(() => route.query.q, value => {
-  if (summaryInDialog.value) query.value = typeof value === 'string' ? value : ''
-})
 watch(() => platform.currentUser.id, () => { permissionOpen.value = false; summaryId.value = undefined })
-watch([query, () => props.module], () => {
-  page.value = 1
-})
-watch(query, () => {
-  if (mode.value === 'tools' && catalog.value) catalog.value.scrollTop = 0
-})
-watch(() => filtered.value.length, count => { page.value = Math.min(page.value, Math.max(1, Math.ceil(count / pageSize))) })
 watch(() => [route.params.id, route.query.tab, props.module], () => {
   if (typeof route.params.id !== 'string') return
   const id = route.params.id
@@ -244,7 +227,7 @@ watch(() => [route.query.connection, props.module] as const, ([id]) => {
   void router.replace({ name: props.module })
 }, { immediate: true })
 watch(() => [route.query.modelConnection, props.module] as const, ([id]) => {
-  if (mode.value !== 'models' || !admin.canManagePlatform || typeof id !== 'string') return
+  if (mode.value !== 'models' || !admin.isAdmin || typeof id !== 'string') return
   if (id === 'new') {
     if (canOperate.value) openEditor('model')
   } else if (platform.organizationConnections.some(item => item.id === id && item.type === '模型')) {
@@ -297,7 +280,7 @@ function permissionLabel(row: Row) {
 }
 
 function resourceDirectoryQuery(id?: string) {
-  return { q: query.value || undefined, page: page.value > 1 ? page.value : undefined,
+  return { q: query.value || undefined, page: paging.page > 1 ? paging.page : undefined,
     returnTo: id && id === route.params.id ? importSource.value?.path : undefined }
 }
 
@@ -421,14 +404,14 @@ function modelOwnerLabel(id?: string) {
         <el-button v-else type="primary" :icon="Plus" @click="openEditor('model')">接入模型</el-button>
       </template>
       <div class="page-toolbar page-tab-toolbar admin-list-toolbar admin-resource-toolbar">
-        <el-input v-model="search" class="filter-field admin-list-search" :prefix-icon="Search" :aria-label="`搜索${title}`"
+        <el-input v-model="query" class="filter-field admin-list-search" :prefix-icon="Search" :aria-label="`搜索${title}`"
           :placeholder="mode === 'tools' ? '搜索名称、标识或用途' : `搜索${title}`" clearable />
         <span class="admin-list-count" role="status">{{ filtered.length }} {{ mode === 'assistants' ? '个' : '项' }}{{ title }}</span>
       </div>
     </PageHeader>
     <div class="page-body list-column">
       <div class="resource-management list-column">
-        <div v-if="visible.length" ref="catalog" class="list-scroll"
+        <div v-if="visible.length" :ref="paging.bind" class="list-scroll"
           :class="mode === 'tools' ? 'admin-tool-groups' : 'admin-resource-grid'" :aria-label="`${title}目录`">
           <template v-if="mode === 'assistants'">
             <AssistantCard v-for="row in visible" :key="row.id" :name="row.name" :description="row.description"
@@ -489,8 +472,8 @@ function modelOwnerLabel(id?: string) {
             </ModelCatalogCard>
           </template>
           <template v-else-if="mode === 'tools'">
-            <section v-for="{ category, items } in toolGroups" :key="category" :aria-label="category">
-              <h2 class="admin-tool-heading">{{ category }} <span>{{ items.length }} 项</span></h2>
+            <section v-for="{ category, items, total } in toolGroups" :key="category" :aria-label="category">
+              <h2 class="admin-tool-heading">{{ category }} <span>{{ total }} 项</span></h2>
               <div class="admin-resource-grid">
                 <template v-for="row in items" :key="row.id">
                   <ToolCatalogCard v-if="row.tool" :tool="row.tool" opens-dialog :bundle="row.bundle"
@@ -511,15 +494,11 @@ function modelOwnerLabel(id?: string) {
           </template>
           <template v-else-if="infrastructureCatalog">
             <AssistantCard v-for="row in visible" :key="row.id" compact opens-dialog :name="row.name" :description="row.description"
-              :bundle="row.bundle"
-              :metadata="row.connection ? `${access.connectorTools(row.id, 'admin').length} 个操作` : undefined"
+              :bundle="row.bundle" :current-version="row.bundle ? undefined : activeCapabilityVersion(row)"
               :kind="mode === 'workbenches' ? '工作台' : '连接器'"
               :status="adminCardStatus(row.status, row.authorization?.pendingMemberIds.length)"
               :unavailable-reason="row.connection?.status === '异常' ? row.connection.lastError : undefined"
               :authorized-count="platform.capabilityMemberIds(row.id, row.allowedUserIds).length" @open="summaryId = row.id">
-              <template v-if="row.connection && row.connection.type !== '模型'" #subtitle>
-                <small class="muted">{{ adminConnectorLabels[row.connection.type] }}</small>
-              </template>
               <template v-if="row.connection && row.bundleLocation" #more>
                 <el-dropdown-item @click="router.push(row.bundleLocation)">查看插件来源</el-dropdown-item>
               </template>
@@ -533,8 +512,7 @@ function modelOwnerLabel(id?: string) {
           </template>
         </div>
         <el-empty v-else :description="`暂无匹配的${title}`" :image-size="80" />
-        <el-pagination v-if="mode !== 'tools' && filtered.length > pageSize" v-model:current-page="page" :page-size="pageSize" :total="filtered.length"
-          :pager-count="5" layout="prev, pager, next" class="resource-management-pages" />
+        <ListPagination :paging="paging" />
       </div>
     </div>
 
@@ -627,7 +605,7 @@ function modelOwnerLabel(id?: string) {
     <AssistantCreateDialog v-if="canOperate && mode === 'assistants'" v-model="assistantCreateOpen" scope="organization"
       @created="id => router.push(assistantConfiguration({ id }, 'instructions'))" />
     <SkillImportDialog v-if="canOperate && mode === 'skills'" v-model="skillImportOpen" via="admin"
-      @imported="query = ''; page = 1" />
+      @imported="query = ''" />
 
     <AdminConnectorDialog v-if="canEditConnectors" v-model="connectorEditorOpen" :connection="editingConnector"
       @update:model-value="value => { if (!value) clearDetail() }" />
@@ -664,18 +642,17 @@ function modelOwnerLabel(id?: string) {
         <el-button type="primary" @click="saveEditor">保存</el-button>
       </template>
     </el-dialog>
-    <AdminModelConnectionDialog v-if="mode === 'models' && admin.canManagePlatform" v-model="modelConnectionOpen"
+    <AdminModelConnectionDialog v-if="mode === 'models' && admin.isAdmin" v-model="modelConnectionOpen"
       :connection-id="modelConnectionId" />
   </section>
 </template>
 
 <style scoped>
-.resource-management { container-type: inline-size; gap: 14px; }
+.resource-management { container-type: inline-size; }
 .admin-tool-groups { display: grid; gap: 24px; padding-block-end: 10px; }
 .admin-tool-heading { display: flex; align-items: baseline; gap: 8px; margin: 0 0 8px; font-size: 15px; font-weight: 650; }
 .admin-tool-heading span { color: var(--text-secondary); font-size: 12px; font-weight: 400; }
 .resource-editor-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
-.resource-management-pages { align-self: flex-end; }
 :global(.el-dropdown-menu__item.resource-card-danger) { color: var(--el-color-danger-dark-2); }
 :global(.el-dropdown-menu__item.resource-card-danger:is(:hover, :focus)) {
   color: var(--el-color-danger-dark-2);

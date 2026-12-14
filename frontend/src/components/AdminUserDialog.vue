@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
-import { ElMessage, ElTreeSelect } from 'element-plus'
+import { ElMessage, ElTooltip } from 'element-plus'
+import { KeyRound } from 'lucide-vue-next'
 import AdminPasswordResetDialog from '@/components/AdminPasswordResetDialog.vue'
+import DepartmentSelectField from '@/components/DepartmentSelectField.vue'
 import { useOrganizationAdminStore } from '@/stores/organizationAdmin'
 import { buildDepartmentTree } from '@/stores/organizationAdminData'
 import { passwordIssue, passwordLengthHint } from '@/memberAccount'
@@ -61,7 +63,7 @@ function save() {
   <el-dialog v-model="open" :close-on-click-modal="false" :title="props.member ? '编辑用户' : '新增用户'"
     width="min(660px, calc(100vw - 24px))" class="user-editor-dialog" align-center append-to-body>
     <el-form id="organization-user-form" label-position="top" class="user-form" @submit.prevent="save">
-      <div class="user-form-grid">
+      <div class="user-form-grid user-credentials" role="group" aria-label="登录信息">
         <el-form-item label="用户名" required :error="duplicate ? '用户名已存在' : ''">
           <el-input v-model="draft.loginName" aria-label="用户名" :disabled="!!member" placeholder="登录时使用的用户名" maxlength="40" autocomplete="off" />
         </el-form-item>
@@ -71,14 +73,21 @@ function save() {
         <el-form-item v-else label="密码">
           <div class="user-password">
             <el-input disabled aria-label="密码" placeholder="••••••••" autocomplete="off" />
-            <el-button type="primary" link native-type="button" @click="passwordMember = member">重置密码</el-button>
+            <ElTooltip content="重置密码" placement="top" :show-after="200" :trigger-keys="[]" :enterable="false"
+              :persistent="false" :disabled="!open || !!passwordMember">
+              <button type="button" class="icon-button" aria-label="重置密码" aria-haspopup="dialog" @click="passwordMember = member">
+                <KeyRound :size="17" aria-hidden="true" />
+              </button>
+            </ElTooltip>
           </div>
         </el-form-item>
-        <el-form-item label="姓名" required><el-input v-model="draft.name" aria-label="姓名" placeholder="请输入姓名" maxlength="50" /></el-form-item>
-        <el-form-item label="所属部门" required>
-          <ElTreeSelect v-model="draft.departmentId" :data="tree" node-key="id" :props="{ label: 'name' }" check-strictly filterable
-            :render-after-expand="false" :default-expanded-keys="tree.map(node => node.id)" aria-label="所属部门" placeholder="请选择部门" />
+      </div>
+      <div class="user-form-grid" role="group" aria-label="用户资料">
+        <el-form-item class="user-form-wide" label="姓名" required>
+          <el-input v-model="draft.name" aria-label="姓名" placeholder="请输入姓名" maxlength="50" />
         </el-form-item>
+        <DepartmentSelectField v-model="draft.departmentId" label="所属部门" required
+          :active="open" :options="tree" placeholder="请选择部门" />
         <el-form-item label="角色" :class="{ 'user-form-wide': !organization.canManageGroups }" required>
           <el-select v-model="draft.roleId" filterable aria-label="角色" placeholder="请选择角色" :disabled="roleLocked">
             <el-option v-for="role in roleOptions" :key="role.id" :label="role.name" :value="role.id" :disabled="!role.enabled" />
@@ -108,21 +117,25 @@ function save() {
 </template>
 
 <style scoped>
-.user-form { display: grid; gap: 16px; }
-.user-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 16px; }
-.user-form-grid .el-form-item { display: grid; grid-template-columns: 5.2em minmax(0, 1fr); align-items: start; gap: 8px; min-width: 0; margin: 0; }
+.user-form { display: grid; gap: 22px; padding-block: 6px; }
+.user-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 16px; }
+.user-credentials { padding-bottom: 22px; border-bottom: 1px solid var(--admin-stroke); }
+.user-form-grid :deep(.el-form-item) { display: grid; grid-template-columns: 5.2em minmax(0, 1fr); align-items: start; gap: 8px; min-width: 0; margin: 0; }
 .user-form-grid :deep(.el-form-item__label) { height: auto; margin: 0; padding: 0; line-height: var(--el-component-size, 32px); }
 .user-form-grid :deep(.el-form-item__content) { min-width: 0; }
 .user-form-grid .el-select { width: 100%; }
 .user-form-grid :deep(.el-form-item__error) { position: static; margin-top: 3px; }
-.user-form-wide { grid-column: 1 / -1; }
-.user-password { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px; width: 100%; }
+.user-form-wide, .user-form-grid :deep(.department-field) { grid-column: 1 / -1; }
+.user-password { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px; width: 100%; }
+.user-password .icon-button { width: 32px; height: 32px; color: var(--accent); }
 .user-form-note { margin: 0; padding: 12px; border-radius: 8px; background: var(--admin-panel-tint); font-size: 13px; line-height: 1.6; }
 .user-form-actions { display: flex; justify-content: flex-end; }
 :global(.user-editor-dialog .el-dialog__body) { max-height: calc(100dvh - 145px); overflow-y: auto; }
 @media (max-width: 560px) {
+  .user-form { gap: 16px; padding-block: 0; }
+  .user-credentials { padding-bottom: 16px; }
   .user-form-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; }
-  .user-form-grid .el-form-item { grid-template-columns: minmax(0, 1fr); gap: 5px; }
+  .user-form-grid :deep(.el-form-item) { grid-template-columns: minmax(0, 1fr); gap: 5px; }
   .user-form-grid :deep(.el-form-item__label) { line-height: 1.5; }
 }
 </style>

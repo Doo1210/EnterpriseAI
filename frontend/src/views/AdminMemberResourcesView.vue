@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useListPaging } from '@/useListPaging'
+import ListPagination from '@/components/ListPagination.vue'
 import { computed, ref, useTemplateRef, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { adminCardStatus } from '@/adminCatalogs'
@@ -48,7 +50,6 @@ const section = computed(() => selected.value?.type ?? '助理')
 const sectionLabel = computed(() => selected.value?.label ?? '助理')
 const scope = ref<Scope>('all')
 const search = ref('')
-const showSources = ref(false)
 const permissionId = ref('')
 const viewedId = ref('')
 const portalAssistantIds = computed(() => new Set(platform.visibleAssistants.map(assistant => assistant.id)))
@@ -61,7 +62,6 @@ const title = computed(() => member.value ? member.value.name + '的资源' : '�
 const parent = computed(() => memberManagementBreadcrumb(route.query))
 
 function selectSection(type: string, nextScope: Scope = 'all', nextSearch = '') {
-  showSources.value = false
   const match = sections.value.find(item => sectionKey(item) === type) ?? sections.value[0]
   selectedKey.value = match ? sectionKey(match) : ''
   scope.value = nextScope
@@ -193,6 +193,11 @@ const emptyDescription = computed(() => {
   if (search.value.trim()) return '没有符合搜索条件的资源'
   return '当前范围暂无' + sectionLabel.value
 })
+
+const paging = useListPaging({
+  directory: () => 'member-resources:' + route.params.id, total: () => visible.value.length,
+  filters: () => [selectedKey.value, scope.value, search.value],
+})
 </script>
 
 <template>
@@ -221,11 +226,10 @@ const emptyDescription = computed(() => {
         <FilterTabs v-if="hasScope" v-model="scope" :options="scopes" label="资源归属" />
         <el-input v-model="search" class="filter-field admin-list-search" :prefix-icon="Search"
           :aria-label="'搜索' + sectionLabel" :placeholder="'搜索' + sectionLabel" clearable />
-        <el-button v-if="visible.length" @click="showSources = true">授权来源</el-button>
         <span class="muted member-resource-count" role="status">{{ visible.length }} 项</span>
       </div>
-      <div v-if="visible.length" :key="selectedKey" class="admin-resource-grid list-scroll member-resource-grid">
-        <template v-for="item in visible" :key="item.id">
+      <div v-if="visible.length" :key="selectedKey" :ref="paging.bind" class="admin-resource-grid list-scroll member-resource-grid">
+        <template v-for="item in paging.slice(visible)" :key="item.id">
           <AssistantCard v-if="section === '助理'" :name="item.name" :description="item.description"
             kind="助理" :detail="resourceDetail(item)" :unavailable-reason="item.reason"
             :metadata="item.metadata" :authorized-count="item.grant ? undefined : item.authorizedCount" :grant="item.grant">
@@ -247,12 +251,12 @@ const emptyDescription = computed(() => {
             :status="adminCardStatus(item.status)" :unavailable-reason="item.reason"
             :owner-label="item.owned ? '本人接入' : undefined" @open="viewedId = item.id" />
           <ToolCatalogCard v-else-if="item.tool" :tool="item.tool" :unavailable-reason="item.reason"
-            :current-version="item.bundle?.version" :grant="item.grant" opens-dialog @open="viewedId = item.id" />
+            :current-version="item.currentVersion" :grant="item.grant" opens-dialog @open="viewedId = item.id" />
           <AssistantCard v-else :compact="section !== '技能' && section !== 'MCP'" :name="item.name"
             :description="item.description || '暂无用途说明'" :kind="section" :icon-component="selected?.id ? selected.icon : undefined"
             :status="adminCardStatus(item.status)"
             :detail="resourceDetail(item)" :opens-dialog="!resourceDetail(item)"
-            :metadata="item.metadata" :current-version="section === '连接器' ? undefined : item.bundle?.version"
+            :metadata="item.metadata" :current-version="item.currentVersion"
             :grant="item.grant" :authorized-count="item.grant ? undefined : item.authorizedCount"
             :unavailable-reason="item.reason" @open="viewedId = item.id">
             <template v-if="item.categoryLabel" #subtitle><small class="muted">{{ item.categoryLabel }}</small></template>
@@ -267,19 +271,10 @@ const emptyDescription = computed(() => {
           </AssistantCard>
         </template>
       </div>
-      <el-empty v-else :description="emptyDescription" :image-size="72">
-        <el-button v-if="search.trim()" @click="search = ''">清除搜索</el-button>
-      </el-empty>
+      <el-empty v-else :description="emptyDescription" :image-size="72" />
+      <ListPagination :paging="paging" />
     </section>
     <el-empty v-else :description="member ? '该用户暂无可查看的资源分类' : '用户不存在或当前账号无权查看'" :image-size="72" />
-    <el-dialog v-model="showSources" :title="sectionLabel + '授权来源'" width="min(600px, calc(100vw - 24px))" append-to-body align-center destroy-on-close>
-      <dl class="source-list">
-        <div v-for="item in visible" :key="item.id">
-          <dt>{{ item.name }}</dt>
-          <dd>{{ item.authorization || (item.owned ? '自有' : '—') }}</dd>
-        </div>
-      </dl>
-    </el-dialog>
     <ResourceInfoDialog v-if="member && viewed?.model" :id="viewed.id"
       :inspection="{ member, model: viewed.model, authorizedCount: viewed.authorizedCount, usage: management.modelCalls(viewed.id) }" @close="viewedId = ''" />
     <ElDrawer v-else :model-value="!!viewed" :title="viewed?.name ?? '资源详情'" destroy-on-close
@@ -292,8 +287,8 @@ const emptyDescription = computed(() => {
         <ElDescriptionsItem v-if="viewed.reason" label="不可用原因">{{ viewed.reason }}</ElDescriptionsItem>
         <ElDescriptionsItem label="该用户的授权">{{ viewed.authorization || '—' }}</ElDescriptionsItem>
         <ElDescriptionsItem v-if="viewed.authorizedCount !== undefined" label="已授权人数">{{ viewed.authorizedCount }} 人</ElDescriptionsItem>
-        <ElDescriptionsItem v-if="viewed.bundle" label="版本">
-          <AdminBundleAuthorizationVersions :current-version="viewed.bundle.version" :authorized-version="viewed.bundle.authorizedVersion" />
+        <ElDescriptionsItem v-if="viewed.currentVersion" label="成员版本">
+          <AdminBundleAuthorizationVersions :current-version="viewed.currentVersion" />
         </ElDescriptionsItem>
         <ElDescriptionsItem v-if="references.length" label="配置引用">
           <div v-for="(reference, index) in references" :key="index">{{ reference }}</div>
@@ -328,10 +323,6 @@ const emptyDescription = computed(() => {
 </template>
 
 <style scoped>
-.source-list { max-height: 60dvh; overflow-y: auto; margin: 0; }
-.source-list > div { padding: 12px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
-.source-list dt { font-weight: 600; }
-.source-list dd { margin: 5px 0 0; color: var(--muted); }
 .member-resource-details { display: grid; gap: 20px; margin-top: 20px; container: asset-detail-main / inline-size; }
 .member-resource-categories { position: relative; margin-inline: var(--page-control-inline); box-shadow: inset 0 -1px var(--line); }
 .member-resource-nav {

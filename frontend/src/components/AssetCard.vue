@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { Bot, type LucideIcon } from 'lucide-vue-next'
+import type { LucideIcon } from 'lucide-vue-next'
 import type { RouteLocationRaw } from 'vue-router'
 import type { AssetType } from '@/assetAccess'
 import type { ModelCategory } from '@/modelConfiguration'
-import { assetTypeIcons } from '@/resourceNavigation'
+import { resourceIcons } from '@/resourceNavigation'
 import ModelCategoryTag from './ModelCategoryTag.vue'
 import ResourceCardStatus from './ResourceCardStatus.vue'
 
@@ -13,7 +13,7 @@ defineProps<{ type: AssetType | '助理'; name: string; description?: string; st
 <template>
   <article class="asset-card" :class="{ 'asset-card--workbench': type === '工作台' }">
     <div class="asset-card-top">
-      <span class="asset-card-icon" aria-hidden="true"><component :is="icon ?? (type === '助理' ? Bot : assetTypeIcons.get(type))" :size="22" :stroke-width="1.7" /></span>
+      <span class="asset-card-icon" aria-hidden="true"><component :is="icon ?? resourceIcons[type]" :size="22" :stroke-width="1.7" /></span>
       <div v-if="type === '模型' || status" class="asset-card-labels">
         <ModelCategoryTag v-if="type === '模型'" :model-category="modelCategory" />
         <ResourceCardStatus v-if="status" :status="status" />

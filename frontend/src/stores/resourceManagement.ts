@@ -7,7 +7,7 @@ import {
 } from '@/modelConfiguration'
 import { useAdminUsageStore } from './adminUsage'
 import { useOrganizationAdminStore } from './organizationAdmin'
-import { capabilityConnectionId, type AdminChange, type AdminConnection } from './organizationAdminData'
+import { activeCapabilityVersion, capabilityConnectionId, type AdminChange, type AdminConnection } from './organizationAdminData'
 import { makeId, nowIso, usePlatformStore, type Assistant, type Resource } from './platform'
 
 type PublicModelFields = { name: string; description: string; connectionId: string; modelCategory?: ModelCategory
@@ -39,6 +39,15 @@ export const useResourceManagementStore = defineStore('resource-management', () 
   }
 
   const { sourcePluginsFor, sourceBundleFor, bundleAuthorization } = platform
+
+  function portalCardVersion(item: { id: string }) {
+    // 个人 dsh 回执接入前，用成员授权版本模拟实际安装版本。
+    const bundle = sourceBundleFor(item.id)
+    if (bundle) return bundle.authorizedVersion ?? bundle.version
+    // 本体和工作流在组织安装前已有门户演示入口，沿用预置插件的版本。
+    return platform.organizationPlugins.find(plugin => plugin.presetExtensionId === item.id)?.version
+      ?? activeCapabilityVersion(item)
+  }
 
   function grantsForGroup(groupId: string) {
     const group = platform.organizationGroups.find(item => item.id === groupId)
@@ -213,7 +222,7 @@ export const useResourceManagementStore = defineStore('resource-management', () 
   }
 
   function publicModelAccessIssue(fields: PublicModelAccessFields, id?: string, testing = false) {
-    if (!allowed() || !admin.canManagePlatform) return '当前账号无权接入公共模型。'
+    if (!allowed()) return '当前账号无权接入公共模型。'
     if (!validModelProvider(fields.modelProvider)) return '请选择提供商。'
     const identifierIssue = modelIdentifierIssue(fields.modelIdentifier)
     if (identifierIssue) return identifierIssue
@@ -340,7 +349,7 @@ export const useResourceManagementStore = defineStore('resource-management', () 
   function saveConnector(fields: { name: string; type: AdminConnection['type']; endpoint: string;
     credentialMode: NonNullable<AdminConnection['credentialMode']>; credentialValue?: string; credentialMemberId?: string;
     mcpConfig?: AdminConnection['mcpConfig'] }, id?: string) {
-    if (!admin.canManagePlatform || fields.type === '模型') return false
+    if (!admin.isAdmin || fields.type === '模型') return false
     const existing = connectors.value.find(item => item.id === id)
     if ((id && !existing) || !admin.saveConnection(fields, id)) return false
     const connector = existing ?? connectors.value.find(item => item.name === fields.name.trim())
@@ -358,7 +367,7 @@ export const useResourceManagementStore = defineStore('resource-management', () 
     return installPlugin({ ...plugin, targetId: connector.id })
   }
 
-  return { connectors, skills, models, tools, pluginFor, sourcePluginsFor, sourceBundleFor, bundleAuthorization, grantsForGroup, previewPackage, importPackage, transfer, toggle,
+  return { connectors, skills, models, tools, pluginFor, sourcePluginsFor, sourceBundleFor, portalCardVersion, bundleAuthorization, grantsForGroup, previewPackage, importPackage, transfer, toggle,
     remove, createTool, savePublicModel, publicModelTestIssue, savePublicModelAccess, publicModelAccessIssue,
     modelCalls, installPlugin, installConnectorPlugin, saveConnector }
 })

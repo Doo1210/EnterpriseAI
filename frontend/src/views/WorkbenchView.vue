@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useListPaging } from '@/useListPaging'
+import ListPagination from '@/components/ListPagination.vue'
 import DetailBreadcrumbs from '@/components/DetailBreadcrumbs.vue'
 import FilterTabs from '@/components/FilterTabs.vue'
 import PageHeader from '@/components/PageHeader.vue'
@@ -94,6 +96,11 @@ watch([workbenchId, () => store.currentUser?.id], () => {
   categoryFilter.value = ''
   if (store.visibleWorkbenches.some(item => item.id === workbenchId.value)) useAdminUsageStore().record({ userId: store.currentUser.id, targetId: workbenchId.value, kind: 'workbench', operation: '打开工作台', status: '成功', metering: 'not-called', inputTokens: 0, outputTokens: 0, priced: false, source: '原型操作', note: '工作台访问记录，不计入模型用量。' })
 }, { immediate: true })
+
+const paging = useListPaging({
+  directory: () => 'workbench:' + workbench.value?.id, rows: true, total: () => filteredRecords.value.length,
+  filters: () => [searchText.value, statusFilter.value, categoryFilter.value],
+})
 </script>
 
 <template>
@@ -126,12 +133,12 @@ watch([workbenchId, () => store.currentUser?.id], () => {
               </div>
             </div>
 
-            <div v-if="filteredRecords.length" class="records-table-wrap list-scroll">
+            <div v-if="filteredRecords.length" :ref="paging.bind" class="records-table-wrap list-scroll">
               <table class="records-table">
                 <thead><tr><th scope="col">记录</th><th scope="col">分类</th><th scope="col">状态</th><th scope="col">最近更新</th></tr></thead>
                 <tbody>
                   <tr
-                    v-for="item in filteredRecords"
+                    v-for="item in paging.slice(filteredRecords)"
                     :key="item.id"
                     :class="{ 'record-selected': item.id === record?.id }"
                     @click="showRecord(item.id)"
@@ -157,6 +164,7 @@ watch([workbenchId, () => store.currentUser?.id], () => {
               <el-icon><Search /></el-icon>
               <p>{{ workbench.records.length ? '没有符合条件的记录。' : '此工作台暂无业务记录。' }}</p>
             </div>
+            <ListPagination :paging="paging" />
           </section>
 
           <aside v-if="record" class="record-details" aria-label="记录详情">

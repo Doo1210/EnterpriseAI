@@ -38,9 +38,13 @@ export const usePluginPackageImportsStore = defineStore('plugin-package-imports'
     return pluginRequirementIssues(pack.dependencies, admin.plugins, new Set([pack.id]))
   }
 
+  function ownsFeature(plugin: AdminPlugin | undefined, id: string) {
+    return plugin?.capabilityIds.includes(id) || plugin?.presetExtensionId === id
+  }
+
   function featureId(packageId: string, id: string) {
     const current = platform.organizationPlugins.find(item => item.id === packageId)
-    return current?.capabilityIds.includes(id) ? id : pluginFeatureId(packageId, id)
+    return ownsFeature(current, id) ? id : pluginFeatureId(packageId, id)
   }
 
   function registrationIssue(pack: PluginPackage, reuse = false) {
@@ -71,6 +75,10 @@ export const usePluginPackageImportsStore = defineStore('plugin-package-imports'
     const names = new Set<string>()
     for (const feature of pack.features) {
       const id = featureId(pack.id, feature.id)
+      if (feature.directoryName && admin.menuGroups[0]?.menus.some(menu => menu.id !== 'directory:' + id
+        && menu.name.toLocaleLowerCase() === feature.directoryName!.toLocaleLowerCase())) {
+        return 'Agent 资源中已有同名目录「' + feature.directoryName + '」，请调整目录名称。'
+      }
       const name = feature.name.toLocaleLowerCase()
       const key = feature.type + ':' + name
       if (names.has(key) || catalogs[feature.type].some(item => item.id !== id && item.name.toLocaleLowerCase() === name)) {
@@ -80,7 +88,7 @@ export const usePluginPackageImportsStore = defineStore('plugin-package-imports'
       for (const objects of Object.values(catalogs)) {
         const existing = objects.find(item => item.id === id)
         const deployment = existing && 'deployment' in existing ? existing.deployment : undefined
-        const belongsToPackage = deployment ? deployment.kind === 'plugin' && deployment.packageId === pack.id : current?.capabilityIds.includes(id)
+        const belongsToPackage = deployment ? deployment.kind === 'plugin' && deployment.packageId === pack.id : ownsFeature(current, id)
         if (existing && (!belongsToPackage || !catalogs[feature.type].some(item => item.id === id))) {
           return `功能「${feature.name}」的标识与已有对象类型或归属冲突。`
         }
@@ -141,7 +149,8 @@ export const usePluginPackageImportsStore = defineStore('plugin-package-imports'
           case '能力扩展': {
             const saved = platform.organizationExtensions.find(item => item.id === id)
             if (!saved && platform.capabilityExtensions.some(item => item.id === id)) break
-            extensions.push(saved ? { ...saved, deployment } : { ...identity, type: '能力扩展', kind: 'extension', defaultEnabled: false, enabled: false })
+            extensions.push({ ...identity, type: '能力扩展', kind: 'extension', defaultEnabled: false,
+              enabled: saved?.enabled ?? false, directoryName: feature.directoryName })
             break
           }
         }

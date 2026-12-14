@@ -124,6 +124,7 @@ assert.equal(imports.importPackage(compatible).version, compatible.version)
 assert.equal(platform.workbenches.filter(item => item.id === workbench).length, 1)
 const upgradedBundle = management.sourceBundleFor(workbench)!
 assert.deepEqual(management.bundleAuthorization(workbench, upgradedBundle), { authorizedVersion: pack.version, pendingMemberIds: ['zhou'] })
+assert.equal(management.portalCardVersion({ id: workbench }), pack.version)
 const expanded = [...grant, { ...grant[0]!, id: 'lin' }]
 assert(platform.needsAuthorizationUpgrade(workbench))
 assert(!platform.saveResourceAssignments(workbench, expanded, 'admin'))
@@ -164,6 +165,7 @@ restoredPlatform.setCurrentUser('zhou')
 assert(!restoredPlatform.upgradeBundleAuthorization(workbench, pack.id, compatible.version, ['zhou']))
 restoredPlatform.setCurrentUser('lin')
 assert(restoredPlatform.upgradeBundleAuthorization(workbench, pack.id, compatible.version, ['zhou']))
+assert.equal(restoredManagement.portalCardVersion({ id: workbench }), compatible.version)
 assert.deepEqual(restoredManagement.bundleAuthorization(workbench, restoredManagement.sourceBundleFor(workbench)!),
   { authorizedVersion: compatible.version, pendingMemberIds: [] })
 assert.deepEqual(restoredPlatform.organizationChanges.find(item => item.action === '升级授权版本')?.relatedIds, [pack.id, 'zhou'])

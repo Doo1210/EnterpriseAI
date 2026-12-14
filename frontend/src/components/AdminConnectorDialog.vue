@@ -41,7 +41,7 @@ watch(() => draft.value.credentialMode, () => { draft.value.credentialValue = ''
 watch(() => platform.currentUser.id, () => { open.value = false })
 
 function save() {
-  if (!open.value || !admin.canManagePlatform) return
+  if (!open.value || !admin.isAdmin) return
   const name = draft.value.name.trim()
   const { command, args, env, ...fields } = draft.value
   const mcpConfig = usesStdio.value ? mcpStdioFromFields(command, args, env) : undefined

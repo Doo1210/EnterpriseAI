@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { BookOpen, Cable, Check, ChevronDown, CircleAlert, FileText, FlaskConical, LayoutGrid, List, LoaderCircle, Package, PackagePlus, Puzzle, Search, Upload, Wrench } from 'lucide-vue-next'
+import { Check, ChevronDown, CircleAlert, FileText, FlaskConical, List, LoaderCircle, Package, PackagePlus, Puzzle, Search, Upload } from 'lucide-vue-next'
 import AdminPluginDirectory from '@/components/AdminPluginDirectory.vue'
 import AdminPluginDeliveryPreview from '@/components/AdminPluginDeliveryPreview.vue'
 import AdminViewSwitch from '@/components/AdminViewSwitch.vue'
@@ -11,12 +11,13 @@ import { adminCapabilityLink, adminConnectionLocation } from '@/adminCatalogs'
 import { capabilityNodes, pluginIssues, pluginRequirementIssues } from '@/adminDependencies'
 import { useAdminListQuery } from '@/adminListQuery'
 import { isAdminRunLocation } from '@/adminRunRoutes'
-import { pluginDeliveryExample, pluginImportExample, pluginPackageSizeLimit, readPluginDelivery, readPluginPackage, type PluginDelivery, type PluginPackage } from '@/pluginPackage'
+import { pluginDeliveryExample, pluginDirectoryExample, pluginImportExample, pluginPackageSizeLimit, readPluginDelivery, readPluginPackage, type PluginDelivery, type PluginPackage } from '@/pluginPackage'
 import { useOrganizationAdminStore } from '@/stores/organizationAdmin'
 import { pluginPackageFeatureTypes, type AdminPlugin } from '@/stores/organizationAdminData'
 import { usePlatformStore } from '@/stores/platform'
 import { usePluginPackageImportsStore } from '@/stores/pluginPackageImports'
 import { groupPath, installationStatuses, pluginStatus } from '@/pluginDirectory'
+import { resourceIcons } from '@/resourceNavigation'
 import { useResourceManagementStore } from '@/stores/resourceManagement'
 
 const admin = useOrganizationAdminStore()
@@ -32,10 +33,9 @@ const featureFilter = field('feature')
 const scope = field('scope', 'groups')
 const display = field('view', 'cards')
 const directory = ref<InstanceType<typeof AdminPluginDirectory>>()
-const listSummary = computed(() => display.value === 'list' ? directory.value?.listSummary : undefined)
+const listSummary = computed(() => directory.value?.listSummary)
 const groups = computed(() => platform.pluginDirectory.groups)
 const groupLabel = (id: string) => groupPath(groups.value, id).map(group => group.name).join(' / ') || '未分组'
-const featureIcons = { 工具: Wrench, 连接器: Cable, 能力扩展: Puzzle, 工作台: LayoutGrid }
 const versionActions = new Set(['安装并登记插件包', '覆盖升级插件包', '登记插件包功能', '切换插件版本'])
 const versionTime = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Asia/Shanghai', hourCycle: 'h23' })
 const example = readPluginPackage(pluginImportExample)
@@ -98,8 +98,9 @@ const features = computed(() => [
     id: item.id, name: item.name, description: item.type, type: '连接器' as const,
     detail: { ...adminConnectionLocation(item), query: { q: item.name } }, needsSetup: !item.endpoint?.trim(),
   })),
-  ...platform.capabilityExtensions.map(item => ({
+  ...platform.installedExtensions.map(item => ({
     id: item.id, name: item.name, description: item.description, type: '能力扩展' as const,
+    directoryName: 'directoryName' in item ? item.directoryName : undefined,
     detail: { name: 'admin-extensions', query: { detail: item.id, q: item.name } }, needsSetup: false,
   })),
 ])
@@ -141,9 +142,9 @@ function installationSuccessMessage(item: AdminPlugin, upgraded = false) {
 
 function bundleCard(item: AdminPlugin) {
   const included = includedFeatures(item)
-  const type = included[0]?.type as keyof typeof featureIcons | undefined
+  const type = included[0]?.type
   const icon = item.id === 'plugin-documents' ? FileText
-    : item.id === 'plugin-sample-knowledge' ? BookOpen : type ? featureIcons[type] : Package
+    : item.id === 'plugin-sample-knowledge' ? resourceIcons.知识 : type ? resourceIcons[type] : Package
   return {
     item, included, type, icon,
     status: installationStatus(item),
@@ -222,6 +223,10 @@ const sampleActions = computed(() => [
   { label: importTarget.value ? '模拟升级' : '单个插件', icon: FlaskConical, load: loadDemoManifest },
   ...(rootImport.value ? [
     { label: '插件包', icon: Package, load: loadDeliveryDemo },
+    { label: '能力扩展', icon: resourceIcons.能力扩展, load: () => {
+      previewManifest(pluginDirectoryExample, '业务规则引擎.demo.json')
+      usingDemo.value = true
+    } },
     { label: '版本差异', icon: List, load: loadVersionDemo },
   ] : []),
 ])
@@ -397,6 +402,7 @@ function upgradeDemoManifest(bundle: AdminPlugin): PluginPackage {
     deliveryType: bundle.deliveryType ?? 'Bundle', version, plugins: bundle.plugins,
     dependencies: bundle.dependencyIds.map(id => ({ id })),
     features: [{ id: feature.id, name: feature.name, description: feature.description || bundle.description, type,
+      directoryName: 'directoryName' in feature ? feature.directoryName : undefined,
       requires: deployment?.requiredIds ?? [], optional: deployment?.optionalIds ?? [] }],
   }
 }
@@ -579,6 +585,12 @@ async function save() {
 const maintenance = ref<'删除待安装记录' | '卸载插件' | '重试安装' | '重新加载'>()
 const maintenanceId = ref('')
 const maintenanceTarget = computed(() => pluginById.value.get(maintenanceId.value))
+const removedDirectory = computed(() => platform.agentDirectories.find(item => maintenanceTarget.value?.capabilityIds.includes(item.extensionId)))
+const affectedRoles = computed(() => {
+  const menu = removedDirectory.value
+  if (!menu || !admin.isAdmin) return []
+  return admin.roles.filter(role => role.managementPermissions?.includes(menu.id)).map(role => role.name)
+})
 const maintenanceBusy = ref(false)
 const maintenanceError = ref('')
 const removing = computed(() => maintenance.value === '卸载插件' || maintenance.value === '删除待安装记录')
@@ -647,12 +659,13 @@ async function confirmMaintenance() {
           aria-label="应用类型筛选" clearable :value-on-clear="''">
           <el-option v-for="type in pluginPackageFeatureTypes" :key="type" :label="type" :value="type" />
         </el-select>
-        <el-select v-if="!activeProject" v-model="scope" class="filter-field admin-list-select" aria-label="浏览范围">
+        <el-select v-if="!activeProject" v-model="scope" class="filter-field admin-list-select" aria-label="浏览范围"
+          :clearable="scope !== 'groups'" :value-on-clear="''">
           <el-option label="按插件包" value="groups" /><el-option label="全部插件" value="all" />
         </el-select>
-        <div v-if="listSummary" class="admin-list-count plugin-counts" :class="{ 'has-breakdown': listSummary.breakdown }" role="status">
+        <div v-if="listSummary" class="admin-list-count plugin-counts" :class="{ 'has-breakdown': display === 'list' && listSummary.breakdown }" role="status">
           <span>共 <strong>{{ listSummary.total }}</strong> 个插件</span>
-          <template v-if="listSummary.breakdown">
+          <template v-if="display === 'list' && listSummary.breakdown">
             <span>插件包 <strong>{{ listSummary.breakdown.groups }}</strong> 个，含 <strong>{{ listSummary.breakdown.grouped }}</strong> 个插件</span>
             <span>独立插件 <strong>{{ listSummary.breakdown.independent }}</strong> 个</span>
           </template>
@@ -697,7 +710,7 @@ async function confirmMaintenance() {
           <ul v-if="selectedFeatures.length" class="plugin-entries">
             <li v-for="item in selectedFeatures" :key="item.id" class="plugin-entry">
               <span class="plugin-entry-icon" aria-hidden="true">
-                <component :is="featureIcons[item.type as keyof typeof featureIcons] ?? Puzzle" :size="17" :stroke-width="1.7" />
+                <component :is="resourceIcons[item.type] ?? Puzzle" :size="17" :stroke-width="1.7" />
               </span>
               <div class="plugin-entry-info">
                 <strong>{{ item.name }}</strong>
@@ -764,6 +777,10 @@ async function confirmMaintenance() {
         <el-alert v-else-if="removalIssues.length" type="warning" title="暂不能卸载" :description="removalIssues.join(' ')" :closable="false" show-icon />
         <p v-else-if="removing">{{ maintenanceTarget.pendingInstallation ? '确认删除待安装清单？' : '卸载将移除组织插件及对应的能力应用实例和配置，变更记录将保留。' }}</p>
         <p v-else>将重新检查依赖并模拟{{ maintenance }}。</p>
+        <div v-if="removing && !maintenanceBusy && !removalIssues.length && removedDirectory" class="plugin-impact">
+          将同时移除「{{ removedDirectory.name }}」菜单和对应的后台角色授权。重新安装后需手动授权。
+          <p v-if="affectedRoles.length">受影响角色包括{{ affectedRoles.join('、') }}。</p>
+        </div>
         <el-alert v-if="maintenanceError" :title="maintenanceError" type="error" :closable="false" show-icon />
       </template>
       <template #footer>
@@ -978,7 +995,7 @@ async function confirmMaintenance() {
 .plugin-spaced-list { padding-inline-start: 20px; }
 .plugin-dialog-footer { container-type: inline-size; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .plugin-dialog-footer .organization-dialog-actions { flex-wrap: nowrap; }
-.plugin-samples { display: flex; align-items: center; gap: 10px; font-size: 13px; white-space: nowrap; }
+.plugin-samples { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: 13px; white-space: nowrap; }
 .plugin-samples .el-button, .plugin-sample-menu .el-button { margin: 0; padding-inline: 0; font-size: 13px; }
 .plugin-dialog-footer .plugin-sample-menu { display: none; }
 @container (max-width: 510px) {

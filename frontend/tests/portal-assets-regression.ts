@@ -13,6 +13,7 @@ import { makeId, usePlatformStore, type AssistantDraft } from '@/stores/platform
 import { useOrganizationAdminStore } from '@/stores/organizationAdmin'
 import { useResourceManagementStore } from '@/stores/resourceManagement'
 import { useAssetAccessStore } from '@/stores/assetAccess'
+import { usePluginPackageImportsStore } from '@/stores/pluginPackageImports'
 
 demoStorage.set('ai-worker-platform-prototype-v2', '')
 setActivePinia(createPinia())
@@ -532,6 +533,12 @@ const extensionAssistant = platform.savePersonalAssistant(extensionDraft)!
 assert.deepEqual(extensionAssistant.resourceIds, extensionInstanceIds)
 assert.deepEqual(platform.copyAssistant(extensionAssistant.id)?.configuration.resourceIds, extensionInstanceIds)
 const organizationBindings = { ...organizationDraft, resourceIds: [...extensionInstanceIds, 'connection-demo-mcp-project-calendar'] }
+assert(!platform.saveOrganizationAssistant(organizationBindings, organizationAssistantId))
+for (const id of ['ontology', 'workflow']) {
+  assert(access.canOpenExtension(id))
+  usePluginPackageImportsStore().retryInstallation('plugin-sample-' + id)
+  assert(access.canOpenExtension(id))
+}
 assert(platform.saveOrganizationAssistant(organizationBindings, organizationAssistantId))
 assert.deepEqual(organizationAssistant.resourceIds, organizationBindings.resourceIds)
 assert.deepEqual(platform.resourceAssignments(organizationAssistantId), [])
@@ -540,7 +547,6 @@ access.setExtensionEntryEnabled('workflow', false)
 assert(extensionInstanceIds.every(id => platform.runtimeBinding(id).canUse), 'Hiding entries keeps saved instances available')
 
 const originalOntologyGrants = platform.resourceAssignments('ontology')
-upgradeSampleAuthorization(platform, 'ontology')
 assert(platform.saveResourceAssignments('ontology', [], 'admin'))
 assert.equal(platform.runtimeBinding(extensionInstanceIds[0]).status, '未授权')
 assert(platform.savePersonalAssistant(extensionDraft, extensionAssistant.id), 'An existing instance may be retained after revocation')

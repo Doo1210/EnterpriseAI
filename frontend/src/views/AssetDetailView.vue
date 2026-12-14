@@ -102,7 +102,7 @@ const memberSkillFacts = computed(() => {
 const credentialOpen = ref(false)
 const editorOpen = ref(false)
 const canBindCredential = computed(() => !!connector.value && (connections.value[0]?.credentialMode === 'member' || personalMcp.value?.credentialMode === 'organization'))
-const canConfigureOrganizationConnector = computed(() => !!connector.value?.connectionId && !connector.value.personal && organization.canManagePlatform)
+const canConfigureOrganizationConnector = computed(() => !!connector.value?.connectionId && !connector.value.personal && organization.isAdmin)
 const launch = computed(() => {
   if (kind.value === 'extension' && !importedExtension.value && access.canOpenExtension(id.value)) return capabilityExtensionLocation(id.value)
 })

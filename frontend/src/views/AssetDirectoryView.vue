@@ -63,36 +63,37 @@ function showImportedMcp() {
     <template v-if="mcpOnly" #actions>
       <el-button type="primary" :icon="Plus" @click="importingMcp = true">导入 MCP 服务</el-button>
     </template>
-    <div v-if="isWorkbench && visibleWorkbenches.length" class="page-body asset-grid list-scroll">
-      <AssistantCard v-for="item in visibleWorkbenches" :key="item.id" compact :name="item.name" :description="item.description"
-        :detail="item.canOpen && item.entryEnabled ? { name: 'workbench', params: { id: item.id } } : undefined"
-        kind="工作台" :status="item.canOpen ? undefined : '审核中'"
-        :current-version="management.sourceBundleFor(item.id)?.version" :grant="item.canOpen ? organizationUseGrant : undefined">
-        <template v-if="item.canOpen" #switch>
-          <PortalEntrySwitch :enabled="item.entryEnabled" :label="`${item.name}入口`" @change="platform.setWorkbenchEntryEnabled(item.id, $event)" />
-        </template>
-      </AssistantCard>
-    </div>
-    <div v-else-if="!isWorkbench && visibleConnectors.length" class="page-body asset-grid list-scroll">
-      <AssistantCard v-for="item in visibleConnectors" :key="item.id" :compact="!mcpOnly" :opens-dialog="!mcpOnly"
-        :name="item.name" :description="item.description"
-        :detail="mcpOnly ? assetDetailLocation({ kind: 'connector', id: item.id }, route.query) : undefined"
-        :kind="mcpOnly ? 'MCP' : '连接器'"
-        :status="item.unavailableReason ? resourceCardStatus(access.connectorConnections(item.id)[0]?.status) : undefined"
-        :metadata="mcpOnly ? `${item.tools.length} 个工具` : `${item.tools.length} 个操作`"
-        :grant="item.grant" :authorized-count="portalAuthorizedCount(item.authorizedCount)"
-        :unavailable-reason="item.unavailableReason" @open="connectorId = item.id">
-        <template v-if="!mcpOnly" #subtitle><small class="muted">{{ item.categoryLabel }}</small></template>
-        <template v-if="mcpOnly && item.owned" #actions>
-          <AssistantCardAction kind="configure" text="配置" label="配置 MCP 服务" :name="item.name"
-            :to="assetDetailLocation({ kind: 'connector', id: item.id }, route.query)" />
-          <AssistantCardAction kind="grant" :name="item.name" @click="shareMcp(item.id)" />
-        </template>
-      </AssistantCard>
-    </div>
-    <el-empty v-else class="asset-empty" :description="search.trim() ? `没有符合搜索条件的${title}` : `暂无可用${title}`" :image-size="80">
-      <el-button v-if="search.trim()" @click="search = ''">清除搜索</el-button>
-    </el-empty>
+    <template #default="{ paging }">
+      <div v-if="isWorkbench && visibleWorkbenches.length" :ref="paging.bind" class="page-body asset-grid list-scroll">
+        <AssistantCard v-for="item in paging.slice(visibleWorkbenches)" :key="item.id" compact :name="item.name" :description="item.description"
+          :detail="item.canOpen && item.entryEnabled ? { name: 'workbench', params: { id: item.id } } : undefined"
+          kind="工作台" :status="item.canOpen ? undefined : '审核中'"
+          :current-version="management.portalCardVersion(item)" :grant="item.canOpen ? organizationUseGrant : undefined">
+          <template v-if="item.canOpen" #switch>
+            <PortalEntrySwitch :enabled="item.entryEnabled" :label="`${item.name}入口`" @change="platform.setWorkbenchEntryEnabled(item.id, $event)" />
+          </template>
+        </AssistantCard>
+      </div>
+      <div v-else-if="!isWorkbench && visibleConnectors.length" :ref="paging.bind" class="page-body asset-grid list-scroll">
+        <AssistantCard v-for="item in paging.slice(visibleConnectors)" :key="item.id" :compact="!mcpOnly" :opens-dialog="!mcpOnly"
+          :name="item.name" :description="item.description"
+          :detail="mcpOnly ? assetDetailLocation({ kind: 'connector', id: item.id }, route.query) : undefined"
+          :kind="mcpOnly ? 'MCP' : '连接器'"
+          :status="item.unavailableReason ? resourceCardStatus(access.connectorConnections(item.id)[0]?.status) : undefined"
+          :current-version="mcpOnly ? undefined : management.portalCardVersion(item)"
+          :metadata="mcpOnly ? `${item.tools.length} 个工具` : undefined"
+          :grant="item.grant" :authorized-count="portalAuthorizedCount(item.authorizedCount)"
+          :unavailable-reason="item.unavailableReason" @open="connectorId = item.id">
+          <template v-if="!mcpOnly" #subtitle><small class="muted">{{ item.categoryLabel }}</small></template>
+          <template v-if="mcpOnly && item.owned" #actions>
+            <AssistantCardAction kind="configure" text="配置" label="配置 MCP 服务" :name="item.name"
+              :to="assetDetailLocation({ kind: 'connector', id: item.id }, route.query)" />
+            <AssistantCardAction kind="grant" :name="item.name" @click="shareMcp(item.id)" />
+          </template>
+        </AssistantCard>
+      </div>
+      <el-empty v-else class="asset-empty" :description="search.trim() ? `没有符合搜索条件的${title}` : `暂无可用${title}`" :image-size="80" />
+    </template>
   </AssetCatalog>
   <McpImportDialog v-if="mcpOnly" v-model="importingMcp" scope="personal" @saved="showImportedMcp" />
   <ResourcePermissionDialog v-if="mcpOnly && permissionId" v-model:open="permissionsOpen" :resource-id="permissionId" via="portal" />

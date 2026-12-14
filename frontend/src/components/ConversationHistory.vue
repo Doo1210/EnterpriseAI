@@ -2,7 +2,7 @@
 import { computed, h, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
-  Archive, ArchiveRestore, ArchiveX, Bot, Check, ChevronDown, ChevronsUpDown, CircleAlert, Clock, Copy,
+  Archive, ArchiveRestore, ArchiveX, ArrowLeft, Bot, Check, ChevronDown, ChevronsUpDown, CircleAlert, Clock, Copy,
   Ellipsis, FolderClosed, FolderOpen, GitBranch, List, Mail, MailOpen, MessagesSquare, Pencil,
   Pin, PinOff, RotateCcw, Search, SlidersHorizontal, Trash2, X,
 } from 'lucide-vue-next'
@@ -347,9 +347,12 @@ function marquee(event: MouseEvent, row: HistoryRow) {
     <template #icon><MessagesSquare :size="18" :stroke-width="1.8" aria-hidden="true" /></template>
     <template #heading="{ appendTo }">
       <div v-if="searchOpen" class="conversation-list-search" @keydown.esc.stop.prevent="toggleSearch">
-        <Search :size="14" aria-hidden="true" />
-        <input ref="searchInput" v-model="query" type="text" maxlength="500" aria-label="搜索会话" placeholder="搜索会话" />
         <button type="button" class="icon-button list-tool" aria-label="关闭会话搜索" title="关闭会话搜索" @click="toggleSearch">
+          <ArrowLeft :size="15" aria-hidden="true" />
+        </button>
+        <input ref="searchInput" v-model="query" type="text" maxlength="500" aria-label="搜索会话" placeholder="搜索会话" />
+        <button v-if="query" type="button" class="icon-button list-tool" aria-label="清除会话搜索词" title="清除会话搜索词"
+          @click="query = ''; searchInput?.focus()">
           <X :size="14" aria-hidden="true" />
         </button>
       </div>
@@ -459,7 +462,6 @@ function marquee(event: MouseEvent, row: HistoryRow) {
         <div v-else-if="!display.length" class="history-empty" role="status">
           <component :is="term ? Search : prefs.archiveFilter === 'archived' ? Archive : MessagesSquare" :size="22" />
           {{ term ? '没有找到匹配的会话' : prefs.archiveFilter === 'archived' ? '暂无已归档会话' : '暂无会话' }}
-          <button v-if="!term && prefs.archiveFilter === 'archived'" type="button" @click="prefs.archiveFilter = 'hide'">查看其他会话</button>
         </div>
       </nav>
     </template>
@@ -471,9 +473,8 @@ function marquee(event: MouseEvent, row: HistoryRow) {
 .conversation-list-toolbar, .conversation-list-search { display: flex; align-items: center; gap: 3px; margin: 0 3px 3px 0; }
 .conversation-list-toolbar .sidebar-label { flex: 1; padding: 0 8px; }
 .list-tool { width: 26px; height: 26px; padding: 0; border-radius: 6px; color: var(--muted); }
-.conversation-list-search { padding-inline-start: 7px; border-radius: 6px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); }
+.conversation-list-search { border-radius: 6px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); }
 .conversation-list-search:has(:focus-visible) { box-shadow: inset 0 0 0 1px var(--accent); }
-.conversation-list-search > svg { flex: none; color: var(--muted); }
 .conversation-list-search input { flex: 1; width: 0; border: 0; outline: 0; background: none; color: var(--text); font: inherit; font-size: 14px; }
 .conversation-list-search .list-tool:hover { background: transparent; color: var(--text); }
 .conversation-list-search .list-tool:focus-visible { outline-offset: -3px; }
@@ -527,10 +528,9 @@ function marquee(event: MouseEvent, row: HistoryRow) {
 .is-search .history-link { padding-block: 7px; align-items: baseline; }
 .is-search small, .history-caption { font-size: 12px; color: var(--muted); }
 .is-search .history-snippet { color: var(--text-secondary); white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
-.history-more, .history-empty button { width: fit-content; font-size: 12px; line-height: 24px; border: none; background: none; color: var(--muted); padding: 1px 4px; margin-left: 26px; }
-.history-more:hover, .history-empty button { color: var(--accent); }
+.history-more { width: fit-content; font-size: 12px; line-height: 24px; border: none; background: none; color: var(--muted); padding: 1px 4px; margin-left: 26px; }
+.history-more:hover { color: var(--accent); }
 .history-empty { display: grid; justify-items: center; gap: 7px; padding: 26px 0; }
-.history-empty button { margin: 0; }
 .row-actions { display: flex; flex: none; align-items: center; gap: 2px; padding-right: 4px; }
 .row-actions .list-tool { display: grid; place-items: center; border: none; background: none; }
 .list-tool svg { width: 14px; height: 14px; }

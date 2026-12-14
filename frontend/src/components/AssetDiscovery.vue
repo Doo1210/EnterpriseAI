@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { ListPaging } from '@/useListPaging'
 import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
@@ -10,8 +11,7 @@ import { usePlatformStore } from '@/stores/platform'
 import AssetCard from './AssetCard.vue'
 import AssetRequestDialog from './AssetRequestDialog.vue'
 
-const props = defineProps<{ type: AssetType; search: string; entries: { asset: DiscoverableAsset; listed: boolean }[] }>()
-const emit = defineEmits<{ clearSearch: [] }>()
+const props = defineProps<{ type: AssetType; search: string; bindViewport: ListPaging['bind']; entries: { asset: DiscoverableAsset; listed: boolean }[] }>()
 const access = useAssetAccessStore()
 const platform = usePlatformStore()
 const route = useRoute()
@@ -59,7 +59,7 @@ function start(asset: DiscoverableAsset) {
 </script>
 
 <template>
-  <div v-if="assets.length || $slots.default" class="page-body asset-grid list-scroll">
+  <div v-if="assets.length || $slots.default" :ref="bindViewport" class="page-body asset-grid list-scroll">
     <slot />
     <AssetCard v-for="entry in assets" :key="`${platform.currentUser.id}:${entry.asset.id}`" :type="entry.asset.type" :name="entry.asset.name"
       :icon="entry.asset.kind === 'extension' ? capabilityExtensionIcons.get(entry.asset.id) : undefined"
@@ -79,9 +79,7 @@ function start(asset: DiscoverableAsset) {
     </AssetCard>
   </div>
   <slot v-else name="empty">
-    <el-empty class="asset-empty" :description="search.trim() ? '没有符合搜索条件的资产' : '暂无开放申请的资产'" :image-size="80">
-      <el-button v-if="search.trim()" @click="emit('clearSearch')">清除搜索</el-button>
-    </el-empty>
+    <el-empty class="asset-empty" :description="search.trim() ? '没有符合搜索条件的资产' : '暂无开放申请的资产'" :image-size="80" />
   </slot>
 
   <AssetRequestDialog v-model="open" :asset="selected" />

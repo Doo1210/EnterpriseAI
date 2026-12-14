@@ -199,7 +199,6 @@ function restoreDependency() {
           </div>
           <div class="page-toolbar-controls">
             <span class="run-filter-count muted" aria-live="polite">{{ visibleTasks.length }} 项任务</span>
-            <RouterLink v-if="hasFilters" class="run-link" :to="{ name: 'admin-scenario-runs' }">清除筛选</RouterLink>
           </div>
         </div>
       </PageHeader>

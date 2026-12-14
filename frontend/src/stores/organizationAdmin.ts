@@ -1,4 +1,5 @@
 import { passwordIssue, passwordResetIssue } from '@/memberAccount'
+import { memberGrantPolicy, type ResourceGrant } from '@/resourceGovernance'
 import { connectionTargetIssue, mcpImportConnectionState, mcpImportCredential, uniqueMcpName, type McpImportDraft } from '@/mcpConnection'
 import { validModelProtocol, validModelProvider } from '@/modelConfiguration'
 import { adminCatalogs, adminRunsVisible, adminScenarioRunsVisible } from '@/adminCatalogs'
@@ -7,12 +8,13 @@ import { useAdminUsageStore, filterUsage } from './adminUsage'
 import { isAdminRunRoute } from '@/adminRunRoutes'
 import { computed } from 'vue'
 import { defineStore } from 'pinia'
-import { managementPermissions, managementRoleFor as resolveManagementRole, permissionsForRole, permissionsForSystemRole, resourceMenus, type ManagementPermission, type OrganizationRole } from './organizationRoles'
+import { configuredMenus, managementRoleFor as resolveManagementRole, menuDifference, permissionsForRole, resourceMenus,
+  roleMenuGroups, type ManagementPermission, type OrganizationRole, type RoleTransfer } from './organizationRoles'
 import { makeId, nowIso, usePlatformStore, type Assistant, type Employee, type Resource, type User, type Workbench } from './platform'
 import { isAssetDiscoverable, resourceApplicationsEnabled } from '@/assetAccess'
 import { isContentResource } from '@/resourceAvailability'
 import { knowledgeDocumentsFor, hasKnowledgeContent, type KnowledgeDocument } from '@/assetDetailContent'
-import { planDepartmentImport, planUserImport, type OrganizationImportKind, type OrganizationImportPlan } from '@/organizationImport'
+import { departmentPaths, planDepartmentImport, planUserImport, type OrganizationImportKind, type OrganizationImportPlan } from '@/organizationImport'
 import type { ImportSheetRow } from '@/importWorkbook'
 import {
   activeCapabilityVersion, activeConfiguration, capabilityConnectionId, capabilityVersions, captureCapabilityVersion,
@@ -133,19 +135,27 @@ function sameIds(left: string[], right: string[]) {
 export const useOrganizationAdminStore = defineStore('organization-admin', () => {
   const platform = usePlatformStore()
   const roles = computed(() => platform.organizationRoles)
-  const isAdmin = computed(() => platform.currentUser.role === 'admin')
+  const isAdmin = computed(() => platform.currentUser.role === 'admin' && platform.currentUser.status !== 'disabled')
+  const menuGroups = computed(() => roleMenuGroups(platform.agentDirectories))
+  const menuIds = computed(() => menuGroups.value.flatMap(group => group.menus.map(item => item.id)))
+  const accessibleDirectories = computed(() => platform.agentDirectories.filter(item => hasManagementPermission(platform.currentUser, item.id)))
   const canManageUsers = computed(() => hasManagementPermission(platform.currentUser, 'members'))
+  const canManageRoles = computed(() => hasManagementPermission(platform.currentUser, 'roles'))
   const canManageGroups = computed(() => hasManagementPermission(platform.currentUser, 'groups'))
-  const selectableUserRoles = computed(() => roles.value.filter(role => role.enabled && role.kind === 'management' && role.systemRole
-    && (isAdmin.value || (role.builtin && role.systemRole === 'member'))))
+  const enabledRoles = computed(() => roles.value.filter(role => role.enabled && role.kind === 'management' && role.systemRole))
+  const selectableUserRoles = computed(() => enabledRoles.value.filter(role => isAdmin.value || (role.builtin && role.systemRole === 'member')))
   const canViewRuns = computed(() => hasManagementPermission(platform.currentUser, 'runs'))
   const canManagePlatform = computed(() => hasManagementPermission(platform.currentUser, 'platform'))
   const canViewCapabilities = computed(() => resourceMenus.some(item => hasManagementPermission(platform.currentUser, item.id)))
   const plugins = computed(() => platform.organizationPlugins)
   const nodes = computed(() => capabilityNodes(platform))
   const departments = computed(() => platform.organizationDepartments)
-  const canOpenAdmin = computed(() => canViewCapabilities.value || canViewRuns.value || canManagePlatform.value
-    || canManageUsers.value || canManageGroups.value)
+  const pathsByDepartment = computed(() => departmentPaths(departments.value))
+  function departmentPath(id?: string) {
+    return id ? pathsByDepartment.value.get(id) : undefined
+  }
+  const canOpenAdmin = computed(() => canViewCapabilities.value || canViewRuns.value || canManagePlatform.value || platform.canManageAssets || accessibleDirectories.value.length > 0
+    || canManageUsers.value || canManageRoles.value || canManageGroups.value)
   const visibleDepartments = computed(() => canManageUsers.value || canManageGroups.value ? departments.value : [])
   const visibleMembers = computed(() => canManageUsers.value || canManageGroups.value ? platform.users : [])
   const ordinaryMemberRole = computed(() => selectableUserRoles.value.find(role => role.builtin && role.systemRole === 'member'))
@@ -194,9 +204,7 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
   }
 
   function hasManagementPermission(member: User, permission: ManagementPermission) {
-    if (member.status === 'disabled') return false
-    const role = managementRoleFor(member)
-    return role ? role.enabled && permissionsForRole(role).includes(permission) : permissionsForSystemRole(member.role).includes(permission)
+    return platform.hasAdminPermission(member, permission)
   }
 
   function memberRoles(memberId: string) {
@@ -205,6 +213,22 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
     const management = member && managementRoleFor(member)
     return [...(management ? [management] : []), ...roles.value.filter(role => role.kind === 'business'
       && assigned.some(item => item.roleId === role.id))]
+  }
+
+  function roleMembers(id: string) {
+    if (!canManageRoles.value) return []
+    return platform.users.filter(member => memberRoles(member.id).some(role => role.id === id))
+  }
+
+  function canEditRole(role: OrganizationRole) {
+    if (!canManageRoles.value || role.builtin) return false
+    if (role.kind === 'business') return isAdmin.value
+    return managementRoleFor(platform.currentUser)?.id !== role.id
+  }
+
+  function roleTransferTargets(sourceId: string) {
+    if (!canManageRoles.value) return []
+    return enabledRoles.value.filter(role => role.id !== sourceId && (isAdmin.value || role.systemRole !== 'admin'))
   }
 
   function grantSources(memberId: string, capabilityId: string) {
@@ -228,13 +252,26 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
 
   function saveRole(draft: Pick<OrganizationRole, 'name' | 'description' | 'kind' | 'systemRole' | 'capabilityIds' | 'managementPermissions'>, id?: string) {
     const current = roles.value.find(role => role.id === id)
+    if (!canManageRoles.value || (id && (!current || !canEditRole(current)))) return false
+    if (!isAdmin.value && (draft.kind !== 'management' || !draft.managementPermissions?.length)) return false
     const name = draft.name.trim()
     const systemRole = draft.managementPermissions ? current?.systemRole ?? 'member' : draft.systemRole
-    if (!isAdmin.value || !name || (id && !current) || current?.builtin
+    const allowed = new Set<ManagementPermission>()
+    const previousPermissions = current ? permissionsForRole(current) : []
+    for (const legacy of ['catalog', 'runs'] as const) {
+      if (isAdmin.value || previousPermissions.includes(legacy)) allowed.add(legacy)
+    }
+    for (const group of menuGroups.value) {
+      for (const menu of group.menus) {
+        if (!menu.paused || previousPermissions.includes(menu.id)) allowed.add(menu.id)
+      }
+    }
+    if (!name
       || roles.value.some(role => role.id !== id && role.name === name)
       || (current && current.kind !== draft.kind)
-      || (draft.kind === 'management' && !['admin', 'member', 'operator', 'platform-operator'].includes(systemRole ?? ''))
-      || draft.managementPermissions?.some(permission => !['catalog', 'runs'].includes(permission) && !managementPermissions.some(item => item.id === permission))
+      || (draft.kind === 'management' && !['member', 'operator', 'platform-operator'].includes(systemRole ?? ''))
+      || (draft.kind === 'management' && !draft.managementPermissions?.length && systemRole === 'member')
+      || draft.managementPermissions?.some(permission => !allowed.has(permission))
       || draft.capabilityIds.some(capabilityId => !findTarget(capabilityId))) return false
     const values = { name, description: draft.description.trim(), kind: draft.kind,
       systemRole: draft.kind === 'management' ? systemRole : undefined,
@@ -242,25 +279,74 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
         ? [...new Set(draft.managementPermissions)] : undefined,
       capabilityIds: draft.kind === 'business' ? [...new Set(draft.capabilityIds)] : [] }
     if (current) {
-      const before = `${current.name} · v${current.version}`
+      const before = current.name + ' · ' + (current.description || '无描述')
+      const previous = configuredMenus(current, menuGroups.value)
       // Management presets cannot change while assigned to members.
       if (current.systemRole !== values.systemRole && platform.organizationRoleAssignments.some(item => item.roleId === current.id)) return false
       Object.assign(current, values, { version: current.version + 1 })
-      record('更新角色', { id: current.id, name, type: 'role' }, before, `${name} · v${current.version}`)
+      const { added, removed } = menuDifference(previous, configuredMenus(current, menuGroups.value))
+      const target = { id: current.id, name, type: 'role' as const }
+      const after = name + ' · ' + (current.description || '无描述')
+      if (before !== after || current.kind === 'business') record('更新角色', target, before, after)
+      if (added.length || removed.length) record('调整菜单权限', target, removed.join('、'), added.join('、'))
     } else {
-      roles.value.push({ ...values, id: makeId('role'), enabled: true, version: 1 })
-      record('新建角色', { id: roles.value.at(-1)!.id, name, type: 'role' }, '无', draft.kind === 'business' ? `${values.capabilityIds.length} 项使用权限` : '管理角色')
+      const role = { ...values, id: makeId('role'), enabled: true, version: 1 }
+      roles.value.push(role)
+      const summary = draft.kind === 'business' ? values.capabilityIds.length + ' 项使用权限'
+        : configuredMenus(role, menuGroups.value).map(item => item.name).join('、') || '无后台菜单'
+      record('新建角色', { id: role.id, name, type: 'role' }, '无', summary)
     }
     return true
   }
 
-  function setRoleEnabled(id: string, enabled: boolean) {
-    const role = roles.value.find(item => item.id === id)
-    if (!isAdmin.value || !role || role.builtin
-      || (role.kind === 'management' && platform.organizationRoleAssignments.some(item => item.roleId === id))) return false
+  function setRoleEnabled(id: string, enabled: boolean, transfer?: RoleTransfer) {
+    return changeRoleState(id, enabled ? 'enable' : 'disable', transfer)
+  }
+
+  function deleteRole(id: string, version: number, transfer?: RoleTransfer) {
+    return changeRoleState(id, 'delete', transfer, version)
+  }
+
+  function changeRoleState(id: string, action: 'enable' | 'disable' | 'delete', transfer?: RoleTransfer, version?: number) {
+    const index = roles.value.findIndex(item => item.id === id)
+    const role = roles.value[index]
+    const deleting = action === 'delete'
+    const enabled = action === 'enable'
+    if (!role || !canEditRole(role)) return false
+    if (deleting ? role.kind !== 'management' || version !== role.version : role.enabled === enabled) return false
+    const members = role.kind === 'management' ? roleMembers(id) : []
+    const source = { id: role.id, name: role.name, type: 'role' as const }
+    if (members.length || transfer) {
+      const target = roleTransferTargets(id).find(item => item.id === transfer?.targetId)
+      if (!transfer || enabled || !members.length || !target?.systemRole
+        || transfer.sourceVersion !== role.version || transfer.targetVersion !== target.version
+        || transfer.memberIds.length !== members.length || transfer.menuIds.length !== menuIds.value.length
+        || menuIds.value.some(menu => !transfer.menuIds.includes(menu))
+        || members.some(member => member.id === platform.currentUser.id || !transfer.memberIds.includes(member.id))) return false
+
+      // Validate the entire handover before changing any user. Portal and historical resource grants stay intact.
+      for (const member of members) {
+        member.role = target.systemRole
+        member.roleAssignedAt = nowIso()
+        saveMemberRoleAssignment(member.id, target)
+        record('移交用户角色', { id: member.id, name: member.name, type: 'member' }, role.name, target.name)
+      }
+      const names = members.map(member => member.name).join('、')
+      record('接收用户', { id: target.id, name: target.name, type: 'role' }, role.name, names)
+      record(deleting ? '移交用户并删除角色' : '移交用户并停用', source, names, target.name)
+    } else if (deleting) {
+      record('删除角色', source, role.name, '已删除')
+    } else {
+      record(enabled ? '启用角色' : '停用角色', source, enabled ? '已停用' : '已启用', enabled ? '已启用' : '已停用')
+    }
+    if (deleting) {
+      platform.organizationRoleAssignments = platform.organizationRoleAssignments.filter(item => item.roleId !== id)
+      roles.value.splice(index, 1)
+      return true
+    }
     role.enabled = enabled
-    platform.users.forEach(member => reconcileMemberAccess(member.id))
-    record(enabled ? '启用角色' : '停用角色', { id: role.id, name: role.name, type: 'role' }, enabled ? '已停用' : '已启用', enabled ? '已启用' : '已停用')
+    role.version++
+    if (role.kind === 'business') platform.users.forEach(member => reconcileMemberAccess(member.id))
     return true
   }
 
@@ -356,7 +442,7 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
     const relatedIds = [...new Set([...next.capabilityIds, ...(current?.memberIds ?? []), ...memberIds])]
     const action = !current ? '新建用户分组' : current.enabled !== next.enabled ? next.enabled ? '启用用户分组' : '停用用户分组' : '更新用户分组'
     if (current) Object.assign(current, next)
-    else platform.organizationGroups.push(next)
+    else platform.organizationGroups.unshift(next)
     const after = groupSummary(next)
     if (before !== after) record(action, { id: next.id, name, type: 'group' }, before, after, relatedIds)
     return next.id
@@ -392,7 +478,11 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
 
   function canManageMember(member: User) {
     const role = managementRoleFor(member)
-    return isAdmin.value || (canManageUsers.value && member.role === 'member' && !!role && !permissionsForRole(role).length)
+    return isAdmin.value || (canManageUsers.value && member.role === 'member' && !!role?.builtin)
+  }
+
+  function canDeleteMember(member: User) {
+    return member.id !== platform.currentUser.id && canManageMember(member)
   }
 
   function canEditMemberRole(member: User) {
@@ -791,7 +881,7 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
     const current = connections.value.find(connection => connection.id === id)
     const mcpConfig = draft.type === 'MCP' ? draft.mcpConfig ?? current?.mcpConfig : undefined
     const endpoint = mcpConfig?.transport === 'stdio' ? '' : draft.endpoint.trim()
-    if (!canManagePlatform.value || !name || connectionTargetIssue(endpoint, mcpConfig) || (id && !current)
+    if (!isAdmin.value || !name || connectionTargetIssue(endpoint, mcpConfig) || (id && !current)
       || !['模型', 'MCP', '业务 API', '业务系统', '企业消息'].includes(draft.type)
       || connections.value.some(connection => connection.id !== id && connection.name.toLocaleLowerCase() === name.toLocaleLowerCase())) return false
     const mode = mcpConfig?.transport === 'stdio' ? 'none' : draft.credentialMode ?? current?.credentialMode ?? 'environment'
@@ -852,7 +942,7 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
 
   function testConnection(id: string, simulateFailure = false) {
     const connection = connections.value.find(item => item.id === id)
-    if (!canManagePlatform.value || !connection || (connection.status === '已停用' && !connection.mcpConfig)
+    if (!isAdmin.value || !connection || (connection.status === '已停用' && !connection.mcpConfig)
       || connectionTargetIssue(connection.endpoint, connection.mcpConfig)) return false
     if (connection.deployment && platform.organizationResourceIssues(id, 'connect').length) return false
     const previous = connection.status
@@ -869,7 +959,7 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
 
   function setConnectionEnabled(id: string, enabled: boolean) {
     const connection = connections.value.find(item => item.id === id)
-    if (!canManagePlatform.value || !connection) return false
+    if (!isAdmin.value || !connection) return false
     if (enabled && connection.deployment && platform.organizationResourceIssues(id, 'enable').length) return false
     const previous = connection.status
     if (enabled === (previous !== '已停用')) return true
@@ -881,19 +971,30 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
 
   function memberSummary(member: User) {
     return [
-      member.name, member.loginName, member.department, member.title, managementRoleFor(member)?.name ?? organizationRoleLabels[member.role],
+      member.name, member.loginName, departmentPath(member.departmentId) ?? member.department, member.title, managementRoleFor(member)?.name ?? organizationRoleLabels[member.role],
       member.status === 'disabled' ? '已停用' : '正常',
     ].filter(Boolean).join(' · ')
   }
 
   function departmentSummary(department: OrganizationDepartment) {
-    const parent = departments.value.find(item => item.id === department.parentId)
-    return [department.name, parent?.name ?? '直属部门', memberLabel(department.leaderId ? [department.leaderId] : [])].join(' · ')
+    return [departmentPath(department.id) ?? department.name, memberLabel(department.leaderId ? [department.leaderId] : [])].join(' · ')
   }
 
-  function insertDepartment(department: OrganizationDepartment, action: string) {
-    departments.value.push(department)
-    record(action, { id: department.id, name: department.name, type: 'department' }, '无', departmentSummary(department))
+  function insertDepartments(items: OrganizationDepartment[], action: string) {
+    // 先写入整批部门，再按完整路径记录变更，避免逐行重建路径。
+    departments.value.push(...items)
+    for (const department of items) {
+      record(action, { id: department.id, name: department.name, type: 'department' }, '无', departmentSummary(department))
+    }
+  }
+
+  function departmentNameConflict(draft: DepartmentDraft, id?: string) {
+    const name = draft.name.trim()
+    const parentId = draft.parentId || undefined
+    const duplicate = departments.value.some(item =>
+      item.id !== id && (item.parentId || undefined) === parentId && item.name === name)
+    if (!duplicate) return ''
+    return parentId ? '该上级部门下已存在同名部门' : '已存在同名的顶级部门'
   }
 
   function saveDepartment(draft: DepartmentDraft, id?: string) {
@@ -901,7 +1002,7 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
     const current = departments.value.find(department => department.id === id)
     const parent = departments.value.find(department => department.id === draft.parentId)
     if ((id === 'department-hq' && draft.parentId) || !canManageUsers.value || !name || name.length > 50 || /[\\/]/.test(name) || (id && !current) || (draft.parentId && !parent)
-      || departments.value.some(department => department.id !== id && department.name === name)) return false
+      || departmentNameConflict(draft, id)) return false
     for (let ancestor = parent; ancestor; ancestor = departments.value.find(department => department.id === ancestor?.parentId)) {
       if (ancestor.id === id) return false
     }
@@ -915,10 +1016,11 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
       for (const member of platform.users.filter(member => member.departmentId === id)) member.department = name
       const after = departmentSummary(current)
       if (before !== after) record(moved ? '移动部门' : '更新部门', { id: current.id, name, type: 'department' }, before, after)
-    } else {
-      insertDepartment({ ...fields, id: makeId('department') }, '新增部门')
+      return current.id
     }
-    return true
+    const department = { ...fields, id: makeId('department') }
+    insertDepartments([department], '新增部门')
+    return department.id
   }
 
   function departmentDeletionIssue(id: string) {
@@ -980,7 +1082,7 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
   function insertMember(prepared: NonNullable<ReturnType<typeof prepareNewMember>>, action: string) {
     const { profile, department, role, groupIds, groups } = prepared
     const member: User = {
-      ...profile, role: role.systemRole!, id: makeId('member'), department: department.name, departmentId: department.id, title: '',
+      ...profile, role: role.systemRole!, roleAssignedAt: nowIso(), id: makeId('member'), department: department.name, departmentId: department.id, title: '',
     }
     platform.users.push(member)
     platform.organizationDirectGrants[member.id] = []
@@ -1034,7 +1136,7 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
         members.push(member)
       }
     }
-    for (const department of newDepartments) insertDepartment(department, plan.kind === 'user' ? '导入用户时创建部门' : '导入部门')
+    insertDepartments(newDepartments, plan.kind === 'user' ? '导入用户时创建部门' : '导入部门')
     for (const member of members) insertMember(member, '导入用户')
     return plan.entries.length
   }
@@ -1063,6 +1165,7 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
     if (before !== after || updatedContact) record('更新用户', { id, name: member.name, type: 'member' }, before, updatedContact ? after + ' · 联系方式已更新' : after)
     if (roleChanged) {
       member.role = role.systemRole
+      member.roleAssignedAt = nowIso()
       saveMemberRoleAssignment(id, role)
       record('更新用户角色', { id, name: member.name, type: 'member' }, previousRole.name, role.name, [previousRole.id, role.id])
     }
@@ -1084,6 +1187,60 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
     return true
   }
 
+  function removeMemberAccess(id: string) {
+    function removeId(ids?: string[]) {
+      const index = ids?.indexOf(id) ?? -1
+      if (index >= 0) ids?.splice(index, 1)
+    }
+
+    // 保留部门、分组和全员授权，只清除该账号的单独授权与例外。
+    function removeGrants(grants?: ResourceGrant[]) {
+      if (!grants) return
+      for (let i = grants.length - 1; i >= 0; i--) {
+        const grant = grants[i]!
+        if (grant.subject === 'member' && grant.id === id) grants.splice(i, 1)
+        else {
+          const members = memberGrantPolicy(grant)?.members
+          const index = members?.findIndex(item => item.id === id) ?? -1
+          if (index >= 0) members?.splice(index, 1)
+        }
+      }
+    }
+
+    platform.organizationRoleAssignments = platform.organizationRoleAssignments.filter(item => item.memberId !== id)
+    for (const group of platform.organizationGroups) removeId(group.memberIds)
+    delete platform.organizationDirectGrants[id]
+    for (const item of [...platform.assistants, ...platform.resources, ...platform.workbenches, ...platform.employees]) {
+      removeId(item.allowedUserIds)
+      removeId(item.publisherIds)
+      if ('editorIds' in item) removeId(item.editorIds)
+      if ('configuratorIds' in item) removeId(item.configuratorIds)
+      if (item.maintainerId === id) delete item.maintainerId
+      removeGrants(item.grants)
+    }
+    for (const assistant of platform.assistants) {
+      removeId(assistant.dismissedMemberIds)
+      delete assistant.grantActors?.['member:' + id]
+    }
+    for (const connection of [...platform.organizationConnections, ...platform.personalMcpConnections]) {
+      delete connection.memberCredentialRefs?.[id]
+      removeGrants(connection.grants)
+    }
+    for (const grants of Object.values(platform.organizationExtensionGrants)) removeGrants(grants)
+  }
+
+  function deleteMember(id: string, confirmedName: string) {
+    const index = platform.users.findIndex(user => user.id === id)
+    const member = platform.users[index]
+    if (!member || !confirmedName || confirmedName !== member.name || !canDeleteMember(member)) return false
+    clearDepartmentLeader(member)
+    removeMemberAccess(id)
+    platform.users.splice(index, 1)
+    platform.purgeDeletedMemberData(id)
+    record('删除用户', { id, name: member.name, type: 'member' }, member.loginName || id, '账号、个人资源和历史记录已删除')
+    return true
+  }
+
   function resetMemberPassword(id: string, password: string, confirmation: string) {
     const member = platform.users.find(user => user.id === id)
     if (!member || !canManageMember(member) || passwordResetIssue(password, confirmation)) return false
@@ -1102,14 +1259,20 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
 
   const adminHome = computed(() => {
     if (canManageUsers.value) return '/admin/members'
+    if (canManageRoles.value) return '/admin/roles'
     if (canManageGroups.value) return '/admin/groups'
     if (canManagePlatform.value) return '/admin/plugins'
+    if (platform.canManageAssets) return '/admin/business-assets'
     const menu = resourceMenus.find(item => canVisitAdmin(item.route))
     if (menu) return '/admin/' + menu.route.slice('admin-'.length)
+    if (accessibleDirectories.value[0]) return accessibleDirectories.value[0].path
     if (canVisitAdmin('admin-changes')) return '/admin/changes'
     return '/work/chat'
   })
-  function canVisitAdmin(name: string): boolean {
+  function canVisitAdmin(name: string, directoryId?: string): boolean {
+    if (name === 'admin-agent-directory') return accessibleDirectories.value.some(item => item.id !== 'knowledge' && item.extensionId === directoryId)
+    if (name === 'admin-knowledge') return hasManagementPermission(platform.currentUser, 'knowledge')
+    if (name === 'admin-business-assets') return platform.canManageAssets
     if (name === 'admin-asset-requests') return resourceApplicationsEnabled && isAdmin.value
     if (name === 'admin-member-resources') return canViewCapabilities.value && canManageUsers.value
     if (name === 'admin-connections') return false
@@ -1117,10 +1280,10 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
       && (name !== 'admin-scenario-runs' || adminScenarioRunsVisible)
     if (isAdmin.value) return true
     if (name === 'admin-members' || name === 'admin-departments') return canManageUsers.value
+    if (name === 'admin-roles') return canManageRoles.value
     if (name === 'admin-groups') return canManageGroups.value
     if (name === 'admin-plugins') return canManagePlatform.value
     if (name === 'admin-changes') return canViewRuns.value || canManagePlatform.value
-    if (canManagePlatform.value && ['admin-connectors', 'admin-mcp', 'admin-models'].includes(name)) return true
     const menu = resourceMenus.find(item => item.route === name)
     return !!menu && hasManagementPermission(platform.currentUser, menu.id)
   }
@@ -1298,10 +1461,11 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
     setEmployeeConfigurators, createOrganizationResource, saveKnowledgeLibrary,
     setCapabilityMembers, setCapabilityDiscoverable, setCapabilityPersonnel, setCapabilityPair, setMembersCapabilities, setCapabilityEnabled, setCapabilityVersion, setCapabilityMaintainer,
     setCapabilityConnection, saveConnection, saveConnectionRecord, importMcpConnection, testConnection, setConnectionEnabled, createMember, updateMember,
-    departments, visibleDepartments, visibleMembers, isAdmin, canOpenAdmin, canManageMember, canEditMemberRole, canAssignCapability, canEditCapabilityMembers, managementRoleFor, hasManagementPermission,
-    saveDepartment, departmentDeletionIssue, deleteDepartment, setMemberEnabled, resetMemberPassword,
-    canManageUsers, canManageGroups, canInspectResource, canImportUsers, previewOrganizationImport, importOrganization,
-    roles, selectableUserRoles, memberRoles, grantSources, directCapabilityIds, saveRole, setRoleEnabled,
+    departments, departmentPath, visibleDepartments, visibleMembers, isAdmin, canOpenAdmin, canManageMember, canEditMemberRole, canAssignCapability, canEditCapabilityMembers, managementRoleFor, hasManagementPermission,
+    saveDepartment, departmentNameConflict, departmentDeletionIssue, deleteDepartment, setMemberEnabled, canDeleteMember, deleteMember, resetMemberPassword,
+    canManageUsers, canManageRoles, canManageGroups, canInspectResource, canImportUsers, previewOrganizationImport, importOrganization,
+    roleMembers, canEditRole, roleTransferTargets,
+    roles, menuGroups, menuIds, accessibleDirectories, selectableUserRoles, memberRoles, grantSources, directCapabilityIds, saveRole, setRoleEnabled, deleteRole,
     userGroups, saveGroup, previewGroupUpdate, canAssignGroups, groupsForCapability, previewCapabilityGroups, setCapabilityGroups,
   }
 })

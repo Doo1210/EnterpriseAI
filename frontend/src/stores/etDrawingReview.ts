@@ -81,6 +81,14 @@ export const useEtDrawingReviewStore = defineStore('et-drawing-review', () => {
     commit({ ...current, drafts: { ...current.drafts, [userId]: { ...current.drafts[userId], [draft.version]: draft } } })
   }
 
+  function clearDeletedMemberDrafts(userId: string) {
+    const current = latest()
+    if (!current.drafts[userId] || platform.users.some(user => user.id === userId)) return
+    const drafts = { ...current.drafts }
+    delete drafts[userId]
+    commit({ ...current, drafts })
+  }
+
   function clearDraft(version: EtReviewVersion) {
     if (!canEdit.value) return
     const current = latest()
@@ -119,5 +127,5 @@ export const useEtDrawingReviewStore = defineStore('et-drawing-review', () => {
     commit({ ...current, release: { taskId, authorName: platform.currentUser.name, publishedAt: nowIso() } })
   }
 
-  return { hasWorkspaceAccess, canEdit, confirmed, release, canPublish, draftFor, setDraft, clearDraft, confirmDraft, publish }
+  return { hasWorkspaceAccess, canEdit, confirmed, release, canPublish, draftFor, setDraft, clearDraft, clearDeletedMemberDrafts, confirmDraft, publish }
 })

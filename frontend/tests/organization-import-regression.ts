@@ -5,6 +5,7 @@ import { nextTick } from 'vue'
 import { departmentImportHeaders, userImportHeaders } from '@/organizationImport'
 import { useOrganizationAdminStore } from '@/stores/organizationAdmin'
 import { usePlatformStore } from '@/stores/platform'
+import { usePersonalAutomationsStore } from '@/stores/personalAutomations'
 
 demoStorage.set('ai-worker-platform-prototype-v2', '{}')
 setActivePinia(createPinia())
@@ -29,6 +30,44 @@ const invalidDepartmentPlan = admin.previewOrganizationImport('department', inva
 assert(invalidDepartmentPlan.rows.some(row => row.action === 'error' && row.number === 3))
 assert.equal(admin.importOrganization(invalidDepartments, invalidDepartmentPlan), undefined)
 assert(!admin.departments.some(department => department.name === '本批不能新增'))
+
+// 以直接上级的 ID 判重，顶级部门也在同一范围内。
+assert(!admin.saveDepartment({ name: ' 企业总部 ', parentId: '' }))
+assert(!admin.saveDepartment({ name: ' 财务部 ', parentId: 'department-hq' }))
+const financeId = admin.saveDepartment({ name: '财务部', parentId: parent.id })
+assert(financeId && financeId !== 'department-finance')
+const finance = admin.departments.find(item => item.id === financeId)!
+assert(admin.saveDepartment({ ...finance }, finance.id))
+assert(!admin.saveDepartment({ ...finance, name: child.name }, finance.id))
+assert(!admin.saveDepartment({ ...finance, parentId: 'department-hq' }, finance.id))
+assert.equal(admin.departmentPath(finance.id), '企业总部/导入验收父部门/财务部')
+assert(admin.saveDepartment({ ...finance, name: '设计部' }, finance.id))
+assert(admin.saveDepartment({ ...finance, parentId: 'department-operations' }, finance.id))
+assert.equal(admin.departmentPath(finance.id), '企业总部/运营中心/设计部')
+assert.equal(admin.departmentPath('department-design'), '企业总部/产品与交付中心/设计部')
+
+const duplicateDepartments = sheet(departmentImportHeaders, ['项目组', '企业总部'], ['项目组', '企业总部'])
+const duplicateDepartmentsPlan = admin.previewOrganizationImport('department', duplicateDepartments)
+assert.deepEqual(duplicateDepartmentsPlan.rows.map(row => row.action), ['create', 'error'])
+assert.equal(admin.importOrganization(duplicateDepartments, duplicateDepartmentsPlan), undefined)
+assert(!admin.departments.some(item => item.name === '项目组'))
+
+const branches = sheet(departmentImportHeaders,
+  ['研发部', '企业总部/一事业部'], ['研发部', '企业总部/二事业部'], ['财务部', '企业总部'],
+  ['二事业部', '企业总部'], ['一事业部', '企业总部'], ['财务部', '企业总部/一事业部'])
+const branchesPlan = admin.previewOrganizationImport('department', branches)
+assert.deepEqual(branchesPlan.rows.map(row => row.action), ['create', 'create', 'skip', 'create', 'create', 'create'])
+assert.equal(admin.importOrganization(branches, branchesPlan), 5)
+assert(admin.previewOrganizationImport('department', branches).rows.every(row => row.action === 'skip'))
+const research = admin.departments.filter(item => item.name === '研发部')
+assert.equal(research.length, 2)
+const [firstResearch, secondResearch] = research
+const projectId = admin.saveDepartment({ name: '项目组', parentId: firstResearch!.id })
+assert(projectId)
+assert(admin.saveDepartment({ name: '项目组', parentId: secondResearch!.id }, projectId))
+const move = admin.changes.find(change => change.targetId === projectId && change.action === '移动部门')!
+assert.match(move.before, /企业总部\/一事业部\/研发部\/项目组/)
+assert.match(move.after, /企业总部\/二事业部\/研发部\/项目组/)
 
 const userPath = '企业总部/导入验收父部门/导入验收子部门'
 const importPassword = 'Import-8'
@@ -79,7 +118,8 @@ assert(admin.setMemberEnabled(user.id, true))
 const group = admin.userGroups.find(item => item.id === 'sample-group-operations')!
 const sample = 'sample-assistant-delivery-permissions'
 assert(admin.updateMember(user.id, { ...account, groupIds: [group.id] }))
-assert(platform.capabilityGrantSources(sample, user.id).includes('分组 · 运营支持组'))
+assert(group.memberIds.includes(user.id))
+assert.deepEqual(platform.capabilityGrantSources(sample, user.id), [], 'Joining a selection group does not grant previously shared resources')
 assert(admin.saveDepartment({ ...child, leaderId: user.id }, child.id))
 const originalParent = parent.parentId
 assert(!admin.saveDepartment({ ...parent, parentId: parent.id }, parent.id))
@@ -92,7 +132,7 @@ assert.equal(user.departmentId, child.id)
 assert(platform.capabilityGrantSources(sample, user.id).includes('部门 · 产品与交付中心'))
 assert(admin.changes.some(change => change.targetId === parent.id && change.action === '移动部门'))
 assert(admin.saveDepartment({ ...parent, parentId: originalParent }, parent.id))
-assert.deepEqual(platform.capabilityGrantSources(sample, user.id), ['分组 · 运营支持组'])
+assert.deepEqual(platform.capabilityGrantSources(sample, user.id), [], 'Only the department grant followed the move')
 assert(admin.updateMember(user.id, { ...account, departmentId: 'department-delivery' }))
 assert(!child.leaderId && group.memberIds.includes(user.id))
 assert(platform.capabilityGrantSources(sample, user.id).includes('部门 · 产品与交付中心'))
@@ -125,9 +165,6 @@ const first = ['一组成员甲', 'auto.one', importPassword, teamPath]
 const invalidBatch = sheet(userImportHeaders, first,
   ['路径无效', 'auto.invalid', importPassword, '企业总部//研发组'],
   ['顶级部门不存在', 'auto.root', importPassword, '其他总部/研发组'],
-  ['已存在的同名部门', 'auto.conflict', importPassword, parentPath + '/财务部'],
-  ['同批部门冲突', 'auto.duplicate', importPassword, '企业总部/自动新增一组'],
-  ['路径中重名', 'auto.repeat', importPassword, '企业总部/测试组/测试组'],
   ['名称过长', 'auto.length', importPassword, '企业总部/' + '长'.repeat(51)],
   ['路径过深', 'auto.depth', importPassword, '企业总部/' + Array.from({ length: 20 }, (_, i) => '层' + i).join('/')],
   ['缺少密码', 'auto.empty', '', '企业总部/无效用户部门'],
@@ -160,6 +197,28 @@ assert(admin.changes.some(change => change.targetId === team.id && change.action
 const repeated = admin.previewOrganizationImport('user', autoUsers)
 assert(repeated.kind === 'user' && !repeated.newDepartments.length && repeated.rows.every(row => row.action === 'skip'))
 
+const branchPaths = ['企业总部/一事业部/研发部', '企业总部/二事业部/研发部',
+  '企业总部/三事业部/研发部', '企业总部/三事业部/研发部', '企业总部/四事业部/研发部', '企业总部/测试组/测试组']
+const branchUsers = sheet(userImportHeaders, ...branchPaths.map((path, i) => ['同名部门成员' + i, 'branch.' + i, importPassword, path]))
+const branchUsersPlan = admin.previewOrganizationImport('user', branchUsers)
+assert(branchUsersPlan.kind === 'user')
+assert.deepEqual(branchUsersPlan.newDepartments.map(item => item.path),
+  ['企业总部/三事业部', branchPaths[2], '企业总部/四事业部', branchPaths[4], '企业总部/测试组', branchPaths[5]])
+assert.equal(admin.importOrganization(branchUsers, branchUsersPlan), branchPaths.length)
+const importedMembers = branchPaths.map((path, i) => {
+  const member = platform.users.find(item => item.loginName === 'branch.' + i)!
+  assert.equal(admin.departmentPath(member.departmentId), path)
+  return member
+})
+assert.equal(importedMembers[2]!.departmentId, importedMembers[3]!.departmentId)
+assert(admin.previewOrganizationImport('user', branchUsers).rows.every(row => row.action === 'skip'))
+const reassigned = importedMembers[0]!
+const differentBranch = sheet(userImportHeaders, [reassigned.name, reassigned.loginName!, importPassword, branchPaths[1]!])
+assert.equal(admin.previewOrganizationImport('user', differentBranch).rows[0]?.action, 'error')
+assert(admin.updateMember(reassigned.id, { ...reassigned, roleId: 'role-member', departmentId: secondResearch!.id }))
+const change = admin.changes.find(item => item.targetId === reassigned.id && item.action === '更新用户')!
+assert(change.before.includes(branchPaths[0]!) && change.after.includes(branchPaths[1]!))
+
 const concurrent = sheet(userImportHeaders, ['预检过期', 'auto.stale', importPassword, '企业总部/预检后新建/不应创建'])
 const reviewed = admin.previewOrganizationImport('user', concurrent)
 assert(admin.saveDepartment({ name: '预检后新建', parentId: 'department-hq' }))
@@ -171,12 +230,43 @@ assert(admin.saveRole({ name: '导入范围验收角色', description: '', kind:
 const managerRole = admin.roles.find(role => role.name === '导入范围验收角色')!
 const manager = platform.users.find(item => item.id === 'zhou')!
 assert(admin.updateMember(manager.id, { ...manager, roleId: managerRole.id }))
+assert(!admin.deleteMember('lin', platform.currentUser.name))
+const protectedId = admin.createMember({ name: '受保护的管理账号', loginName: 'other.manager', password: importPassword,
+  roleId: managerRole.id, departmentId: child.id })
+assert(protectedId)
+assert(admin.updateMember(user.id, { ...account, departmentId: child.id, groupIds: [group.id] }))
+assert(admin.saveDepartment({ ...child, leaderId: user.id }, child.id))
+assert(platform.saveResourceAssignments(sample, [...existing, { subject: 'member', id: user.id, permission: 'use' }], 'admin'))
+assert(platform.organizationDirectGrants[user.id]?.includes(sample))
+const existingMembers = group.memberIds.filter(id => id !== user.id)
+const grantsBeforeDeletion = JSON.stringify(existing)
 platform.setCurrentUser(manager.id)
 assert(admin.canImportUsers)
+assert(!admin.deleteMember('lin', '林知远') && !admin.deleteMember(manager.id, manager.name) && !admin.deleteMember(protectedId, '受保护的管理账号'))
 assert(!admin.resetMemberPassword('lin', 'Reset-08', 'Reset-08'))
 assert(!admin.setMemberEnabled('lin', false))
 assert(!admin.updateMember(user.id, { ...account, groupIds: [group.id] }))
 assert(!admin.updateMember(user.id, { ...account, roleId: 'role-admin' }))
+for (const wrongName of ['', user.name.slice(0, -1), user.loginName!, user.name + ' ']) {
+  assert(!admin.deleteMember(user.id, wrongName))
+  assert(group.memberIds.includes(user.id) && child.leaderId === user.id)
+  assert(platform.organizationDirectGrants[user.id]?.includes(sample))
+}
+assert(admin.deleteMember(user.id, user.name))
+assert(!admin.deleteMember(user.id, user.name))
+assert(!admin.visibleMembers.some(item => item.id === user.id))
+assert(!child.leaderId)
+assert.deepEqual(group.memberIds, existingMembers)
+assert.equal(platform.organizationDirectGrants[user.id], undefined)
+assert.equal(JSON.stringify(platform.resourceAssignments(sample)), grantsBeforeDeletion)
+assert(admin.changes.some(item => item.targetId === user.id && item.action === '删除用户' && item.before.includes(user.loginName!)))
+assert.deepEqual(admin.changes.filter(item => item.targetId === user.id).map(item => item.action), ['删除用户'])
+platform.setCurrentUser(user.id)
+assert.equal(platform.currentUser.id, manager.id)
+const recreatedId = admin.createMember({ name: user.name, loginName: user.loginName!, password: importPassword,
+  roleId: 'role-member', departmentId: child.id })
+assert(recreatedId && recreatedId !== user.id && !group.memberIds.includes(recreatedId))
+assert.deepEqual(platform.organizationDirectGrants[recreatedId], [])
 assert.doesNotThrow(() => admin.previewOrganizationImport('department', departmentSheet))
 const branchSheet = sheet(userImportHeaders, ['分部用户', 'branch.import', importPassword, userPath + '/分部新部门'])
 assert.equal(admin.importOrganization(branchSheet, admin.previewOrganizationImport('user', branchSheet)), 1)
@@ -186,12 +276,53 @@ const outsidePlan = admin.previewOrganizationImport('user', outside)
 assert.equal(admin.importOrganization(outside, outsidePlan), 1)
 const restrictedPlan = admin.previewOrganizationImport('user', concurrent)
 platform.setCurrentUser('song')
+assert(!admin.deleteMember(recreatedId, user.name))
 assert(!admin.saveDepartment({ ...parent, parentId: 'department-delivery' }, parent.id))
 assert.equal(parent.parentId, originalParent)
 assert.throws(() => admin.previewOrganizationImport('department', departmentSheet), /无权/)
 assert.throws(() => admin.previewOrganizationImport('user', outside), /无权/)
 assert.throws(() => admin.importOrganization(concurrent, restrictedPlan), /无权/)
 assert(!admin.departments.some(item => item.name === '不应创建'))
+platform.setCurrentUser('lin')
+assert(admin.setMemberEnabled(protectedId, false))
+assert(admin.deleteMember(protectedId, '受保护的管理账号'))
+assert(!admin.roleMembers(managerRole.id).some(item => item.id === protectedId))
+assert(!platform.organizationRoleAssignments.some(item => item.memberId === protectedId))
+// 同名用户按 ID 区分。共享原件随归属人删除，其他账号的个人数据和企业资源不变。
+const sameName = admin.createMember({ name: manager.name, loginName: 'other.zhou', password: importPassword,
+  roleId: 'role-member', departmentId: child.id })
+assert(sameName)
+await nextTick()
+platform.setCurrentUser(manager.id)
+assert(usePersonalAutomationsStore().tasks.length > 0)
+platform.setCurrentUser('lin')
+const ownAssistants = platform.assistants.filter(item => item.userId === manager.id)
+const personalAssets = platform.resources.filter(item => item.ownerId === manager.id && item.scope !== 'organization')
+const otherResourceIds = platform.resources.filter(item => !personalAssets.includes(item)).map(item => item.id)
+const otherChats = platform.conversations.filter(item => item.userId !== manager.id).map(item => item.id)
+assert(ownAssistants.length && personalAssets.some(item => item.scope === 'shared'))
+assert(platform.conversations.length > otherChats.length)
+assert(platform.personalMcpConnections.some(item => item.ownerId === manager.id))
+assert(platform.files.some(item => item.userId === manager.id))
+const sharedId = personalAssets.find(item => item.scope === 'shared')!.id
+demoStorage.set('ai-worker-draft:skill:zhou:temp', 'draft')
+demoStorage.set('ai-worker-draft:skill:zhou2:temp', 'other draft')
+assert(!admin.deleteMember(manager.id, manager.loginName!))
+assert(platform.resources.some(item => item.id === sharedId))
+assert(admin.deleteMember(manager.id, manager.name))
+await nextTick()
+assert(platform.users.some(item => item.id === sameName))
+assert(platform.assistants.some(item => item.userId === sameName))
+assert(!platform.assistants.some(item => item.userId === manager.id))
+assert.deepEqual(platform.resources.map(item => item.id), otherResourceIds)
+assert.deepEqual(platform.resourceAssignments(sharedId), [])
+assert.deepEqual(platform.conversations.map(item => item.id), otherChats)
+assert(!platform.personalMcpConnections.some(item => item.ownerId === manager.id))
+assert(![...platform.files, ...platform.workspaceFolders, ...platform.threads, ...platform.tasks].some(item => item.userId === manager.id))
+assert(!JSON.parse(demoStorage.get('ai-worker-personal-automations-v1')!).some((task: { userId: string }) => task.userId === manager.id))
+assert(!demoStorage.has('ai-worker-draft:skill:zhou:temp'))
+assert.equal(demoStorage.get('ai-worker-draft:skill:zhou2:temp'), 'other draft')
+console.log('Member deletion passed: exact name, permissions, account cleanup, shared originals, separate owners and login reuse.')
 await nextTick()
 setActivePinia(createPinia())
 assert(usePlatformStore().users.some(item => item.loginName === 'branch.import' && item.role === 'member'))

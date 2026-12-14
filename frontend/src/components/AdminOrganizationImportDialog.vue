@@ -5,6 +5,7 @@ import { createImportWorkbook, readImportWorkbook } from '@/importWorkbook'
 import { passwordLengthHint } from '@/memberAccount'
 import { departmentImportHeaders, departmentPaths, userImportHeaders, type OrganizationImportKind, type OrganizationImportPlan } from '@/organizationImport'
 import { useOrganizationAdminStore } from '@/stores/organizationAdmin'
+import { organizationRoleLabels } from '@/stores/organizationAdminData'
 
 const props = defineProps<{ kind: OrganizationImportKind; defaultDepartmentId?: string }>()
 const open = defineModel<boolean>({ required: true })
@@ -92,7 +93,7 @@ async function processFile(plan?: OrganizationImportPlan) {
   <el-dialog v-model="open" :title="title" :close-on-click-modal="false" width="min(720px, calc(100vw - 24px))"
     class="organization-dialog" align-center append-to-body destroy-on-close>
     <p v-if="kind === 'user'" class="import-help">
-      姓名、登录名、密码和所属部门路径必填。密码{{ passwordLengthHint }}，默认角色为普通成员。<br />
+      姓名、登录名、密码和所属部门路径必填。密码{{ passwordLengthHint }}，默认角色为{{ organizationRoleLabels.member }}。<br />
       路径从已有顶级部门写起，如「企业总部/研发部/一组」。确认导入时自动创建缺少的部门。
     </p>
     <p v-else class="import-help">填写部门名称和上级部门完整路径。可在同一文件中新增上下级部门。</p>

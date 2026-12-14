@@ -37,8 +37,7 @@ const attemptStatuses = {
   failed: { label: '失败', tone: 'danger' },
 } as const
 const dateTime = new Intl.DateTimeFormat('zh-CN', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
-const filters = ['q', 'employee', 'origin', 'status', 'period'] as const
-type Filter = typeof filters[number]
+type Filter = 'q' | 'employee' | 'origin' | 'status' | 'period'
 
 function formatDate(value: string) {
   const date = new Date(value)
@@ -160,10 +159,6 @@ function updateFilter(key: Filter, value: string) {
   void router.replace(locationFor({ [key]: value || undefined }))
 }
 
-function clearFilters() {
-  void router.replace(locationFor(Object.fromEntries(filters.map(key => [key, undefined]))))
-}
-
 const selected = computed(() => runs.value.find(run => run.id === queryString('run')))
 const drawerOpen = computed({
   get: () => Boolean(selected.value),
@@ -220,7 +215,6 @@ function personName(userId?: string) {
       </div>
       <div class="page-toolbar-controls">
         <span class="run-count muted" aria-live="polite">{{ visibleRuns.length }} 项任务</span>
-        <el-button v-if="hasFilters" text @click="clearFilters">清除筛选</el-button>
       </div>
     </div>
     <template v-if="visibleRuns.length">

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { LucideIcon } from 'lucide-vue-next'
 import type { AssetType } from '@/assetAccess'
-import { assetTypeIcons } from '@/resourceNavigation'
+import { resourceIcons } from '@/resourceNavigation'
 import { computed } from 'vue'
 import { ElDialog } from 'element-plus'
 
@@ -28,7 +28,7 @@ const dialogProps = computed(() => props.inline ? { class: 'asset-editor-inline'
   <component :is="inline ? 'section' : ElDialog" v-bind="dialogProps" @update:model-value="open = $event">
     <template v-if="!inline" #header="{ titleId }">
       <div class="asset-dialog-heading">
-        <span v-if="!compact" class="asset-dialog-icon" aria-hidden="true"><component :is="icon ?? assetTypeIcons.get(type)" :size="22" :stroke-width="1.7" /></span>
+        <span v-if="!compact" class="asset-dialog-icon" aria-hidden="true"><component :is="icon ?? resourceIcons[type]" :size="22" :stroke-width="1.7" /></span>
         <div class="asset-dialog-heading-text">
           <p v-if="context" class="asset-dialog-context">{{ context }}</p>
           <h2 :id="titleId">{{ title }}</h2>

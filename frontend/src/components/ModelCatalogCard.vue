@@ -28,8 +28,9 @@ const props = defineProps<{
 const emit = defineEmits<{ remove: []; open: [] }>()
 const tags = computed(() => {
   const category = modelCategoryOf(props)
-  return props.supervision ? [modelCategories[category].label]
-    : (props.capabilities ?? defaultModelCapabilities(category)).map(capability => modelCapabilityLabels[capability])
+  const capabilities = props.capabilities ?? defaultModelCapabilities(category)
+  return capabilities.length ? capabilities.map(capability => modelCapabilityLabels[capability])
+    : [modelCategories[category].label.replace(/模型$/, '')]
 })
 const usageSummary = computed(() => {
   const usage = props.supervision?.usage

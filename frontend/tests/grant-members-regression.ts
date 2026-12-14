@@ -96,4 +96,47 @@ assert(!restored.resourceAccess(tool, one).hasUsePermission)
 assert(restored.resourceAccess(tool, two).hasUsePermission)
 assert(!restored.resourceAccess(skill, design).hasUsePermission)
 assert(restored.resourceAccess(skill, two).hasCopyPermission)
+
+// The picker saves the selected people and their sources, even for a whole-group selection.
+const groups = useOrganizationAdminStore()
+const roster = { name: '联合验收', description: '', memberIds: [one, two, second], enabled: true }
+const joint = groups.saveGroup(roster)!
+const review = groups.saveGroup({ ...roster, name: '联合复核' })!
+const snapshot = grantDirectory(restored.organizationDepartments, restored.users, restored.organizationGroups)
+const sample = 'sample-skill-delivery-permissions'
+assert(restored.saveResourceAssignments(sample, [], 'admin'))
+const selected: MemberEdits = new Map([
+  [one, { permission: 'copy', sourceGroupIds: [joint] }],
+  [two, { permission: 'use', sourceGroupIds: [joint, review] }],
+])
+const snapshotGrants = applyMemberEdits([], snapshot, new Map(), selected)
+assert(restored.saveResourceAssignments(sample, [...snapshotGrants,
+  { subject: 'department', id: 'department-hr', permission: 'use' },
+  { subject: 'member', id: second, permission: 'copy' },
+], 'admin'))
+assert(groups.saveGroup({ ...roster, memberIds: [two, 'zhou'] }, joint))
+assert(restored.resourceAccess(sample, one).hasCopyPermission)
+assert(!restored.resourceAccess(sample, 'zhou').hasUsePermission)
+assert.deepEqual(restored.groupActionImpact(joint).map(person => person.effect).sort(), ['kept', 'lower'])
+restored.setCurrentUser('song')
+assert(!restored.applyGroupAction(joint, 'disable', 'revoke'))
+assert.deepEqual(restored.groupActionImpact(joint), [])
+restored.setCurrentUser('lin')
+assert(restored.applyGroupAction(joint, 'disable', 'keep'))
+assert(restored.resourceAccess(sample, one).hasCopyPermission)
+assert(!restored.saveResourceAssignments(sample, [...restored.resourceAssignments(sample),
+  { subject: 'member', id: 'zhou', permission: 'use', sourceGroupIds: [joint] }], 'admin'))
+assert(restored.applyGroupAction(joint, 'delete', 'revoke'))
+assert(!restored.resourceAccess(sample, one).hasCopyPermission && restored.resourceAccess(sample, one).hasUsePermission)
+assert(restored.resourceAccess(sample, second).hasCopyPermission)
+assert(restored.capabilityGrantSources(sample, two).includes('分组 · 联合复核'))
+assert(restored.applyGroupAction(review, 'delete', 'keep'))
+assert(restored.capabilityGrantSources(sample, two).includes('直接分配'))
+assert(!restored.resourceAssignments(sample).some(grant => grant.sourceGroupIds))
+const operations = 'sample-group-operations'
+const assistant = 'sample-assistant-delivery-permissions'
+assert(restored.applyGroupAction(operations, 'disable', 'revoke'))
+assert(!restored.capabilityMemberIds(assistant).includes('sample-user-projects-2'))
+assert(groups.saveGroup({ ...groups.userGroups.find(item => item.id === operations)!, enabled: true }, operations))
+assert(!restored.capabilityMemberIds(assistant).includes('sample-user-projects-2'))
 console.log('Grant member checks passed for organization order, overlapping access, individual exceptions, groups, limits and snapshot restoration.')

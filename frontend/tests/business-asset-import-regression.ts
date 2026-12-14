@@ -9,6 +9,7 @@ import { assetLocation, packageListLocation, packageReferences, packageSource } 
 import { useBusinessAssetImportsStore } from '@/stores/businessAssetImports'
 import { useOrganizationAdminStore } from '@/stores/organizationAdmin'
 import { usePlatformStore } from '@/stores/platform'
+import { usePluginPackageImportsStore } from '@/stores/pluginPackageImports'
 import { useResourceManagementStore } from '@/stores/resourceManagement'
 
 const storageKey = 'ai-worker-platform-prototype-v2'
@@ -38,6 +39,9 @@ for (const sample of sampleReceipts) {
 assert(sampleReceipts.some(item => registry.summary(item).pending > 0))
 assert(sampleReceipts.some(item => !registry.summary(item).pending))
 const rounds = sampleReceipts.find(item => item.packageId === 'sample-equipment-rounds')!
+const mcpService = { ...rounds.mcps![0]!, id: 'connection-mcp-files' }
+assert(platform.needsAuthorizationUpgrade(mcpService.id))
+assert.equal(registry.summary({ ...rounds, mcps: [mcpService] }).assets.find(item => item.group === 'mcps')?.current, undefined)
 assert.equal(registry.summary(rounds).pending, 2)
 assert.deepEqual(registry.summary(rounds).assets.map(item => [item.type, item.current]), [
   ['助理', '待配置'], ['知识库', undefined], ['MCP', '已停用'],
@@ -63,6 +67,10 @@ const task = registry.mine[0]!
 task.step = 1
 const tool = registry.slotOptions('工具')[0]!
 const erp = registry.slotOptions('连接器')[0]!
+assert.deepEqual(registry.slotOptions('能力扩展').map(item => item.id), ['knowledge'])
+assert.deepEqual(registry.slotOptions('工作流'), [])
+usePluginPackageImportsStore().retryInstallation('plugin-sample-workflow')
+assert.deepEqual(registry.slotOptions('本体'), [])
 const flow = registry.slotOptions('工作流')[0]!
 assert(tool && erp && flow)
 task.values = { lookup: tool.id, erp: erp.id }

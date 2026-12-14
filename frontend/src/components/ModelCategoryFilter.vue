@@ -8,7 +8,8 @@ const options = computed(() => props.portal ? modelCategoryOptions.filter(option
 </script>
 
 <template>
-  <el-select v-model="category" class="filter-field model-category-filter" aria-label="模型类型">
+  <el-select :model-value="category" class="filter-field model-category-filter" aria-label="模型类型"
+    :clearable="category !== 'all'" @update:model-value="category = $event ?? 'all'">
     <el-option label="全部类型" value="all" />
     <el-option v-for="option in options" :key="option.value" :label="option.label" :value="option.value" />
   </el-select>

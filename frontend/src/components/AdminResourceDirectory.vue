@@ -1,7 +1,8 @@
 <script setup lang="ts">
+import { useListPaging } from '@/useListPaging'
+import ListPagination from '@/components/ListPagination.vue'
 import { computed } from 'vue'
-import { ElPagination } from 'element-plus'
-import { useRoute, useRouter } from 'vue-router'
+import { useRoute } from 'vue-router'
 import AdminResourceCard from '@/components/AdminResourceCard.vue'
 import { adminCapabilityLink, adminCardStatus, resourceLifecycle } from '@/adminCatalogs'
 import { resourceCardVersion } from '@/resourceCard'
@@ -11,23 +12,20 @@ import type { AdminCapability } from '@/stores/organizationAdmin'
 const props = defineProps<{ resources: AdminCapability[] }>()
 const icons = new Map<AdminCapability['type'], typeof resourceTypeItems[number]['icon']>(resourceTypeItems.map(item => [item.type, item.icon]))
 const route = useRoute()
-const router = useRouter()
-const pageSize = 20
-const page = computed(() => Math.min(Math.max(1, Math.trunc(Number(route.query.page)) || 1), Math.max(1, Math.ceil(props.resources.length / pageSize))))
-const pageResources = computed(() => props.resources.slice((page.value - 1) * pageSize, page.value * pageSize))
+const paging = useListPaging({
+  directory: 'admin-resources', total: () => props.resources.length, routePage: true,
+  filters: () => [route.query.q, route.query.type, route.query.status],
+})
+const pageResources = computed(() => paging.slice(props.resources))
 
 function detail(resource: AdminCapability) {
   return { ...adminCapabilityLink(resource), query: { ...route.query, tab: undefined } }
-}
-
-function setPage(value: number) {
-  void router.replace({ query: { ...route.query, page: value > 1 ? value : undefined } })
 }
 </script>
 
 <template>
   <div class="resource-directory list-column">
-    <div v-if="props.resources.length" class="admin-resource-grid list-scroll" aria-label="组织资源目录">
+    <div v-if="props.resources.length" :ref="paging.bind" class="admin-resource-grid list-scroll" aria-label="组织资源目录">
       <AdminResourceCard v-for="resource in pageResources" :key="resource.id" :name="resource.name" :icon="icons.get(resource.type)"
         :current-version="resourceCardVersion(resource)" :authorized-count="resource.memberIds.length"
         :status="adminCardStatus(resourceLifecycle(resource))" :description="resource.description" :detail="detail(resource)">
@@ -41,8 +39,7 @@ function setPage(value: number) {
       </AdminResourceCard>
     </div>
     <el-empty v-else description="没有符合条件的资源" :image-size="72" />
-    <ElPagination v-if="props.resources.length > pageSize" class="admin-pagination" :current-page="page" :page-size="pageSize" :total="props.resources.length"
-      layout="total, prev, pager, next" @update:current-page="setPage" />
+    <ListPagination :paging="paging" />
   </div>
 </template>
 

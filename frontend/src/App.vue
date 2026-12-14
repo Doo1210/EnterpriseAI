@@ -2,16 +2,17 @@
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
-  ArrowLeft, BookOpen, Bot, Boxes, Calculator, Check, ChevronDown, ChevronLeft, ChevronRight, ClipboardList, Clock, CodeXml, Cpu,
-  FileSearch, FolderArchive, FolderOpen, LayoutGrid, LibraryBig, ListChecks, Menu, Network,
-  Package, PanelsTopLeft, PenTool, Plug, Plus, Puzzle, Settings2, ShieldCheck, Ship, Sparkles, UsersRound, X,
+  ArrowLeft, Calculator, Check, ChevronDown, ChevronLeft, ChevronRight, ClipboardList, Clock, CodeXml,
+  FileSearch, FolderArchive, FolderOpen, LibraryBig, ListChecks, Menu, Package, PanelsTopLeft, PenTool,
+  Plus, Settings2, ShieldCheck, Ship, UsersRound, X, type LucideIcon,
 } from 'lucide-vue-next'
 import EmployeesSidebar from '@/components/EmployeesSidebar.vue'
 import EmployeeRecentContacts from '@/components/EmployeeRecentContacts.vue'
 import ConversationHistory from '@/components/ConversationHistory.vue'
 import { adminCatalogs } from '@/adminCatalogs'
+import { UserGroupIcon } from '@/userGroupIcon'
 import { resourceModules } from '@/resourceGovernance'
-import { capabilityExtensionLocation, resourceLibraryLocation, resourceTypeFromQuery } from '@/resourceNavigation'
+import { capabilityExtensionLocation, extensionMenuIcon, resourceIcons, resourceLibraryLocation, resourceTypeFromQuery } from '@/resourceNavigation'
 import { useAssetAccessStore } from '@/stores/assetAccess'
 import { usePlatformStore } from '@/stores/platform'
 import { useOrganizationAdminStore } from '@/stores/organizationAdmin'
@@ -44,22 +45,22 @@ const lastPortalPage = reactive<Record<PortalTab, string>>({
 })
 const adminNavigation = [
   { id: 'agent-resources', name: 'Agent 资源', items: [
-    { name: adminCatalogs['admin-assistants'].title, path: '/admin/assistants', icon: Sparkles, route: 'admin-assistants' },
-    { name: '模型', path: '/admin/models', icon: Cpu, route: 'admin-models' },
-    { name: '技能', path: '/admin/skills', icon: Puzzle, route: 'admin-skills' },
-    { name: 'MCP', path: '/admin/mcp', icon: Plug, route: 'admin-mcp' },
-    { name: '知识', path: '/admin/knowledge', icon: BookOpen, route: 'admin-knowledge' },
+    { name: adminCatalogs['admin-assistants'].title, path: '/admin/assistants', icon: resourceIcons.助理, route: 'admin-assistants' },
+    { name: '模型', path: '/admin/models', icon: resourceIcons.模型, route: 'admin-models' },
+    { name: '技能', path: '/admin/skills', icon: resourceIcons.技能, route: 'admin-skills' },
+    { name: 'MCP', path: '/admin/mcp', icon: resourceIcons.MCP, route: 'admin-mcp' },
+    { name: '知识', path: '/admin/knowledge', icon: resourceIcons.知识, route: 'admin-knowledge' },
   ] },
   { id: 'capabilities', name: '能力应用', items: [
-    { name: resourceModules['admin-tools'], path: '/admin/tools', icon: Boxes, route: 'admin-tools' },
-    { name: '连接器', path: '/admin/connectors', icon: Plug, route: 'admin-connectors' },
-    { name: '能力扩展', path: '/admin/extensions', icon: Puzzle, route: 'admin-extensions' },
-    { name: adminCatalogs['admin-workbenches'].title, path: '/admin/workbenches', icon: LayoutGrid, route: 'admin-workbenches' },
+    { name: resourceModules['admin-tools'], path: '/admin/tools', icon: resourceIcons.工具, route: 'admin-tools' },
+    { name: '连接器', path: '/admin/connectors', icon: resourceIcons.连接器, route: 'admin-connectors' },
+    { name: '能力扩展', path: '/admin/extensions', icon: resourceIcons.能力扩展, route: 'admin-extensions' },
+    { name: adminCatalogs['admin-workbenches'].title, path: '/admin/workbenches', icon: resourceIcons.工作台, route: 'admin-workbenches' },
   ] },
   { id: 'organization', name: '组织与用户', items: [
     { name: '用户管理', path: '/admin/members', icon: UsersRound, route: 'admin-members' },
     { name: '角色与权限', path: '/admin/roles', icon: ShieldCheck, route: 'admin-roles' },
-    { name: '用户分组', path: '/admin/groups', icon: Network, route: 'admin-groups' },
+    { name: '用户分组', path: '/admin/groups', icon: UserGroupIcon, route: 'admin-groups' },
   ] },
   { id: 'system', name: '平台管理', items: [
     { name: '插件管理', path: '/admin/plugins', icon: Package, route: 'admin-plugins' },
@@ -92,7 +93,16 @@ const portalTab = computed<PortalTab>(() => {
   return 'work'
 })
 const adminGroups = computed(() => adminNavigation
-  .map(group => ({ ...group, items: group.items.filter(item => organization.canVisitAdmin(item.route)) }))
+  .map(group => {
+    const items: { name: string; path: string; icon: LucideIcon; route: string }[] = group.items.filter(item => organization.canVisitAdmin(item.route))
+    if (group.id === 'agent-resources') {
+      for (const directory of organization.accessibleDirectories) {
+        if (directory.id !== 'knowledge') items.push({ name: directory.name, path: directory.path,
+          icon: extensionMenuIcon(directory.extensionId), route: 'admin-agent-directory' })
+      }
+    }
+    return { ...group, items }
+  })
   .filter(group => group.items.length))
 const portalHeaderTabs = portalTabs.filter(tab => tab.id !== 'employees')
 const activeResourceType = computed(() => resourceTypeFromQuery(route.query))
@@ -127,12 +137,12 @@ const returnToPortalLabel = '返回工作门户'
 const workspacePath = '/work/workspace'
 const isWorkspace = computed(() => route.path === workspacePath)
 const workItems = computed(() => [
-  { name: '我的助理', to: '/work/assistants', icon: Bot, active: route.path.startsWith('/work/assistants') },
+  { name: '我的助理', to: '/work/assistants', icon: resourceIcons.助理, active: route.path.startsWith('/work/assistants') },
   { name: workspaceName, to: isWorkspace.value ? route.fullPath : workspacePath, icon: FolderOpen, active: isWorkspace.value },
   { name: '自动化任务', to: '/work/automations', icon: Clock, active: route.name === 'personal-automations' || route.name === 'personal-automation-detail' },
 ])
 
-const workbenchIcons: Record<string, typeof LayoutGrid> = {
+const workbenchIcons: Record<string, LucideIcon> = {
   'clipboard-list': ClipboardList,
   'code-xml': CodeXml,
   'pen-tool': PenTool,
@@ -292,7 +302,7 @@ async function switchAccount(id: string) {
                   :title="workbench.name"
                   @click="mobileMenu = false"
                 >
-                  <component :is="workbenchIcons[workbench.icon] ?? LayoutGrid" :size="18" :stroke-width="1.8" aria-hidden="true" />
+                  <component :is="workbenchIcons[workbench.icon] ?? resourceIcons.工作台" :size="18" :stroke-width="1.8" aria-hidden="true" />
                   <span>{{ workbench.name }}</span>
                 </RouterLink>
                 <p v-if="!store.workbenchNavigationItems.length" class="history-empty">{{ store.workbenchDirectoryItems.length ? '暂无已启用的工作台' : '暂无可用工作台' }}</p>

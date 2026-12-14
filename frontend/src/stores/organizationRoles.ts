@@ -1,3 +1,5 @@
+import { organizationRoleLabels } from './organizationAdminData'
+
 export interface OrganizationRole {
   id: string
   name: string
@@ -23,15 +25,58 @@ export const resourceMenus = [
   { id: 'workbench', name: '工作台', route: 'admin-workbenches' },
 ] as const
 
-export const managementPermissions = [
-  { id: 'members', name: '用户管理', description: '管理企业部门及普通成员账号。' },
+const organizationMenus = [
+  { id: 'members', name: '用户管理', description: '管理企业部门及普通用户账号。' },
+  { id: 'roles', name: '角色与权限', description: '管理其他自定义角色的菜单权限及用户移交。' },
   { id: 'groups', name: '用户分组', description: '维护分组及组内成员。' },
+] as const
+
+export const managementPermissions = [
+  ...organizationMenus,
   ...resourceMenus.map(({ id, name }) => ({ id, name, description: '查阅' + name + '目录并管理适用授权。' })),
-  { id: 'platform', name: '管理插件与接入', description: '维护插件和服务接入配置。' },
+  { id: 'platform', name: '插件管理', description: '导入、安装与维护插件。' },
+  { id: 'assets', name: '资产包管理', description: '导入业务资产包并查看导入记录。' },
 ] as const
 
 // 旧角色的目录与运行权限仍可读取，新角色按实际菜单选择。
-export type ManagementPermission = typeof managementPermissions[number]['id'] | 'catalog' | 'runs'
+export type ManagementPermission = typeof managementPermissions[number]['id'] | 'catalog' | 'runs' | `directory:${string}`
+
+export interface RoleMenu {
+  id: ManagementPermission
+  name: string
+  paused?: boolean
+}
+export interface RoleMenuGroup {
+  name: string
+  menus: RoleMenu[]
+}
+
+export function roleMenuGroups(directories: RoleMenu[]): RoleMenuGroup[] {
+  return [
+    { name: 'Agent 资源', menus: [...resourceMenus.slice(0, 4), ...directories] },
+    { name: '能力应用', menus: resourceMenus.slice(5) },
+    { name: '组织与用户', menus: [...organizationMenus] },
+    { name: '平台管理', menus: managementPermissions.filter(item => item.id === 'platform' || item.id === 'assets') },
+  ]
+}
+
+export function configuredMenus(role: OrganizationRole, groups: RoleMenuGroup[]) {
+  const permissions = permissionsForRole(role)
+  return groups.flatMap(group => group.menus).filter(menu => role.systemRole === 'admin' || permissions.includes(menu.id))
+}
+
+export function menuDifference(previous: RoleMenu[], next: RoleMenu[]) {
+  const names = (from: RoleMenu[], to: RoleMenu[]) => from.filter(a => !to.some(b => a.id === b.id)).map(item => item.name)
+  return { added: names(next, previous), removed: names(previous, next) }
+}
+
+export interface RoleTransfer {
+  targetId: string
+  sourceVersion: number
+  targetVersion: number
+  memberIds: string[]
+  menuIds: string[]
+}
 
 export function permissionsForSystemRole(role: OrganizationRole['systemRole']): readonly ManagementPermission[] {
   switch (role) {
@@ -62,8 +107,8 @@ export function managementRoleFor(member: { id: string; role: OrganizationRole['
 
 export function makeOrganizationRoles(): OrganizationRole[] {
   return [
-    { id: 'role-admin', name: '系统管理员', description: '负责全组织的能力与资源、用户与平台管理。', kind: 'management', systemRole: 'admin', builtin: true, enabled: true, capabilityIds: [], version: 1 },
-    { id: 'role-member', name: '普通成员', description: '使用工作门户；工作台、助理和资源按使用授权开放。', kind: 'management', systemRole: 'member', builtin: true, enabled: true, capabilityIds: [], version: 1 },
+    { id: 'role-admin', name: '系统管理员', description: '管理全部后台功能，自动获得后续新增的后台菜单权限。', kind: 'management', systemRole: 'admin', builtin: true, enabled: true, capabilityIds: [], version: 1 },
+    { id: 'role-member', name: organizationRoleLabels.member, description: '仅使用工作门户，按授权使用助理、工作台和资源。', kind: 'management', systemRole: 'member', builtin: true, enabled: true, capabilityIds: [], version: 1 },
   ]
 }
 

@@ -55,10 +55,6 @@ const amount = (value: number) => '¥' + value.toFixed(4)
 function update(key: string, val: string) {
   void router.replace({ query: { ...route.query, [key]: val || undefined } })
 }
-
-function reset() {
-  void router.replace({ query: { group: group.value === 'model' ? 'model' : undefined, returnTo: returnTo.value || undefined } })
-}
 </script>
 
 <template>
@@ -92,7 +88,6 @@ function reset() {
         <FilterTabs :model-value="metering || (meteredOnly ? 'measured' : '')" label="用量计量状态"
           :options="[...(meteredOnly ? [] : [{ value: '', label: '全部计量状态' }]), ...meteringOptions.map(item => ({ value: item.id, label: item.label }))]"
           @update:model-value="update('metering', meteredOnly && $event === 'measured' ? '' : $event)" />
-        <el-button @click="reset">重置筛选</el-button>
       </div>
     </PageHeader>
     <div class="page-body list-column">
@@ -116,7 +111,7 @@ function reset() {
           </tbody>
         </table>
       </div>
-      <el-empty v-else description="所选范围内暂无用量"><el-button @click="reset">清除筛选</el-button></el-empty>
+      <el-empty v-else description="所选范围内暂无用量" />
     </div>
   </section>
 </template>

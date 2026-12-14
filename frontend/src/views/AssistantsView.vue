@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useListPaging } from '@/useListPaging'
+import ListPagination from '@/components/ListPagination.vue'
 import FilterTabs from '@/components/FilterTabs.vue'
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -104,6 +106,10 @@ async function removeCard(card: Assistant & { owned: boolean }) {
   else ElMessage.error('权限已变更，请刷新后重试')
 }
 
+const paging = useListPaging({
+  directory: 'Assistants', total: () => assistantCards.value.length,
+  filters: () => [scope.value, search.value],
+})
 </script>
 
 <template>
@@ -126,8 +132,8 @@ async function removeCard(card: Assistant & { owned: boolean }) {
       </div>
     </header>
 
-    <div v-if="assistantCards.length" class="page-body assistant-grid list-scroll">
-      <AssistantCard v-for="card in assistantCards" :key="card.id" :name="card.name" :description="card.description"
+    <div v-if="assistantCards.length" :ref="paging.bind" class="page-body assistant-grid list-scroll">
+      <AssistantCard v-for="card in paging.slice(assistantCards)" :key="card.id" :name="card.name" :description="card.description"
         kind="助理" :detail="configurationLocation(card.id, undefined, !card.canConfigure)"
         :authorized-count="card.owned ? portalAuthorizedCount(platform.assistantAuthorizedMemberCount(card.id)) : undefined"
         :grant="card.owned ? undefined : platform.assistantGrantDetails(card)">
@@ -144,6 +150,7 @@ async function removeCard(card: Assistant & { owned: boolean }) {
       </AssistantCard>
     </div>
     <p v-else class="empty">{{ keyword ? '没有符合搜索条件的助理' : '暂无共享给你的助理。' }}</p>
+    <ListPagination :paging="paging" />
 
     <ResourcePermissionDialog v-if="permissionId" v-model:open="permissionOpen" :resource-id="permissionId" via="portal" />
     <AssistantCreateDialog v-model="creating" scope="personal" @created="id => router.push(configurationLocation(id, 'instructions'))" />

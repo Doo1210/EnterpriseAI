@@ -1,9 +1,11 @@
 <script setup lang="ts">
+import { useListPaging } from '@/useListPaging'
+import ListPagination from '@/components/ListPagination.vue'
 import FilterTabs from '@/components/FilterTabs.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ElDrawer, ElPagination } from 'element-plus'
+import { ElDrawer } from 'element-plus'
 import { Search } from 'lucide-vue-next'
 import DetailBreadcrumbs from '@/components/DetailBreadcrumbs.vue'
 import { adminRunKind, adminRunMenus } from '@/adminRunRoutes'
@@ -55,9 +57,12 @@ watch(() => [props.kind, value('department'), value('member'), value('model'), v
   if (selected.some(Boolean)) advancedOpen.value = true
   else if (kind !== previous?.[0]) advancedOpen.value = false
 }, { immediate: true })
-const pageSize = 20
-const page = computed(() => Math.min(Math.max(1, Math.trunc(Number(value('page'))) || 1), Math.max(1, Math.ceil(rows.value.length / pageSize))))
-const visibleRows = computed(() => rows.value.slice((page.value - 1) * pageSize, page.value * pageSize))
+const paging = useListPaging({
+  directory: () => 'runs:' + props.kind, rows: true, routePage: true,
+  total: () => rows.value.length,
+  filters: () => [filters.value, value('q')],
+})
+const visibleRows = computed(() => paging.slice(rows.value))
 const totals = computed(() => runtime.totals(rows.value))
 const selected = computed(() => runtime.records.find(item => item.id === value('record') && item.kind === props.kind))
 const capability = computed(() => admin.capabilities.find(item => item.id === selected.value?.targetId))
@@ -87,10 +92,6 @@ function update(key: string, val: string) {
   if (key !== 'record') query.record = undefined
   if (key !== 'record' && key !== 'page') query.page = undefined
   void router.replace({ query })
-}
-
-function clearFilters() {
-  void router.replace({ query: { returnTo: source.value || undefined } })
 }
 
 const usageLink = computed(() => {
@@ -128,7 +129,6 @@ const usageLink = computed(() => {
           :options="[{ value: '', label: '全部执行状态' }, ...statuses.map(value => ({ value, label: value }))]"
           @update:model-value="update('status', $event)" />
         <el-button :aria-expanded="advancedOpen" @click="advancedOpen = !advancedOpen">{{ advancedOpen ? '收起筛选' : '更多筛选' }}</el-button>
-        <el-button @click="clearFilters">重置筛选</el-button>
         <div v-show="advancedOpen" class="admin-filter-advanced">
           <FilterTabs :model-value="value('department')" label="运行部门"
             :options="[{ value: '', label: '全部部门' }, ...admin.departments.map(item => ({ value: item.id, label: item.name }))]"
@@ -152,7 +152,7 @@ const usageLink = computed(() => {
         <template v-if="workbench"><span>访问 {{ totals.accesses }} 次</span><span>关键操作 {{ totals.operations }} 次</span></template>
         <span>{{ totals.members }} 位发起成员</span><span>失败 {{ totals.failed }} 次</span>
       </div>
-      <div v-if="rows.length" class="admin-table-wrap list-scroll">
+      <div :ref="paging.bind" v-if="rows.length" class="admin-table-wrap list-scroll">
         <table class="admin-data-table run-table" :aria-label="title + '列表'">
           <thead><tr><th scope="col">{{ workbench ? '操作时间' : '请求时间' }}</th><th scope="col">{{ targetLabel }}</th><th v-if="workbench" scope="col">操作</th><th scope="col">发起成员</th><th v-if="!workbench" scope="col">模型</th><th scope="col">执行结果</th></tr></thead>
           <tbody>
@@ -167,8 +167,8 @@ const usageLink = computed(() => {
           </tbody>
         </table>
       </div>
-      <ElPagination v-if="rows.length > pageSize" :current-page="page" :page-size="pageSize" :total="rows.length" :pager-count="5" layout="prev, pager, next" class="admin-pagination" @update:current-page="update('page', String($event))" />
-      <el-empty v-if="!rows.length" description="所选范围内暂无运行记录"><el-button @click="clearFilters">清除筛选</el-button></el-empty>
+      <ListPagination :paging="paging" />
+      <el-empty v-if="!rows.length" description="所选范围内暂无运行记录" />
     </div>
 
     <ElDrawer v-model="open" :title="title + '详情'" size="min(600px, 100vw)" append-to-body destroy-on-close>

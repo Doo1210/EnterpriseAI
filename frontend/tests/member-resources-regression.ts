@@ -32,6 +32,8 @@ const defaults = ['助理', '模型', '技能', 'MCP', '知识', '工具', '连�
 const members = platform.users.filter(user => user.status !== 'disabled')
 const card = ({ id, name, description }: { id: string; name: string; description: string }) => ({ id, name, description })
 let checkedCards = 0
+let pluginCards = 0
+let pendingPluginCards = 0
 for (const { id, name } of members) {
   platform.setCurrentUser(id)
   assert.equal(platform.currentUser.id, id)
@@ -83,6 +85,20 @@ for (const { id, name } of members) {
       assert.deepEqual(ids(actual.filter(item => item.owned === false)), ids(expected).filter(key => !mine.includes(key)), context + ' · 共享')
     }
     for (const item of actual) {
+      if (['工具', '连接器', '能力扩展', '工作台'].includes(label)) {
+        const bundle = platform.sourceBundleFor(item.id)
+        assert.match(item.currentVersion ?? '', /^\d+\.\d+\.\d+$/, context)
+        if (bundle) {
+          assert.equal(item.currentVersion, bundle.authorizedVersion ?? bundle.version, context)
+          if (item.currentVersion !== bundle.version) pendingPluginCards++
+        }
+        pluginCards++
+      } else {
+        assert.equal(item.currentVersion, undefined, context)
+        assert.equal(item.bundle, undefined, context)
+        if (label === 'MCP') assert.match(item.metadata ?? '', /^\d+ 个工具$/, context)
+        if (label === '知识') assert.match(item.metadata ?? '', /^\d+ 份资料$/, context)
+      }
       if (label === '助理') assert.equal(admin.assistantForResourceMember(item.id, id)?.id, item.id, context)
       if (label === '技能') assert.equal(admin.skillForResourceMember(item.id, id)?.id, item.id, context)
       if (label === '工具' || (label === '模型' && !item.owned)) assert.deepEqual(item.grant, organizationUseGrant, context)
@@ -98,6 +114,8 @@ for (const { id, name } of members) {
   assert.equal(platform.currentUser.id, 'lin')
 }
 console.log(`Member catalog parity passed for ${members.length} accounts and ${checkedCards} cards, including order, ownership and details.`)
+assert(pendingPluginCards > 0)
+console.log(`Checked ${pluginCards} member plugin versions, including ${pendingPluginCards} behind the organization version.`)
 
 const finance = 'sample-user-finance-2'
 const owner = 'sample-user-finance-1'

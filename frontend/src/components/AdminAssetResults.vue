@@ -2,12 +2,14 @@
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
 import { useBusinessAssetImportsStore } from '@/stores/businessAssetImports'
-import { assetLocation } from '@/assetImportDetail'
+import { useOrganizationAdminStore } from '@/stores/organizationAdmin'
+import { assetMenu, assetLocation } from '@/assetImportDetail'
 import type { BusinessAssetImport } from '@/businessAssetPackage'
 
 const props = defineProps<{ receipt: BusinessAssetImport }>()
 const route = useRoute()
 const registry = useBusinessAssetImportsStore()
+const admin = useOrganizationAdminStore()
 const report = computed(() => registry.summary(props.receipt))
 </script>
 
@@ -22,7 +24,7 @@ const report = computed(() => registry.summary(props.receipt))
       <span>{{ item.type }}</span>
       <span>{{ item.reused ? '复用已有' : '新增成功' }}</span>
       <span :class="{ muted: item.deleted || item.current === '已停用' }">{{ item.current }}</span>
-      <span v-if="item.deleted">—</span>
+      <span v-if="item.deleted || !admin.canVisitAdmin(assetMenu(item)) || (item.pending.length && !admin.isAdmin)">—</span>
       <RouterLink v-else :to="assetLocation(item, route.fullPath)" :aria-label="(item.pending.length ? '前往配置' : '查看') + '：' + item.name">
         {{ item.pending.length ? '前往配置' : '查看' + item.type }}
       </RouterLink>

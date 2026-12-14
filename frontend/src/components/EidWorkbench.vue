@@ -472,7 +472,7 @@ function exportList() {
 
     <el-dialog v-model="searchOpen" title="搜索图纸对象" width="min(480px, 94vw)" append-to-body>
       <div class="eid-search-results">
-        <input v-model="searchText" class="eid-input" aria-label="输入甲板、舱室或元件" placeholder="输入甲板、舱室或元件名称和编号" />
+        <input v-model="searchText" type="search" class="eid-input" aria-label="输入甲板、舱室或元件" placeholder="输入甲板、舱室或元件名称和编号" />
         <button v-for="item in searchResults" :key="`${item.type}-${item.id}`" type="button" class="eid-object-row" @click="selectSearchResult(item)"><Search :size="15" aria-hidden="true" /><span><strong>{{ item.name }}</strong><small>{{ item.code }}{{ item.system ? ` · ${eidSystems[item.system]}` : '' }}</small></span><LocateFixed :size="15" aria-hidden="true" /></button>
         <p v-if="searchText.trim() && !searchResults.length" class="eid-muted">没有匹配的图纸对象。</p>
       </div>

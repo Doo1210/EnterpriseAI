@@ -7,14 +7,15 @@ import {
   applyMemberEdits, grantDirectory, indexGrants, memberValue,
   type MemberEdits, type MemberValue,
 } from '@/grantMembers'
-import { usePlatformStore } from '@/stores/platform'
+import { usePlatformStore, type ResourceAssignmentSource } from '@/stores/platform'
 import AdminGroupAccessImpact from './AdminGroupAccessImpact.vue'
 import AdminResourceGrantSummary from './AdminResourceGrantSummary.vue'
 import MemberPermissionDialog from './MemberPermissionDialog.vue'
 
-const props = defineProps<{ resourceId: string; open: boolean; via: 'portal' | 'admin' }>()
+const props = defineProps<{ resourceId: string; open: boolean; via: ResourceAssignmentSource }>()
 const emit = defineEmits<{ 'update:open': [value: boolean]; saved: [] }>()
 const platform = usePlatformStore()
+const via = computed(() => props.via === 'admin-mcp' ? 'admin' : props.via)
 
 const base = ref<ResourceGrant[]>([])
 const revision = ref('')
@@ -29,17 +30,18 @@ const levels = computed(() => managedGrantLevels(target.value?.kind))
 const showQuota = computed(() => target.value?.kind === 'model' && isConversationModel(target.value.item))
 const assignmentBlockers = computed(() => {
   if (!props.open) return []
-  if (props.via === 'admin') return platform.organizationResourceIssues(props.resourceId)
+  if (via.value === 'admin') return platform.organizationResourceIssues(props.resourceId)
   return target.value?.kind === 'connector' && target.value.item.status !== '正常' ? ['请先启用服务并通过连接测试，再新增授权。'] : []
 })
-const canDistributeEditors = computed(() => platform.canDistributeEditors(props.resourceId, props.via))
-const canDistribute = computed(() => props.via === 'admin' ? platform.canDistributeResource(props.resourceId) : platform.canShareInPortal(props.resourceId))
+const canDistributeEditors = computed(() => platform.canDistributeEditors(props.resourceId, via.value))
+const canDistribute = computed(() => props.via === 'admin-mcp' ? platform.canManageMcpServiceGrants(props.resourceId)
+  : props.via === 'admin' ? platform.canDistributeResource(props.resourceId) : platform.canShareInPortal(props.resourceId))
 const upgradeRequired = computed(() => props.via === 'admin' && platform.needsAuthorizationUpgrade(props.resourceId))
 const canManageSharing = computed(() => !upgradeRequired.value && canDistribute.value)
 const canShareWithEveryone = computed(() => !!target.value
-  && props.via === 'admin' && ['model', 'workbench', 'connector', 'extension'].includes(target.value.kind))
+  && via.value === 'admin' && ['model', 'workbench', 'connector', 'extension'].includes(target.value.kind))
 const savedGrants = computed(() => platform.resourceAssignments(props.resourceId))
-const showGrantSummary = computed(() => props.via === 'admin' && props.open
+const showGrantSummary = computed(() => via.value === 'admin' && props.open
   && target.value?.kind !== 'assistant' && !isSkill.value)
 const skillImpact = computed(() => isSkill.value && props.open && canManageSharing.value && dirty.value
   ? platform.skillGrantImpact(props.resourceId, draft.value) : [])
@@ -90,7 +92,8 @@ const originalRows = computed(() => {
     if (!grants && !retained && !dismissed.has(id)) return []
     const value: MemberValue = grants ? memberValue(id, grants) : { permission: 'use' }
     const locked = !grants || (value.permission === 'edit' && !canDistributeEditors.value)
-    const details = grants?.map(grant => grant.subject === 'member' ? '个人授权' : names.get(grant)) ?? []
+    const details = grants?.map(grant => grant.sourceGroupIds ? platform.resourceAssignmentSubject(grant).detail
+      : grant.subject === 'member' ? '个人授权' : names.get(grant)) ?? []
     const modelRemoved = item?.kind === 'model' && person.user.removedModelIds?.includes(props.resourceId)
     return [{ ...person, value, retained, locked, dismissed: dismissed.has(id) || !!modelRemoved,
       origin: [...details, ...roles.map(role => role.name), retained].filter(Boolean).join('、') }]
@@ -117,9 +120,9 @@ const workbenchGroupImpact = computed(() => {
 
 function restoreDismissed(memberId: string) {
   if (dirty.value) return
-  const restored = target.value?.kind === 'skill' ? platform.restoreDismissedSkill(props.resourceId, memberId, props.via)
-    : target.value?.kind === 'knowledge' ? platform.restoreDismissedKnowledgeLibrary(props.resourceId, memberId, props.via)
-      : platform.restoreDismissedAssistant(props.resourceId, memberId, props.via)
+  const restored = target.value?.kind === 'skill' ? platform.restoreDismissedSkill(props.resourceId, memberId, via.value)
+    : target.value?.kind === 'knowledge' ? platform.restoreDismissedKnowledgeLibrary(props.resourceId, memberId, via.value)
+      : platform.restoreDismissedAssistant(props.resourceId, memberId, via.value)
   if (restored) ElMessage.success('已恢复该成员的授权')
   else ElMessage.warning('该成员当前没有可恢复的授权，请重新分配')
 }

@@ -34,6 +34,12 @@ export function packageReferences(receipt: BusinessAssetImport) {
   return index
 }
 
+export function assetMenu(item: AssetTarget) {
+  if (item.group === 'agents') return 'admin-assistants'
+  if (item.group === 'mcps') return 'admin-mcp'
+  return 'admin-' + item.group
+}
+
 export function assetLocation(item: AssetTarget, returnTo: string) {
   const params = { id: item.id }
   const query = { q: item.name, returnTo }
@@ -44,7 +50,7 @@ export function assetLocation(item: AssetTarget, returnTo: string) {
   if (item.group === 'agents' && item.pending.length) return { name: 'admin-assistant-configuration', params, query: { ...query, section: 'bindings' } }
   if (item.group === 'skills' && item.pending.length) return { name: 'admin-skill-configuration', params, query }
   if (item.group === 'models' && item.pending.length) return { name: 'admin-models', params, query: { ...query, tab: 'configuration' } }
-  return { name: 'admin-' + (item.group === 'agents' ? 'assistants' : item.group), params, query }
+  return { name: assetMenu(item), params, query }
 }
 
 export function packageListLocation(query: LocationQuery) {

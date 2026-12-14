@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { useListPaging } from '@/useListPaging'
+import ListPagination from '@/components/ListPagination.vue'
+import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { ArrowDown, ArrowUp, ArrowUpDown, Ellipsis, Info, MoveRight, Package, Trash2, Upload, type LucideIcon } from 'lucide-vue-next'
@@ -29,10 +31,6 @@ const imports = usePluginPackageImportsStore()
 const route = useRoute()
 const router = useRouter()
 const sort = useAdminListQuery().field('sort')
-const scroller = ref<HTMLElement>()
-watch(() => route.fullPath, () => {
-  scroller.value?.scrollTo({ top: 0 })
-})
 const groups = computed(() => platform.pluginDirectory.groups)
 const locations = computed(() => new Map(groups.value.flatMap(group => group.pluginIds.map(id => [id, group.id] as const))))
 const groupLabel = (id: string) => groupPath(groups.value, id).map(item => item.name).join(' / ') || '未分组'
@@ -111,6 +109,13 @@ const tableCards = computed(() => {
   if (sortDirection('status')) return rows.sort((a, b) => sortSign.value * (statusOrder[a.status] - statusOrder[b.status]))
   return rows
 })
+const paging = useListPaging({
+  directory: () => 'plugins:' + props.parentId, rows: () => props.list,
+  total: () => tableGroups.value.length + tableCards.value.length,
+  filters: () => [props.query, props.status, props.feature, props.flat, sort.value],
+})
+const pageGroups = computed(() => paging.slice(tableGroups.value))
+const pageCards = computed(() => paging.slice(tableCards.value, tableGroups.value.length))
 const groupDialog = ref(false)
 const editing = ref<PluginGroup>()
 const name = ref('')
@@ -163,7 +168,7 @@ defineExpose({ create: () => edit(), listSummary })
 </script>
 
 <template>
-  <div ref="scroller" class="page-body list-scroll plugin-directory" :class="{ 'as-list': list }" :key="list ? parentId : route.fullPath">
+  <div :ref="paging.bind" class="page-body list-scroll plugin-directory" :class="{ 'as-list': list }">
     <table v-if="list" class="plugin-table" :class="{ 'with-group': flat }" aria-label="插件管理">
       <thead>
         <tr>
@@ -179,7 +184,7 @@ defineExpose({ create: () => edit(), listSummary })
         </tr>
       </thead>
       <tbody>
-        <tr v-for="{ group, total, pending, errors } in tableGroups" :key="'group:' + group.id" class="group-row">
+        <tr v-for="{ group, total, pending, errors } in pageGroups" data-list-item :key="'group:' + group.id" class="group-row">
           <td>
             <RouterLink :to="groupLink(group.id)" class="row-name" :title="groupLabel(group.id)">
               <span class="row-icon"><Package :size="18" aria-hidden="true" /></span>
@@ -200,7 +205,7 @@ defineExpose({ create: () => edit(), listSummary })
             <span v-else class="muted">—</span>
           </td>
         </tr>
-        <tr v-for="{ item, type, icon, status: state, owner } in tableCards" :key="'plugin:' + item.id" :data-bundle-type="type">
+        <tr v-for="{ item, type, icon, status: state, owner } in pageCards" data-list-item :key="'plugin:' + item.id" :data-bundle-type="type">
           <td>
             <RouterLink :to="pluginLink(item.id)" class="row-name" :title="[item.name, item.description].filter(Boolean).join('\n')">
               <span class="row-icon"><component :is="icon" :size="17" aria-hidden="true" /></span>
@@ -239,10 +244,10 @@ defineExpose({ create: () => edit(), listSummary })
         </tr>
       </tbody>
     </table>
-    <section v-if="!list && visibleGroups.length" aria-label="插件包">
+    <section v-if="!list && pageGroups.length" aria-label="插件包">
       <h2 class="collection-title">插件包 <span>{{ visibleGroups.length }} 个，含 {{ groupedPluginIds.size }} 个插件</span></h2>
       <div class="admin-resource-grid">
-        <article v-for="{ group, total, children, pending, errors } in visibleGroups" :key="group.id" class="package-card">
+        <article v-for="{ group, total, children, pending, errors } in pageGroups" data-list-item :key="group.id" class="package-card">
           <RouterLink :to="groupLink(group.id)" class="package-open">
             <span class="package-icon"><Package :size="22" :stroke-width="1.7" /></span>
             <span class="package-name">
@@ -254,10 +259,10 @@ defineExpose({ create: () => edit(), listSummary })
         </article>
       </div>
     </section>
-    <section v-if="!list && visibleCards.length" aria-label="插件">
-      <h2 class="collection-title">{{ filtersActive ? (query || status || feature ? '匹配的插件' : '全部插件') : parentId ? '包内插件' : '插件' }} <span>{{ visibleCards.length }} 个</span></h2>
+    <section v-if="!list && pageCards.length" aria-label="插件">
+      <h2 v-if="visibleGroups.length" class="collection-title">{{ filtersActive ? '匹配的插件' : '插件' }} <span>{{ visibleCards.length }} 个</span></h2>
       <div class="admin-resource-grid plugin-grid">
-        <AssistantCard v-for="{ item, type, icon, status: state } in visibleCards" :key="item.id"
+        <AssistantCard v-for="{ item, type, icon, status: state } in pageCards" data-list-item :key="item.id"
           :name="item.name" :description="item.description" :icon-component="icon" :data-bundle-type="type"
           :detail="pluginLink(item.id)" compact>
           <template #subtitle><small class="version">v{{ item.version }}</small></template>
@@ -278,6 +283,7 @@ defineExpose({ create: () => edit(), listSummary })
       :description="!filtersActive ? '暂无插件，可导入插件或从其他位置移入' : parentId ? '当前插件包内没有符合条件的插件' : '没有符合条件的插件或插件包'" :image-size="80" />
   </div>
 
+  <ListPagination :paging="paging" />
   <el-dialog v-model="groupDialog" class="organization-dialog" :title="editing ? '重命名插件包' : '新建插件包'"
     width="min(430px, calc(100vw - 28px))" append-to-body align-center>
     <el-form label-position="top" @submit.prevent="saveGroup">

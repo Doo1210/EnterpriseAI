@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useListPaging } from '@/useListPaging'
+import ListPagination from '@/components/ListPagination.vue'
 import { computed, ref, watch } from 'vue'
 import { ElDescriptions, ElDescriptionsItem, ElDialog, ElMessage } from 'element-plus'
 import { Search } from 'lucide-vue-next'
@@ -24,7 +26,7 @@ const knowledgeLocation = { name: 'admin-knowledge' }
 const canManageKnowledge = computed(() => organization.canVisitAdmin(knowledgeLocation.name))
 const permissionId = ref('')
 const permissionOpen = ref(false)
-const viewed = computed(() => platform.capabilityExtensions.find(item => item.id === viewedId.value))
+const viewed = computed(() => platform.installedExtensions.find(item => item.id === viewedId.value))
 const viewedBundle = computed(() => viewed.value ? management.sourceBundleFor(viewed.value.id) : undefined)
 const imported = computed(() => viewed.value && 'deployment' in viewed.value ? viewed.value : undefined)
 const blockers = computed(() => viewed.value ? platform.organizationResourceIssues(viewed.value.id) : [])
@@ -32,13 +34,13 @@ const enableBlockers = computed(() => imported.value ? platform.organizationReso
 const optionalIssues = computed(() => imported.value ? platform.optionalDeploymentIssues(imported.value.id) : [])
 const filtered = computed(() => {
   const keyword = query.value.trim().toLowerCase()
-  return platform.capabilityExtensions.map(item => ({ ...item, bundle: management.sourceBundleFor(item.id) }))
+  return platform.installedExtensions.map(item => ({ ...item, bundle: management.sourceBundleFor(item.id) }))
     .filter(item => [item.name, item.description, item.bundle?.name, item.bundle?.id].some(value => value?.toLowerCase().includes(keyword)))
     .map(item => ({ ...item, authorization: item.bundle ? management.bundleAuthorization(item.id, item.bundle) : undefined }))
 })
 
 function openPermissions(id: string) {
-  if (!platform.capabilityExtensions.some(item => item.id === id) || !platform.canDistributeResource(id)) return
+  if (!platform.canDistributeResource(id) || !platform.installedExtensions.some(item => item.id === id)) return
   if (platform.needsAuthorizationUpgrade(id)) {
     ElMessage.warning('请先升级授权版本，再管理授权范围。')
     return
@@ -67,6 +69,11 @@ watch(authorization, id => {
   permissionOpen.value = false
   if (id) openPermissions(id)
 }, { immediate: true })
+
+const paging = useListPaging({
+  directory: 'AdminCapabilityExtensions', total: () => filtered.value.length,
+  filters: () => [query.value],
+})
 </script>
 
 <template>
@@ -78,8 +85,8 @@ watch(authorization, id => {
       </div>
     </PageHeader>
     <div class="page-body list-column">
-      <div v-if="filtered.length" class="admin-resource-grid list-scroll" aria-label="能力扩展目录">
-        <AssistantCard v-for="item in filtered" :key="item.id" compact :name="item.name" :description="item.description"
+      <div v-if="filtered.length" :ref="paging.bind" class="admin-resource-grid list-scroll" aria-label="能力扩展目录">
+        <AssistantCard v-for="item in paging.slice(filtered)" :key="item.id" compact :name="item.name" :description="item.description"
           :detail="item.id === 'knowledge' && canManageKnowledge ? knowledgeLocation : undefined"
           :opens-dialog="item.id !== 'knowledge' || !canManageKnowledge"
           kind="能力扩展" :status="adminCardStatus('enabled' in item && !item.enabled ? '已停用' : undefined, item.authorization?.pendingMemberIds.length)"
@@ -96,6 +103,7 @@ watch(authorization, id => {
         </AssistantCard>
       </div>
       <el-empty v-else class="list-scroll" description="暂无符合条件的能力扩展" :image-size="80" />
+      <ListPagination :paging="paging" />
     </div>
     <ResourcePermissionDialog :open="permissionOpen" :resource-id="permissionId" via="admin" @update:open="updatePermissionOpen" />
     <ElDialog :model-value="!!viewed" :title="viewed?.name ?? '能力扩展'" width="min(560px, calc(100vw - 24px))"

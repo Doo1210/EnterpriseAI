@@ -89,7 +89,6 @@ const resultPanel = ref<HTMLElement>()
 const dateFormat = new Intl.DateTimeFormat('zh-CN', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
 
 watch(taskId, () => { supplementText.value = '' })
-watch(() => employeeFilter.value?.id, () => { statusFilter.value = '全部' })
 
 function formatDate(value: string) {
   const date = new Date(value)
@@ -129,7 +128,7 @@ function continueTask() {
             </button>
           </div>
           <div v-if="employeeFilter" class="page-toolbar-filters">
-            <RouterLink class="employee-filter" :to="{ name: 'employee-tasks' }" :aria-label="`清除员工筛选：${employeeFilter.name}`">
+            <RouterLink class="employee-filter" :to="{ name: 'employee-tasks', query: { ...route.query, employee: undefined } }" :aria-label="`清除员工筛选：${employeeFilter.name}`">
               {{ employeeFilter.name }} <el-icon aria-hidden="true"><Close /></el-icon>
             </RouterLink>
           </div>

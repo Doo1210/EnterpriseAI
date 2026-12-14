@@ -200,7 +200,7 @@ async function copyAnswer(id: string, text: string, checks: string[]) {
           <button type="button" @click="agentsOpen = true"><Sparkles :size="17" aria-hidden="true" />智能体</button>
         </nav>
         <h3>历史会话</h3>
-        <input v-if="searchOpen" id="ao-chat-history-search" ref="historyInput" v-model="historySearch" class="ao-input" aria-label="搜索历史会话" placeholder="搜索对话标题" />
+        <input v-if="searchOpen" id="ao-chat-history-search" ref="historyInput" v-model="historySearch" type="search" class="ao-input" aria-label="搜索历史会话" placeholder="搜索对话标题" />
         <div v-if="visibleConversations.length" class="ao-chat-history-list">
           <button v-for="item in visibleConversations" :key="item.id" type="button" :aria-current="item.id === activeId ? 'true' : undefined" :title="item.title" @click="selectConversation(item)">
             <MessageCircle :size="15" aria-hidden="true" /><span>{{ item.title }}</span>
@@ -250,7 +250,7 @@ async function copyAnswer(id: string, text: string, checks: string[]) {
     </div>
     <el-dialog v-model="libraryOpen" title="工艺知识库" width="min(520px, 94vw)" append-to-body>
       <div class="ao-dialog-content">
-        <input v-model="librarySearch" class="ao-input" placeholder="按文件编号、名称或类别查找" aria-label="搜索工艺知识库" />
+        <input v-model="librarySearch" type="search" class="ao-input" placeholder="按文件编号、名称或类别查找" aria-label="搜索工艺知识库" />
         <div class="ao-file-list">
           <button v-for="item in libraryResults" :key="item.id" type="button" class="ao-file" @click="libraryOpen = false; emit('preview', item)">
             <FileText :size="18" aria-hidden="true" /><span><strong>{{ item.title }}</strong><small>{{ item.kind }} · {{ item.id }}</small></span><ChevronRight :size="16" aria-hidden="true" />

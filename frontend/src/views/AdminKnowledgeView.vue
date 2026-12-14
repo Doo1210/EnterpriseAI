@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useListPaging } from '@/useListPaging'
+import ListPagination from '@/components/ListPagination.vue'
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { packageOrigin } from '@/assetImportDetail'
@@ -68,6 +70,11 @@ function openPermissions(id: string) {
   permissionId.value = id
   permissionOpen.value = true
 }
+
+const paging = useListPaging({
+  directory: 'AdminKnowledge', total: () => visible.value.length,
+  filters: () => [query.value],
+})
 </script>
 
 <template>
@@ -93,8 +100,8 @@ function openPermissions(id: string) {
     </PageHeader>
 
     <div class="page-body list-column">
-      <div v-if="visible.length" class="admin-resource-grid list-scroll" aria-label="知识库目录">
-        <AssistantCard v-for="item in visible" :key="item.id" compact :name="item.name" :description="item.description"
+      <div v-if="visible.length" :ref="paging.bind" class="admin-resource-grid list-scroll" aria-label="知识库目录">
+        <AssistantCard v-for="item in paging.slice(visible)" :key="item.id" compact :name="item.name" :description="item.description"
           :detail="detailLocation(item.id)" kind="知识"
           :status="libraryCardStatus(item)"
           :metadata="`${knowledgeDocumentsFor(item).length} 份资料`" :authorized-count="platform.capabilityMemberIds(item.id, item.allowedUserIds).length">
@@ -108,6 +115,7 @@ function openPermissions(id: string) {
         </AssistantCard>
       </div>
       <el-empty v-else description="没有符合条件的知识库" :image-size="80" />
+      <ListPagination :paging="paging" />
     </div>
   </section>
   <KnowledgeLibraryEditor v-model="editorOpen" :resource-id="editingId" via="admin" @saved="id => router.push(detailLocation(id))" />

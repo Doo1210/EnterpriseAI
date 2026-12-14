@@ -2,7 +2,7 @@ import { hasKnowledgeContent } from './assetDetailContent'
 import { boundSlotValue } from './businessAssetPackage'
 import type { Assistant, Resource } from './stores/platform'
 import { managedPermissionLabels } from './resourceGovernance'
-import type { AdminPlugin } from './stores/organizationAdminData'
+import { pluginPackageFeatureTypes, type AdminPlugin } from './stores/organizationAdminData'
 
 export interface ResourceCardGrant {
   authorizationLabel: string
@@ -54,8 +54,12 @@ export function libraryCardStatus(resource: Resource) {
   return resourceCardStatus(resource.status)
 }
 
+export function isPluginType(kind?: string) {
+  return pluginPackageFeatureTypes.some(type => type === kind)
+}
+
 export function resourceCardVersion(item: { type: string; version?: string }) {
-  return ['工具', '连接器', '能力扩展', '工作台'].includes(item.type) ? item.version : undefined
+  return isPluginType(item.type) ? item.version : undefined
 }
 
 export type ResourceCardKind = '助理' | '模型' | '技能' | 'MCP' | '知识' | '工具' | '连接器' | '能力扩展' | '工作台' | '可调用服务'

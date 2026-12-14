@@ -103,7 +103,8 @@ const draft = ref<AssistantDraft>(copyDraft())
 const shownDraft = computed(() => assistant.value ? draft.value : copyDraft(shownAssistant.value))
 const visibleSections = computed<readonly ConfigurationSection[]>(() => {
   if (catalogSummary.value) return [informationSection]
-  const resources = portalResourceMenu(platform.capabilityExtensions, id => access.canOpenExtension(id, bindingMemberId.value))
+  const extensions = organizationConfiguration.value ? platform.installedExtensions : platform.capabilityExtensions
+  const resources = portalResourceMenu(extensions, id => access.canOpenExtension(id, bindingMemberId.value))
   const sections = resources.flatMap((item): ConfigurationSection[] => {
     if (item.type === '模型') return []
     return [item.type === '能力扩展'

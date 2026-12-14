@@ -1,7 +1,8 @@
 <script setup lang="ts">
+import { useListPaging } from '@/useListPaging'
+import ListPagination from '@/components/ListPagination.vue'
 import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ElPagination } from 'element-plus'
 import { Archive, ChevronRight, Clock3, FileArchive, FolderArchive, Search, Upload } from 'lucide-vue-next'
 import PageHeader from '@/components/PageHeader.vue'
 import AdminAssetImportDialog from '@/components/AdminAssetImportDialog.vue'
@@ -54,9 +55,11 @@ const filtered = computed(() => {
   return rows.value.filter(row => (!status.value || row.status === status.value)
     && [row.name, row.packageId, row.version, ...row.names].some(item => item.toLowerCase().includes(term)))
 })
-const pageSize = 20
-const page = computed(() => Math.min(Math.max(1, parseInt(String(route.query.page)) || 1), Math.max(1, Math.ceil(filtered.value.length / pageSize))))
-const visible = computed(() => filtered.value.slice((page.value - 1) * pageSize, page.value * pageSize))
+const paging = useListPaging({
+  directory: 'business-assets', total: () => filtered.value.length, rows: () => display.value === 'list',
+  filters: () => [keyword.value, status.value], routePage: true,
+})
+const visible = computed(() => paging.slice(filtered.value))
 const receipt = computed(() => platform.businessAssetImports.find(item => item.id === route.params.id))
 const listLocation = computed(() => packageListLocation(route.query))
 function detailLocation(id: string) {
@@ -90,8 +93,8 @@ const tones = { 待确认: 'warning', 导入中: 'primary', 导入成功: 'succe
       </PageHeader>
       <div v-if="visible.length" class="page-body list-column">
         <div v-if="display === 'list'" class="package-row list-head"><span>资产包名称</span><span>包含资源</span><span>导入状态</span><span>时间 / 操作人</span><span>操作</span></div>
-        <div v-if="display === 'cards'" class="list-scroll admin-resource-grid">
-          <AssistantCard v-for="row in visible" :key="row.id" class="package-card" :name="row.name"
+        <div v-if="display === 'cards'" :ref="paging.bind" class="list-scroll admin-resource-grid">
+          <AssistantCard v-for="row in visible" data-list-item :key="row.id" class="package-card" :name="row.name"
             :icon-component="FolderArchive" data-resource-kind="资产包"
             :detail="row.status === '导入成功' ? detailLocation(row.id) : undefined"
             :opens-dialog="row.status !== '导入成功'" @open="dialog?.start(row.id)">
@@ -118,8 +121,8 @@ const tones = { 待确认: 'warning', 导入中: 'primary', 导入成功: 'succe
             </template>
           </AssistantCard>
         </div>
-        <div v-else class="list-scroll">
-          <article v-for="row in visible" :key="row.id" class="package-entry package-row" :aria-label="row.name">
+        <div v-else :ref="paging.bind" class="list-scroll">
+          <article v-for="row in visible" data-list-item :key="row.id" class="package-entry package-row" :aria-label="row.name">
             <button type="button" class="identity" @click="row.status === '导入成功' ? detail(row.id) : dialog?.start(row.id)">
               <span class="package-icon"><FileArchive :size="19" /></span>
               <span class="package-name"><strong :title="row.name">{{ row.name }}</strong><small :title="row.packageId">v{{ row.version }} · {{ row.packageId }}</small></span>
@@ -136,8 +139,7 @@ const tones = { 待确认: 'warning', 导入中: 'primary', 导入成功: 'succe
             </button>
           </article>
         </div>
-        <ElPagination v-if="filtered.length > pageSize" :current-page="page" :page-size="pageSize" :total="filtered.length"
-          layout="total, prev, pager, next" @update:current-page="router.replace({ query: { ...route.query, page: $event } })" />
+        <ListPagination :paging="paging" />
       </div>
       <div v-else class="page-body list-scroll blank">
         <span class="package-icon"><Archive :size="26" /></span>

@@ -4,23 +4,14 @@ import { computed, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElTree } from 'element-plus'
 import { Building2, Plus, UsersRound } from 'lucide-vue-next'
+import DepartmentSelectField from '@/components/DepartmentSelectField.vue'
 import { useOrganizationAdminStore } from '@/stores/organizationAdmin'
-import { organizationRoleLabels, type OrganizationDepartment } from '@/stores/organizationAdminData'
+import { buildDepartmentTree, organizationRoleLabels, type OrganizationDepartment } from '@/stores/organizationAdminData'
 
 const organization = useOrganizationAdminStore()
 const route = useRoute()
 const router = useRouter()
-type DepartmentNode = OrganizationDepartment & { children: DepartmentNode[] }
-const tree = computed(() => {
-  const nodes = new Map<string, DepartmentNode>(organization.visibleDepartments.map(department => [department.id, { ...department, children: [] }]))
-  const roots: DepartmentNode[] = []
-  for (const node of nodes.values()) {
-    const parent = node.parentId && nodes.get(node.parentId)
-    if (parent) parent.children.push(node)
-    else roots.push(node)
-  }
-  return roots
-})
+const tree = computed(() => buildDepartmentTree(organization.visibleDepartments))
 const selected = computed(() => organization.visibleDepartments.find(department => department.id === route.query.department)
   ?? organization.visibleDepartments[0])
 const members = computed(() => selected.value ? organization.visibleMembers.filter(member => member.departmentId === selected.value?.id) : [])
@@ -29,23 +20,13 @@ const parent = computed(() => organization.visibleDepartments.find(department =>
 const editing = ref(false)
 const editingId = ref('')
 const draft = reactive({ name: '', parentId: '', leaderId: '' })
-const parentOptions = computed(() => organization.departments.filter(department => {
-  for (let candidate: OrganizationDepartment | undefined = department; candidate; ) {
-    if (candidate.id === editingId.value) return false
-    const parentId: string | undefined = candidate.parentId
-    candidate = organization.departments.find(item => item.id === parentId)
-  }
-  return true
-}))
-const leaderOptions = computed(() => organization.visibleMembers.filter(member =>
-  member.departmentId === editingId.value && member.status !== 'disabled'))
 
 function membersLink(id: string, memberId = '') {
   return adminDetailLocation('admin-members', memberId, { department: id })
 }
 
-function selectDepartment(item: OrganizationDepartment) {
-  void router.replace({ query: { department: item.id } })
+function selectDepartment(id: string) {
+  void router.replace({ query: { department: id } })
 }
 
 function edit(department?: OrganizationDepartment) {
@@ -55,14 +36,12 @@ function edit(department?: OrganizationDepartment) {
 }
 
 function save() {
-  if (!organization.saveDepartment(draft, editingId.value || undefined)) {
-    ElMessage.warning('请检查部门名称、上级部门及负责人')
+  const savedId = organization.saveDepartment(draft, editingId.value || undefined)
+  if (!savedId) {
+    ElMessage.warning(organization.departmentNameConflict(draft, editingId.value) || '请检查部门名称和操作权限')
     return
   }
-  if (!editingId.value) {
-    const added = organization.departments.find(department => department.name === draft.name.trim())
-    if (added) selectDepartment(added)
-  }
+  if (!editingId.value) selectDepartment(savedId)
   editing.value = false
   ElMessage.success(editingId.value ? '部门信息已更新' : '已新建部门')
 }
@@ -78,7 +57,7 @@ function save() {
     <div v-if="selected" class="departments-layout">
       <aside class="department-tree" aria-label="部门列表">
         <el-tree :data="tree" node-key="id" :props="{ label: 'name' }" :current-node-key="selected.id"
-          highlight-current default-expand-all :expand-on-click-node="false" @node-click="selectDepartment">
+          highlight-current default-expand-all :expand-on-click-node="false" @node-click="node => selectDepartment(node.id)">
           <template #default="{ data }"><Building2 :size="15" aria-hidden="true" /><span>{{ data.name }}</span></template>
         </el-tree>
       </aside>
@@ -110,16 +89,8 @@ function save() {
     <el-dialog v-model="editing" :title="editingId ? '编辑部门' : '新建部门'" width="min(440px, calc(100vw - 32px))" append-to-body>
       <el-form label-position="top" @submit.prevent="save">
         <el-form-item label="部门名称" required><el-input v-model="draft.name" aria-label="部门名称" maxlength="50" /></el-form-item>
-        <el-form-item label="上级部门">
-          <el-select v-model="draft.parentId" aria-label="上级部门" placeholder="直属部门" clearable>
-            <el-option v-for="item in parentOptions" :key="item.id" :value="item.id" :label="item.name" />
-          </el-select>
-        </el-form-item>
-        <el-form-item v-if="editingId" label="部门负责人">
-          <el-select v-model="draft.leaderId" aria-label="部门负责人" placeholder="未指定" clearable>
-            <el-option v-for="item in leaderOptions" :key="item.id" :value="item.id" :label="item.name" />
-          </el-select>
-        </el-form-item>
+        <DepartmentSelectField v-if="!editingId" v-model="draft.parentId" label="上级部门"
+          :active="editing" :options="tree" placeholder="顶级部门" />
         <div class="page-toolbar-controls">
           <el-button @click="editing = false">取消</el-button>
           <el-button type="primary" native-type="submit" :disabled="!draft.name.trim()">保存部门</el-button>

@@ -585,7 +585,7 @@ function exportDocument() {
 
     <el-dialog v-model="filesOpen" title="AO 文件" width="min(520px, 94vw)" append-to-body>
       <div class="ao-dialog-content">
-        <input v-model="fileSearch" class="ao-input" placeholder="搜索 AO 编号、标题或图号" aria-label="搜索 AO 文件" />
+        <input v-model="fileSearch" type="search" class="ao-input" placeholder="搜索 AO 编号、标题或图号" aria-label="搜索 AO 文件" />
         <div class="ao-file-list">
           <button v-for="item in fileResults" :key="item.id" type="button" class="ao-file" :aria-current="item.id === activeDocument.id ? 'true' : undefined" @click="selectDocument(item)">
             <FileText :size="18" aria-hidden="true" /><span><strong>{{ item.title }}</strong><small>{{ item.id }} · {{ aoDocumentStatus(item) }} · {{ dateFormat.format(new Date(item.updatedAt)) }}</small></span><component :is="item.id === activeDocument.id ? Check : ChevronRight" :size="16" aria-hidden="true" />

@@ -4,7 +4,8 @@ import { useRoute, useRouter } from 'vue-router'
 import { ArrowUpRight, ChevronDown, ChevronRight, CircleAlert, CircleCheck, FileJson, History, ListFilter, X } from 'lucide-vue-next'
 import PageHeader from '@/components/PageHeader.vue'
 import ResourceCardIcon from '@/components/ResourceCardIcon.vue'
-import { assetLocation, packageListLocation, packageReferences } from '@/assetImportDetail'
+import { useOrganizationAdminStore } from '@/stores/organizationAdmin'
+import { assetMenu, assetLocation, packageListLocation, packageReferences } from '@/assetImportDetail'
 import type { BusinessAssetImport } from '@/businessAssetPackage'
 import { useBusinessAssetImportsStore } from '@/stores/businessAssetImports'
 
@@ -12,6 +13,7 @@ const props = defineProps<{ receipt: BusinessAssetImport }>()
 const route = useRoute()
 const router = useRouter()
 const registry = useBusinessAssetImportsStore()
+const admin = useOrganizationAdminStore()
 const panel = ref<'原始清单' | '导入执行记录'>()
 const report = computed(() => registry.summary(props.receipt))
 const reused = computed(() => report.value.assets.filter(item => item.reused).length)
@@ -96,7 +98,7 @@ const originalGroups = computed(() => {
               </div>
             </div>
             <span v-if="row.current" class="live-state" :data-state="row.current">{{ row.current }}</span>
-            <RouterLink v-if="!row.deleted" class="resource-link" :to="assetLocation(row, route.fullPath)"
+            <RouterLink v-if="!row.deleted && admin.canVisitAdmin(assetMenu(row)) && (!row.pending.length || admin.isAdmin)" class="resource-link" :to="assetLocation(row, route.fullPath)"
               :aria-label="row.action + '：' + row.name">{{ row.action }}<ArrowUpRight :size="14" /></RouterLink>
             <section v-if="row.count" v-show="expanded.has(row.id)" :id="'references-' + row.id" class="references">
               <h3>{{ row.group === 'agents' ? '导入时引用的包内资源' : '导入时引用此资源的助理' }}</h3>

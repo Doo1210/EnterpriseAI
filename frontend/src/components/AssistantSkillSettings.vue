@@ -48,7 +48,8 @@ const detailSections = computed(() => detail.value?.resource
       <div class="assistant-skill-controls">
         <el-input v-model="search" :prefix-icon="Search" aria-label="搜索技能" placeholder="搜索技能" size="small" clearable />
         <FilterTabs v-model="status" label="技能启用状态" :options="statusOptions" />
-        <el-select v-if="sources.length > 1" v-model="source" aria-label="技能来源" size="small" class="assistant-skill-sources">
+        <el-select v-if="sources.length > 1" v-model="source" aria-label="技能来源" size="small" class="assistant-skill-sources"
+          placeholder="全部来源" clearable :value-on-clear="''">
           <el-option label="全部来源" value="" />
           <el-option v-for="item in sources" :key="item" :label="item" :value="item" />
         </el-select>

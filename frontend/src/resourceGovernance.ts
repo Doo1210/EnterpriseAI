@@ -48,6 +48,8 @@ export interface MemberGrantPolicy {
 
 export interface ResourceGrant {
   sourceAssistantIds?: string[]
+  // 按人保存分组选取结果，保留来源以便停用或删除分组时分别处理。
+  sourceGroupIds?: string[]
   subject: GrantSubject
   id: string
   permission: ManagedResourcePermission

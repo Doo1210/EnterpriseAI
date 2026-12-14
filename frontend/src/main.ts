@@ -22,3 +22,16 @@ const components = {
 }
 for (const [name, component] of Object.entries(components)) app.component(name, component)
 app.use(pinia).use(makeRouter(pinia)).mount('#app')
+
+// Scroll events do not bubble. Include teleported dialogs and horizontal lists.
+const scrollTimers = new WeakMap<Element, number>()
+document.addEventListener('scroll', event => {
+  const el = event.target
+  if (!(el instanceof HTMLElement)) return
+  if (!scrollTimers.has(el)) el.classList.add('is-list-scrolling')
+  window.clearTimeout(scrollTimers.get(el))
+  scrollTimers.set(el, window.setTimeout(() => {
+    el.classList.remove('is-list-scrolling')
+    scrollTimers.delete(el)
+  }, 550))
+}, { capture: true, passive: true })

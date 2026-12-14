@@ -166,12 +166,21 @@ nav.tabs { display: flex; gap: 19px; margin-bottom: 19px; overflow-x: auto; }
 .toolbar { display: flex; flex-wrap: wrap; align-items: end; gap: 9px 12px; margin-bottom: 18px; }
 .filter-controls, .filter-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
 .toolbar select { max-width: min(240px, 100%); }
-.toolbar .text-action { margin-inline: 4px; }
+.filter-select { position: relative; min-width: 0; max-width: 100%; }
+.filter-select:has(.clear-field:not([hidden])) select { padding-inline-end: 54px; }
+.clear-field {
+  position: absolute; inset-inline-end: 4px; top: 50%; transform: translateY(-50%);
+  width: 26px; height: 26px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--secondary);
+}
+.filter-select .clear-field { inset-inline-end: 25px; }
+.clear-field:hover { color: var(--ink); background: var(--surface); }
+.filter-chip { display: inline-flex; align-items: center; gap: 5px; font-size: .875rem; }
 .filter-button { border-radius: var(--radius); }
 .search-field { display: grid; min-width: 0; gap: 4px; color: var(--secondary); font-size: .8125rem; font-weight: 550; }
 .search-input { position: relative; display: block; width: min(248px, 100%); color: var(--secondary); }
-.search-input .ui-icon { position: absolute; inset: 10px auto auto 10px; pointer-events: none; }
-.search-input input { width: 100%; padding-inline-start: 34px; }
+.search-input > .ui-icon { position: absolute; inset: 10px auto auto 10px; pointer-events: none; }
+.search-input input { width: 100%; padding-inline: 34px 31px; }
+.search-input input::-webkit-search-cancel-button { appearance: none; }
 
 .panel { min-width: 0; padding: 18px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--paper); }
 .panel-header { align-items: center; margin-bottom: 14px; }
@@ -235,7 +244,6 @@ tbody tr:has([data-check]:checked) td { background: var(--brand-wash); }
 .overview-actions .button { min-height: 44px; padding-inline: 19px; font-size: 1rem; }
 .overview-intro .toolbar { margin-top: 25px; margin-bottom: 0; }
 .overview-intro .filter-controls { column-gap: 7px; }
-.overview-intro .filter-controls .text-action { margin-inline: 1px; }
 .overview-stats, .overview-chart-stats { display: grid; align-items: stretch; }
 .overview-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 26px; }
 .overview-stat { display: grid; justify-items: start; align-content: start; gap: 3px; min-width: 0; padding: 3px clamp(8px, 1.1vw, 16px); color: var(--ink); text-decoration: none; }
