@@ -1,1 +1,0 @@
-import{aG as e}from"./index-DYdCcvxY.js";const r=e("PauseIcon",[["rect",{x:"14",y:"4",width:"4",height:"16",rx:"1",key:"zuxfzm"}],["rect",{x:"6",y:"4",width:"4",height:"16",rx:"1",key:"1okwgv"}]]);export{r as P};
