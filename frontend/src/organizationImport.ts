@@ -1,11 +1,13 @@
 import type { ImportSheetRow } from '@/importWorkbook'
+import { passwordIssue } from '@/memberAccount'
 import type { OrganizationDepartment } from '@/stores/organizationAdminData'
 import type { User } from '@/stores/platform'
 
 export type OrganizationImportKind = 'user' | 'department'
 
 export const departmentImportHeaders = ['部门名称', '上级部门完整路径']
-export const userImportHeaders = ['姓名', '登录名', '所属部门路径', '手机号', '邮箱']
+export const userImportHeaders = ['姓名', '登录名', '密码', '所属部门路径', '手机（可选）', '邮箱（可选）']
+const previousUserImportHeaders = ['姓名', '登录名', '密码', '所属部门路径', '手机号', '邮箱']
 
 interface PreviewRow {
   number: number
@@ -22,10 +24,11 @@ interface DepartmentImportRow {
   parentId?: string
 }
 
-type UserImportRow = Pick<User, 'name' | 'loginName' | 'mobile' | 'email'> & { departmentId: string }
+type UserImportRow = Pick<User, 'name' | 'loginName' | 'mobile' | 'email'> & { departmentPath: string; departmentId?: string }
 
 export type OrganizationImportPlan = { rows: PreviewRow[] } & (
-  { kind: 'department'; entries: DepartmentImportRow[] } | { kind: 'user'; entries: UserImportRow[] }
+  { kind: 'department'; entries: DepartmentImportRow[] } |
+  { kind: 'user'; entries: UserImportRow[]; newDepartments: DepartmentImportRow[] }
 )
 
 export function departmentPaths(departments: readonly OrganizationDepartment[]) {
@@ -60,6 +63,11 @@ function validDepartmentPath(path: string) {
   return !!path && !path.includes('\\') && path.split('/').every(part => !!part && part === part.trim())
 }
 
+function departmentNameIssue(name: string) {
+  return !name || name.length > 50 || /[\/\\\x00-\x1f]/.test(name)
+    ? '请填写有效的部门名称，最多 50 个字符，名称中不可包含斜杠。' : ''
+}
+
 export function planDepartmentImport(sheet: readonly ImportSheetRow[], departments: readonly OrganizationDepartment[]): OrganizationImportPlan {
   const data = requireHeaders(sheet, [departmentImportHeaders, ['Department Name', 'Parent Department Path'], ['department_name', 'parent_path']])
   const knownPaths = new Map([...departmentPaths(departments)].map(([id, path]) => [path, id]))
@@ -74,9 +82,10 @@ export function planDepartmentImport(sheet: readonly ImportSheetRow[], departmen
 
   for (const { number, name, parentPath, path, extra } of pending) {
     const result = { number, name, department: parentPath }
+    const nameIssue = departmentNameIssue(name)
     let message = ''
     if (extra) message = '存在模板之外的列。'
-    else if (!name || name.length > 50 || /[\/\\\x00-\x1f]/.test(name)) message = '请填写有效的部门名称，最多 50 个字符，名称中不可包含斜杠。'
+    else if (nameIssue) message = nameIssue
     else if (!validDepartmentPath(parentPath)) message = '请填写有效的上级部门完整路径，用 / 分隔。'
     else if (path.split('/').length > 20) message = '部门路径不能超过 20 层。'
     else if (seenPaths.has(path)) message = '同一部门路径在文件中重复。'
@@ -101,13 +110,40 @@ export function planUserImport(sheet: readonly ImportSheetRow[], context: {
   canCreateInDepartment: (id: string) => boolean
   validateProfile: (profile: UserImportRow) => boolean
 }): OrganizationImportPlan {
-  const data = requireHeaders(sheet, [userImportHeaders])
+  if (!sheet[0]?.cells.includes('密码')) throw new Error('用户导入模板缺少「密码」列，请下载最新模板。')
+  const data = requireHeaders(sheet, [userImportHeaders, previousUserImportHeaders])
   const byPath = new Map([...departmentPaths(context.departments)].map(([id, path]) => [path, id]))
+  const names = new Set(context.departments.map(department => department.name))
+  const pending = new Map<string, DepartmentImportRow>()
   const existing = new Map(context.users.map(user => [(user.loginName ?? user.id).toLowerCase(), user]))
   const seen = new Set<string>()
   const entries: UserImportRow[] = []
+
+  function resolveDepartment(path: string): DepartmentImportRow[] | string {
+    if (!validDepartmentPath(path)) return '请填写有效的所属部门完整路径，用 / 分隔。'
+    const parts = path.split('/')
+    if (parts.length > 20) return '部门路径不能超过 20 层。'
+    let parentPath = parts[0]!
+    let ancestorId = byPath.get(parentPath)
+    if (!ancestorId) return '请从已有的顶级部门开始填写完整路径。'
+    const missing: DepartmentImportRow[] = []
+    for (const name of parts.slice(1)) {
+      const childPath = `${parentPath}/${name}`
+      const id = byPath.get(childPath)
+      if (id) ancestorId = id
+      else if (!pending.has(childPath)) {
+        const issue = departmentNameIssue(name)
+        if (issue) return issue
+        if (names.has(name) || missing.some(item => item.name === name)) return `部门「${name}」已在其他路径使用。`
+        missing.push({ name, path: childPath, parentPath, parentId: byPath.get(parentPath) })
+      }
+      parentPath = childPath
+    }
+    return context.canCreateInDepartment(ancestorId) ? missing : '当前账号无权在此部门新增用户。'
+  }
+
   const rows = data.map(({ number, cells }): PreviewRow => {
-    const [name = '', loginName = '', department = '', mobile = '', email = ''] = cells
+    const [name = '', loginName = '', password = '', department = '', mobile = '', email = ''] = cells
     const result = { number, name: name && loginName ? `${name} · ${loginName}` : name || loginName, department }
     const departmentId = byPath.get(department)
     const login = loginName.toLowerCase()
@@ -115,16 +151,24 @@ export function planUserImport(sheet: readonly ImportSheetRow[], context: {
     let message = ''
     if (cells.length > userImportHeaders.length) message = '存在模板之外的列。'
     else if (!name || !loginName) message = '请填写姓名和登录名。'
-    else if (!departmentId || !context.canCreateInDepartment(departmentId)) message = '找不到该部门或当前账号无权在此部门新增用户。'
     else if (seen.has(login)) message = '同一登录名在文件中重复。'
-    else if (previous && (previous.departmentId !== departmentId || previous.name !== name)) message = '登录名已被占用。'
+    else if (previous && (!departmentId || previous.departmentId !== departmentId || previous.name !== name)) message = '登录名已被占用。'
     seen.add(login)
     if (message) return { ...result, action: 'error', message }
+    const missing = resolveDepartment(department)
+    if (typeof missing === 'string') return { ...result, action: 'error', message: missing }
     if (previous) return { ...result, action: 'skip', message: '用户已存在，保留现有资料。' }
-    const entry = { name, loginName, departmentId: departmentId!, mobile, email }
+    // 预检与确认导入都会校验原文件，预检结果不携带密码。
+    const issue = passwordIssue(password)
+    if (issue) return { ...result, action: 'error', message: issue }
+    const entry = { name, loginName, departmentId, departmentPath: department, mobile, email }
     if (!context.validateProfile(entry)) return { ...result, action: 'error', message: '请检查姓名、登录名、手机号或邮箱格式。' }
+    for (const item of missing) {
+      pending.set(item.path, item)
+      names.add(item.name)
+    }
     entries.push(entry)
     return { ...result, action: 'create' }
   })
-  return { kind: 'user', entries, rows }
+  return { kind: 'user', entries, rows, newDepartments: [...pending.values()] }
 }

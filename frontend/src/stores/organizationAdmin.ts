@@ -1,3 +1,4 @@
+import { passwordIssue, passwordResetIssue } from '@/memberAccount'
 import { connectionTargetIssue, mcpImportConnectionState, mcpImportCredential, uniqueMcpName, type McpImportDraft } from '@/mcpConnection'
 import { validModelProtocol, validModelProvider } from '@/modelConfiguration'
 import { adminCatalogs, adminRunsVisible, adminScenarioRunsVisible } from '@/adminCatalogs'
@@ -6,7 +7,7 @@ import { useAdminUsageStore, filterUsage } from './adminUsage'
 import { isAdminRunRoute } from '@/adminRunRoutes'
 import { computed } from 'vue'
 import { defineStore } from 'pinia'
-import { managementPermissions, managementRoleFor as resolveManagementRole, permissionsForRole, permissionsForSystemRole, roleRequiresDepartmentScope, type ManagementPermission, type OrganizationRole } from './organizationRoles'
+import { managementPermissions, managementRoleFor as resolveManagementRole, permissionsForRole, permissionsForSystemRole, resourceMenus, type ManagementPermission, type OrganizationRole } from './organizationRoles'
 import { makeId, nowIso, usePlatformStore, type Assistant, type Employee, type Resource, type User, type Workbench } from './platform'
 import { isAssetDiscoverable, resourceApplicationsEnabled } from '@/assetAccess'
 import { isContentResource } from '@/resourceAvailability'
@@ -68,20 +69,9 @@ type Target =
   | { kind: 'resource'; item: Resource }
 
 type MemberProfileDraft = Pick<User, 'name' | 'loginName' | 'mobile' | 'email' | 'status'>
-type MemberRoleFields = {
-  roleId: string
-  managementDepartmentIds: string[]
-  assignableCapabilityIds: string[]
-}
-type MemberEditDraft = MemberProfileDraft & MemberRoleFields
-type NewMemberDraft = MemberEditDraft & { departmentId: string; groupIds?: string[] }
+type MemberEditDraft = MemberProfileDraft & { roleId: string; departmentId?: string; groupIds?: string[] }
+type NewMemberDraft = MemberEditDraft & { departmentId: string }
 type DepartmentDraft = Omit<OrganizationDepartment, 'id'>
-interface MemberTransfer {
-  departmentId: string
-  title: string
-  handoverIds: string[]
-  successorId: string
-}
 type ConnectionDraft = Pick<AdminConnection, 'name' | 'type' | 'endpoint' | 'modelProvider' | 'modelProtocol' | 'mcpConfig'>
   & { credentialMode?: AdminConnection['credentialMode']; credentialValue?: string; credentialMemberId?: string }
 
@@ -144,23 +134,22 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
   const platform = usePlatformStore()
   const roles = computed(() => platform.organizationRoles)
   const isAdmin = computed(() => platform.currentUser.role === 'admin')
+  const canManageUsers = computed(() => hasManagementPermission(platform.currentUser, 'members'))
+  const canManageGroups = computed(() => hasManagementPermission(platform.currentUser, 'groups'))
   const selectableUserRoles = computed(() => roles.value.filter(role => role.enabled && role.kind === 'management' && role.systemRole
     && (isAdmin.value || (role.builtin && role.systemRole === 'member'))))
   const canViewRuns = computed(() => hasManagementPermission(platform.currentUser, 'runs'))
   const canManagePlatform = computed(() => hasManagementPermission(platform.currentUser, 'platform'))
-  const canViewCapabilities = computed(() => hasManagementPermission(platform.currentUser, 'catalog'))
+  const canViewCapabilities = computed(() => resourceMenus.some(item => hasManagementPermission(platform.currentUser, item.id)))
   const plugins = computed(() => platform.organizationPlugins)
   const nodes = computed(() => capabilityNodes(platform))
   const departments = computed(() => platform.organizationDepartments)
-  const managedDepartmentIds = computed(() => new Set(departments.value
-    .filter(department => hasManagementPermission(platform.currentUser, 'members')
-      && platform.currentUser.managementDepartmentIds?.includes(department.id))
-    .map(department => department.id)))
-  const canOpenAdmin = computed(() => canViewCapabilities.value || canViewRuns.value || canManagePlatform.value || managedDepartmentIds.value.size > 0)
-  const visibleDepartments = computed(() => departments.value.filter(department => canViewDepartment(department.id)))
-  const visibleMembers = computed(() => platform.users.filter(member => canViewDepartment(member.departmentId)))
+  const canOpenAdmin = computed(() => canViewCapabilities.value || canViewRuns.value || canManagePlatform.value
+    || canManageUsers.value || canManageGroups.value)
+  const visibleDepartments = computed(() => canManageUsers.value || canManageGroups.value ? departments.value : [])
+  const visibleMembers = computed(() => canManageUsers.value || canManageGroups.value ? platform.users : [])
   const ordinaryMemberRole = computed(() => selectableUserRoles.value.find(role => role.builtin && role.systemRole === 'member'))
-  const canImportUsers = computed(() => !!ordinaryMemberRole.value && visibleDepartments.value.length > 0)
+  const canImportUsers = computed(() => canManageUsers.value && !!ordinaryMemberRole.value && visibleDepartments.value.length > 0)
   const myEmployeeMaintenance = computed(() => {
     const permissions = new Map<string, ReturnType<typeof employeeMaintenancePermissions>>()
     for (const employee of platform.employees) {
@@ -181,7 +170,7 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
     platform.resources.filter(item => item.type === '模型' && item.scope === 'organization').map(item => item.id))
   const connections = computed(() => platform.organizationConnections)
   const changes = computed(() => platform.organizationChanges)
-  const userGroups = computed(() => isAdmin.value ? platform.organizationGroups : [])
+  const userGroups = computed(() => canManageGroups.value ? platform.organizationGroups : [])
 
   for (const change of changes.value.filter(item => !item.targetId)) {
     const capability = targets.value.find(({ item }) => item.name === change.target)
@@ -244,8 +233,8 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
     if (!isAdmin.value || !name || (id && !current) || current?.builtin
       || roles.value.some(role => role.id !== id && role.name === name)
       || (current && current.kind !== draft.kind)
-      || (draft.kind === 'management' && !['admin', 'department-admin', 'member', 'operator', 'platform-operator'].includes(systemRole ?? ''))
-      || draft.managementPermissions?.some(permission => !managementPermissions.some(item => item.id === permission))
+      || (draft.kind === 'management' && !['admin', 'member', 'operator', 'platform-operator'].includes(systemRole ?? ''))
+      || draft.managementPermissions?.some(permission => !['catalog', 'runs'].includes(permission) && !managementPermissions.some(item => item.id === permission))
       || draft.capabilityIds.some(capabilityId => !findTarget(capabilityId))) return false
     const values = { name, description: draft.description.trim(), kind: draft.kind,
       systemRole: draft.kind === 'management' ? systemRole : undefined,
@@ -326,7 +315,7 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
 
   function previewGroupAccess(id: string, nextGroups: OrganizationGroup[], affectedIds: string[]): GroupAccessImpact | undefined {
     const target = platform.sharingTarget(id)
-    if (!isAdmin.value || !target) return
+    if (!canManageGroups.value || !target) return
     const before = new Set(platform.capabilityMemberIds(id, target.direct))
     const after = new Set(platform.capabilityMemberIds(id, target.direct, nextGroups))
     const affected = platform.users.filter(user => user.status !== 'disabled' && affectedIds.includes(user.id)).map(user => user.id)
@@ -358,7 +347,7 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
     const description = draft.description.trim()
     const current = userGroups.value.find(item => item.id === id)
     const memberIds = [...new Set(draft.memberIds)]
-    if (!isAdmin.value || (id && !current) || !name || name.length > 60 || description.length > 240
+    if (!canManageGroups.value || (id && !current) || !name || name.length > 60 || description.length > 240
       || userGroups.value.some(item => item.id !== id && item.name.toLowerCase() === name.toLowerCase())
       || !knownMembers(memberIds) || memberIds.some(member => !current?.memberIds.includes(member)
         && platform.users.find(user => user.id === member)?.status === 'disabled')) return
@@ -401,14 +390,9 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
     return true
   }
 
-  function canViewDepartment(id?: string) {
-    return isAdmin.value || (id !== undefined && managedDepartmentIds.value.has(id))
-  }
-
   function canManageMember(member: User) {
     const role = managementRoleFor(member)
-    const hasBackendPermissions = role ? permissionsForRole(role).length > 0 : member.role !== 'member'
-    return isAdmin.value || (!hasBackendPermissions && canViewDepartment(member.departmentId))
+    return isAdmin.value || (canManageUsers.value && member.role === 'member' && !!role && !permissionsForRole(role).length)
   }
 
   function canEditMemberRole(member: User) {
@@ -416,13 +400,11 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
   }
 
   function canAssignCapability(id: string) {
-    if (platform.sharingTarget(id)?.kind === 'assistant') return platform.canDistributeResource(id)
-    return isAdmin.value || (managedDepartmentIds.value.size > 0 && !!platform.currentUser.assignableCapabilityIds?.includes(id))
+    return isAdmin.value || platform.canDistributeResource(id)
   }
 
   function canEditCapabilityMembers(id: string) {
-    const target = findTarget(id)
-    return !!target && (isAdmin.value || ((target.kind === 'assistant' || target.kind === 'workbench') && canAssignCapability(id)))
+    return !!findTarget(id) && canAssignCapability(id)
   }
 
   function pairedTarget(target: Target) {
@@ -532,7 +514,7 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
     const target = findTarget(id)
     if (!target || !canEditCapabilityMembers(id) || platform.needsAuthorizationUpgrade(id)) return false
     const previous = platform.users.filter(member => directCapabilityIds(member.id).includes(target.item.id)).map(member => member.id)
-    const editable = target.kind === 'assistant' ? platform.users : platform.users.filter(canManageMember)
+    const editable = platform.users
     const editableIds = new Set(editable.map(member => member.id))
     if (memberIds.some(memberId => !editableIds.has(memberId))) return false
     const added = memberIds.filter(memberId => !previous.includes(memberId))
@@ -918,7 +900,7 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
     const name = draft.name.trim()
     const current = departments.value.find(department => department.id === id)
     const parent = departments.value.find(department => department.id === draft.parentId)
-    if (!isAdmin.value || !name || (id && !current) || (draft.parentId && !parent)
+    if ((id === 'department-hq' && draft.parentId) || !canManageUsers.value || !name || name.length > 50 || /[\\/]/.test(name) || (id && !current) || (draft.parentId && !parent)
       || departments.value.some(department => department.id !== id && department.name === name)) return false
     for (let ancestor = parent; ancestor; ancestor = departments.value.find(department => department.id === ancestor?.parentId)) {
       if (ancestor.id === id) return false
@@ -928,13 +910,40 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
     const fields = { name, parentId: parent?.id, leaderId: draft.leaderId || undefined }
     if (current) {
       const before = departmentSummary(current)
+      const moved = current.parentId !== fields.parentId
       Object.assign(current, fields)
       for (const member of platform.users.filter(member => member.departmentId === id)) member.department = name
       const after = departmentSummary(current)
-      if (before !== after) record('更新部门', { id: current.id, name, type: 'department' }, before, after)
+      if (before !== after) record(moved ? '移动部门' : '更新部门', { id: current.id, name, type: 'department' }, before, after)
     } else {
       insertDepartment({ ...fields, id: makeId('department') }, '新增部门')
     }
+    return true
+  }
+
+  function departmentDeletionIssue(id: string) {
+    const department = departments.value.find(item => item.id === id)
+    if (!canManageUsers.value || !department) return '部门不存在或无权删除。'
+    if (id === 'department-hq') return '企业根部门不可删除。'
+    if (departments.value.some(item => item.parentId === id)) return '请先移走或删除下级部门。'
+    if (platform.users.some(user => user.departmentId === id)) return '部门仍有用户，请先调整所属部门（含已停用用户）。'
+    const grants = [
+      ...platform.assistants, ...platform.resources, ...platform.workbenches,
+      ...platform.organizationConnections, ...platform.personalMcpConnections,
+    ].map(item => item.grants).concat(Object.values(platform.organizationExtensionGrants))
+    if (grants.some(items => items?.some(grant => grant.subject === 'department' && grant.id === id))) {
+      return '该部门仍有关联的资源授权，请先解除授权。'
+    }
+    return ''
+  }
+
+  function deleteDepartment(id: string) {
+    if (departmentDeletionIssue(id)) return false
+    const index = departments.value.findIndex(item => item.id === id)
+    const department = departments.value[index]!
+    const before = departmentSummary(department)
+    departments.value.splice(index, 1)
+    record('删除部门', { id, name: department.name, type: 'department' }, before, '已删除')
     return true
   }
 
@@ -952,46 +961,26 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
     return { name, loginName, email, mobile, status, initials: Array.from(name)[0]! }
   }
 
-  function normalizeMemberRole(role: OrganizationRole, fields: MemberRoleFields) {
-    if (!role.systemRole) return
-    const scoped = roleRequiresDepartmentScope(role)
-    const managementDepartmentIds = scoped ? [...new Set(fields.managementDepartmentIds)] : []
-    const assignableCapabilityIds = scoped ? [...new Set(fields.assignableCapabilityIds)] : []
-    if (scoped && (!managementDepartmentIds.length || managementDepartmentIds.some(id => !departments.value.some(item => item.id === id))
-      || assignableCapabilityIds.some(id => !findTarget(id)))) return
-    return { role: role.systemRole, managementDepartmentIds, assignableCapabilityIds }
-  }
-
   function saveMemberRoleAssignment(memberId: string, role: OrganizationRole) {
     const managementIds = new Set(roles.value.filter(item => item.kind === 'management').map(item => item.id))
     platform.organizationRoleAssignments = platform.organizationRoleAssignments.filter(item => item.memberId !== memberId || !managementIds.has(item.roleId))
     if (!role.builtin) platform.organizationRoleAssignments.push({ memberId, roleId: role.id, capabilityIds: [], version: role.version })
   }
 
-  function memberRoleSummary(member: User) {
-    const name = managementRoleFor(member)?.name ?? organizationRoleLabels[member.role]
-    if (!member.managementDepartmentIds?.length) return name
-    const scope = departments.value.filter(item => member.managementDepartmentIds?.includes(item.id)).map(item => item.name)
-    const grants = capabilities.value.filter(item => member.assignableCapabilityIds?.includes(item.id)).map(item => item.name)
-    return [name, scope.join('、'), grants.join('、') || '无可分配能力'].join(' · ')
-  }
-
-  function prepareNewMember(fields: NewMemberDraft) {
-    const profile = normalizeMemberProfile(fields)
-    const department = departments.value.find(item => item.id === fields.departmentId)
+  function prepareNewMember(fields: NewMemberDraft, availableDepartments: readonly OrganizationDepartment[] = departments.value) {
+    const profile = normalizeMemberProfile({ ...fields, status: 'active' })
+    const department = availableDepartments.find(item => item.id === fields.departmentId)
     const role = selectableUserRoles.value.find(item => item.id === fields.roleId)
     const groupIds = [...new Set(fields.groupIds ?? [])]
     const groups = userGroups.value.filter(group => groupIds.includes(group.id))
-    if (!profile?.loginName || !department || !canViewDepartment(department.id) || !role || groups.length !== groupIds.length) return
-    const management = normalizeMemberRole(role, fields)
-    if (!management) return
-    return { profile, department, role, groupIds, groups, management }
+    if (!canManageUsers.value || !profile?.loginName || !department || !role?.systemRole || groups.length !== groupIds.length) return
+    return { profile, department, role, groupIds, groups }
   }
 
   function insertMember(prepared: NonNullable<ReturnType<typeof prepareNewMember>>, action: string) {
-    const { profile, department, role, groupIds, groups, management } = prepared
+    const { profile, department, role, groupIds, groups } = prepared
     const member: User = {
-      ...profile, ...management, id: makeId('member'), department: department.name, departmentId: department.id, title: '',
+      ...profile, role: role.systemRole!, id: makeId('member'), department: department.name, departmentId: department.id, title: '',
     }
     platform.users.push(member)
     platform.organizationDirectGrants[member.id] = []
@@ -1005,16 +994,17 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
     return member.id
   }
 
-  function createMember(fields: NewMemberDraft) {
+  function createMember({ password, ...fields }: NewMemberDraft & { password: string }) {
+    if (passwordIssue(password)) return
     const prepared = prepareNewMember(fields)
     return prepared && insertMember(prepared, '新增用户')
   }
 
   function previewOrganizationImport(kind: OrganizationImportKind, sheet: readonly ImportSheetRow[]): OrganizationImportPlan {
-    if (kind === 'department' && isAdmin.value) return planDepartmentImport(sheet, departments.value)
+    if (kind === 'department' && canManageUsers.value) return planDepartmentImport(sheet, departments.value)
     if (kind !== 'user' || !canImportUsers.value) throw new Error('当前账号无权执行本次导入。')
     return planUserImport(sheet, {
-      departments: departments.value, users: platform.users, canCreateInDepartment: canViewDepartment,
+      departments: departments.value, users: platform.users, canCreateInDepartment: () => canManageUsers.value,
       validateProfile: profile => !!normalizeMemberProfile(profile),
     })
   }
@@ -1023,52 +1013,82 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
     const plan = previewOrganizationImport(reviewed.kind, sheet)
     if (!plan.entries.length || plan.rows.some(row => row.action === 'error') || JSON.stringify(plan) !== JSON.stringify(reviewed)) return
 
-    if (plan.kind === 'department') {
-      const ids = new Map(plan.entries.map(entry => [entry.path, makeId('department')]))
-      const added = plan.entries.map(entry => ({
-        id: ids.get(entry.path)!, name: entry.name, parentId: entry.parentId ?? ids.get(entry.parentPath),
-      }))
-      if (added.some(department => !department.parentId)) return
-      for (const department of added) insertDepartment(department, '导入部门')
-    } else {
+    const pending = plan.kind === 'department' ? plan.entries : plan.newDepartments
+    const ids = new Map(pending.map(entry => [entry.path, makeId('department')]))
+    const newDepartments = pending.map(entry => ({
+      id: ids.get(entry.path)!, name: entry.name, parentId: entry.parentId ?? ids.get(entry.parentPath),
+    }))
+    if (newDepartments.some(department => !department.parentId)) return
+
+    // 先用本批完整的部门树校验所有用户，避免导入失败时留下空部门。
+    const members: NonNullable<ReturnType<typeof prepareNewMember>>[] = []
+    if (plan.kind === 'user') {
       const role = ordinaryMemberRole.value
       if (!role) return
-      const added = plan.entries.map(entry => prepareNewMember({
-        ...entry, status: 'active', roleId: role.id, managementDepartmentIds: [], assignableCapabilityIds: [],
-      }))
-      if (added.some(member => !member)) return
-      for (const member of added) insertMember(member!, '导入用户')
+      const available = [...departments.value, ...newDepartments]
+      for (const { departmentPath, departmentId, ...profile } of plan.entries) {
+        const target = departmentId ?? ids.get(departmentPath)
+        if (!target) return
+        const member = prepareNewMember({ ...profile, departmentId: target, roleId: role.id }, available)
+        if (!member) return
+        members.push(member)
+      }
     }
+    for (const department of newDepartments) insertDepartment(department, plan.kind === 'user' ? '导入用户时创建部门' : '导入部门')
+    for (const member of members) insertMember(member, '导入用户')
     return plan.entries.length
   }
 
   function updateMember(id: string, fields: MemberEditDraft) {
     const member = platform.users.find(user => user.id === id)
-    if (!member || !canManageMember(member) || (id === platform.currentUser.id && fields.status === 'disabled')) return false
-    const profile = normalizeMemberProfile(fields, id)
+    if (!member || !canManageMember(member) || (fields.loginName !== undefined && fields.loginName !== member.loginName)
+      || (fields.status !== undefined && fields.status !== (member.status ?? 'active'))) return false
+    const profile = normalizeMemberProfile({ ...fields, loginName: member.loginName, status: member.status }, id)
+    const department = departments.value.find(item => item.id === (fields.departmentId ?? member.departmentId))
     const previousRole = managementRoleFor(member)
     const role = previousRole?.id === fields.roleId ? previousRole : selectableUserRoles.value.find(item => item.id === fields.roleId)
-    if (!profile || !role) return false
-    const roleChanged = role.id !== previousRole?.id
-    const scopeChanged = roleRequiresDepartmentScope(role)
-      && (!sameIds(fields.managementDepartmentIds, member.managementDepartmentIds ?? [])
-        || !sameIds(fields.assignableCapabilityIds, member.assignableCapabilityIds ?? []))
-    const roleUpdate = roleChanged || scopeChanged
-    const management = roleUpdate && canEditMemberRole(member) && role.enabled ? normalizeMemberRole(role, fields) : undefined
-    if (roleUpdate && !management) return false
-    const previous = memberSummary(member)
+    if (!profile || !department || !role?.systemRole || !previousRole) return false
+    const roleChanged = role.id !== previousRole.id
+    if (roleChanged && (!canEditMemberRole(member) || !role.enabled)) return false
+    const desired = fields.groupIds && new Set(fields.groupIds)
+    if (desired?.size && [...desired].some(key => !userGroups.value.some(group => group.id === key))) return false
+    const changed = desired ? userGroups.value.filter(group => group.memberIds.includes(id) !== desired.has(group.id)) : []
+    if (member.status === 'disabled' && changed.some(group => desired?.has(group.id))) return false
+
+    const before = memberSummary(member)
     const updatedContact = member.email !== profile.email || member.mobile !== profile.mobile
-    Object.assign(member, profile)
-    if (profile.status === 'disabled') clearDepartmentLeader(member)
-    const next = memberSummary(member)
-    if (previous !== next || updatedContact) record('更新用户', { id: member.id, name: member.name, type: 'member' }, previous, updatedContact ? `${next} · 联系方式已更新` : next)
-    if (management) {
-      const previousManagement = memberRoleSummary(member)
-      Object.assign(member, management)
-      if (roleChanged) saveMemberRoleAssignment(member.id, role)
-      const roleIds = previousRole && roleChanged ? [previousRole.id, role.id] : [role.id]
-      record('更新用户角色', { id: member.id, name: member.name, type: 'member' }, previousManagement, memberRoleSummary(member), roleIds)
+    if (member.departmentId !== department.id) clearDepartmentLeader(member)
+    Object.assign(member, profile, { department: department.name, departmentId: department.id })
+    const after = memberSummary(member)
+    if (before !== after || updatedContact) record('更新用户', { id, name: member.name, type: 'member' }, before, updatedContact ? after + ' · 联系方式已更新' : after)
+    if (roleChanged) {
+      member.role = role.systemRole
+      saveMemberRoleAssignment(id, role)
+      record('更新用户角色', { id, name: member.name, type: 'member' }, previousRole.name, role.name, [previousRole.id, role.id])
     }
+    for (const group of changed) {
+      const previous = groupSummary(group)
+      group.memberIds = desired!.has(group.id) ? [...group.memberIds, id] : group.memberIds.filter(key => key !== id)
+      record('更新用户分组', { id: group.id, name: group.name, type: 'group' }, previous, groupSummary(group), [id, ...group.capabilityIds])
+    }
+    return true
+  }
+
+  function setMemberEnabled(id: string, enabled: boolean) {
+    const member = platform.users.find(user => user.id === id)
+    if (!member || !canManageMember(member) || id === platform.currentUser.id || enabled === (member.status !== 'disabled')) return false
+    if (!enabled) clearDepartmentLeader(member)
+    member.status = enabled ? 'active' : 'disabled'
+    record(enabled ? '启用账号' : '停用账号', { id, name: member.name, type: 'member' },
+      enabled ? '已停用' : '已启用', enabled ? '已启用' : '已停用')
+    return true
+  }
+
+  function resetMemberPassword(id: string, password: string, confirmation: string) {
+    const member = platform.users.find(user => user.id === id)
+    if (!member || !canManageMember(member) || passwordResetIssue(password, confirmation)) return false
+    // 演示账号通过切换身份进入，密码只在本次提交校验，不写入用户资料及操作记录。
+    record('重置密码', { id, name: member.name, type: 'member' }, '—', '密码已重置')
     return true
   }
 
@@ -1080,59 +1100,34 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
     record('调整部门负责人', { id: department.id, name: department.name, type: 'department' }, before, departmentSummary(department))
   }
 
-  function transferMember(id: string, draft: MemberTransfer) {
-    const member = platform.users.find(user => user.id === id)
-    const department = departments.value.find(item => item.id === draft.departmentId)
-    if (!isAdmin.value || !member || !department || department.id === member.departmentId || member.status === 'disabled') return false
-    const successor = platform.users.find(user => user.id === draft.successorId && user.id !== id && user.status !== 'disabled')
-    if (draft.handoverIds.length && !successor) return false
-    const handovers = capabilities.value.filter(item => draft.handoverIds.includes(item.id) && capabilityResponsibilities(item, id))
-    if (!draft.handoverIds.every(capabilityId => handovers.some(item => item.id === capabilityId))) return false
-
-    const before = memberSummary(member)
-    if (successor) {
-      for (const item of handovers) {
-        if (item.maintainerId === id) setCapabilityMaintainer(item.id, successor.id)
-        if (item.configuratorIds.includes(id)) {
-          setEmployeeConfigurators(item.id, [...item.configuratorIds.filter(memberId => memberId !== id), successor.id])
-        }
-        if (item.publisherIds.includes(id)) {
-          setCapabilityPublishers(item.id, [...item.publisherIds.filter(memberId => memberId !== id), successor.id])
-        }
-      }
-    }
-    clearDepartmentLeader(member)
-    Object.assign(member, { departmentId: department.id, department: department.name, title: draft.title.trim() })
-    const details = [memberSummary(member)]
-    if (handovers.length && successor) details.push(`${handovers.length} 项职责交给 ${successor.name}`)
-    record('调岗交接', { id: member.id, name: member.name, type: 'member' }, before, details.join(' · '))
-    return true
-  }
-
   const adminHome = computed(() => {
-    if (canVisitAdmin('admin-members')) return '/admin/members'
-    if (canVisitAdmin('admin-plugins')) return '/admin/plugins'
-    if (canVisitAdmin('admin-workbenches')) return '/admin/workbenches'
+    if (canManageUsers.value) return '/admin/members'
+    if (canManageGroups.value) return '/admin/groups'
+    if (canManagePlatform.value) return '/admin/plugins'
+    const menu = resourceMenus.find(item => canVisitAdmin(item.route))
+    if (menu) return '/admin/' + menu.route.slice('admin-'.length)
     if (canVisitAdmin('admin-changes')) return '/admin/changes'
     return '/work/chat'
   })
   function canVisitAdmin(name: string): boolean {
-    if (name === 'admin-asset-requests') return resourceApplicationsEnabled && (isAdmin.value || managedDepartmentIds.value.size > 0)
-    if (name === 'admin-member-resources') return canViewCapabilities.value && canVisitAdmin('admin-members')
+    if (name === 'admin-asset-requests') return resourceApplicationsEnabled && isAdmin.value
+    if (name === 'admin-member-resources') return canViewCapabilities.value && canManageUsers.value
     if (name === 'admin-connections') return false
     if (isAdminRunRoute(name)) return adminRunsVisible && canViewRuns.value
       && (name !== 'admin-scenario-runs' || adminScenarioRunsVisible)
     if (isAdmin.value) return true
-    if (name === 'admin-connectors' || name === 'admin-models' || name === 'admin-mcp') return canViewCapabilities.value || canManagePlatform.value
-    if (name === 'admin-extensions' || name === 'admin-knowledge') return canViewCapabilities.value
+    if (name === 'admin-members' || name === 'admin-departments') return canManageUsers.value
+    if (name === 'admin-groups') return canManageGroups.value
     if (name === 'admin-plugins') return canManagePlatform.value
     if (name === 'admin-changes') return canViewRuns.value || canManagePlatform.value
-    if (name === 'admin-assistants') return canViewCapabilities.value
-    if (name === 'admin-workbenches') return canViewCapabilities.value
-      || targets.value.some(target => target.kind === 'workbench' && canAssignCapability(target.item.id))
-    if (Object.hasOwn(adminCatalogs, name)) return canViewCapabilities.value
-    if (['admin-members', 'admin-departments'].includes(name)) return managedDepartmentIds.value.size > 0
-    return false
+    if (canManagePlatform.value && ['admin-connectors', 'admin-mcp', 'admin-models'].includes(name)) return true
+    const menu = resourceMenus.find(item => item.route === name)
+    return !!menu && hasManagementPermission(platform.currentUser, menu.id)
+  }
+
+  function canInspectResource(type: string) {
+    const menu = resourceMenus.find(item => item.name === type)
+    return !!menu && canManageUsers.value && hasManagementPermission(platform.currentUser, menu.id)
   }
 
   function organizationAssistantReferences(id: string, connector = false) {
@@ -1151,14 +1146,14 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
 
   function assistantForResourceMember(assistantId: unknown, memberId: unknown) {
     const member = resourceMemberFor(memberId)
-    if (!member) return
+    if (!member || !canInspectResource('助理')) return
     const { owned, shared } = platform.portalAssistantsFor(member.id)
     return [...owned, ...shared].find(item => item.id === assistantId)
   }
 
   function skillForResourceMember(skillId: unknown, memberId: unknown) {
     const member = resourceMemberFor(memberId)
-    if (!member) return
+    if (!member || !canInspectResource('技能')) return
     const item = platform.resources.find(resource => resource.type === '技能' && resource.id === skillId)
     if (!item) return
     if (item.scope !== 'organization' && item.ownerId === member.id) return item
@@ -1166,7 +1161,8 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
   }
   const visibleChanges = computed(() => changes.value.filter(change => isAdmin.value
     || (canViewRuns.value || canManagePlatform.value) && ['capability', 'connection', 'plugin'].includes(change.targetType ?? '')
-    || managedDepartmentIds.value.size > 0 && change.targetType === 'member' && visibleMembers.value.some(member => member.id === change.targetId)))
+    || canManageUsers.value && change.targetType === 'member'
+    || canManageGroups.value && change.targetType === 'group'))
 
   function affectedByPluginIds(id: string) {
     const ids = new Set([id])
@@ -1303,7 +1299,8 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
     setCapabilityMembers, setCapabilityDiscoverable, setCapabilityPersonnel, setCapabilityPair, setMembersCapabilities, setCapabilityEnabled, setCapabilityVersion, setCapabilityMaintainer,
     setCapabilityConnection, saveConnection, saveConnectionRecord, importMcpConnection, testConnection, setConnectionEnabled, createMember, updateMember,
     departments, visibleDepartments, visibleMembers, isAdmin, canOpenAdmin, canManageMember, canEditMemberRole, canAssignCapability, canEditCapabilityMembers, managementRoleFor, hasManagementPermission,
-    saveDepartment, transferMember, canImportUsers, previewOrganizationImport, importOrganization,
+    saveDepartment, departmentDeletionIssue, deleteDepartment, setMemberEnabled, resetMemberPassword,
+    canManageUsers, canManageGroups, canInspectResource, canImportUsers, previewOrganizationImport, importOrganization,
     roles, selectableUserRoles, memberRoles, grantSources, directCapabilityIds, saveRole, setRoleEnabled,
     userGroups, saveGroup, previewGroupUpdate, canAssignGroups, groupsForCapability, previewCapabilityGroups, setCapabilityGroups,
   }

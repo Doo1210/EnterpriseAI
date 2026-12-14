@@ -35,7 +35,7 @@ function columnIndex(reference: string | null, fallback: number) {
   return [...letters].reduce((index, letter) => index * 26 + letter.charCodeAt(0) - 64, 0) - 1
 }
 
-export async function readImportWorkbook(file: File): Promise<ImportSheetRow[]> {
+export async function readImportWorkbook(file: File, preserveWhitespaceColumn?: number): Promise<ImportSheetRow[]> {
   if (!/\.xlsx$/i.test(file.name)) throw new Error('请选择 Excel（.xlsx）文件。')
   if (file.size > importWorkbookFileLimit) throw new Error('Excel 文件不能超过 2 MB。')
   const bytes = new Uint8Array(await file.arrayBuffer())
@@ -86,7 +86,7 @@ export async function readImportWorkbook(file: File): Promise<ImportSheetRow[]> 
       if (kind === 's' && !/^\d+$/.test(raw)) throw new Error(`第 ${number} 行含无法读取的文本。`)
       const value = kind === 'inlineStr' ? textRuns(cell) : kind === 's' ? sharedStrings[Number(raw)] : raw
       if (value === undefined) throw new Error(`第 ${number} 行含无法读取的文本。`)
-      if (value.trim()) cells[index] = value.trim()
+      if (value.trim()) cells[index] = number > 1 && index === preserveWhitespaceColumn ? value : value.trim()
     }
     if (cells.length) rows.push({ number, cells })
     if (rows.length > rowLimit + 1) throw new Error('一次最多导入 2,000 行数据。')

@@ -60,10 +60,11 @@ export function useMemberResourceCatalog(pinia?: Pinia) {
 
   function sectionsFor(memberId: string): MemberResourceSection[] {
     if (!organization.resourceMemberFor(memberId)) return []
-    return [
+    const sections: MemberResourceSection[] = [
       { type: '助理', label: '助理', icon: Bot },
       ...resourceLibraryMenu(platform.capabilityExtensions, id => access.canOpenExtension(id, memberId)),
     ]
+    return sections.filter(item => organization.canInspectResource(item.type))
   }
 
   function authorizationSummary(id: string, memberId: string, labels: string[]) {
@@ -76,7 +77,7 @@ export function useMemberResourceCatalog(pinia?: Pinia) {
     count: number; entries: (search?: string) => ResourceSummary[]; entry?: (id: string) => ResourceSummary | undefined
   } {
     const user = organization.resourceMemberFor(memberId)
-    if (!user) return emptyDirectory
+    if (!user || !organization.canInspectResource(section.type)) return emptyDirectory
     const { type, id: extensionId } = section
     const inactive = user.status === 'disabled'
     if (type === '助理') {
@@ -85,6 +86,7 @@ export function useMemberResourceCatalog(pinia?: Pinia) {
         const personal = item.scope !== 'organization' && item.userId === memberId
         return { id: item.id, name: item.name, description: item.description, owned: personal,
           reason: inactive ? '账号已停用。' : undefined,
+          authorization: personal ? '自有' : authorizationSummary(item.id, memberId, [managedPermissionLabels.use]),
           organizationAssistant: item.scope === 'organization',
           authorizedCount: personal ? platform.assistantAuthorizedMemberCount(item.id) : undefined,
           grant: personal ? undefined : platform.assistantGrantDetails(item, memberId) }

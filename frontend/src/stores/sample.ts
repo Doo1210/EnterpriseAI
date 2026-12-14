@@ -6,7 +6,7 @@ import { makeSampleOrganizationDepartments, organizationDepartmentSampleVersion 
 import { assetDiscoverySampleVersion, makeAssetDiscoverySamples, makePendingAssetRequests } from './assetDiscoverySample'
 import { addAssistantCatalogSamples } from './assistantCatalogSample'
 import { addConversationHistorySamples } from './conversationHistorySample'
-import { addOrganizationUserSamples } from './organizationUserSample'
+import { addOrganizationUserSamples, organizationUserSamplePrefix } from './organizationUserSample'
 import { addResourcePermissionSamples } from './resourcePermissionSample'
 import { addResourceCatalogSamples } from './resourceCatalogSample'
 import { addPluginPackageSamples } from './pluginPackageSamples'
@@ -181,6 +181,10 @@ export function makeSampleState(): PlatformState {
     resources, files, workspaceFolders, conversations, employees, threads, tasks, workbenches,
   }
   addOrganizationUserSamples(state)
+  for (const [index, user] of state.users.entries()) {
+    user.mobile = `1380000${1001 + index}`
+    user.email = `${user.id.replace(organizationUserSamplePrefix, '')}@example.com`
+  }
   addAssistantCatalogSamples(state)
   addResourceCatalogSamples(state)
   addResourcePermissionSamples(state)

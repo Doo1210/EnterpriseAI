@@ -48,6 +48,7 @@ const section = computed(() => selected.value?.type ?? '助理')
 const sectionLabel = computed(() => selected.value?.label ?? '助理')
 const scope = ref<Scope>('all')
 const search = ref('')
+const showSources = ref(false)
 const permissionId = ref('')
 const viewedId = ref('')
 const portalAssistantIds = computed(() => new Set(platform.visibleAssistants.map(assistant => assistant.id)))
@@ -60,7 +61,9 @@ const title = computed(() => member.value ? member.value.name + '的资源' : '�
 const parent = computed(() => memberManagementBreadcrumb(route.query))
 
 function selectSection(type: string, nextScope: Scope = 'all', nextSearch = '') {
-  selectedKey.value = type
+  showSources.value = false
+  const match = sections.value.find(item => sectionKey(item) === type) ?? sections.value[0]
+  selectedKey.value = match ? sectionKey(match) : ''
   scope.value = nextScope
   search.value = nextSearch
   permissionId.value = ''
@@ -103,6 +106,7 @@ watch(selected, item => {
 function ownedResource(id: string) {
   const target = platform.sharingTarget(id)
   if ((target?.kind === 'assistant' || target?.kind === 'skill') && target.item.scope !== 'organization'
+    && organization.canInspectResource(target.kind === 'assistant' ? '助理' : '技能')
     && member.value && target.ownerId === member.value.id) return target
 }
 
@@ -212,11 +216,12 @@ const emptyDescription = computed(() => {
         </button>
       </div>
     </PageHeader>
-    <section v-if="member" id="member-resource-catalog" class="page-body list-column member-resource-catalog" :aria-label="sectionLabel">
+    <section v-if="member && selected" id="member-resource-catalog" class="page-body list-column member-resource-catalog" :aria-label="sectionLabel">
       <div class="page-toolbar page-tab-toolbar member-resource-toolbar">
         <FilterTabs v-if="hasScope" v-model="scope" :options="scopes" label="资源归属" />
         <el-input v-model="search" class="filter-field admin-list-search" :prefix-icon="Search"
           :aria-label="'搜索' + sectionLabel" :placeholder="'搜索' + sectionLabel" clearable />
+        <el-button v-if="visible.length" @click="showSources = true">授权来源</el-button>
         <span class="muted member-resource-count" role="status">{{ visible.length }} 项</span>
       </div>
       <div v-if="visible.length" :key="selectedKey" class="admin-resource-grid list-scroll member-resource-grid">
@@ -266,7 +271,15 @@ const emptyDescription = computed(() => {
         <el-button v-if="search.trim()" @click="search = ''">清除搜索</el-button>
       </el-empty>
     </section>
-    <el-empty v-else description="用户不存在或当前账号无权查看" :image-size="72" />
+    <el-empty v-else :description="member ? '该用户暂无可查看的资源分类' : '用户不存在或当前账号无权查看'" :image-size="72" />
+    <el-dialog v-model="showSources" :title="sectionLabel + '授权来源'" width="min(600px, calc(100vw - 24px))" append-to-body align-center destroy-on-close>
+      <dl class="source-list">
+        <div v-for="item in visible" :key="item.id">
+          <dt>{{ item.name }}</dt>
+          <dd>{{ item.authorization || (item.owned ? '自有' : '—') }}</dd>
+        </div>
+      </dl>
+    </el-dialog>
     <ResourceInfoDialog v-if="member && viewed?.model" :id="viewed.id"
       :inspection="{ member, model: viewed.model, authorizedCount: viewed.authorizedCount, usage: management.modelCalls(viewed.id) }" @close="viewedId = ''" />
     <ElDrawer v-else :model-value="!!viewed" :title="viewed?.name ?? '资源详情'" destroy-on-close
@@ -315,6 +328,10 @@ const emptyDescription = computed(() => {
 </template>
 
 <style scoped>
+.source-list { max-height: 60dvh; overflow-y: auto; margin: 0; }
+.source-list > div { padding: 12px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.source-list dt { font-weight: 600; }
+.source-list dd { margin: 5px 0 0; color: var(--muted); }
 .member-resource-details { display: grid; gap: 20px; margin-top: 20px; container: asset-detail-main / inline-size; }
 .member-resource-categories { position: relative; margin-inline: var(--page-control-inline); box-shadow: inset 0 -1px var(--line); }
 .member-resource-nav {

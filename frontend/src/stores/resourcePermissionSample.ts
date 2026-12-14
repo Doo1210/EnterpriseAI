@@ -54,6 +54,12 @@ export function addResourcePermissionSamples(state: SampleState) {
       name: '交付材料核查（授权演示）', description: '核查交付材料的完整性，可查看使用权与复制权。',
       skillInstructions: '逐项核对交付材料的名称、版本和责任人。', allowedUserIds: [], grants: skillGrants, editorIds: users.has('lin') ? ['lin'] : [] })
   }
+  for (const group of state.organizationGroups) {
+    for (const item of [...state.assistants, ...state.resources]) {
+      if ((item.id === assistantId || item.id === skillId) && !group.capabilityIds.includes(item.id)
+        && item.grants?.some(grant => grant.subject === 'group' && grant.id === group.id)) group.capabilityIds.push(item.id)
+    }
+  }
   state.resourcePermissionSampleVersion = 1
   return true
 }

@@ -1,6 +1,6 @@
 import type { Conversation } from '@/stores/platform'
 
-function activityTime(chat: Conversation) {
+export function activityTime(chat: Conversation) {
   let latest = Date.parse(chat.createdAt) || 0
   for (const message of chat.messages) {
     if (message.role !== 'user') continue

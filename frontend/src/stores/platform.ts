@@ -68,8 +68,6 @@ export interface User {
   role: keyof typeof organizationRoleLabels
   department: string
   departmentId?: string
-  managementDepartmentIds?: string[]
-  assignableCapabilityIds?: string[]
   title: string
   initials: string
   status?: 'active' | 'disabled'
@@ -124,6 +122,8 @@ export interface Message {
   plan?: boolean
   automationTaskId?: string
   automationRequest?: string
+  interaction?: 'approval' | 'question'
+  runningChildren?: number
   model?: ComposerModel
   estimatedTokens?: number
 }
@@ -154,6 +154,8 @@ export interface Conversation {
   permission?: ConversationPermission
   assistantConfiguration?: AssistantRuntimeConfiguration
   archived?: boolean
+  pinned?: boolean
+  unread?: 'done' | 'failed' | 'manual'
   messages: Message[]
   createdAt: string
   updatedAt: string
@@ -956,11 +958,11 @@ export const usePlatformStore = defineStore('platform', () => {
     if (extension) return { item: { ...extension, grants: state.organizationExtensionGrants[extension.id], defaultAccess: undefined }, ownerId: 'org', kind: 'extension' as const, direct: [] }
   }
 
-  function managesResourceCatalog(actor: User) {
+  function managesResourceCatalog(actor: User, kind: NonNullable<ReturnType<typeof sharingTarget>>['kind'] | 'mcp') {
     if (actor.status === 'disabled') return false
     if (actor.role === 'admin') return true
     const role = managementRoleFor(actor, state.organizationRoles, state.organizationRoleAssignments)
-    return role ? role.enabled && permissionsForRole(role).includes('catalog') : permissionsForSystemRole(actor.role).includes('catalog')
+    return role ? role.enabled && permissionsForRole(role).includes(kind) : permissionsForSystemRole(actor.role).includes(kind)
   }
 
   function canDistributeResource(id: string) {
@@ -968,9 +970,8 @@ export const usePlatformStore = defineStore('platform', () => {
     const actor = currentUser.value
     if (!target || actor.status === 'disabled') return false
     if ((target.kind === 'connector' && target.ownerId) || (target.kind === 'knowledge' && target.item.scope !== 'organization')) return false
-    if (actor.role === 'admin') return true
-    if (target.kind === 'workbench' || target.kind === 'connector' || target.kind === 'extension' || target.kind === 'knowledge') return false
-    return managesResourceCatalog(actor)
+    if (target.kind === 'connector' && target.item.type === 'MCP' && managesResourceCatalog(actor, 'mcp')) return true
+    return managesResourceCatalog(actor, target.kind)
   }
 
   function organizationResourceIssues(id: string, stage: 'enable' | 'assign' | 'connect' = 'assign') {
@@ -1060,7 +1061,7 @@ export const usePlatformStore = defineStore('platform', () => {
     if (!target || (target.kind !== 'assistant' && target.kind !== 'skill' && target.kind !== 'tool')
       || target.item.scope !== 'organization' || target.item.deployment?.kind !== 'asset') return false
     const actor = state.users.find(item => item.id === memberId)
-    return !!actor && managesResourceCatalog(actor)
+    return !!actor && managesResourceCatalog(actor, target.kind)
   }
 
   function canEditResourceConfiguration(id: string, memberId = currentUser.value.id) {
@@ -2924,11 +2925,57 @@ export const usePlatformStore = defineStore('platform', () => {
     return true
   }
 
-  function setConversationArchived(id: string, archived: boolean) {
+  function setConversationArchived(id: string, archived: boolean, stop = false) {
     const conversation = personalConversations.value.find(item => item.id === id)
-    if (!conversation || (archived && pendingConversations.has(id))) return false
+    if (!conversation) return false
+    if (archived) {
+      if (pendingConversations.has(id)) {
+        if (!stop) return false
+        stopConversationReply(id)
+      }
+      conversation.pinned = false
+      conversation.unread = undefined
+      if (stop) {
+        const last = conversation.messages.at(-1)
+        if (last?.interaction || last?.automationRequest) {
+          delete last.interaction
+          delete last.automationRequest
+        }
+      }
+    }
     conversation.archived = archived
     return true
+  }
+
+  function forkConversation(id: string) {
+    const source = personalConversations.value.find(item => item.id === id)
+    if (!source) return
+    const issues = conversationBindingIssues(source)
+    if (issues.assistant || issues.directory || issues.context) return
+    // Only completed replies are branch points. A pending user turn stays with the source.
+    let end = source.messages.length
+    while (end && source.messages[end - 1]?.role !== 'assistant') end--
+    if (!end) return
+    const base = (source.title || '未命名').replace(/ \(\d+\)$/, '')
+    const titles = new Set(personalConversations.value.map(chat => chat.title))
+    let number = 1
+    while (titles.has(base + ' (' + number + ')')) number++
+    const createdAt = nowIso()
+    const branch: Conversation = JSON.parse(JSON.stringify({
+      ...source, id: makeId('chat'), title: base + ' (' + number + ')', archived: false, pinned: false,
+      unread: undefined, createdAt, updatedAt: createdAt, messages: source.messages.slice(0, end),
+    }))
+    for (const message of branch.messages) {
+      // New artifact keys isolate future saves. Replaying history consumes no quota or scheduled jobs.
+      message.id = makeId('message')
+      delete message.estimatedTokens
+      delete message.automationTaskId
+      delete message.automationRequest
+      delete message.interaction
+      delete message.runningChildren
+    }
+    state.conversations.push(branch)
+    return branch.id
   }
 
   function setConversationModel(id: string, modelId: string) {
@@ -2957,13 +3004,16 @@ export const usePlatformStore = defineStore('platform', () => {
 
   async function sendConversationMessage(
     id: string, text: string, references: string[] = [], automationReply?: () => AutomationReply,
-    options: { attachments?: ConversationAttachment[] } = {},
+    options: { attachments?: ConversationAttachment[]; review?: 'accept' | 'decline' } = {},
   ) {
     const conversation = personalConversations.value.find(item => item.id === id)
     const content = text.trim()
     if (!conversation || !content || pendingConversations.has(id)) return
     if (conversation.archived) throw new Error('请取消归档后继续会话。')
     if (conversation.etDrawing && !canUseEtDrawingContext(conversation.etDrawing)) throw new Error('当前账号已无法使用会话中的图纸上下文。')
+    const interaction = conversation.messages.at(-1)?.interaction
+    if (interaction === 'approval' && !options.review) throw new Error('请先处理当前审批。')
+    if (options.review && interaction !== 'approval') throw new Error('审批状态已变化。')
     const attachments = options.attachments ?? []
     if (attachments.length) {
       const existing = state.conversations.flatMap(item => item.messages.flatMap(message => message.attachments ?? []))
@@ -2982,6 +3032,7 @@ export const usePlatformStore = defineStore('platform', () => {
       ...(attachments.length ? { attachments: attachments.map(file => ({ ...file })) } : {}),
       model: automationReply ? undefined : runtime.model, execution: { state: 'pending', permission } })
     const execution = new AbortController()
+    if (options.review === 'accept') pendingMessage.runningChildren = 2
     pendingConversations.set(id, execution)
     conversation.messages.push(pendingMessage)
     const userMessage = conversation.messages[conversation.messages.length - 1]!
@@ -2991,7 +3042,7 @@ export const usePlatformStore = defineStore('platform', () => {
     conversation.updatedAt = nowIso()
     try {
       await new Promise<void>((resolve, reject) => {
-        const timeout = setTimeout(resolve, 550)
+        const timeout = setTimeout(resolve, options.review === 'accept' ? 4500 : 550)
         execution.signal.addEventListener('abort', () => {
           clearTimeout(timeout)
           reject(new DOMException('已停止本轮处理。', 'AbortError'))
@@ -3013,7 +3064,10 @@ export const usePlatformStore = defineStore('platform', () => {
       userMessage.estimatedTokens = model ? desired : undefined
       userMessage.execution = { state: 'complete', permission, warnings: latest.warnings, resourceIds,
         contextMarker: contextMarker(context), skillMarkers: Object.fromEntries(usedSkills.map(skill => [skill.id, contextMarker(skill)])) }
-      if (automationReply) {
+      if (options.review) {
+        conversation.messages.push(newMessage('assistant', options.review === 'accept'
+          ? '已完成模拟复核。签字页齐全，附件索引中仍有两条记录需要补充版本后缀。' : '已取消本次复核。', { model }))
+      } else if (automationReply) {
         const { text: result, ...details } = automationReply()
         conversation.messages.push(newMessage('assistant', result, details))
       } else {
@@ -3025,16 +3079,19 @@ export const usePlatformStore = defineStore('platform', () => {
           ...(officeDocument ? { artifactContent: officeDocument.artifactContent, references: allowedFiles.map(file => file.id) } : {}) }))
       }
       conversation.updatedAt = nowIso()
+      conversation.unread = 'done'
       if (latest.assistant.scope === 'organization') useAdminUsageStore().record({ userId: conversation.userId, targetId: latest.assistant.id,
         kind: 'assistant', operation: '助理请求', status: '成功', modelId: model?.id, metering: automationReply ? 'not-called' : 'uncollected',
         inputTokens: 0, outputTokens: 0, priced: false, source: '原型操作', note: '已记录模拟回复与本轮可用资源；Token 未接入真实计量。' })
     } catch (error) {
       const reason = error instanceof Error ? error.message : '本轮执行失败。'
+      if (!conversation.archived) conversation.unread = execution.signal.aborted ? 'done' : 'failed'
       userMessage.estimatedTokens = undefined
       userMessage.execution = { state: 'blocked', reason, permission }
       conversation.updatedAt = nowIso()
       throw error
     } finally {
+      delete userMessage.runningChildren
       pendingConversations.delete(id)
     }
   }
@@ -3255,7 +3312,7 @@ export const usePlatformStore = defineStore('platform', () => {
     canUseEtDrawingContext, prepareEtDrawingConversation, getEtDrawingLaunch,
     resolveConversationDirectory, writeWorkspaceTextFile, importWorkspaceTextProject,
     transferResourceOwnership, conversationRuntime, conversationAssistantIssue, conversationDirectoryIssue,
-    createConversation, renameConversation, setConversationArchived, setConversationModel,
+    createConversation, renameConversation, forkConversation, setConversationArchived, setConversationModel,
     effectiveConversationPermission, setConversationPermission, sendConversationMessage, stopConversationReply,
     saveMessageFile, canSaveConversationArtifact,
     startEmployeeThread, sendEmployeeMessage, assignEmployeeTask, supplementEmployeeTask, advanceEmployeeTask,

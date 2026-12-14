@@ -43,6 +43,7 @@ function toggle(event: MouseEvent) {
 
 function onOutsidePointerDown(event: PointerEvent) {
   const target = event.target
+  if (target instanceof Element && target.closest('.history-floating')) return
   if (open.value && target instanceof Node && !trigger.value?.contains(target) && !panel.value?.contains(target)) close()
 }
 

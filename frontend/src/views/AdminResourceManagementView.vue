@@ -20,7 +20,6 @@ import PageHeader from '@/components/PageHeader.vue'
 import ResourcePermissionDialog from '@/components/ResourcePermissionDialog.vue'
 import ToolCatalogCard from '@/components/ToolCatalogCard.vue'
 import SkillImportDialog from '@/components/SkillImportDialog.vue'
-import AdminCapabilitiesView from '@/views/AdminCapabilitiesView.vue'
 import { useAssetAccessStore } from '@/stores/assetAccess'
 import { packageSource } from '@/assetImportDetail'
 import { connectionCredentialLabel } from '@/adminDependencies'
@@ -49,13 +48,9 @@ const title = computed(() => resourceModules[props.module])
 const mode = computed(() => props.module.slice('admin-'.length))
 const canOperate = computed(() => admin.isAdmin)
 const canEditConnectors = computed(() => mode.value === 'connectors' && admin.canManagePlatform)
-const delegatedWorkbench = computed(() => !canOperate.value && mode.value === 'workbenches')
-const legacy = computed(() => delegatedWorkbench.value && !!route.params.id
-  && !['authorization', 'sharing', 'members'].includes(String(route.query.tab)))
 const companyCatalog = computed(() => mode.value === 'assistants' || mode.value === 'skills')
 const infrastructureCatalog = computed(() => mode.value === 'workbenches' || mode.value === 'connectors')
 const summaryInDialog = computed(() => infrastructureCatalog.value || mode.value === 'tools')
-const limitedWorkbenchSummary = computed(() => delegatedWorkbench.value && !admin.canViewCapabilities)
 const query = ref(typeof route.query.q === 'string' ? route.query.q : '')
 const search = computed({
   get: () => query.value,
@@ -147,7 +142,7 @@ const toolGroups = computed(() => toolCategories.flatMap(category => {
   const items = visible.value.filter(row => row.toolCategory === category)
   return items.length ? [{ category, items }] : []
 }))
-if (companyCatalog.value || delegatedWorkbench.value) {
+if (companyCatalog.value || mode.value === 'workbenches') {
   page.value = Math.min(Math.max(1, Number.parseInt(String(route.query.page), 10) || 1), Math.max(1, Math.ceil(filtered.value.length / pageSize)))
 }
 const permissionId = ref('')
@@ -230,7 +225,6 @@ watch(query, () => {
 })
 watch(() => filtered.value.length, count => { page.value = Math.min(page.value, Math.max(1, Math.ceil(count / pageSize))) })
 watch(() => [route.params.id, route.query.tab, props.module], () => {
-  if (legacy.value) return
   if (typeof route.params.id !== 'string') return
   const id = route.params.id
   const row = rows.value.find(item => item.id === id)
@@ -285,7 +279,7 @@ function scopeLabel(id: string) {
 }
 
 function canManageAccess(id: string) {
-  return platform.canDistributeResource(id) || (delegatedWorkbench.value && admin.canEditCapabilityMembers(id))
+  return platform.canDistributeResource(id)
 }
 
 function canOpenPermissions(id: string) {
@@ -419,8 +413,7 @@ function modelOwnerLabel(id?: string) {
 </script>
 
 <template>
-  <AdminCapabilitiesView v-if="legacy" />
-  <section v-else class="page-surface page-with-control-inset list-page" :aria-label="title">
+  <section class="page-surface page-with-control-inset list-page" :aria-label="title">
     <PageHeader :title="title">
       <template v-if="canOperate && ['assistants', 'skills', 'models'].includes(mode)" #actions>
         <el-button v-if="mode === 'assistants'" type="primary" :icon="Plus" @click="assistantCreateOpen = true">新建助理</el-button>
@@ -575,10 +568,10 @@ function modelOwnerLabel(id?: string) {
           </template>
           <el-descriptions-item v-else-if="summary.bindingStatus" label="状态">{{ summary.bindingStatus }}</el-descriptions-item>
           <el-descriptions-item v-else-if="!companyCatalog && summary.status" label="状态">{{ summary.status }}</el-descriptions-item>
-          <el-descriptions-item v-if="summary.ownerId && !limitedWorkbenchSummary" label="归属">{{ summary.scope === 'organization' ? '企业组织' : owner(summary.ownerId)?.name ?? '—' }}</el-descriptions-item>
+          <el-descriptions-item v-if="summary.ownerId" label="归属">{{ summary.scope === 'organization' ? '企业组织' : owner(summary.ownerId)?.name ?? '—' }}</el-descriptions-item>
           <el-descriptions-item v-if="mode === 'models'" label="模型类型">{{ modelCategories[modelCategoryOf(summary)].label }}</el-descriptions-item>
           <el-descriptions-item label="用途">{{ summary.description || '—' }}</el-descriptions-item>
-          <el-descriptions-item v-if="!limitedWorkbenchSummary && (mode !== 'models' || isPortalModel(summary))" label="使用范围">{{ scopeLabel(summary.id) }}</el-descriptions-item>
+          <el-descriptions-item v-if="mode !== 'models' || isPortalModel(summary)" label="使用范围">{{ scopeLabel(summary.id) }}</el-descriptions-item>
           <el-descriptions-item v-if="mode === 'assistants'" label="资源绑定">
             {{ summaryBindings.join('、') || '未绑定资源' }}
           </el-descriptions-item>
@@ -588,7 +581,7 @@ function modelOwnerLabel(id?: string) {
               {{ summaryPackage.name }} · v{{ summaryPackage.version }}
             </RouterLink>
           </el-descriptions-item>
-          <el-descriptions-item v-if="summary.bundle && !limitedWorkbenchSummary" label="来源 Bundle">
+          <el-descriptions-item v-if="summary.bundle" label="来源 Bundle">
             <AdminBundleSource :bundle="summary.bundle" />
           </el-descriptions-item>
           <template v-if="mode === 'connectors' && summary.connection && summary.connection.type !== '模型'">

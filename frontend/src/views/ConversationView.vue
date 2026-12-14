@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useConversationUi, conversationActivity } from '@/stores/conversationUi'
 import { demoStorage } from '@/demoStorage'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -21,6 +22,8 @@ import { readSidebarLayout, resetSidebarFiles, sidebarGuide, type SidebarLayout 
 import { conversationAttachmentLimit, conversationAttachmentName, conversationPermissions, defaultConversationPermission,
   type ConversationAttachment, type ConversationPermission } from '@/conversationPermission'
 
+const props = withDefaults(defineProps<{ embeddedId?: string; visible?: boolean }>(), { visible: true })
+const ui = useConversationUi()
 const platform = usePlatformStore()
 const automations = usePersonalAutomationsStore()
 const route = useRoute()
@@ -39,7 +42,6 @@ const permissionMenuOpen = ref(false)
 const selectedDirectory = ref<WorkspaceDirectory | undefined>({})
 const draft = ref('')
 const attachedIds = ref<string[]>([])
-const pendingId = ref('')
 const artifactId = ref('')
 const artifactOpen = ref(false)
 const composer = ref<HTMLTextAreaElement>()
@@ -62,8 +64,10 @@ const narrowScreen = ref(sidebarBreakpoint.matches)
 const sidebarOverlay = computed(() => sidebarLayout.value.open && (sidebarExpanded.value || narrowScreen.value))
 const sidebarWidth = computed(() => sidebarLayout.value.width ? sidebarLayout.value.width + 'px' : '45vw')
 
-const requestedConversation = computed(() => typeof route.params.id === 'string' ? route.params.id : '')
+const requestedConversation = computed(() => props.embeddedId ?? (typeof route.params.id === 'string' ? route.params.id : ''))
 const conversation = computed(() => platform.personalConversations.find((item) => item.id === requestedConversation.value))
+const pendingId = computed(() => conversation.value && conversationActivity(conversation.value).running ? conversation.value.id : '')
+const commandMenuId = props.embeddedId ? 'conversation-command-menu-' + props.embeddedId : 'conversation-command-menu'
 const requestedSource = computed(() => !requestedConversation.value && typeof route.query.from === 'string' ? route.query.from : '')
 const recoverySource = computed(() => platform.personalConversations.find(item => item.id === requestedSource.value))
 const permission = computed(() => platform.effectiveConversationPermission(conversation.value?.permission ?? draftPermission.value))
@@ -139,10 +143,12 @@ const bindingIssue = computed(() => {
 })
 const canCompose = computed(() => !conversation.value?.archived && !bindingIssue.value)
 const contextFile = computed(() => {
+  if (props.embeddedId) return
   const space = typeof route.query.space === 'string' ? route.query.space : undefined
   if (activeDirectory.value?.spaceId === space) return directoryFiles.value.find(file => file.id === route.query.context)
 })
 const businessContext = computed(() => {
+  if (props.embeddedId) return
   const workbench = platform.openableWorkbenches.find(item => item.id === route.query.workbench)
   const record = workbench?.records.find(item => item.id === route.query.record)
   return workbench && record ? { workbench, record } : undefined
@@ -199,6 +205,7 @@ watch([() => sidebarLayout.value.open, sidebarOverlay], ([open, overlay], [wasOp
 watch([sidebarSession, () => platform.currentUser.id], ([id]) => {
   sidebarLayout.value = { ...sidebarGuide, open: false }
   const key = sidebarStorageKey(id)
+  if (props.embeddedId) return
   const saved = readSidebarLayout(JSON.parse(demoStorage.get(key) ?? 'null'))
   if (saved) sidebarLayout.value = saved
 }, { immediate: true })
@@ -232,22 +239,81 @@ function addSidebarReference(id: string) {
   void nextTick(() => composer.value?.focus())
 }
 
+function markRead(entering = false) {
+  const chat = conversation.value
+  if (!chat || sidebarOverlay.value || props.visible === false || document.hidden || !document.hasFocus()) return
+  if (entering || chat.unread !== 'manual') chat.unread = undefined
+}
+function onFocus() { markRead() }
+watch([requestedConversation, () => props.visible, () => conversation.value?.unread, sidebarOverlay], ([id, visible], [oldId, wasVisible]) => {
+  void nextTick(() => markRead(id !== oldId || (visible && !wasVisible)))
+}, { immediate: true, flush: 'post' })
+onMounted(() => window.addEventListener('focus', onFocus))
+onBeforeUnmount(() => window.removeEventListener('focus', onFocus))
+
 function routeDirectory(): WorkspaceDirectory {
   return { spaceId: typeof route.query.space === 'string' ? route.query.space : undefined,
     folderId: typeof route.query.folder === 'string' ? route.query.folder : undefined }
 }
 
-watch([requestedConversation, requestedSource, () => route.query.assistant, () => route.query.space, () => route.query.folder, () => platform.currentUser.id], () => {
-  if (requestedConversation.value) return
-  const source = recoverySource.value
-  if (requestedSource.value) {
-    selectedAssistant.value = source && !platform.conversationAssistantIssue(source.assistantId) ? platform.resolveAssistantId(source.assistantId) : ''
-    selectedDirectory.value = source && !platform.conversationDirectoryIssue(source.directory) ? source.directory ?? {} : undefined
+// Keep unsent text, attachments and binding choices separate for each member and conversation.
+const draftOwner = platform.currentUser.id
+const draftKey = computed(() => JSON.stringify([draftOwner, requestedConversation.value || route.fullPath]))
+let loadedKey = ''
+function parkDraft(key: string) {
+  if (!draft.value && !attachedIds.value.length && !attachments.value.length) {
+    ui.drafts.delete(key)
     return
   }
-  selectedAssistant.value = typeof route.query.assistant === 'string' ? platform.resolveAssistantId(route.query.assistant) : platform.preferredAssistantId
-  selectedDirectory.value = routeDirectory()
+  ui.drafts.set(key, { text: draft.value, references: attachedIds.value, attachments: attachments.value,
+    model: draftModelId.value, permission: draftPermission.value, assistant: selectedAssistant.value, directory: selectedDirectory.value })
+}
+let restoring = false
+watch(draftKey, (key, previous) => {
+  if (previous) parkDraft(previous)
+  loadedKey = key
+  const saved = ui.drafts.get(key)
+  restoring = true
+  draft.value = saved?.text ?? ''
+  attachedIds.value = saved?.references ?? []
+  attachments.value = saved?.attachments ?? []
+  draftModelId.value = saved?.model ?? ''
+  draftPermission.value = saved?.permission ?? defaultConversationPermission
+  artifactOpen.value = false
+  artifactId.value = ''
+  closeReferences()
+  if (!requestedConversation.value) {
+    const source = recoverySource.value
+    if (saved) {
+      selectedAssistant.value = saved.assistant ?? ''
+      selectedDirectory.value = saved.directory
+    } else if (requestedSource.value) {
+      selectedAssistant.value = source && !platform.conversationAssistantIssue(source.assistantId) ? platform.resolveAssistantId(source.assistantId) : ''
+      selectedDirectory.value = source && !platform.conversationDirectoryIssue(source.directory) ? source.directory ?? {} : undefined
+    } else {
+      selectedAssistant.value = typeof route.query.assistant === 'string' ? platform.resolveAssistantId(route.query.assistant) : platform.preferredAssistantId
+      selectedDirectory.value = routeDirectory()
+    }
+  }
+  restoring = false
 }, { immediate: true })
+// The main view reads its draft before the old sidebar unmounts on a route change.
+if (props.embeddedId) {
+  watch([draft, attachedIds, attachments], () => parkDraft(loadedKey), { flush: 'sync' })
+}
+watch([requestedConversation, selectedAssistant, selectedDirectory, () => platform.currentUser.id], () => {
+  if (props.embeddedId) return
+  const userId = platform.currentUser.id
+  const now = new Date().toISOString()
+  ui.blank = requestedConversation.value || !selectedDirectory.value || !selectedAssistant.value ? undefined : {
+    id: 'draft', userId, assistantId: selectedAssistant.value, directory: selectedDirectory.value,
+    title: '新会话', messages: [], createdAt: now, updatedAt: now,
+  }
+}, { immediate: true })
+onBeforeUnmount(() => {
+  parkDraft(loadedKey)
+  if (!props.embeddedId) ui.blank = undefined
+})
 
 watch([conversation, activeAssistant, activeDirectory], ([chat, assistant, directory]) => {
   if (!chat) return
@@ -256,13 +322,13 @@ watch([conversation, activeAssistant, activeDirectory], ([chat, assistant, direc
 }, { immediate: true })
 
 watch(() => selectedDirectory.value && workspaceDirectoryKey(selectedDirectory.value), () => {
-  if (requestedConversation.value) return
+  if (requestedConversation.value || restoring) return
   attachedIds.value = []
   closeReferences()
   const layout = sidebarLayout.value
   updateSidebarLayout({ ...layout, ...resetSidebarFiles(layout),
     secondary: layout.secondary && resetSidebarFiles(layout.secondary) })
-})
+}, { flush: 'sync' })
 
 async function startRecovery() {
   const source = conversation.value
@@ -273,25 +339,6 @@ async function startRecovery() {
   if (requestedSource.value !== source.id || platform.currentUser.id !== account) return
   fillDraft(text)
 }
-
-watch(() => platform.currentUser.id, () => {
-  draft.value = ''
-  draftModelId.value = ''
-  draftPermission.value = defaultConversationPermission
-  attachments.value = []
-  attachedIds.value = []
-})
-
-watch(requestedConversation, () => {
-  draft.value = ''
-  draftModelId.value = ''
-  draftPermission.value = defaultConversationPermission
-  attachments.value = []
-  attachedIds.value = []
-  artifactOpen.value = false
-  artifactId.value = ''
-  closeReferences()
-})
 
 watch(
   [requestedConversation, () => conversation.value?.messages.length, pendingId],
@@ -499,7 +546,9 @@ function removeContext() {
   delete query.workbench
   delete query.record
   delete query.etDrawing
-  void router.replace({ path: route.path, query })
+  const target = { path: route.path, query }
+  parkDraft(JSON.stringify([draftOwner, router.resolve(target).fullPath]))
+  void router.replace(target)
 }
 
 function fileLabel(fileId: string) {
@@ -524,13 +573,14 @@ async function copyMessage(text: string) {
   }
 }
 
-function replyToAutomation(text: string, previousRequest?: string) {
+function replyToAutomation(id: string, text: string, previousRequest?: string) {
   if (previousRequest && /^取消(?:创建|设置)?[。！!]*$/.test(text)) return { text: '已取消创建。' }
   const request = previousRequest ? previousRequest + '\n' + text : text
   const taskDraft = parseAutomationRequest(text) ?? parseAutomationRequest(request)
-  const current = conversation.value
-  const task = taskDraft && automations.save({ ...taskDraft, target: current ? 'session' : 'new_once',
-    sessionId: current?.id, assistantId: platform.resolveAssistantId(current?.assistantId ?? selectedAssistant.value), directory: current?.directory ?? {} })
+  const current = platform.personalConversations.find(chat => chat.id === id)
+  if (!current) throw new Error('关联会话不可用。')
+  const task = taskDraft && automations.save({ ...taskDraft, target: 'session',
+    sessionId: current.id, assistantId: platform.resolveAssistantId(current.assistantId), directory: current.directory ?? {} })
   if (task) {
     const start = automationStartFormat.format(new Date(task.startAt))
     const repeat = automationSummary(task)
@@ -574,7 +624,7 @@ async function send() {
     if (draftModelId.value) platform.setConversationModel(id, draftModelId.value)
     platform.setConversationPermission(id, permission.value)
   }
-  pendingId.value = id
+  const owner = platform.currentUser.id
   followingTail.value = true
   closeReferences()
   draft.value = ''
@@ -586,17 +636,29 @@ async function send() {
       await router.replace('/work/chat/' + id)
     }
     await platform.sendConversationMessage(id, message, references,
-      scheduling ? () => replyToAutomation(text, previousRequest) : undefined, { attachments: sentAttachments })
+      scheduling ? () => replyToAutomation(id, text, previousRequest) : undefined, { attachments: sentAttachments })
   } catch (error) {
-    if (requestedConversation.value === id) {
+    if (requestedConversation.value === id && owner === platform.currentUser.id && composer.value && !draft.value) {
       draft.value = text
       attachedIds.value = references
       attachments.value = sentAttachments
+    } else {
+      const key = JSON.stringify([owner, id])
+      if (!ui.drafts.has(key)) ui.drafts.set(key, { text, references, attachments: sentAttachments })
     }
+    if (owner !== platform.currentUser.id) return
     if (error instanceof DOMException && error.name === 'AbortError') ElMessage.info(error.message)
     else ElMessage.error(error instanceof Error ? error.message : '发送失败，请重试')
-  } finally {
-    pendingId.value = ''
+  }
+}
+
+async function decide(review: 'accept' | 'decline') {
+  const chat = conversation.value
+  if (!chat || pendingId.value) return
+  try {
+    await platform.sendConversationMessage(chat.id, review === 'accept' ? '允许本次复核' : '拒绝本次复核', [], undefined, { review })
+  } catch (error) {
+    ElMessage.info(error instanceof Error ? error.message : '本次复核未完成')
   }
 }
 
@@ -627,7 +689,7 @@ function adoptPlan(message: Message) {
 </script>
 
 <template>
-  <div class="page-surface conversation-layout" :style="{ '--sidebar-width': sidebarWidth }" :class="{ 'has-sidebar': sidebarLayout.open, 'sidebar-expanded': sidebarExpanded }"
+  <div class="page-surface conversation-layout" :style="{ '--sidebar-width': sidebarWidth }" :class="{ embedded: embeddedId, 'has-sidebar': sidebarLayout.open, 'sidebar-expanded': sidebarExpanded }"
     @keydown.esc="handleEscape">
     <div class="conversation-main" :inert="sidebarOverlay">
       <header class="conversation-header" :class="{ 'is-blank': !conversation }">
@@ -638,9 +700,10 @@ function adoptPlan(message: Message) {
             <span :title="directoryDisplay?.path"><FolderOpen :size="14" aria-hidden="true" /><span>{{ directoryDisplay?.label ?? '原工作目录' }}</span><small v-if="historyBindingIssues?.directory">不可用</small></span>
           </div>
         </div>
-        <button v-if="associatedAutomations.length" type="button" class="icon-button sidebar-toggle" aria-label="关联自动化任务"
+        <RouterLink v-if="embeddedId && conversation" class="open-main" :to="'/work/chat/' + conversation.id">主区打开</RouterLink>
+        <button v-if="!embeddedId && associatedAutomations.length" type="button" class="icon-button sidebar-toggle" aria-label="关联自动化任务"
           title="关联自动化任务" @click="rightSidebar?.openTab('tasks')"><Clock :size="17" /></button>
-        <button v-show="!sidebarLayout.open" ref="sidebarToggle" class="icon-button sidebar-toggle" type="button"
+        <button v-if="!embeddedId" v-show="!sidebarLayout.open" ref="sidebarToggle" class="icon-button sidebar-toggle" type="button"
           aria-label="展开右侧栏" title="展开右侧栏" aria-expanded="false" aria-controls="conversation-right-sidebar" @click="toggleSidebar">
           <PanelRight :size="18" aria-hidden="true" />
         </button>
@@ -672,10 +735,10 @@ function adoptPlan(message: Message) {
             <div class="message-body">
               <div v-if="message.references?.length" class="message-references">
                 <template v-for="(reference, index) in message.references" :key="index">
-                  <button v-if="fileLabel(reference)" type="button" @click="rightSidebar?.openFile(reference)">
+                  <button v-if="fileLabel(reference) && !embeddedId" type="button" @click="rightSidebar?.openFile(reference)">
                     <Paperclip :size="14" aria-hidden="true" />{{ fileLabel(reference) }}
                   </button>
-                  <span v-else><Paperclip :size="14" aria-hidden="true" />引用文件已不可用</span>
+                  <span v-else><Paperclip :size="14" aria-hidden="true" />{{ fileLabel(reference) || '引用文件已不可用' }}</span>
                 </template>
               </div>
               <div v-if="message.attachments?.length" class="message-references" aria-label="本轮附件">
@@ -687,11 +750,11 @@ function adoptPlan(message: Message) {
               <details v-if="message.execution?.warnings?.length" class="message-execution-warning"><summary>本轮使用范围提示</summary><ul><li v-for="warning in message.execution.warnings" :key="warning">{{ warning }}</li></ul></details>
               <div v-if="message.artifactName" class="artifact-card">
                 <button type="button" class="artifact-preview" :aria-label="'预览 ' + (fileLabel('artifact-' + message.id) ?? message.artifactName)"
-                  @click="rightSidebar?.openArtifact(message.id)">
+                  @click="embeddedId ? openArtifact(message.id) : rightSidebar?.openArtifact(message.id)">
                   <span class="artifact-icon"><FileText :size="20" aria-hidden="true" /></span>
                   <span class="artifact-details">
                     <strong>{{ fileLabel('artifact-' + message.id) ?? message.artifactName }}</strong>
-                    <small>{{ isSaved(message.id) ? '已保存到工作目录' : '在右侧栏预览' }}</small>
+                    <small>{{ isSaved(message.id) ? '已保存到工作目录' : embeddedId ? '预览产物' : '在右侧栏预览' }}</small>
                   </span>
                 </button>
                 <button v-if="canSaveArtifact" class="artifact-edit" type="button" @click="openArtifact(message.id)">{{ isSaved(message.id) ? '编辑' : '编辑与保存' }}</button>
@@ -768,6 +831,11 @@ function adoptPlan(message: Message) {
             <span>此会话已归档</span>
             <button type="button" @click="platform.setConversationArchived(conversation.id, false)">取消归档</button>
           </div>
+          <div v-else-if="conversation?.messages.at(-1)?.interaction === 'approval'" class="binding-issue approval-actions">
+            <span>等待审批 · 模拟交付复核</span>
+            <el-button size="small" @click="decide('decline')">拒绝</el-button>
+            <el-button size="small" type="primary" @click="decide('accept')">允许本次复核</el-button>
+          </div>
           <form v-else ref="composerSurface" class="composer" @submit.prevent="send" @dragover="allowAttachmentDrop" @drop="dropAttachments">
             <input ref="attachmentPicker" type="file" hidden multiple accept=".txt,.md,.csv,.tsv,.json" @change="pickAttachments" />
             <div v-if="contextLabel || attachedFiles.length || attachments.length" class="attachments">
@@ -802,7 +870,7 @@ function adoptPlan(message: Message) {
             <el-popover :visible="referenceMenuOpen" :virtual-ref="composerSurface" virtual-triggering
               placement="top-start" width="calc(100cqi + 18px)" :show-arrow="false" :teleported="false"
               popper-class="conversation-command-popper">
-              <div id="conversation-command-menu" ref="referencePanel" class="attach-list"
+              <div :id="commandMenuId" ref="referencePanel" class="attach-list"
                 :aria-label="mention ? '引用文件' : '添加与指令'">
                 <template v-if="!mention && !referenceFilter">
                   <div v-for="group in commandGroups" :key="group.label" class="command-group">
@@ -838,7 +906,7 @@ function adoptPlan(message: Message) {
             <div class="composer-toolbar">
               <div class="composer-tools">
                 <button ref="referenceButton" class="attach-button" type="button" aria-label="添加文件或指令" :aria-expanded="referenceMenuOpen"
-                  aria-controls="conversation-command-menu" title="添加文件或指令"
+                  :aria-controls="commandMenuId" title="添加文件或指令"
                   @click="toggleReferenceMenu">
                   <Plus :size="16" aria-hidden="true" />
                 </button>
@@ -875,11 +943,19 @@ function adoptPlan(message: Message) {
         </section>
       </div>
     </div>
-    <ConversationRightSidebar v-show="sidebarLayout.open" :key="sidebarStorageKey(sidebarSession)" ref="rightSidebar" class="conversation-sidebar"
+    <div v-if="!embeddedId && ui.dragging && ui.dragging !== conversation?.id && !sidebarLayout.open"
+      class="session-drop" @dragover.prevent @drop.stop.prevent="rightSidebar?.dropSession('primary')">
+      <PanelRight :size="22" />在右侧栏打开会话
+    </div>
+    <ConversationRightSidebar v-if="!embeddedId" v-show="sidebarLayout.open" :key="sidebarStorageKey(sidebarSession)" ref="rightSidebar" class="conversation-sidebar"
       :layout="sidebarLayout" :conversation="conversation" :directory="activeDirectory" :expanded="sidebarExpanded"
       :overlay="sidebarOverlay" :can-save="canSaveArtifact" :can-reference="canCompose" :tasks="associatedAutomations"
       @update:layout="updateSidebarLayout" @close="toggleSidebar" @expand="toggleSidebarExpanded"
-      @reference="addSidebarReference" @edit-artifact="openArtifact" />
+      @reference="addSidebarReference" @edit-artifact="openArtifact">
+      <template #session="{ id, visible }">
+        <ConversationView :embedded-id="id" :visible="visible" />
+      </template>
+    </ConversationRightSidebar>
     <ConversationArtifactDialog v-if="conversation" v-model="artifactOpen" :conversation-id="conversation.id" :message="artifact" :directory="activeDirectory" :can-save="canSaveArtifact" />
   </div>
 </template>
@@ -887,7 +963,14 @@ function adoptPlan(message: Message) {
 <style scoped>
 @import '../conversationSurface.css';
 
-.conversation-layout { height: 100%; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); }
+.conversation-layout.embedded { flex: 1; min-width: 0; }
+.open-main { flex: none; color: var(--accent); font-size: 12px; }
+.approval-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.approval-actions span { flex: 1; }
+.session-drop { position: absolute; inset: 8px 8px 8px auto; width: min(44vw, 58%); z-index: 5; display: grid; justify-items: center;
+  align-content: center; gap: 8px; background: color-mix(in srgb, var(--soft) 94%, transparent); border: 1px dashed var(--accent); border-radius: 12px; color: var(--accent); }
+.session-drop svg { pointer-events: none; }
+.conversation-layout { position: relative; height: 100%; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); }
 .conversation-layout.has-sidebar { grid-template-columns: minmax(0, 1fr) clamp(300px, var(--sidebar-width), min(70vw, max(300px, calc(100% - 400px)))); }
 .conversation-main {
   --conversation-header-height: 44px;

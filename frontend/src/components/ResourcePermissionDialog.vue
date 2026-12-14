@@ -8,7 +8,6 @@ import {
   type MemberEdits, type MemberValue,
 } from '@/grantMembers'
 import { usePlatformStore } from '@/stores/platform'
-import { useOrganizationAdminStore } from '@/stores/organizationAdmin'
 import AdminGroupAccessImpact from './AdminGroupAccessImpact.vue'
 import AdminResourceGrantSummary from './AdminResourceGrantSummary.vue'
 import MemberPermissionDialog from './MemberPermissionDialog.vue'
@@ -16,7 +15,6 @@ import MemberPermissionDialog from './MemberPermissionDialog.vue'
 const props = defineProps<{ resourceId: string; open: boolean; via: 'portal' | 'admin' }>()
 const emit = defineEmits<{ 'update:open': [value: boolean]; saved: [] }>()
 const platform = usePlatformStore()
-const organization = useOrganizationAdminStore()
 
 const base = ref<ResourceGrant[]>([])
 const revision = ref('')
@@ -36,30 +34,12 @@ const assignmentBlockers = computed(() => {
 })
 const canDistributeEditors = computed(() => platform.canDistributeEditors(props.resourceId, props.via))
 const canDistribute = computed(() => props.via === 'admin' ? platform.canDistributeResource(props.resourceId) : platform.canShareInPortal(props.resourceId))
-const delegatedMemberIds = computed(() => props.via === 'admin' && target.value?.kind === 'workbench' && !canDistribute.value
-  && organization.canEditCapabilityMembers(props.resourceId) ? platform.users.filter(organization.canManageMember).map(user => user.id) : undefined)
 const upgradeRequired = computed(() => props.via === 'admin' && platform.needsAuthorizationUpgrade(props.resourceId))
-const canManageSharing = computed(() => !upgradeRequired.value && (canDistribute.value || !!delegatedMemberIds.value))
-const canShareWithEveryone = computed(() => !delegatedMemberIds.value && !!target.value
+const canManageSharing = computed(() => !upgradeRequired.value && canDistribute.value)
+const canShareWithEveryone = computed(() => !!target.value
   && props.via === 'admin' && ['model', 'workbench', 'connector', 'extension'].includes(target.value.kind))
-const savedGrants = computed<ResourceGrant[]>(() => delegatedMemberIds.value
-  ? delegatedMemberIds.value.filter(id => organization.directCapabilityIds(id).includes(props.resourceId))
-    .map(id => ({ subject: 'member', id, permission: 'use' }))
-  : platform.resourceAssignments(props.resourceId))
-const pairedAssistant = computed(() => {
-  if (!delegatedMemberIds.value || target.value?.kind !== 'workbench') return
-  const id = target.value.item.pairedAssistantId
-  if (id && organization.canEditCapabilityMembers(id)) return platform.assistants.find(item => item.id === id)
-})
-const pairedMemberCount = computed(() => {
-  const paired = pairedAssistant.value
-  if (!paired || !target.value) return 0
-  const current = new Set([...platform.capabilityMemberIds(props.resourceId, target.value.direct),
-    ...platform.capabilityMemberIds(paired.id, paired.allowedUserIds)])
-  return draft.value.filter(grant => !current.has(grant.id)).length
-})
-const includePair = ref(true)
-const showGrantSummary = computed(() => props.via === 'admin' && props.open && !delegatedMemberIds.value
+const savedGrants = computed(() => platform.resourceAssignments(props.resourceId))
+const showGrantSummary = computed(() => props.via === 'admin' && props.open
   && target.value?.kind !== 'assistant' && !isSkill.value)
 const skillImpact = computed(() => isSkill.value && props.open && canManageSharing.value && dirty.value
   ? platform.skillGrantImpact(props.resourceId, draft.value) : [])
@@ -82,11 +62,7 @@ const owner = computed(() => {
   return platform.users.find(user => user.id === id)
 })
 
-const directory = computed(() => {
-  const allowed = delegatedMemberIds.value && new Set(delegatedMemberIds.value)
-  return grantDirectory(platform.organizationDepartments, allowed ? platform.users.filter(user => allowed.has(user.id)) : platform.users,
-    allowed ? [] : platform.organizationGroups)
-})
+const directory = computed(() => grantDirectory(platform.organizationDepartments, platform.users, platform.organizationGroups))
 const membership = computed(() => JSON.stringify([
   directory.value.people.map(({ user }) => [user.id, user.status, user.departmentId]),
   platform.organizationDepartments.map(dept => [dept.id, dept.parentId]),
@@ -103,9 +79,6 @@ const originalRows = computed(() => {
   const editors = new Set(platform.resourceEditorIds(props.resourceId))
   const item = target.value
   const defaultAccess = item?.kind !== 'tool' && item?.item.defaultAccess
-  const inherited = delegatedMemberIds.value
-    ? indexGrants(platform.resourceAssignments(props.resourceId).filter(grant => grant.subject !== 'member'), directory.value)
-    : undefined
   const names = new Map(base.value.map(grant => [grant, platform.resourceAssignmentSubject(grant).name]))
   return directory.value.people.flatMap(person => {
     const { id } = person
@@ -113,7 +86,7 @@ const originalRows = computed(() => {
     const grants = sources.value.get(id)
     const roles = platform.legacyCapabilityRoles(props.resourceId, id)
     const retained = editors.has(id) ? '编辑职责' : roles.length ? '历史角色'
-      : defaultAccess ? '默认开放' : inherited?.has(id) ? '组织授权' : ''
+      : defaultAccess ? '默认开放' : ''
     if (!grants && !retained && !dismissed.has(id)) return []
     const value: MemberValue = grants ? memberValue(id, grants) : { permission: 'use' }
     const locked = !grants || (value.permission === 'edit' && !canDistributeEditors.value)
@@ -125,7 +98,7 @@ const originalRows = computed(() => {
 })
 const workbenchGroupImpact = computed(() => {
   const current = target.value
-  if (current?.kind !== 'workbench' || !dirty.value || delegatedMemberIds.value) return []
+  if (current?.kind !== 'workbench' || !dirty.value) return []
   const groups = (items: ResourceGrant[]) => new Map(items.filter(g => g.subject === 'group').map(g => [g.id, JSON.stringify(g)]))
   const original = groups(base.value)
   const updated = groups(draft.value)
@@ -152,7 +125,6 @@ function restoreDismissed(memberId: string) {
 }
 watch(() => [props.open, props.resourceId, platform.currentUser.id], () => {
   if (!props.open) return
-  includePair.value = true
   edits.value.clear()
   revision.value = JSON.stringify(savedGrants.value)
   base.value = JSON.parse(revision.value)
@@ -183,9 +155,7 @@ async function save() {
     return
   }
   const grants = draft.value.map(grant => ({ ...grant, quota: grant.quota ?? undefined, period: grant.quota ? grant.period ?? 'month' : undefined }))
-  const saved = delegatedMemberIds.value
-    ? organization.setCapabilityMembers(props.resourceId, grants.map(grant => grant.id), includePair.value && !!pairedMemberCount.value)
-    : platform.saveResourceAssignments(props.resourceId, grants, props.via, { expectedGrants: revision.value })
+  const saved = platform.saveResourceAssignments(props.resourceId, grants, props.via, { expectedGrants: revision.value })
   if (!saved) {
     ElMessage.error(assignmentBlockers.value.join('；') || (showQuota.value ? '请检查授权对象和 Token 限额后重试。' : '请检查授权对象和当前权限后重试。'))
     return
@@ -201,7 +171,7 @@ async function save() {
   <MemberPermissionDialog v-if="open" :key="resourceId + ':' + platform.currentUser.id" :open="open" v-model:edits="edits"
     :title="readOnlyModel ? '查看权限' : '管理授权'" :object-name="target?.item.name"
     :directory="directory" :owner-id="owner?.id" :original-rows="originalRows" :levels="levels"
-    :members-only="!!delegatedMemberIds" :allow-everyone="canShareWithEveryone"
+    :allow-everyone="canShareWithEveryone"
     :read-only="readOnlyModel || !canManageSharing" :block-add="!!assignmentBlockers.length"
     :show-quota="showQuota" :allow-restore="target?.kind !== 'model'"
     :editor-keys="['detail', 'type', 'tab', 'authorization', 'memberResourceId']"
@@ -215,13 +185,9 @@ async function save() {
     </template>
     <template #notes>
       <p v-if="assignmentBlockers.length" class="grant-note warning">{{ assignmentBlockers.join('；') }} 已有授权仍可撤回。</p>
-      <p v-if="delegatedMemberIds" class="grant-note">可为管理范围内的成员添加或撤回个人授权。</p>
       <p v-if="extensionUsesDefaults && dirty" class="grant-note">保存后按当前授权开放，原有默认或临时开通规则结束。</p>
     </template>
     <template #details>
-      <el-checkbox v-if="pairedAssistant && pairedMemberCount" v-model="includePair" class="permission-paired">
-        同时分配「{{ pairedAssistant.name }}」 · {{ pairedMemberCount }} 人
-      </el-checkbox>
       <div v-if="showGrantSummary || workbenchGroupImpact.length || skillImpact.length" class="grant-details">
         <details v-if="showGrantSummary">
           <summary>查看授权来源</summary>

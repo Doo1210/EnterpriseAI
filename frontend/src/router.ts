@@ -217,7 +217,7 @@ export function makeRouter(pinia: Pinia) {
         && (!assistantDirectory || target.kind === 'assistant') && (!skillDirectory || target.kind === 'skill')) {
         const directory = target.kind === 'assistant' ? 'admin-assistants' : 'admin-skills'
         const member = organization.resourceMemberFor(target.ownerId)
-        if (!member) return organization.canVisitAdmin(directory)
+        if (!member || !organization.canInspectResource(target.kind === 'assistant' ? '助理' : '技能')) return organization.canVisitAdmin(directory)
           ? { name: directory, params: { id: '' }, replace: true } : { path: organization.adminHome, replace: true }
         if (to.query.memberResourceOwner === member.id && (to.name === 'admin-assistant-configuration' || to.name === 'admin-skill-detail')) {
           return { name: target.kind === 'assistant' ? 'admin-member-assistant-detail' : 'admin-member-skill-detail',

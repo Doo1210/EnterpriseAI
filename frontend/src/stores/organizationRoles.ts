@@ -3,7 +3,7 @@ export interface OrganizationRole {
   name: string
   description: string
   kind: 'business' | 'management'
-  systemRole?: 'admin' | 'department-admin' | 'member' | 'operator' | 'platform-operator'
+  systemRole?: 'admin' | 'member' | 'operator' | 'platform-operator'
   builtin?: boolean
   enabled: boolean
   capabilityIds: string[]
@@ -11,31 +11,40 @@ export interface OrganizationRole {
   version: number
 }
 
-export const managementPermissions = [
-  { id: 'runs', name: '查看运行监管', description: '查看运行总览、运行记录、用量费用及相关变更。' },
-  { id: 'catalog', name: '能力与资源', description: '查阅能力与资源目录，并分配模型、助理、技能和工具的适用权限。' },
-  { id: 'members', name: '管理委派部门', description: '管理指定部门的普通成员、分配使用权和审核资产申请。' },
-  { id: 'platform', name: '管理插件与接入', description: '配置插件、模型连接和连接器，办理版本、启停和检测。' },
+export const resourceMenus = [
+  { id: 'assistant', name: '助理', route: 'admin-assistants' },
+  { id: 'model', name: '模型', route: 'admin-models' },
+  { id: 'skill', name: '技能', route: 'admin-skills' },
+  { id: 'mcp', name: 'MCP', route: 'admin-mcp' },
+  { id: 'knowledge', name: '知识', route: 'admin-knowledge' },
+  { id: 'tool', name: '工具', route: 'admin-tools' },
+  { id: 'connector', name: '连接器', route: 'admin-connectors' },
+  { id: 'extension', name: '能力扩展', route: 'admin-extensions' },
+  { id: 'workbench', name: '工作台', route: 'admin-workbenches' },
 ] as const
 
-export type ManagementPermission = typeof managementPermissions[number]['id']
+export const managementPermissions = [
+  { id: 'members', name: '用户管理', description: '管理企业部门及普通成员账号。' },
+  { id: 'groups', name: '用户分组', description: '维护分组及组内成员。' },
+  ...resourceMenus.map(({ id, name }) => ({ id, name, description: '查阅' + name + '目录并管理适用授权。' })),
+  { id: 'platform', name: '管理插件与接入', description: '维护插件和服务接入配置。' },
+] as const
+
+// 旧角色的目录与运行权限仍可读取，新角色按实际菜单选择。
+export type ManagementPermission = typeof managementPermissions[number]['id'] | 'catalog' | 'runs'
 
 export function permissionsForSystemRole(role: OrganizationRole['systemRole']): readonly ManagementPermission[] {
   switch (role) {
-    case 'admin': return managementPermissions.map(item => item.id)
-    case 'department-admin': return ['members']
-    case 'operator': return ['runs', 'catalog']
-    case 'platform-operator': return ['platform', 'catalog']
+    case 'admin': return [...managementPermissions.map(item => item.id), 'runs', 'catalog']
+    case 'operator': return ['runs', 'catalog', ...resourceMenus.map(menu => menu.id)]
+    case 'platform-operator': return ['platform', 'catalog', ...resourceMenus.map(menu => menu.id)]
     default: return []
   }
 }
 
-export function permissionsForRole(role: OrganizationRole) {
-  return role.managementPermissions ?? permissionsForSystemRole(role.systemRole)
-}
-
-export function roleRequiresDepartmentScope(role: OrganizationRole) {
-  return role.kind === 'management' && role.systemRole !== 'admin' && permissionsForRole(role).includes('members')
+export function permissionsForRole(role: OrganizationRole): readonly ManagementPermission[] {
+  const permissions = role.managementPermissions ?? permissionsForSystemRole(role.systemRole)
+  return permissions.includes('catalog') ? [...new Set([...permissions, ...resourceMenus.map(menu => menu.id)])] : permissions
 }
 
 export interface RoleAssignment {
@@ -59,7 +68,6 @@ export function makeOrganizationRoles(): OrganizationRole[] {
 }
 
 const formerBuiltinRoles = [
-  { systemRole: 'department-admin', name: '组织管理员', description: '管理指定部门的普通成员，在委派范围内分配能力。' },
   { systemRole: 'operator', name: '运行运营人员', description: '查看全组织运行与用量，定位依赖异常。' },
   { systemRole: 'platform-operator', name: '平台运维人员', description: '维护插件、外部连接与凭据，查看受影响能力和相关变更。' },
 ] as const
@@ -80,6 +88,20 @@ export function migrateOrganizationRoles(roles: OrganizationRole[], assignments:
       Object.assign(saved, { name: preset.name, description: preset.description, builtin: true })
       changed = true
     }
+  }
+  // 已取消的委派身份不能自动升级为全企业的用户管理权限。
+  for (const user of users) {
+    if (String(user.role) !== 'department-admin') continue
+    user.role = 'member'
+    changed = true
+  }
+  for (let index = roles.length - 1; index >= 0; index--) {
+    if (String(roles[index]?.systemRole) !== 'department-admin') continue
+    const [removed] = roles.splice(index, 1)
+    for (let i = assignments.length - 1; i >= 0; i--) {
+      if (assignments[i]?.roleId === removed?.id) assignments.splice(i, 1)
+    }
+    changed = true
   }
   for (const preset of formerBuiltinRoles) {
     const id = `role-${preset.systemRole}`

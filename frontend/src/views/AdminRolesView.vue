@@ -8,7 +8,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { ElCheckboxGroup, ElPagination, ElMessage, ElMessageBox, ElTable, ElTableColumn } from 'element-plus'
 import { Plus, Search, ShieldCheck } from 'lucide-vue-next'
 import { useOrganizationAdminStore } from '@/stores/organizationAdmin'
-import { managementPermissions, permissionsForRole, roleRequiresDepartmentScope, type ManagementPermission, type OrganizationRole } from '@/stores/organizationRoles'
+import { managementPermissions, permissionsForRole, type ManagementPermission, type OrganizationRole } from '@/stores/organizationRoles'
 import AdminObjectChanges from '@/components/AdminObjectChanges.vue'
 import { useUnsavedChanges } from '@/useUnsavedChanges'
 import { changedSelections } from '@/editProtection'
@@ -58,7 +58,7 @@ function openEditor(id?: string) {
   const role = organization.roles.find(item => item.id === id)
   if (id && (!role || role.builtin || role.kind !== 'management')) return
   editingId.value = role?.id ?? ''
-  Object.assign(draft, { name: role?.name ?? '', description: role?.description ?? '', managementPermissions: role ? [...permissionsForRole(role)] : [] })
+  Object.assign(draft, { name: role?.name ?? '', description: role?.description ?? '', managementPermissions: role ? configuredPermissions(role).map(item => item.id) : [] })
   originalPermissions.value = [...draft.managementPermissions]
   editorOpen.value = true
 }
@@ -134,12 +134,11 @@ async function toggleRole(role: OrganizationRole) {
             <div v-if="selected.systemRole === 'admin'" class="permission-row"><strong>全组织管理</strong><ShieldCheck :size="16" class="muted" /></div>
             <div v-else-if="!configuredPermissions(selected).length" class="permission-row"><span>使用工作门户</span><ShieldCheck :size="16" class="muted" /></div>
             <div v-for="permission in configuredPermissions(selected)" :key="permission.id" class="permission-row"><div><strong>{{ permission.name }}</strong><small>{{ permission.description }}</small></div><ShieldCheck :size="16" class="muted" /></div>
-            <p v-if="roleRequiresDepartmentScope(selected)" class="muted role-note">在用户表单中选择此角色时，指定该用户可管理的部门和可分配的能力。</p>
           </template>
         </section>
         <section v-else-if="detailTab === 'members'" class="dialog-tab-content" aria-label="角色成员">
           <div v-for="member in members" :key="member.id" class="role-member-row">
-            <RouterLink :to="adminDetailLocation('admin-members', member.id)"><strong>{{ member.name }}</strong><small>{{ member.department }} · {{ member.title }}</small><small v-if="roleRequiresDepartmentScope(selected)">管理 {{ organization.departments.filter(item => member.managementDepartmentIds?.includes(item.id)).map(item => item.name).join('、') || '待指定部门' }}</small></RouterLink>
+            <RouterLink :to="adminDetailLocation('admin-members', member.id)"><strong>{{ member.name }}</strong><small>{{ member.department }} · {{ member.title }}</small></RouterLink>
             <el-tag v-if="member.status === 'disabled'" size="small" type="info">账号已停用</el-tag>
           </div>
           <el-empty v-if="!members.length" description="暂无关联用户" :image-size="60" />
@@ -159,16 +158,15 @@ async function toggleRole(role: OrganizationRole) {
     </el-dialog>
     <el-dialog v-model="editorOpen" :before-close="beforeClose" :close-on-click-modal="false" :title="editingId ? '编辑角色' : '新建角色'" width="min(640px, calc(100vw - 24px))" class="organization-dialog" align-center append-to-body>
       <el-form id="role-editor-form" label-position="top" class="role-editor" @submit.prevent="saveRole">
-        <el-form-item label="角色名称" required><el-input v-model="draft.name" aria-label="角色名称" placeholder="例如：运行值班" maxlength="40" /></el-form-item>
+        <el-form-item label="角色名称" required><el-input v-model="draft.name" aria-label="角色名称" placeholder="例如：技能管理员" maxlength="40" /></el-form-item>
         <el-form-item label="描述"><el-input v-model="draft.description" aria-label="角色描述" type="textarea" :rows="2" placeholder="说明角色的职责与适用人员" maxlength="180" /></el-form-item>
         <fieldset class="management-options">
-          <legend>后台管理权限</legend>
+          <legend>后台菜单权限</legend>
           <el-checkbox-group v-model="draft.managementPermissions" :disabled="fullAdminEditor" aria-label="后台管理权限">
             <el-checkbox v-for="permission in managementPermissions" :key="permission.id" :value="permission.id" :aria-label="permission.name">
               <strong>{{ permission.name }}</strong><small>{{ permission.description }}</small>
             </el-checkbox>
           </el-checkbox-group>
-          <p v-if="draft.managementPermissions.includes('members') && !fullAdminEditor" class="muted role-note">在用户表单中选择此角色时，设置可管理部门和可分配能力。</p>
         </fieldset>
       </el-form>
       <template #footer>
@@ -193,7 +191,7 @@ async function toggleRole(role: OrganizationRole) {
 .role-member-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 13px 16px; border-bottom: 1px solid var(--line); }.role-member-row > a { flex: 1; min-width: 140px; }
 .role-editor { display: grid; gap: 15px; }.role-editor .el-form-item { margin: 0; }
 .management-options { margin: 0; min-width: 0; padding: 0; border: 0; }.management-options legend { margin-bottom: 8px; font-weight: 600; }
-.management-options .el-checkbox-group { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 205px), 1fr)); gap: 8px; }
+.management-options .el-checkbox-group { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 175px), 1fr)); gap: 8px; }
 .management-options .el-checkbox { display: flex; align-items: start; height: auto; margin: 0; padding: 10px; border: 1px solid var(--admin-stroke); border-radius: 8px; background: var(--admin-panel-tint); white-space: normal; }
 .management-options .el-checkbox.is-checked { border-color: var(--accent); background: var(--soft); }
 .management-options strong, .management-options small { display: block; line-height: 1.5; }.management-options small { margin-top: 4px; color: var(--muted); }

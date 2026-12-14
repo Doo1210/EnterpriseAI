@@ -538,7 +538,7 @@ assert(collaborationAdmin.saveRole({ name: '资源分配验收', kind: 'manageme
   capabilityIds: [], managementPermissions: ['catalog'] }))
 const catalogRole = collaborationAdmin.roles.find(role => role.name === '资源分配验收')!
 const manager = collaboration.users.find(user => user.name === '何明远')!
-assert(collaborationAdmin.updateMember(manager.id, { ...manager, roleId: catalogRole.id, managementDepartmentIds: [], assignableCapabilityIds: [] }))
+assert(collaborationAdmin.updateMember(manager.id, { ...manager, roleId: catalogRole.id }))
 const useGrant: ResourceGrant = { subject: 'member', id: 'lin', permission: 'use' }
 const editorChange = (id: string, memberIds: string[]) => ({ memberIds, expectedMemberIds: [...collaboration.resourceEditorIds(id)] })
 collaboration.setCurrentUser(manager.id)

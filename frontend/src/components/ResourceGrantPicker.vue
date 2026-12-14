@@ -95,7 +95,7 @@ function choose(row: Node, checked: boolean) {
   <aside class="grant-picker" :aria-label="workspace ? '新增成员' : '新增授权'">
     <FilterTabs v-if="!membersOnly" v-model="tab" :options="tabs" :label="workspace ? '新增成员来源' : '新增授权对象类型'" />
     <el-input v-model="query" :prefix-icon="Search" :aria-label="workspace ? '搜索新增成员' : '搜索新增授权用户'"
-      :placeholder="tab === 'groups' ? '分组、用户名、姓名或部门' : '用户名、姓名或部门'" clearable />
+      :placeholder="tab === 'groups' ? '搜索分组或成员' : '搜索组织成员'" clearable />
     <div ref="list" class="grant-tree" role="group" :aria-label="tab === 'groups' ? '用户分组列表' : '组织树列表'">
       <div v-for="row in rows" :key="row.key" class="grant-node" :class="{ picked: row.checked, branch: row.scope }"
         :style="{ '--depth': Math.min(row.depth, 7) }">

@@ -93,7 +93,7 @@ function save() {
 </script>
 
 <template>
-  <div v-if="organization.isAdmin" class="page page-surface page-with-control-inset list-page">
+  <div v-if="organization.canManageGroups" class="page page-surface page-with-control-inset list-page">
     <el-dialog :model-value="!!detailId && !editorOpen" :before-close="closeDetail" :title="selected?.name || '用户分组详情'"
       width="min(700px, calc(100vw - 24px))" class="organization-dialog" align-center append-to-body>
       <template v-if="selected">
@@ -108,7 +108,8 @@ function save() {
         </div>
         <section v-if="detailTab === 'members'" class="dialog-tab-content" aria-label="组内成员">
           <div v-for="member in members" :key="member.id" class="group-row">
-            <RouterLink :to="adminDetailLocation('admin-members', member.id)">{{ member.name }}</RouterLink>
+            <RouterLink v-if="organization.canManageUsers" :to="adminDetailLocation('admin-members', member.id)">{{ member.name }}</RouterLink>
+            <span v-else>{{ member.name }}</span>
             <span class="muted">{{ member.department }}{{ member.status === 'disabled' ? ' · 账号已停用' : '' }}</span>
           </div>
           <el-empty v-if="!members.length" description="暂无成员" :image-size="56" />
@@ -116,7 +117,8 @@ function save() {
         <section v-else-if="detailTab === 'resources'" class="dialog-tab-content" aria-label="已分配资源">
           <p v-if="!selected.enabled && grants.length" class="muted">该分组的授权已暂停。</p>
           <div v-for="item in grants" :key="item.id" class="group-row">
-            <RouterLink :to="resourceLink(item)"><el-tag effect="plain">{{ resourceKinds[item.kind][0] }} · {{ item.name }}</el-tag></RouterLink>
+            <RouterLink v-if="organization.canVisitAdmin(resourceLink(item).name)" :to="resourceLink(item)"><el-tag effect="plain">{{ resourceKinds[item.kind][0] }} · {{ item.name }}</el-tag></RouterLink>
+            <span v-else>{{ resourceKinds[item.kind][0] }} · {{ item.name }}</span>
           </div>
           <el-empty v-if="!grants.length" description="暂无分配。可从资源详情分配使用权。" :image-size="56" />
         </section>

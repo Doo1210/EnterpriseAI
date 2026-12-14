@@ -28,6 +28,8 @@ const isMobile = ref(mobileViewport.matches)
 const mobileMenu = ref(false)
 const sidebarCollapsed = ref(false)
 const isCompact = computed(() => sidebarCollapsed.value && !isMobile.value)
+const workbenchCollapsed = reactive<Record<string, boolean>>({})
+const showWorkbenches = computed(() => isCompact.value || !workbenchCollapsed[store.currentUser.id])
 const sidebarAction = computed(() => isCompact.value ? '展开导航栏' : '收起导航栏')
 const portalTabs = [
   { id: 'work', name: '工作区', home: '/work/chat', icon: PanelsTopLeft },
@@ -227,7 +229,7 @@ async function switchAccount(id: string) {
     <button v-if="showSidebar && mobileMenu" class="sidebar-scrim" type="button" aria-label="关闭侧栏" @click="mobileMenu = false"></button>
 
     <aside v-if="showSidebar" id="main-sidebar" class="shell-sidebar" :class="{ 'mobile-open': mobileMenu, 'is-compact': isCompact }" aria-label="当前区域菜单">
-      <div class="sidebar-scroll">
+      <div class="sidebar-scroll" :class="{ 'with-conversations': !isAdmin && portalTab === 'work' && !isCompact }">
         <nav v-if="isAdmin" class="admin-navigation" aria-label="管理后台导航">
           <div v-for="group in adminGroups" :key="group.id" class="admin-nav-group" role="group" :aria-labelledby="'admin-nav-' + group.id">
             <h2 :id="'admin-nav-' + group.id" class="sidebar-label">{{ group.name }}</h2>
@@ -273,8 +275,13 @@ async function switchAccount(id: string) {
               </RouterLink>
             </div>
             <div v-if="!isCompact || store.workbenchNavigationItems.length" class="workbench-section">
-              <div class="sidebar-label">工作台</div>
-              <nav v-if="store.workbenchNavigationItems.length" class="sidebar-nav" aria-label="工作台">
+              <button v-if="!isCompact" type="button" class="sidebar-label workbench-toggle"
+                :aria-expanded="showWorkbenches" aria-controls="workbench-items"
+                @click="workbenchCollapsed[store.currentUser.id] = showWorkbenches">
+                工作台
+                <ChevronDown :size="14" aria-hidden="true" />
+              </button>
+              <nav v-show="showWorkbenches" id="workbench-items" class="sidebar-nav" aria-label="工作台">
                 <RouterLink
                   v-for="workbench in store.workbenchNavigationItems"
                   :key="workbench.id"
@@ -288,8 +295,8 @@ async function switchAccount(id: string) {
                   <component :is="workbenchIcons[workbench.icon] ?? LayoutGrid" :size="18" :stroke-width="1.8" aria-hidden="true" />
                   <span>{{ workbench.name }}</span>
                 </RouterLink>
+                <p v-if="!store.workbenchNavigationItems.length" class="history-empty">{{ store.workbenchDirectoryItems.length ? '暂无已启用的工作台' : '暂无可用工作台' }}</p>
               </nav>
-              <p v-else class="history-empty">{{ store.workbenchDirectoryItems.length ? '暂无已启用的工作台' : '暂无可用工作台' }}</p>
             </div>
           </section>
 

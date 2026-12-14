@@ -49,16 +49,21 @@ const currentRows = computed(() => props.originalRows.filter(row => matchesMembe
 const newRows = computed<Row[]>(() => props.directory.people
   .filter(person => pending.value.has(person.id) && matchesMember(person, search.value))
   .map(person => ({ ...person, value: edits.value.get(person.id)! })))
-const sections = computed(() => [
-  { adding: true, rows: newRows.value },
-  { adding: false, rows: currentRows.value },
-].filter(section => !section.adding || section.rows.length))
 function canChangePermission(row: Row) {
   return !props.readOnly && !row.locked && (!props.workspace || (row.user && row.user.status !== 'disabled'))
 }
-const selectable = computed(() => currentRows.value.filter(row => canChangePermission(row) && !removed.value.has(row.id)))
-const selection = computed(() => selectable.value.filter(row => selected.value.has(row.id)))
-const allSelected = computed(() => !!selection.value.length && selectable.value.length === selection.value.length)
+function canSelect(row: Row) {
+  return canChangePermission(row) && !removed.value.has(row.id)
+}
+function rosterSection(adding: boolean, rows: Row[]) {
+  const selectable = rows.filter(canSelect)
+  const selection = selectable.filter(row => selected.value.has(row.id))
+  return { adding, rows, selectable, selection, allSelected: !!selection.length && selection.length === selectable.length }
+}
+const sections = computed(() => [
+  rosterSection(true, newRows.value),
+  rosterSection(false, currentRows.value),
+].filter(section => !section.adding || section.rows.length))
 const changeText = computed(() => {
   const count = edits.value.size - pending.value.size - removed.value.size
   return [pending.value.size && '新增 ' + pending.value.size + ' 人', count && '修改 ' + count + ' 人',
@@ -81,16 +86,21 @@ watch(() => props.open, open => {
   undo.value = undefined
 }, { immediate: true })
 
-function selectAll(checked: boolean) {
-  selected.value = new Set(checked ? selectable.value.map(row => row.id) : [])
+function selectRows(rows: Row[], checked: boolean) {
+  for (const row of rows) {
+    if (checked) selected.value.add(row.id)
+    else selected.value.delete(row.id)
+  }
 }
 function choose({ ids, checked, scope }: GrantSelection) {
   if (props.readOnly || props.blockAdd) return
   undo.value = undefined
   for (const id of ids) {
     if (existing.value.has(id)) continue
-    if (!checked) edits.value.delete(id)
-    else if (!edits.value.has(id)) edits.value.set(id, { permission: props.levels[0]!, scope })
+    if (!checked) {
+      selected.value.delete(id)
+      edits.value.delete(id)
+    } else if (!edits.value.has(id)) edits.value.set(id, { permission: props.levels[0]!, scope })
   }
   if (checked) {
     search.value = ''
@@ -105,10 +115,10 @@ function update(row: Row, patch: Partial<MemberValue<P>>) {
   else edits.value.set(row.id, value)
 }
 function setPermission(rows: Row[], permission: P) {
-  if (!props.levels.includes(permission) || props.readOnly || props.blockAdd) return
+  if (!rows.length || !props.levels.includes(permission) || props.readOnly || props.blockAdd) return
   undo.value = new Map(edits.value)
   for (const row of rows) update(row, { permission })
-  selected.value.clear()
+  selectRows(rows, false)
 }
 function setLimit(row: Row, quota?: number, period: 'day' | 'month' = 'month') {
   undo.value = undefined
@@ -128,9 +138,10 @@ function revoke(rows: Row[]) {
   for (const row of rows) {
     if (!row.locked) edits.value.set(row.id, null)
   }
-  selected.value.clear()
+  selectRows(rows, false)
 }
 function resetRow(id: string) {
+  selected.value.delete(id)
   edits.value.delete(id)
   undo.value = undefined
 }
@@ -157,46 +168,51 @@ async function cancel() {
     </template>
     <slot v-if="readOnly && $slots.readonly" name="readonly" />
     <template v-else>
-      <div class="grant-toolbar">
-        <el-button v-if="!readOnly" :type="showPicker ? 'default' : 'primary'" :icon="showPicker ? PanelLeftClose : Plus"
-          :disabled="blockAdd && !showPicker" :aria-expanded="showPicker" @click="showPicker = !showPicker">
-          {{ showPicker ? '收起' + addLabel : addLabel }}
-        </el-button>
-        <el-input v-model="search" clearable :prefix-icon="Search" :aria-label="workspace ? '搜索空间成员' : '搜索授权名单'" placeholder="搜索用户名、姓名或部门" />
-      </div>
       <slot name="notes" />
-      <div class="grant-body" :class="{ expanded: showPicker, compact: workspace && !showPicker && !pending.size && originalRows.length <= 5 }">
+      <div class="grant-body" :class="{ expanded: showPicker, compact: readOnly && workspace && originalRows.length <= 5 }">
+        <div class="grant-toolbar">
+          <el-input v-model="search" clearable :prefix-icon="Search" :aria-label="workspace ? '搜索空间成员' : '搜索授权名单'"
+            :placeholder="workspace ? '搜索成员名单' : '搜索授权名单'" />
+          <el-button v-if="!readOnly" :type="showPicker ? 'default' : 'primary'" :icon="showPicker ? PanelLeftClose : Plus"
+            :disabled="blockAdd && !showPicker" :aria-expanded="showPicker" @click="showPicker = !showPicker">
+            {{ showPicker ? '收起' + addLabel : addLabel }}
+          </el-button>
+        </div>
         <ResourceGrantPicker v-if="!readOnly" v-show="showPicker" :workspace="workspace" :directory="directory" :owner-id="ownerId"
           :existing="existing" :pending="pending" :removed="removed" :members-only="!!membersOnly"
           :allow-everyone="!!allowEveryone" @choose="choose" />
-        <div class="grant-roster" :class="{ 'has-quota': showQuota, 'is-readonly': readOnly }">
+        <div class="grant-roster" :class="{ 'has-quota': showQuota, 'has-levels': levels.length > 1, 'is-readonly': readOnly }">
           <section v-for="section in sections" :key="String(section.adding)" ref="lists" class="grant-list"
             :class="{ 'is-new': section.adding }" :aria-label="section.adding ? '待新增名单' : workspace ? '当前成员' : '当前授权列表'" tabindex="0">
-            <div v-if="section.adding" class="grant-head grant-bulk">
-              <strong>待新增 {{ section.rows.length }} 人</strong>
-              <ResourceGrantPermissionSelect v-if="levels.length > 1" :levels="levels" label="统一设置权限"
-                @update:model-value="setPermission(section.rows, $event)" />
-              <button type="button" @click="choose({ ids: section.rows.map(row => row.id), checked: false })">清空</button>
-            </div>
-            <div v-else class="grant-head" :class="selection.length ? 'grant-bulk' : 'grant-grid'">
-              <input v-if="!readOnly" type="checkbox" :aria-label="workspace ? '全选可管理的成员' : '全选可撤回的授权'" :checked="allSelected" :disabled="!selectable.length"
-                :indeterminate.prop="!!selection.length && !allSelected" @change="selectAll(($event.target as HTMLInputElement).checked)" />
-              <template v-if="selection.length">
-                <strong>已选 {{ selection.length }} 人</strong>
-                <button type="button" class="clear-checks" @click="selectAll(false)">取消选择</button>
+            <div class="grant-head grant-grid" :class="{ 'grant-bulk': section.selection.length }">
+              <input v-if="!readOnly" type="checkbox" :aria-label="section.adding ? '全选待新增成员' : workspace ? '全选可管理的成员' : '全选可撤回的授权'"
+                :checked="section.allSelected" :disabled="!section.selectable.length"
+                :indeterminate.prop="!!section.selection.length && !section.allSelected"
+                @change="selectRows(section.selectable, ($event.target as HTMLInputElement).checked)" />
+              <template v-if="section.selection.length">
+                <div class="grant-selection">
+                  <strong v-if="section.adding">待新增 {{ section.rows.length }} 人</strong>
+                  <strong>已选 {{ section.selection.length }} 人</strong>
+                  <button type="button" class="clear-checks" @click="selectRows(section.selection, false)">取消选择</button>
+                </div>
                 <ResourceGrantPermissionSelect v-if="levels.length > 1 && !blockAdd" :levels="levels"
-                  label="批量修改权限" @update:model-value="setPermission(selection, $event)" />
-                <button type="button" class="revoke" @click="revoke(selection)">批量{{ removeLabel }}</button>
+                  :label="section.adding ? '批量设置授权' : '批量修改权限'"
+                  @update:model-value="setPermission(section.selection, $event)" />
+                <div class="grant-op">
+                  <button v-if="section.adding" type="button" class="revoke"
+                    @click="choose({ ids: section.selection.map(row => row.id), checked: false })">批量移除</button>
+                  <button v-else type="button" class="revoke" @click="revoke(section.selection)">批量{{ removeLabel }}</button>
+                </div>
               </template>
               <template v-else>
-                <span><strong>{{ workspace ? '当前成员' : '已授权' }}</strong> {{ section.rows.length }} 人</span>
+                <span><strong>{{ section.adding ? '待新增' : workspace ? '当前成员' : '已授权' }}</strong> {{ section.rows.length }} 人</span>
                 <span class="grant-login">用户名</span><span class="grant-dept">所属部门</span>
                 <span>{{ showQuota ? 'Token 限额' : '权限' }}</span><span v-if="!readOnly" class="grant-op">操作</span>
               </template>
             </div>
             <div v-for="row in section.rows" :key="row.id" class="grant-row grant-grid"
               :class="{ checked: selected.has(row.id), removed: removed.has(row.id) }">
-              <input v-if="!section.adding && canChangePermission(row) && !removed.has(row.id)" v-model="selected" type="checkbox"
+              <input v-if="canSelect(row)" v-model="selected" type="checkbox"
                 :value="row.id" :aria-label="'选择 ' + row.name" />
               <span v-else-if="!readOnly" class="grant-space" />
               <div class="grant-person" :title="[row.name, row.login, row.path, row.origin].filter(Boolean).join(' · ')">
@@ -268,9 +284,11 @@ body .el-dialog.grant-manager {
   display: flex; flex-direction: column; max-width: calc(100vw - 24px); max-height: calc(100dvh - 24px);
   padding: 0; border-radius: 14px; container: authorization / inline-size;
 }
+body .el-dialog.grant-manager:has(.grant-body) { height: 648px; }
+body .el-dialog.grant-manager:has(.grant-body.compact) { height: 412px; }
 body .el-dialog.grant-manager > .el-dialog__header { padding: 16px 48px 14px var(--gap); margin: 0; border: 0; }
 body .el-dialog.grant-manager > .el-dialog__body {
-  padding: 0 var(--gap); min-height: 0; display: flex; flex-direction: column; overflow: auto; color: var(--text);
+  padding: 0 var(--gap); flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow: auto; color: var(--text);
 }
 body .el-dialog.grant-manager > .el-dialog__footer {
   background: white; border-radius: 0 0 14px 14px; padding: 11px var(--gap); border-top: 1px solid var(--line);
@@ -280,7 +298,7 @@ body .el-dialog.grant-manager > .el-dialog__footer {
 </style>
 
 <style scoped>
-.grant-title, .grant-toolbar, .grant-footer, .grant-bulk, .grant-person, .grant-quota {
+.grant-title, .grant-toolbar, .grant-footer, .grant-selection, .grant-person, .grant-quota {
   display: flex; align-items: center; gap: 10px;
 }
 .grant-title h2 { margin: 0; flex: none; font-size: 18px; line-height: 24px; color: var(--text); }
@@ -288,26 +306,30 @@ body .el-dialog.grant-manager > .el-dialog__footer {
 .grant-title span, .grant-person > div, .grant-login, .grant-dept, .grant-sub {
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-.grant-toolbar { padding-bottom: 11px; justify-content: space-between; }
+.grant-toolbar { min-width: 0; justify-content: space-between; }
 .grant-toolbar .el-input { max-width: 254px; min-width: 0; }
-.grant-toolbar .el-button { padding-inline: 12px; }
-.grant-body { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr);
-  height: min(496px, calc(100dvh - 185px)); min-height: 145px; gap: 14px; }
-.grant-body.expanded { grid-template-columns: minmax(244px, 36%) minmax(0, 1fr); }
-.grant-body.compact { height: min(260px, calc(100dvh - 185px)); }
+.grant-toolbar .el-button { flex: none; padding-inline: 12px; }
+.grant-body { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr);
+  flex: 1; min-height: 188px; gap: 11px 14px; }
+.grant-body.expanded { grid-template-columns: minmax(244px, 1fr) minmax(0, 2fr); }
+.grant-body.expanded .grant-picker { grid-row: 1 / -1; }
 .grant-roster { min-width: 0; min-height: 0; container: roster / inline-size; display: flex; flex-direction: column; }
 .grant-list { min-height: 0; overflow: auto; overscroll-behavior: contain; font-size: 13px; flex: 1; }
 .grant-list.is-new { flex: 0 1 auto; max-height: 46%; margin-bottom: 8px; }
 .grant-list.is-new:has(+ section .grant-empty) { max-height: calc(100% - 114px); }
 .grant-grid { --level: 110px; display: grid; align-items: center; gap: 8px; padding-inline: 10px;
-  grid-template-columns: 21px minmax(0, 1.08fr) minmax(0, 1.32fr) minmax(0, .86fr) var(--level) 40px; }
+  grid-template-columns: 21px minmax(0, 1.08fr) minmax(0, 1.32fr) minmax(0, .86fr) var(--level) 52px; }
 .has-quota .grant-grid { --level: 145px; }
 .is-readonly .grant-grid { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.25fr) minmax(0, 1fr) 72px; }
 .grant-head { position: sticky; top: 0; z-index: 1; min-height: 34px; color: var(--muted); font-size: 12px;
   border-radius: 6px; background: var(--surface-muted); }
 .grant-head strong { font-weight: 600; color: #354766; margin-right: 4px; }
-.grant-bulk { flex-wrap: wrap; padding: 3px 10px; gap: 4px 11px; background: var(--soft); }
-.grant-bulk strong { margin-right: auto; color: var(--accent); }
+.grant-bulk { padding-block: 3px; background: var(--soft); }
+.grant-bulk strong { margin-right: 0; color: var(--accent); }
+.grant-selection { grid-column: 2 / -3; flex-wrap: wrap; row-gap: 0; }
+.clear-checks { margin-left: auto; }
+.grant-bulk .grant-op { grid-column: -2; }
+.grant-grid .grant-level { width: 100%; }
 .grant-row { min-height: 42px; border-bottom: 1px solid var(--line); color: #354766; }
 .grant-row:hover { background: #f8faff; }
 .grant-row.checked { background: #f1f5ff; }
@@ -317,6 +339,9 @@ body .el-dialog.grant-manager > .el-dialog__footer {
 .grant-person strong { color: var(--text); font-weight: 600; }
 .grant-person small { margin-left: 4px; font-size: 11px; color: var(--muted); }
 .creator-role, .grant-person .changed { color: var(--accent); }
+.grant-roster:not(.is-readonly) .creator-role {
+  display: flex; align-items: center; height: 28px; padding-inline: 10px; border-radius: 5px; background: var(--soft);
+}
 .grant-avatar { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; flex: none;
   background: #ecf3ff; color: #2e5bff; font-size: 12px; font-weight: 600; }
 .grant-row:nth-child(3n) .grant-avatar { background: #e3f6f2; color: #077966; }
@@ -344,8 +369,9 @@ body .el-dialog.grant-manager > .el-dialog__footer {
   .grant-body.expanded { gap: 8px; }
 }
 @container authorization (max-width: 630px) {
-  .grant-body.expanded { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(120px, 43%) minmax(146px, 1fr);
-    height: calc(100dvh - 184px); min-height: 282px; }
+  .grant-body.expanded { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(120px, 40%) auto minmax(146px, 1fr);
+    min-height: 314px; }
+  .grant-body.expanded .grant-picker { grid-row: 1; }
   .grant-toolbar { gap: 6px; }
   .grant-toolbar .el-button { padding-inline: 7px; font-size: 13px; }
   .grant-toolbar .el-input { font-size: 12px; }
@@ -354,7 +380,8 @@ body .el-dialog.grant-manager > .el-dialog__footer {
 @container roster (max-width: 565px) {
   .is-readonly .grant-grid { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) 60px; }
   .grant-grid { --level: 88px; gap: 5px; padding-inline: 5px;
-    grid-template-columns: 17px minmax(0, 1.25fr) minmax(0, 1fr) var(--level) 37px; }
+    grid-template-columns: 17px minmax(0, 1.25fr) minmax(0, 1fr) var(--level) 52px; }
+  .has-levels .grant-grid { --level: 104px; }
   .has-quota .grant-grid { --level: 125px; }
   .grant-login, .grant-row .grant-login, .grant-sub span { display: none; }
   .grant-person .grant-sub { display: block; }
@@ -362,9 +389,8 @@ body .el-dialog.grant-manager > .el-dialog__footer {
 }
 @container roster (max-width: 425px) {
   .is-readonly .grant-grid { grid-template-columns: minmax(0, 1fr) 60px; }
-  .grant-grid { --level: 80px; grid-template-columns: 16px minmax(0, 1fr) var(--level) 34px; }
+  .grant-grid { --level: 80px; grid-template-columns: 16px minmax(0, 1fr) var(--level) 52px; }
   .has-quota .grant-grid { --level: 108px; }
-  .grant-bulk { gap: 3px 6px; padding-inline: 4px; }
   .grant-dept, .clear-checks, .has-quota .grant-avatar { display: none; }
   .grant-sub span { display: inline; }
   .grant-head { font-size: 12px; }

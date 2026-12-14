@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, useId, watch } from 'vue'
-import { Clock, Columns2, Compass, FileText, FolderOpen, Globe, Maximize2, Minimize2, PanelRightClose, Plus, Terminal, X } from 'lucide-vue-next'
-import type { Conversation } from '@/stores/platform'
+import { Clock, Columns2, Compass, FileText, FolderOpen, Globe, Maximize2, MessagesSquare, Minimize2, PanelRightClose, Plus, Terminal, X } from 'lucide-vue-next'
+import { usePlatformStore, type Conversation } from '@/stores/platform'
+import { useConversationUi } from '@/stores/conversationUi'
 import type { ResolvedWorkspaceDirectory } from '@/workspaceDirectory'
 import { sidebarGuide, type SidebarLayout, type SidebarPane, type SidebarPaneId, type SidebarTab } from './conversationSidebarLayout'
 import ConversationSidebarPane from './ConversationSidebarPane.vue'
@@ -23,6 +24,9 @@ const emit = defineEmits<{
   reference: [id: string]
   editArtifact: [id: string]
 }>()
+const platform = usePlatformStore()
+const ui = useConversationUi()
+const sideDrop = ref<SidebarPaneId>()
 const panel = ref<HTMLElement>()
 const ids = useId()
 const panelWidth = ref(0)
@@ -73,6 +77,7 @@ watch(() => [props.layout.open, props.layout.active, props.layout.secondary?.act
 })
 
 function tabLabel(tab: SidebarTab) {
+  if (tab.startsWith('session:')) return platform.personalConversations.find(chat => chat.id === tab.slice(8))?.title || '会话'
   if (tab.startsWith('file:')) return props.directory?.files.find(file => file.id === tab.slice(5))?.name ?? '文件'
   if (tab.startsWith('artifact:')) {
     const id = tab.slice(9)
@@ -83,6 +88,7 @@ function tabLabel(tab: SidebarTab) {
 }
 
 function tabIcon(tab: SidebarTab) {
+  if (tab.startsWith('session:')) return MessagesSquare
   return tools[tab as keyof typeof tools]?.icon ?? FileText
 }
 
@@ -285,7 +291,13 @@ function dragSplitWidth(event: PointerEvent) {
   }
 }
 
-defineExpose({ openTab, openFile, openArtifact, focusTab })
+function dropSession(id: SidebarPaneId) {
+  const target = platform.personalConversations.find(chat => chat.id === ui.dragging)
+  ui.dragging = ''
+  sideDrop.value = undefined
+  if (target && !target.archived && target.id !== props.conversation?.id) openTab(`session:${target.id}`, id, true)
+}
+defineExpose({ dropSession, openTab, openFile, openArtifact, focusTab })
 </script>
 
 <template>
@@ -348,9 +360,16 @@ defineExpose({ openTab, openFile, openArtifact, focusTab })
     <div v-for="body in tabBodies" v-show="body.active" :id="tabId(body.id, body.tab) + '-panel'" :key="body.key"
       class="sidebar-tab-content" role="tabpanel" :aria-labelledby="tabId(body.id, body.tab)"
       :style="{ gridArea: body.id + '-body' }" @focusin="focusPane(body.id)" @pointerdown="focusPane(body.id)">
-      <ConversationSidebarPane :tab="body.tab" :active-file-id="activeFileId" :conversation="conversation" :directory="directory" :tasks="tasks" :can-save="canSave" :can-reference="canReference"
+      <slot v-if="body.tab.startsWith('session:')" name="session" :id="body.tab.slice(8)" :visible="body.active && layout.open" />
+      <ConversationSidebarPane v-else :tab="body.tab" :active-file-id="activeFileId" :conversation="conversation" :directory="directory" :tasks="tasks" :can-save="canSave" :can-reference="canReference"
         @open-tab="(tab, replaceGuide) => openTab(tab, body.id, replaceGuide)" @reference="emit('reference', $event)" @edit-artifact="emit('editArtifact', $event)" />
     </div>
+    <template v-if="ui.dragging && ui.dragging !== conversation?.id">
+      <div v-for="item in panes" :key="item.id" class="sidebar-drop-zones" :style="{ gridArea: item.id + '-body' }">
+        <div class="sidebar-drop-zone" :class="{ 'is-target': sideDrop === item.id }" @dragover.prevent="sideDrop = item.id"
+          @dragleave="sideDrop = undefined" @drop.prevent.stop="dropSession(item.id)">在此窗格打开会话</div>
+      </div>
+    </template>
     <template v-if="dragged">
       <div v-for="item in panes" :key="item.id" class="sidebar-drop-zones" aria-hidden="true" :style="{ gridArea: item.id + '-body' }">
         <template v-if="canSplit">

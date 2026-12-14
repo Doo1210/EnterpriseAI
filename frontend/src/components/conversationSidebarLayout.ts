@@ -1,4 +1,4 @@
-export type SidebarTab = 'guide' | 'files' | 'terminal' | 'browser' | 'tasks' | `file:${string}` | `artifact:${string}`
+export type SidebarTab = 'guide' | 'files' | 'terminal' | 'browser' | 'tasks' | `file:${string}` | `artifact:${string}` | `session:${string}`
 export type SidebarPaneId = 'primary' | 'secondary'
 
 export interface SidebarPane {
@@ -18,7 +18,7 @@ export interface SidebarLayout extends SidebarPane {
 export const sidebarGuide: SidebarPane = { tabs: ['guide'], active: 'guide' }
 
 function isSidebarTab(value: unknown): value is SidebarTab {
-  return typeof value === 'string' && /^(guide|files|terminal|browser|tasks|file:.+|artifact:.+)$/.test(value)
+  return typeof value === 'string' && /^(guide|files|terminal|browser|tasks|file:.+|artifact:.+|session:.+)$/.test(value)
 }
 
 function readPane(value: unknown): SidebarPane | undefined {

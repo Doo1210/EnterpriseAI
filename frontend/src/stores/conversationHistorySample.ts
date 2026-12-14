@@ -16,6 +16,14 @@ type ConversationExample = Partial<Pick<Conversation, 'userId' | 'assistantId' |
 
 const examples: ConversationExample[] = [
   {
+    id: 'check-approval', title: '批量复核交付附件', dateTime: '12T11:30:00',
+    turns: [['user', '请核对签字页和附件版本。'], ['assistant', '是否允许两名子助理分别复核签字页和附件索引？本次仅演示复核流程，不修改文件。']],
+  },
+  {
+    id: 'check-scope', title: '整理本周项目进展', dateTime: '12T10:00:00',
+    turns: [['user', '帮我梳理这周的项目进展。'], ['assistant', '周报面向交付团队还是管理层？请补充汇报对象和本周的重点。']],
+  },
+  {
     id: 'review-current', title: '交付复核', dateTime: '07T09:15:00',
     assistantId: 'assistant-review', directory: reviewDirectory,
     turns: [
@@ -159,11 +167,14 @@ export function addConversationHistorySamples(state: PlatformState) {
     const conversationId = `chat-history-${id}`
     if (!memberIds.has(userId) || existingIds.has(conversationId)) continue
     const start = Date.parse(`2026-12-${dateTime}+08:00`)
-    const messages = turns.map(([role, text], index) => ({
+    const messages: Message[] = turns.map(([role, text], index) => ({
       id: `${conversationId}-${index + 1}`, role, text, createdAt: new Date(start + index * 60_000).toISOString(),
     }))
+    if (id === 'check-approval') messages.at(-1)!.interaction = 'approval'
+    if (id === 'check-scope') messages.at(-1)!.interaction = 'question'
     const boundDirectory = directory === serviceReviewDirectory && existingReview ? { folderId: existingReview.id } : directory
     state.conversations.push({ id: conversationId, userId, title, assistantId, assistantLabel, archived, directoryLabel,
+      unread: id === 'review-drawing' ? 'done' : undefined,
       directory: boundDirectory && { ...boundDirectory }, createdAt: messages[0]!.createdAt,
       updatedAt: messages[messages.length - 1]!.createdAt, messages })
   }

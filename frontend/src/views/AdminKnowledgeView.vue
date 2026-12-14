@@ -64,6 +64,7 @@ function openEditor(item?: Resource) {
 }
 
 function openPermissions(id: string) {
+  if (!platform.canDistributeResource(id)) return
   permissionId.value = id
   permissionOpen.value = true
 }
@@ -75,8 +76,8 @@ function openPermissions(id: string) {
     :can-edit="organization.isAdmin" :sections="sections" :facts="facts" :notice="resourceUnavailableReason(selected)"
     :references="selected && canRead ? organization.organizationAssistantReferences(selected.id) : []"
     :unavailable="!selected ? '知识库不存在' : !canRead ? '当前账号无权查阅此知识库的资料' : undefined">
-    <template v-if="selected && organization.isAdmin" #actions>
-      <el-button type="primary" @click="openEditor(selected)">配置知识库</el-button>
+    <template v-if="selected && platform.canDistributeResource(selected.id)" #actions>
+      <el-button v-if="organization.isAdmin" type="primary" @click="openEditor(selected)">配置知识库</el-button>
       <el-button @click="openPermissions(selected.id)">管理授权</el-button>
     </template>
   </AssetDetailPage>
@@ -97,9 +98,9 @@ function openPermissions(id: string) {
           :detail="detailLocation(item.id)" kind="知识"
           :status="libraryCardStatus(item)"
           :metadata="`${knowledgeDocumentsFor(item).length} 份资料`" :authorized-count="platform.capabilityMemberIds(item.id, item.allowedUserIds).length">
-          <template v-if="organization.isAdmin" #actions>
+          <template v-if="platform.canDistributeResource(item.id)" #actions>
             <AssistantCardAction kind="grant" text="管理授权" :name="item.name" @click="openPermissions(item.id)" />
-            <AssistantCardAction kind="configure" text="配置知识库" label="配置知识库" secondary :name="item.name" @click="openEditor(item)" />
+            <AssistantCardAction v-if="organization.isAdmin" kind="configure" text="配置知识库" label="配置知识库" secondary :name="item.name" @click="openEditor(item)" />
           </template>
           <template v-if="organization.isAdmin" #more>
             <el-dropdown-item @click="deletingLibrary = { id: item.id, name: item.name }">删除</el-dropdown-item>
