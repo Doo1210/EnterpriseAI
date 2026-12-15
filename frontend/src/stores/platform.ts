@@ -31,7 +31,7 @@ import { computed, reactive, shallowRef, toRefs, watch, watchEffect } from 'vue'
 import { defineStore } from 'pinia'
 import {
   ET_DESIGN_ASSISTANT_ID, ET_DESIGN_WORKBENCH_ID,
-  makeSampleEtDesignAssistant, makeSampleSharedAssistants, makeSampleState, makeSampleTenderAssistant,
+  generalAssistantSample, makeSampleEtDesignAssistant, makeSampleSharedAssistants, makeSampleState, makeSampleTenderAssistant,
 } from './sample'
 import { AO_WORKBENCH_ID, AO_WORKBENCH_NAME, CODING_WORKBENCH_ID, COST_WORKBENCH_ID, EID_WORKBENCH_ID, TRADE_WORKBENCH_ID, linBusinessWorkbenchIds } from './workbenchScenarios'
 import { TENDER_WORKBENCH_ID } from './tenderSample'
@@ -935,6 +935,10 @@ export const usePlatformStore = defineStore('platform', () => {
   const nodes = computed(() => capabilityNodes(state))
   // 门户保留预置演示入口，后台只管理已安装插件登记的扩展。
   const capabilityExtensions = computed(() => [...capabilityExtensionCatalog, ...state.organizationExtensions])
+  function extensionEntryEnabled(id: string, memberId = currentUser.value.id) {
+    const entry = id === mcpDirectoryExtension.id ? mcpDirectoryExtension : capabilityExtensions.value.find(item => item.id === id)
+    return state.users.find(user => user.id === memberId)?.extensionEntrySettings?.[id] ?? entry?.defaultEnabled ?? false
+  }
   const installedExtensions = computed(() => capabilityExtensions.value.filter(item => sourceBundleFor(item.id)))
   const myMcpConnections = computed(() => state.personalMcpConnections.filter(item => item.ownerId === currentUser.value.id))
   const activeMemberIds = computed(() => new Set(state.users.filter(user => user.status !== 'disabled').map(user => user.id)))
@@ -1406,7 +1410,7 @@ export const usePlatformStore = defineStore('platform', () => {
       }),
       ...state.personalMcpConnections.filter(item => connectorAccess(item.id, memberId).hasUsePermission)
         .map(item => ({ id: item.id, connectionId: item.id, type: item.type, personal: true, ownerId: item.ownerId,
-          name: item.name, description: mcpExample(item.id)?.description ?? (item.ownerId === memberId ? '本人导入的 MCP 服务。' : '成员共享的 MCP 服务。') })),
+          name: item.name, description: mcpExample(item.id)?.description ?? (item.ownerId === memberId ? '本人导入的 MCP 服务。' : '成员授权的 MCP 服务。') })),
     ]
   }
   const portalConnectors = computed(() => portalConnectorsFor(currentUser.value.id))
@@ -1858,8 +1862,8 @@ export const usePlatformStore = defineStore('platform', () => {
     const source = state.assistants.find(item => item.id === id)!
     const available = new Map(assistantBindableResources.value.filter(item => item.status === '可用').map(item => [item.id, item]))
     const bindings = assistantResourceIds(source.resourceIds, source.modelId)
-    const resourceIds = bindings.filter(resourceId => available.has(resourceId)
-      || (assistantExtensionInstances.has(resourceId) && runtimeBinding(resourceId).canUse))
+    const resourceIds = bindings.filter(resourceId => personalBindingEnabled(resourceId) && (available.has(resourceId)
+      || (assistantExtensionInstances.has(resourceId) && runtimeBinding(resourceId).canUse)))
     const disabledSkillIds = (source.disabledSkillIds ?? []).map(canonicalBindingId).filter(resourceId => available.get(resourceId)?.type === '技能')
     const configuration = savePersonalAssistant({
       name: source.name.slice(0, 55) + '（副本）', description: source.description, icon: source.icon, instructions: source.instructions,
@@ -2319,8 +2323,8 @@ export const usePlatformStore = defineStore('platform', () => {
     const known = new Set([...state.assistants, ...(state.retiredAssistants ?? [])].map(item => item.id))
     const missing = [...ids].filter(id => !known.has(personalGeneralAssistantId(id)))
     if (missing.length) state.assistants.unshift(...missing.map(userId => ({
-      id: personalGeneralAssistantId(userId), userId, scope: 'personal' as const, name: generalAssistantName, icon: 'star',
-      description: generalAssistantDescription, instructions: '', resourceIds: [], allowedUserIds: [], grants: [],
+      id: personalGeneralAssistantId(userId), userId, scope: 'personal' as const, name: generalAssistantName,
+      description: generalAssistantDescription, ...generalAssistantSample(userId), allowedUserIds: [], grants: [],
     })))
   }, { immediate: true })
 
@@ -2437,8 +2441,48 @@ export const usePlatformStore = defineStore('platform', () => {
     }),
   ])
 
+  // 后台按组织目录列候选。目录权限、实例使用权和连接状态分别校验。
+  const organizationAssistantResources = computed<Resource[]>(() => {
+    const actor = currentUser.value
+    const skills = hasAdminPermission(actor, 'skill')
+    const libraries = hasAdminPermission(actor, 'knowledge')
+    const options = state.resources.filter(item => item.scope === 'organization'
+      && ((skills && item.type === '技能') || (libraries && item.type === '知识'))).map<Resource>(item => {
+      const rights = resourceAccess(item.id)
+      if (rights.canUse) return item
+      return { ...item, status: '未连接', unavailableReason: !rights.hasUsePermission ? '未获得使用权。'
+        : rights.unavailableReason || item.unavailableReason || '资源暂不可用。' }
+    })
+    if (hasAdminPermission(actor, 'mcp')) {
+      for (const item of portalConnectors.value) {
+        if (item.type !== 'MCP' || item.personal) continue
+        const access = connectorAccess(item.id)
+        options.push({ id: item.id, name: item.name, description: item.description, type: '连接器', connectorType: 'MCP',
+          scope: 'organization', ownerId: 'org', status: access.canBind ? '可用' : '未连接', unavailableReason: access.reason, allowedUserIds: [] })
+      }
+    }
+    return options
+  })
+
   function canonicalBindingId(id: string) {
     return resolveConnectorId(id) ?? id
+  }
+
+  // 按原始资源归类，授权失效或目录隐藏时也能清除对应的助理配置。
+  function assistantBindingExtension(id: string) {
+    const instance = assistantExtensionInstances.get(id)
+    if (instance) return instance.extensionId
+    const type = state.resources.find(item => item.id === id)?.type
+    if (type === '知识') return 'knowledge'
+    if (type === 'MCP') return mcpDirectoryExtension.id
+    const connectionId = resolveConnectorId(id)
+    if (connectionId && (state.personalMcpConnections.some(item => item.id === connectionId)
+      || state.organizationConnections.some(item => item.id === connectionId && item.type === 'MCP'))) return mcpDirectoryExtension.id
+  }
+
+  function personalBindingEnabled(id: string) {
+    const extension = assistantBindingExtension(id)
+    return !extension || extensionEntryEnabled(extension)
   }
 
   function assistantResourceIds(ids: string[], legacyModelId?: string) {
@@ -2678,21 +2722,20 @@ export const usePlatformStore = defineStore('platform', () => {
   }
 
   function saveAssistant(draft: AssistantDraft, scope: NonNullable<Assistant['scope']>, id?: string, creationId?: string): Assistant | undefined {
-    const isOrganization = scope === 'organization'
-    if (isOrganization && id === undefined && currentUser.value.role !== 'admin') return
+    if (scope === 'organization' && id === undefined && currentUser.value.role !== 'admin') return
     if (creationId !== undefined && (!/^assistant-[a-z0-9-]+$/.test(creationId) || sharingTarget(creationId))) return
     const existing = id === undefined ? undefined : state.assistants.find(item => item.id === id && canEditResourceConfiguration(id))
     if (id !== undefined && !existing) return
 
+    // 两端共用配置页。修改已有助理时，按原归属校验可选资源并保留原授权。
+    const isOrganization = (existing?.scope ?? scope) === 'organization'
     const name = draft.name.trim()
     const userId = isOrganization ? 'org' : currentUser.value.id
     const recipients = existing ? existing.allowedUserIds : draft.allowedUserIds
     const allowedUserIds = [...new Set(recipients)].filter(id => isOrganization || id !== userId)
     const resourceIds = assistantResourceIds(draft.resourceIds, existing?.modelId)
-    const allowedResources = isOrganization && !existing
-      ? state.resources.filter(resource => resource.scope === 'organization' && (resource.type !== '知识' || resourceAccess(resource.id).canUse))
-      : assistantBindableResources.value.filter(resource => resource.status === '可用')
-    const personalAssistant = (existing?.scope ?? scope) !== 'organization'
+    const available = isOrganization ? organizationAssistantResources.value : assistantBindableResources.value
+    const allowedResources = available.filter(resource => resource.status === '可用')
     const previousIds = existing?.resourceIds.map(canonicalBindingId) ?? []
     const previousDisabledSkills = existing?.disabledSkillIds ?? []
     const disabledSkillIds = [...new Set(draft.disabledSkillIds ?? previousDisabledSkills)].filter(id => !resourceIds.includes(id))
@@ -2705,12 +2748,14 @@ export const usePlatformStore = defineStore('platform', () => {
       return !allowedResources.some(resource => resource.id === id && resource.type === '技能')
     })
     const invalidReference = resourceIds.some(id => {
-      if (previousIds.includes(id) || allowedResources.some(resource => resource.id === id)) return false
+      if (previousIds.includes(id)) return false
+      if (!isOrganization && !personalBindingEnabled(id)) return true
+      if (allowedResources.some(resource => resource.id === id)) return false
       const instance = assistantExtensionInstances.get(id)
-      return !instance || (!personalAssistant && !sourceBundleFor(instance.extensionId)) || !runtimeBinding(id).canUse
+      return !instance || (isOrganization && !hasAdminPermission(currentUser.value, `directory:${instance.extensionId}`)) || !runtimeBinding(id).canUse
     })
     if (!name || invalidDisabledSkill || invalidReference
-      || (!personalAssistant && state.personalMcpConnections.some(item => resourceIds.includes(item.id) && !previousIds.includes(item.id)))
+      || (isOrganization && state.personalMcpConnections.some(item => resourceIds.includes(item.id) && !previousIds.includes(item.id)))
       || allowedUserIds.some(id => !state.users.some(user => user.id === id))) return
 
     const values = {
@@ -3485,6 +3530,7 @@ export const usePlatformStore = defineStore('platform', () => {
     portalAssistantsFor, catalogResourcesFor, portalConnectorsFor, workbenchDirectoryFor, portalReferencesFor,
     portalConnectors, myMcpConnections, importPersonalMcp, testPersonalMcp, setPersonalMcpEnabled, connectorAccess,
     resolveConnectorId, connectorIsDiscoverable, saveMyConnectorCredential, setAssetDiscoverable, canonicalBindingId, assistantResourceIds,
+    assistantBindingExtension, extensionEntryEnabled,
     ...toRefs(state), currentUser, myAssistants, sharedAssistants, editableAssistants, organizationAssistants, memberGroupGrants, capabilityMemberIds, catalogResources, capabilityExtensions,
     installedExtensions, slotOptions, organizationResourceIssues, optionalDeploymentIssues, memberDeploymentIssues, setImportedResourceEnabled, commitPluginChanges,
     bundleAuthorizedMemberIds, sourcePluginsFor, sourceBundleFor, bundleAuthorization, needsAuthorizationUpgrade, upgradeBundleAuthorization,
@@ -3499,7 +3545,7 @@ export const usePlatformStore = defineStore('platform', () => {
     restoreDismissedSkill: (id: string, memberId: string, via: 'portal' | 'admin') => restoreDismissedResource(id, memberId, via, '技能'),
     restoreDismissedKnowledgeLibrary: (id: string, memberId: string, via: 'portal' | 'admin') => restoreDismissedResource(id, memberId, via, '知识'),
     legacyCapabilityRoles, capabilityGrantSources, resourceAccess, groupActionImpact, applyGroupAction,
-    assistantBindableResources, visibleResources, availableComposerModels, resolveComposerModel, personalConversations, visibleEmployees, employeeThreads, myTasks, visibleWorkbenches,
+    assistantBindableResources, organizationAssistantResources, visibleResources, availableComposerModels, resolveComposerModel, personalConversations, visibleEmployees, employeeThreads, myTasks, visibleWorkbenches,
     openableWorkbenches, workbenchNavigationItems, workbenchCatalogItems, workbenchDirectoryItems, workbenchEntryEnabled, setWorkbenchEntryEnabled,
     hasDemoWorkbenchShortcut, rememberWorkbenchShortcut,
     setCurrentUser, importPersonalSkill, commitImportedResources, savePersonalResource, skillConfigurationRevision, assistantResourceBindings, assistantConfigurationRevision, createPersonalAssistant, createOrganizationAssistant, savePersonalAssistant, saveOrganizationAssistant,

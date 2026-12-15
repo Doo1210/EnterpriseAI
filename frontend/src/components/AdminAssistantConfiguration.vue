@@ -30,11 +30,11 @@ const missing = computed(() => bindings.value.filter(binding => !binding.resourc
   <div class="assistant-configuration">
     <section class="panel admin-detail-card" aria-labelledby="assistant-prompt-title">
       <div class="config-heading">
-        <h2 id="assistant-prompt-title">提示词</h2>
+        <h2 id="assistant-prompt-title">人格</h2>
         <el-tag size="small" effect="plain" type="info">{{ version ? '生效版本 ' + version : '未发布 · 草稿' }}</el-tag>
       </div>
       <div v-if="configuration.instructions.trim()" class="prompt-text">{{ configuration.instructions }}</div>
-      <p v-else class="config-empty muted">尚未设置提示词</p>
+      <p v-else class="config-empty muted">尚未设置人格</p>
     </section>
 
     <section class="panel admin-detail-card" aria-labelledby="assistant-bindings-title">

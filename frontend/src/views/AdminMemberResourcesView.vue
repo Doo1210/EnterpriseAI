@@ -114,7 +114,8 @@ watch(() => [route.params.id, route.query.memberResourceType, route.query.member
   route.query.memberResourceScope, route.query.memberResourceSearch, route.query.memberResourceAction], () => {
   const target = typeof route.query.memberResourceId === 'string' ? ownedResource(route.query.memberResourceId) : undefined
   const kind = target?.kind ?? route.query.memberResourceType
-  const type = kind === 'skill' ? '技能' : kind === 'mcp' ? 'MCP' : kind === 'knowledge' ? '知识' : '助理'
+  const type = kind === 'ontology' || kind === 'workflow' ? 'extension:' + kind
+    : kind === 'skill' ? '技能' : kind === 'mcp' ? 'MCP' : kind === 'knowledge' ? '知识' : '助理'
   const nextScope = scopes.find(option => option.value === route.query.memberResourceScope)?.value ?? (target ? 'owned' : 'all')
   const nextSearch = typeof route.query.memberResourceSearch === 'string' ? route.query.memberResourceSearch : target?.item.name ?? ''
   selectSection(type, nextScope, nextSearch)
@@ -135,8 +136,9 @@ function resourceDetail(item: ResourceSummary) {
     return { name: 'admin-member-skill-detail', params: { memberId: member.value.id, id: item.id },
       query: { ...query, memberResourceType: 'skill' } }
   }
-  if (section.value === 'MCP' || section.value === '知识') {
-    const kind = section.value === 'MCP' ? 'mcp' : 'knowledge'
+  const extension = selected.value?.id
+  if (section.value === 'MCP' || section.value === '知识' || extension === 'ontology' || extension === 'workflow') {
+    const kind = section.value === 'MCP' ? 'mcp' : section.value === '知识' ? 'knowledge' : extension
     return { name: 'admin-member-asset-detail', params: { memberId: member.value.id, kind, id: item.id },
       query: { ...query, memberResourceType: kind } }
   }
@@ -231,7 +233,7 @@ const paging = useListPaging({
       <div v-if="visible.length" :key="selectedKey" :ref="paging.bind" class="admin-resource-grid list-scroll member-resource-grid">
         <template v-for="item in paging.slice(visible)" :key="item.id">
           <AssistantCard v-if="section === '助理'" :name="item.name" :description="item.description"
-            kind="助理" :detail="resourceDetail(item)" :unavailable-reason="item.reason"
+            kind="助理" :assistant-icon-id="item.assistantIconId" :detail="resourceDetail(item)" :unavailable-reason="item.reason"
             :metadata="item.metadata" :authorized-count="item.grant ? undefined : item.authorizedCount" :grant="item.grant">
             <template #actions>
               <AssistantCardAction v-if="item.owned && platform.canDistributeResource(item.id)" kind="grant" text="管理授权" :name="item.name" @click="permissionId = item.id" />

@@ -1,4 +1,9 @@
 import {
+  AppWindow, BookMarked, Brain, CalendarDays, CalendarPlus, ChartColumn, CheckCheck, CircleHelp, Clock,
+  Columns3, FileCode2, FileDiff, FileText, FolderCheck, FolderOpen, FolderSearch, Handshake, Hash,
+  ImagePlus, ListChecks, ListTodo, MessageSquareText, Mic, MonitorSmartphone, Network, Paperclip, RefreshCw,
+  ScanText, Search, Send, ShieldCheck, SquareMousePointer, TableProperties, TextSearch, UserRoundCheck,
+  type LucideIcon,
   BookOpen, CalendarClock, CircuitBoard, ClipboardList, FileCheck2, FilePenLine, FileSearch, Globe,
   Image, MessageCircle, NotebookPen, Smartphone, Table2, UsersRound, Wrench,
 } from 'lucide-vue-next'
@@ -52,14 +57,38 @@ function legacyToolCategory(id: string): ToolCategory {
   return '其他工具'
 }
 
-export function toolPresentation(tool: Pick<Resource, 'id' | 'toolCategory'>) {
+const toolIcons: Record<string, LucideIcon> = {
+  read_workspace: FolderOpen, list_attachments: Paperclip, suggest_filename: FilePenLine, check_archive: FolderCheck,
+  workspace_search: FolderSearch, document_text_search: TextSearch, extract_pdf_pages: FileText,
+  compare_document_text: FileDiff, delivery_document_check: FileCheck2,
+  analyze_sheet: ChartColumn, check_ticket_id: Hash, check_delivery_id: CheckCheck, count_rows: ListChecks,
+  format_dates: CalendarClock, extract_form_id: ScanText, table_column_order: Columns3,
+  inspect_json: FileCode2, preview_csv: TableProperties, summarize_pivot: ChartColumn,
+  drawing_revision_check: FileDiff, material_list_check: ClipboardList,
+  search_public_web: Search, extract_web_article: FileText, capture_web_page: AppWindow, read_web_table: Table2,
+  write_task_checklist: ListTodo, map_task_dependencies: Network, extract_action_items: ListChecks,
+  ask_user_question: CircleHelp, request_user_review: UserRoundCheck, present_deliverables: Send,
+  generate_image_draft: ImagePlus, transcribe_recording: Mic, extract_image_text: ScanText,
+  search_knowledge: TextSearch, read_knowledge_excerpt: BookMarked, find_related_documents: FileSearch,
+  search_assistant_memory: Brain, read_assistant_memory: BookOpen, list_scheduled_tasks: CalendarDays,
+  create_scheduled_reminder: CalendarPlus, preview_schedule: Clock, mobile_read_view: MonitorSmartphone,
+  mobile_handoff: Handshake, mobile_screenshot: SquareMousePointer, delegate_review: MessageSquareText,
+  collect_review_results: ListChecks, current_time: Clock, normalize_business_identifier: RefreshCw, mask_text_fields: ShieldCheck,
+}
+
+export function toolIdentifier(tool: Pick<Resource, 'id' | 'toolIdentifier'>) {
+  return tool.toolIdentifier?.trim() || tool.id
+}
+
+export function toolPresentation(tool: Pick<Resource, 'id' | 'toolCategory' | 'toolIdentifier'>) {
   const category = tool.toolCategory ?? legacyToolCategory(tool.id)
   let icon = categoryIcons[category]
   if (category === '文件与文档') {
     if (/write|edit/.test(tool.id)) icon = FilePenLine
     else if (/check/.test(tool.id)) icon = FileCheck2
   }
-  return { category, icon }
+  const identifier = toolIdentifier(tool)
+  return { category, icon: Object.hasOwn(toolIcons, identifier) ? toolIcons[identifier] : icon }
 }
 
 const toolGuidance: Record<string, { scope: string; limit: string }> = {

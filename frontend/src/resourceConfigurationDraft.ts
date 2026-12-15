@@ -1,5 +1,9 @@
 import { demoStorage } from '@/demoStorage'
 
+export function assistantDraftKey(memberId: string, assistantId: string) {
+  return `ai-worker-draft:assistant:${memberId}:${assistantId}`
+}
+
 export function readConfigurationDraft<Fields>(key: string): { revision: string; fields: Fields } | undefined {
   try {
     const saved = demoStorage.get(key)

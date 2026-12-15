@@ -134,7 +134,7 @@ const paging = useListPaging({
 
     <div v-if="assistantCards.length" :ref="paging.bind" class="page-body assistant-grid list-scroll">
       <AssistantCard v-for="card in paging.slice(assistantCards)" :key="card.id" :name="card.name" :description="card.description"
-        kind="助理" :detail="configurationLocation(card.id, undefined, !card.canConfigure)"
+        kind="助理" :assistant-icon-id="card.icon" :detail="configurationLocation(card.id, undefined, !card.canConfigure)"
         :authorized-count="card.owned ? portalAuthorizedCount(platform.assistantAuthorizedMemberCount(card.id)) : undefined"
         :grant="card.owned ? undefined : platform.assistantGrantDetails(card)">
         <template #more>

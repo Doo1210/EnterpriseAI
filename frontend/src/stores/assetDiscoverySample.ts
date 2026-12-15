@@ -157,7 +157,7 @@ const expandedDiscoveryExamples: Partial<Record<Resource['type'], readonly (read
   ],
 }
 
-type MyAssetDescription = Pick<Resource, 'name' | 'description'>
+type MyAssetDescription = Pick<Resource, 'name' | 'description' | 'toolIdentifier'>
 interface MyResourceExample {
   id: string
   type: Resource['type']
@@ -182,9 +182,9 @@ const myResourceExamples: readonly MyResourceExample[] = [
   },
   {
     id: 'tool', type: '工具',
-    personal: { name: '个人表格汇总', description: '按选定列归并日常统计数据。' },
-    shared: { name: '工单编号格式检查', description: '检查服务工单编号并标出格式异常。', ownerId: 'song' },
-    assigned: { name: '交付明细编码检查', description: '核对交付台账中条目的必填编码。' },
+    personal: { name: '个人表格汇总', toolIdentifier: 'summarize_sheet', description: '按选定列归并日常统计数据。' },
+    shared: { name: '工单编号格式检查', toolIdentifier: 'check_ticket_id', description: '检查服务工单编号并标出格式异常。', ownerId: 'song' },
+    assigned: { name: '交付明细编码检查', toolIdentifier: 'check_delivery_id', description: '核对交付台账中条目的必填编码。' },
   },
   {
     id: 'mcp', type: 'MCP', connectionId: mcpConnectionId,
@@ -215,15 +215,15 @@ const expandedMyResourceExamples: readonly MyResourceExample[] = [
   },
   {
     id: 'tool-files', type: '工具',
-    personal: { name: '个人文件名整理', description: '为日常文件生成符合作业习惯的命名建议。' },
-    shared: { name: '交付附件列表', description: '汇总交付附件的名称、数量和目录。', ownerId: 'lin' },
-    assigned: { name: '归档目录检查', description: '核对提交材料是否使用指定归档目录。' },
+    personal: { name: '个人文件名整理', toolIdentifier: 'suggest_filename', description: '为日常文件生成符合作业习惯的命名建议。' },
+    shared: { name: '交付附件列表', toolIdentifier: 'list_attachments', description: '汇总交付附件的名称、数量和目录。', ownerId: 'lin' },
+    assigned: { name: '归档目录检查', toolIdentifier: 'check_archive', description: '核对提交材料是否使用指定归档目录。' },
   },
   {
     id: 'tool-tables', type: '工具',
-    personal: { name: '常用日期格式换算', description: '把个人表格中的日期统一为约定格式。' },
-    shared: { name: '报表行数核对', description: '检查多份表格有效数据行数的一致性。', ownerId: 'zhou' },
-    assigned: { name: '单据编号提取', description: '从业务清单提取并汇总单据编号。' },
+    personal: { name: '常用日期格式换算', toolIdentifier: 'format_dates', description: '把个人表格中的日期统一为约定格式。' },
+    shared: { name: '报表行数核对', toolIdentifier: 'count_rows', description: '检查多份表格有效数据行数的一致性。', ownerId: 'zhou' },
+    assigned: { name: '单据编号提取', toolIdentifier: 'extract_form_id', description: '从业务清单提取并汇总单据编号。' },
   },
   {
     id: 'mcp-collaboration', type: 'MCP', connectionId: mcpConnectionId,

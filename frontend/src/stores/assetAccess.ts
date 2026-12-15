@@ -5,7 +5,8 @@ import { computed, reactive } from 'vue'
 import { defineStore } from 'pinia'
 import { isAssetDiscoverable, isDemoWorkbench, mcpDirectoryExtension, resourceApplicationsEnabled, type AssetAccessRequest, type DiscoverableAsset } from '@/assetAccess'
 import { connectorOperations, mcpOperations, type ConnectorTool } from '@/connectorTools'
-import { makeId, nowIso, usePlatformStore } from './platform'
+import { assistantDraftKey, readConfigurationDraft, saveConfigurationDraft } from '@/resourceConfigurationDraft'
+import { makeId, nowIso, usePlatformStore, type AssistantDraft } from './platform'
 import { useOrganizationAdminStore } from './organizationAdmin'
 import { mcpExample } from './mcpCatalogSample'
 import { capabilityNodes, dependencyIssues } from '@/adminDependencies'
@@ -143,10 +144,7 @@ export const useAssetAccessStore = defineStore('asset-access', () => {
         || (usesDemoActivation(canonical) && demoExtensionsByMember.get(memberId)?.has(canonical.id) === true))
   }
 
-  function extensionEntryEnabled(id: string, memberId = platform.currentUser.id) {
-    return platform.users.find(user => user.id === memberId)?.extensionEntrySettings?.[id]
-      ?? portalExtensions.value.find(item => item.id === id)?.defaultEnabled ?? false
-  }
+  const extensionEntryEnabled = platform.extensionEntryEnabled
 
   function canOpenExtension(id: string, memberId = platform.currentUser.id) {
     return extensionEntryEnabled(id, memberId) && hasAccess({ kind: 'extension', id }, memberId)
@@ -162,9 +160,40 @@ export const useAssetAccessStore = defineStore('asset-access', () => {
   const extensionDirectory = computed(() => extensionDirectoryFor(platform.currentUser.id))
   const libraryMenu = computed(() => resourceLibraryMenu(platform.capabilityExtensions, canOpenExtension))
 
+  function extensionAssistantChanges(id: string) {
+    const keep = (binding: string) => platform.assistantBindingExtension(binding) !== id
+    return platform.myAssistants.flatMap(assistant => {
+      const key = assistantDraftKey(platform.currentUser.id, assistant.id)
+      const draft = readConfigurationDraft<AssistantDraft>(key)
+      const savedIds = assistant.resourceIds.filter(keep)
+      const draftIds = draft?.fields.resourceIds.filter(keep)
+      if (savedIds.length === assistant.resourceIds.length && draftIds?.length === draft?.fields.resourceIds.length) return []
+      return [{ assistant, savedIds, key, draft, draftIds }]
+    })
+  }
+
+  function affectedAssistantCount(id: string) {
+    return extensionAssistantChanges(id).length
+  }
+
   function setExtensionEntryEnabled(id: string, enabled: boolean) {
     const member = platform.currentUser
-    if (!hasAccess({ kind: 'extension', id }, member.id)) return
+    if (!hasAccess({ kind: 'extension', id }, member.id) || extensionEntryEnabled(id) === enabled) return
+    if (!enabled) {
+      for (const { assistant, savedIds, key, draft, draftIds } of extensionAssistantChanges(id)) {
+        const previousRevision = platform.assistantConfigurationRevision(assistant)
+        if (savedIds.length !== assistant.resourceIds.length) {
+          assistant.resourceIds = savedIds
+          assistant.versionSnapshots = undefined
+        }
+        if (draft && draftIds) {
+          // 只跟进本次清理产生的版本变化，保留草稿原有的冲突和其他未保存内容。
+          if (draft.revision === previousRevision) draft.revision = platform.assistantConfigurationRevision(assistant)
+          draft.fields.resourceIds = draftIds
+          saveConfigurationDraft(key, draft)
+        }
+      }
+    }
     member.extensionEntrySettings = { ...member.extensionEntrySettings, [id]: enabled }
   }
 
@@ -267,6 +296,6 @@ export const useAssetAccessStore = defineStore('asset-access', () => {
 
   return { canonicalAsset, isMcpAsset, connectors, usesDemoActivation, discoveryEntries, reviewQueue, latestRequest,
     libraryMenu, mcpDirectory, connectorDirectory, extensionDirectory,
-    portalExtensions, connectorDirectoryFor, personalMcpRecipientCount, extensionDirectoryFor, hasAccess, extensionEntryEnabled, canOpenExtension, setExtensionEntryEnabled,
+    portalExtensions, connectorDirectoryFor, personalMcpRecipientCount, extensionDirectoryFor, hasAccess, extensionEntryEnabled, canOpenExtension, setExtensionEntryEnabled, affectedAssistantCount,
     hasConnectorAccess, connectorConnections, connectorTools, canRequest, canActivateDemo, activateDemo, submitRequest, reviewRequest }
 })

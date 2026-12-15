@@ -7,7 +7,7 @@ import { useOrganizationAdminStore } from '@/stores/organizationAdmin'
 import { useResourceManagementStore } from '@/stores/resourceManagement'
 import { useSharedWorkspacesStore } from '@/stores/sharedWorkspaces'
 import { formatEffectivePermissions, grantSummaryLabels, type ResourceGrant } from '@/resourceGovernance'
-import { containsPromptPartHeading, readAssistantPrompt, writeAssistantPrompt } from '@/assistantPrompt'
+import { assistantPromptLength, assistantPromptLimit } from '@/assistantPrompt'
 
 await nextTick()
 demoStorage.set('ai-worker-platform-prototype-v2', '')
@@ -97,13 +97,8 @@ assert.equal(packageAssistant.instructions, '资源包的新正文')
 assert.deepEqual(platform.resourceAssignments(packageAssistant.id), [directZhou])
 
 const legacyPrompt = '请按进展、风险和下一步汇报。\n\n## 输出格式\n使用列表。'
-const promptParts = readAssistantPrompt(legacyPrompt)
-assert.equal(promptParts.responsibility, legacyPrompt)
-promptParts.workflow = '先汇总进展，再列出下一步。'
-promptParts.rules = '遇到缺失数据时标为待确认。'
-const structuredPrompt = writeAssistantPrompt(promptParts)
-assert.deepEqual(readAssistantPrompt(structuredPrompt), promptParts)
-assert(containsPromptPartHeading({ ...promptParts, rules: '正文\n## 作业流程\n重复分段' }))
+const structuredPrompt = [legacyPrompt, '## 作业流程', '先汇总进展，再列出下一步。', '## 作业流程', '保留用户自定标题。'].join('\n')
+assert.equal(assistantPromptLength('文'.repeat(19_999) + '😀'), assistantPromptLimit)
 
 const toggledSkill = skill('assistant-toggle-skill')
 const toolId = 'tool-file-read'

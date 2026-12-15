@@ -171,7 +171,7 @@ export function addResourceCatalogSamples(state: PlatformState) {
 
   function addTool(id: string, name: string, description: string, recipients: string[]) {
     addResourceWithMemberGrants({
-      id: `sample-catalog-tool-${id}`, name, description, type: '工具', scope: 'organization', ownerId: 'org',
+      id: `sample-catalog-tool-${id}`, toolIdentifier: id.replaceAll('-', '_'), name, description, type: '工具', scope: 'organization', ownerId: 'org',
       status: '可用', risk: '常规',
     }, recipients)
   }

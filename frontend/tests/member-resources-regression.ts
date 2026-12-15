@@ -205,12 +205,19 @@ assert.deepEqual(changedLabels, labels('zhou'))
 assert.equal(directory('zhou', '工作台').count, workbenchCount)
 assert.deepEqual(ids(entries('zhou', '本体')), ids(knowledgeDirectoryItems('ontology', '')))
 assert.deepEqual(ids(entries('zhou', '工作流')), ids(knowledgeDirectoryItems('workflow', '')))
-for (const label of ['本体', '工作流']) {
+for (const label of ['本体', '工作流'] as const) {
   const category = directory('zhou', label)
   assert.equal(category.entries('__no_results__').length, 0)
   assert.equal(category.count, category.entries().length)
   assert(category.count > 0)
+  for (const entry of category.entries()) {
+    assert.deepEqual(catalog.detailFor('zhou', label, entry.id), entry)
+    assert(!catalog.detailFor('lin', label, entry.id))
+    assert(!catalog.detailFor('zhou', label === '本体' ? '工作流' : '本体', entry.id))
+  }
 }
+assert(!catalog.detailFor('zhou', '本体', 'procurement-materials'))
+assert(!catalog.detailFor('zhou', '工作流', 'delivery-archive'))
 assert(ids(entries('zhou', '连接器')).includes(orgMcp))
 assert.equal(entries('zhou', '能力扩展').find(item => item.id === mcpDirectoryExtension.id)?.metadata, '个人入口已关闭')
 assert.equal(entries('zhou', '工作台').find(item => item.id === workbench.id)?.metadata, '个人入口已关闭')

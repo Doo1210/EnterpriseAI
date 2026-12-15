@@ -1,13 +1,13 @@
 import type { LucideIcon } from 'lucide-vue-next'
 import type { Pinia } from 'pinia'
-import { mcpDirectoryExtension } from '@/assetAccess'
+import { capabilityExtensionDirectories, mcpDirectoryExtension } from '@/assetAccess'
 import { connectionModes, connectorDetailSections, connectorIdentityFacts, connectorToolSection, knowledgeDirectoryItems, knowledgeDocumentsFor, ownedResourceSections, type AssetDetailSection } from '@/assetDetailContent'
 import { mcpTransportLabels } from '@/mcpConnection'
 import { isConversationModel, isPortalModel } from '@/modelConfiguration'
 import { libraryCardStatus, organizationUseGrant, type ResourceCardInfo, type ResourceCardKind } from '@/resourceCard'
 import { resourceUnavailableReason } from '@/resourceAvailability'
 import { effectivePermissionLabels, formatEffectivePermissions, grantSummaryLabels, managedPermissionLabels } from '@/resourceGovernance'
-import { resourceIcons, resourceLibraryMenu } from '@/resourceNavigation'
+import { resourceIcons, resourceLibraryMenu, type MemberAssetDirectory } from '@/resourceNavigation'
 import { useAssetAccessStore } from '@/stores/assetAccess'
 import { useOrganizationAdminStore } from '@/stores/organizationAdmin'
 import { usePlatformStore, type Resource } from '@/stores/platform'
@@ -27,6 +27,7 @@ export interface ResourceSummary extends ResourceCardInfo {
   description: string
   owned?: boolean
   organizationAssistant?: boolean
+  assistantIconId?: string
   reason?: string
   status?: string
   authorization?: string
@@ -87,7 +88,7 @@ export function useMemberResourceCatalog(pinia?: Pinia) {
         return { id: item.id, name: item.name, description: item.description, owned: personal,
           reason: inactive ? '账号已停用。' : undefined,
           authorization: personal ? '自有' : authorizationSummary(item.id, memberId, [managedPermissionLabels.use]),
-          organizationAssistant: item.scope === 'organization',
+          organizationAssistant: item.scope === 'organization', assistantIconId: item.icon,
           authorizedCount: personal ? platform.assistantAuthorizedMemberCount(item.id) : undefined,
           grant: personal ? undefined : platform.assistantGrantDetails(item, memberId) }
       })
@@ -189,13 +190,14 @@ export function useMemberResourceCatalog(pinia?: Pinia) {
     if (extensionId && !access.canOpenExtension(extensionId, memberId)) return emptyDirectory
     if (extensionId === 'ontology' || extensionId === 'workflow') {
       const items = knowledgeDirectoryItems(extensionId, '')
+      const card = (item: typeof items[number]) => ({
+        id: item.id, name: item.name, description: item.description, metadata: item.summary,
+        authorization: authorizationSummary(extensionId, memberId, [managedPermissionLabels.use]),
+        sections: [...item.overview, ...item.sections],
+      })
       return {
-        count: items.length,
-        entries: (search = '') => (search ? knowledgeDirectoryItems(extensionId, search) : items).map(item => ({
-          id: item.id, name: item.name, description: item.description, metadata: item.summary,
-          authorization: authorizationSummary(extensionId, memberId, [managedPermissionLabels.use]),
-          sections: [...item.overview, ...item.sections],
-        })),
+        ...directory(items, card),
+        entries: (search = '') => (search ? knowledgeDirectoryItems(extensionId, search) : items).map(card),
       }
     }
     const extensions = access.extensionDirectoryFor(memberId).filter(item => !extensionId || item.id === extensionId)
@@ -210,8 +212,9 @@ export function useMemberResourceCatalog(pinia?: Pinia) {
   }
 
   // 详情直链与列表按同一成员、入口开关和有效授权取数。
-  function detailFor(memberId: string, type: '知识' | 'MCP', id: string) {
-    const section = sectionsFor(memberId).find(item => item.type === type)
+  function detailFor(memberId: string, type: MemberAssetDirectory, id: string) {
+    const extension = capabilityExtensionDirectories.find(item => item.directoryName === type)
+    const section = sectionsFor(memberId).find(item => extension ? item.id === extension.id : item.type === type)
     return section && directoryFor(memberId, section).entry?.(id)
   }
 

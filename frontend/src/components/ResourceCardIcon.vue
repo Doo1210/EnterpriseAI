@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { Blocks, Bot, Cpu, LibraryBig, Link2, ListChecks, PanelsTopLeft, Server, Waypoints, Wrench, type LucideIcon } from 'lucide-vue-next'
 import type { ResourceCardKind } from '@/resourceCard'
+import { assistantIconOption } from '@/assistantIcons'
 
-defineProps<{ kind: ResourceCardKind }>()
+defineProps<{ kind: ResourceCardKind; assistantIconId?: string }>()
 const icons: Record<ResourceCardKind, LucideIcon> = {
   助理: Bot, 模型: Cpu, 技能: ListChecks, MCP: Waypoints, 知识: LibraryBig,
   工具: Wrench, 连接器: Link2, 能力扩展: Blocks, 工作台: PanelsTopLeft, 可调用服务: Server,
@@ -11,7 +12,8 @@ const icons: Record<ResourceCardKind, LucideIcon> = {
 
 <template>
   <span class="resource-card-icon" :title="kind" role="img" :aria-label="kind">
-    <component :is="icons[kind]" :size="23" :stroke-width="1.8" aria-hidden="true" />
+    <component :is="kind === '助理' && assistantIconId ? assistantIconOption(assistantIconId).icon : icons[kind]"
+      :size="23" :stroke-width="1.8" aria-hidden="true" />
   </span>
 </template>
 

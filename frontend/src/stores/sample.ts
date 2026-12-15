@@ -9,6 +9,7 @@ import { addConversationHistorySamples } from './conversationHistorySample'
 import { addOrganizationUserSamples, organizationUserSamplePrefix } from './organizationUserSample'
 import { addResourcePermissionSamples } from './resourcePermissionSample'
 import { addResourceCatalogSamples } from './resourceCatalogSample'
+import { toolCatalogSamplePrefix } from './toolCatalogSample'
 import { addPluginPackageSamples } from './pluginPackageSamples'
 import { addBusinessAssetImportSamples } from './businessAssetImportSamples'
 import { initialPluginDirectory } from '@/pluginDirectory'
@@ -19,29 +20,91 @@ export const ET_DESIGN_WORKBENCH_ID = 'workbench-design'
 export const ET_DESIGN_ASSISTANT_ID = 'assistant-org-et-design'
 export const ET_DESIGN_DESCRIPTION = '查看 CAD 图纸、转换格式，并针对当前图纸或框选范围提问。'
 
+// 仅给默认演示账号预置办公配置，其他成员保留可从空白开始的通用助理。
+export function generalAssistantSample(userId: string): Pick<Assistant, 'icon' | 'instructions' | 'resourceIds'> {
+  if (userId !== 'lin') return { icon: 'star', instructions: '', resourceIds: [] }
+  return {
+    icon: 'smiling-bot',
+    instructions: `你是我的日常办公助理，善于把零散的消息和材料整理成能直接使用的文稿。用简洁、自然的中文回答，先给出我最需要的结果。
+
+整理会议时，先写已经达成的决定，再按负责人列出下一步和截止日期。讨论中的建议单独列出。起草邮件时，给出主题和正文，让收件人一眼看出需要回复什么。
+
+人员、时间或数字缺少依据时标明“待确认”。涉及发送消息、创建待办或提交审批时，先让我核对内容。`,
+    resourceIds: [
+      'skill-summary', 'demo-skill-meeting-actions', 'demo-mine-personal-skill-lin',
+      'connection-demo-mcp-meetings', 'personal-mcp-demo-tasks-lin',
+      'knowledge-writing', 'demo-mine-personal-knowledge-lin',
+      'tool-file-read', 'sample-tool-workspace_search', 'sample-tool-extract_action_items', 'sample-tool-ask_user_question',
+      'connection-demo-office-approvals', 'connection-demo-wecom-notifications',
+    ],
+  }
+}
+
 export function makeSampleTenderAssistant(): Assistant {
   return {
     id: 'assistant-org-tender-review', userId: 'org', creatorId: 'lin', scope: 'organization', allowedUserIds: ['lin', 'zhou'],
-    name: '招投标合规审查助理', description: '梳理招标要求、资格材料和需复核的投标条款。',
-    instructions: '按资质、截止时间和响应材料核对招标要求，列出缺项和待复核条款。',
-    resourceIds: ['model-deepseek', 'skill-summary'], maintainerId: 'lin', publisherIds: ['lin'],
+    name: '招投标合规审查助理', icon: 'advisor', description: '提取招标文件中的资格条件、关键日期和响应要求，对照供应商证照与投标材料，列出缺件和待复核条款。',
+    instructions: `你负责投标前的材料预审。先确认项目名称、标段及招标文件版本，优先核对补遗和澄清公告中变更的条款。
+
+按资格证明、商务响应和交付要求逐项比对。每项列出条款编号、原文出处、响应材料及核对结果。把即将到期的证照、缺失的签章和临近的截止时间放在最前面。
+
+遇到条款冲突，保留两处原文并说明差异，交给项目负责人判断。仅凭材料齐全不能认定审查通过。`,
+    resourceIds: [
+      'model-deepseek', 'skill-summary', 'demo-mine-assigned-skill-document',
+      'connection-demo-mcp-supplier', 'demo-mine-assigned-knowledge-handover',
+    ],
+    maintainerId: 'lin', publisherIds: ['lin'],
   }
 }
 
 export function makeSampleEtDesignAssistant(): Assistant {
   return {
     id: ET_DESIGN_ASSISTANT_ID, userId: 'org', creatorId: 'lin', scope: 'organization', allowedUserIds: ['lin', 'zhou'],
-    name: 'ET 设计助理', description: '协助核对设计图纸、整理评审意见和交付检查项。',
-    instructions: '结合成员提供的图纸资料和已授权的设计交付规范，列出核对结果与待确认事项。',
-    resourceIds: ['knowledge-design', 'model-deepseek'], maintainerId: 'lin',
+    name: 'ET 设计助理', icon: 'spark-bot', description: '围绕当前图纸或框选区域核对版次、标注和交付规范，关联变更记录，整理出图前检查清单。',
+    instructions: `你是设计人员的图纸助手。先说明正在查看的图号、版次和范围。用户圈选了局部区域时，先回答该区域的问题。
+
+核对图纸时，将当前版次与发布记录比对，再按设计交付规范检查图层、尺寸标注和材料表。逐条写明图纸位置、观察结果、依据及建议。
+
+没有看到的区域不下结论。图纸比例或单位不清时，先请设计人员确认，不从预览图推算实际尺寸。`,
+    resourceIds: [
+      'knowledge-design', 'model-deepseek', 'skill-summary', 'connection-demo-mcp-drawing',
+      'connection-demo-mcp-meetings', 'demo-mine-assigned-knowledge-reference',
+    ],
+    maintainerId: 'lin',
   }
 }
 
 export function makeSampleSharedAssistants(): Assistant[] {
   return [
     { id: 'assistant-customer-writing', userId: 'zhou', scope: 'personal', allowedUserIds: ['lin'], name: '客户沟通助理', description: '起草客户回复和服务跟进说明。', instructions: '用简明措辞说明当前进展、下一步和需要客户补充的信息。', resourceIds: ['knowledge-writing', 'model-deepseek'] },
-    { id: 'assistant-shared-handover', userId: 'lin', scope: 'personal', allowedUserIds: ['zhou'], name: '交付准备助理', description: '整理交付材料并生成交接清单。', instructions: '核对交付对象、材料版本和需要确认的事项，整理成清单。', resourceIds: ['knowledge-design', 'model-deepseek'] },
-    { id: 'assistant-org-documents', userId: 'org', creatorId: 'lin', scope: 'organization', allowedUserIds: ['lin', 'zhou'], name: '文档整理助理', description: '整理工作资料，提炼结论和后续事项。', instructions: '优先使用会话引用及当前成员获准使用的文档资源。', resourceIds: ['model-deepseek', 'skill-summary', 'mcp-files'] },
+    {
+      id: 'assistant-shared-handover', userId: 'lin', scope: 'personal', allowedUserIds: ['zhou'],
+      name: '交付准备助理', icon: 'team', description: '整理交付材料并生成交接清单。',
+      instructions: `你负责协助项目组准备交接。先核对交付批次、接收方和约定日期，再对照项目日历和交付规范盘点文件。
+
+按“已齐备、待补件、待接收方确认”整理清单。每份资料注明文件名、版次和负责人。涉及多个版本时指出差异，保留待确认项。
+
+最后列出可能影响交付日期的事项，给出建议跟进顺序。没有签收记录时，不能把已发送写成已验收。`,
+      resourceIds: [
+        'knowledge-design', 'model-deepseek', 'demo-mine-shared-skill', 'demo-mine-shared-skill-review', 'demo-mine-assigned-skill-document',
+        'connection-demo-mcp-project-calendar', 'connection-demo-mcp-drawing',
+        'demo-mine-assigned-tool-files', 'sample-tool-write_task_checklist', 'sample-tool-present_deliverables',
+        'connection-demo-plm-engineering', 'connection-demo-office-approvals',
+      ],
+    },
+    {
+      id: 'assistant-org-documents', userId: 'org', creatorId: 'lin', scope: 'organization', allowedUserIds: ['lin', 'zhou'],
+      name: '文档整理助理', icon: 'secretary', description: '整理工作资料，提炼结论和后续事项。',
+      instructions: `你是项目组的文档秘书。把会议记录、往来文件和项目资料整理成同事能快速核对的简报，保留原始文件名和会议日期。
+
+先概括本次讨论的结果，再分开列出决议、尚有分歧的问题和行动项。每个行动项写清负责人、约定完成时间和交付物，未明确的字段标记为“待确认”。
+
+相同事项只写一次。不同来源的说法有冲突时，并列给出出处和差异，方便负责人回查。`,
+      resourceIds: [
+        'model-deepseek', 'skill-summary', 'demo-mine-assigned-skill-review', 'demo-mine-assigned-skill-document',
+        'mcp-files', 'connection-demo-mcp-meetings', 'demo-mine-assigned-knowledge-handover', 'demo-mine-assigned-knowledge',
+      ],
+    },
   ]
 }
 
@@ -58,10 +121,10 @@ export function makeSampleState(): PlatformState {
     { id: 'skill-summary', name: '文档总结', type: '技能', description: '提取关键结论、待办事项和需要补充的信息。', scope: 'organization', ownerId: 'org', allowedUserIds: [...memberIds], status: '可用' },
     { id: 'mcp-files', name: '企业文档服务', type: 'MCP', description: '检索授权范围内的企业文档与制度。', scope: 'organization', ownerId: 'org', allowedUserIds: ['lin', 'song'], status: '可用' },
     { id: 'knowledge-design', name: '设计交付规范', type: '知识', description: '图纸命名、评审、归档与交付检查清单。', scope: 'organization', ownerId: 'org', allowedUserIds: ['lin', 'zhou'], status: '可用' },
-    { id: 'tool-file-read', name: '工作目录读取', type: '工具', description: '读取当前会话已授权工作目录中的资料。', scope: 'organization', ownerId: 'org', allowedUserIds: [], defaultAccess: true, risk: '常规', status: '可用' },
+    { id: 'tool-file-read', name: '工作目录读取', toolIdentifier: 'read_workspace', type: '工具', description: '读取当前会话已授权工作目录中的资料。', scope: 'organization', ownerId: 'org', allowedUserIds: [], defaultAccess: true, risk: '常规', status: '可用' },
     { id: 'tool-external-network', name: '联网访问', type: '工具', description: '在组织允许的范围内访问外部信息。', scope: 'organization', ownerId: 'org', allowedUserIds: [], defaultAccess: false, risk: '高敏', status: '可用' },
     { id: 'tool-file-write', name: '工作目录写入', type: '工具', description: '向有写入权限的当前工作目录保存产物。', scope: 'organization', ownerId: 'org', allowedUserIds: [], defaultAccess: false, risk: '高敏', status: '可用' },
-    { id: 'tool-sheet', name: '表格分析', type: '工具', description: '读取表格并汇总指标、异常与变化。', scope: 'organization', ownerId: 'org', allowedUserIds: [...memberIds], status: '可用' },
+    { id: 'tool-sheet', name: '表格分析', toolIdentifier: 'analyze_sheet', type: '工具', description: '读取表格并汇总指标、异常与变化。', scope: 'organization', ownerId: 'org', allowedUserIds: [...memberIds], status: '可用' },
     { id: 'skill-weekly', name: '周报撰写', type: '技能', description: '按进展、风险和下周计划组织周报。', scope: 'personal', ownerId: 'lin', allowedUserIds: [], status: '可用' },
     { id: 'knowledge-writing', name: '业务邮件范例', type: '知识', description: '周可欣共享的邮件措辞和服务沟通示例。', scope: 'shared', ownerId: 'zhou', allowedUserIds: ['lin'], status: '可用' },
     { id: 'mcp-local', name: '个人资料连接', type: 'MCP', description: '待完善的个人文档连接配置。', scope: 'personal', ownerId: 'lin', allowedUserIds: [], status: '未连接' },
@@ -172,8 +235,32 @@ export function makeSampleState(): PlatformState {
       { id: 'song', loginName: 'song', name: '宋予安', role: 'member', department: '客户服务部', departmentId: 'department-service', title: 'AI 员工负责人', initials: '宋' },
     ],
     assistants: [
-      { id: 'assistant-report', userId: 'lin', scope: 'personal', allowedUserIds: [], name: '报告助理', description: '整理工作材料，撰写周报和汇报初稿。', instructions: '优先给出进展、风险和下一步行动，保留待补充的数据。', resourceIds: ['skill-weekly', 'tool-sheet', 'model-deepseek'] },
-      { id: 'assistant-review', userId: 'lin', scope: 'personal', allowedUserIds: [], name: '设计评审助理', description: '按交付规范检查资料与评审要点。', instructions: '检查文件完整性、版本、材料清单和责任人。', resourceIds: ['knowledge-design', 'model-deepseek'] },
+      {
+        id: 'assistant-report', userId: 'lin', scope: 'personal', allowedUserIds: [],
+        name: '报告助理', icon: 'chart-column', description: '整理工作材料，撰写周报和汇报初稿。',
+        instructions: `你是我的工作汇报编辑。根据汇报周期内的笔记、会议记录和数据表，给项目负责人起草一页以内的周报。
+
+开头用两句话说明本周最重要的进展和需要协调的问题。正文按项目列出已完成的成果、偏离计划的原因和下周安排。能量化的结果写清统计周期、单位和比较基准。
+
+缺少数值时保留“待补充”，不要用零代替。计划中的事项与已完成的成果分开写。`,
+        resourceIds: ['skill-weekly', 'tool-sheet', 'model-deepseek', 'personal-mcp-demo-notes-lin', 'connection-demo-mcp-project-calendar', 'demo-mine-personal-knowledge-reference-lin'],
+      },
+      {
+        id: 'assistant-review', userId: 'lin', scope: 'personal', allowedUserIds: [],
+        name: '设计评审助理', icon: 'owl', description: '按交付规范检查资料与评审要点。',
+        instructions: `你负责准备设计评审会。先按图号和版次整理送审文件，核对变更记录、用料清单与上次评审遗留项。
+
+将评审意见按图纸位置归并。每条保留问题描述、对应规范、建议修改方式和复核人。对同一位置的不同意见并列展示，避免遗漏少数意见。
+
+优先列出影响出图或交付的问题，再列一般建议。只有找到复核依据后才将问题标记为已解决。`,
+        resourceIds: [
+          'knowledge-design', 'model-deepseek', 'demo-expanded-drawing-review', 'demo-skill-delivery-review', 'demo-expanded-review-comments',
+          'connection-demo-mcp-drawing', 'connection-demo-mcp-meetings', 'demo-mine-shared-knowledge-reference',
+          'tool-file-read', 'sample-tool-compare_document_text', 'sample-tool-drawing_revision_check',
+          'sample-tool-material_list_check', 'sample-tool-request_user_review',
+          'connection-demo-plm-engineering', 'connection-demo-qms-quality',
+        ],
+      },
       ...makeSampleSharedAssistants(),
       makeSampleTenderAssistant(),
       makeSampleEtDesignAssistant(),
@@ -189,6 +276,13 @@ export function makeSampleState(): PlatformState {
   }
   addAssistantCatalogSamples(state)
   addResourceCatalogSamples(state)
+  // 只在新建演示环境时模拟下发。目录升级和助理编辑均不补授工具。
+  for (const tool of state.resources) {
+    if (tool.type !== '工具' || !tool.id.startsWith(toolCatalogSamplePrefix)
+      || tool.risk !== '常规' || tool.status !== '可用') continue
+    tool.allowedUserIds = [...memberIds]
+    tool.grants = memberIds.map(id => ({ subject: 'member', id, permission: 'use' }))
+  }
   addResourcePermissionSamples(state)
   addConversationHistorySamples(state)
   addPluginPackageSamples(state)

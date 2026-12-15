@@ -5,6 +5,7 @@ import { ShieldAlert } from 'lucide-vue-next'
 import type { Resource } from '@/stores/platform'
 import { activeCapabilityVersion } from '@/stores/organizationAdminData'
 import type { ResourceCardInfo } from '@/resourceCard'
+import { toolIdentifier } from '@/toolPresentation'
 import { resourceUnavailableReason } from '@/resourceAvailability'
 import AssistantCard from './AssistantCard.vue'
 import ResourceCardField from './ResourceCardField.vue'
@@ -13,7 +14,7 @@ import ResourceCardStatus from './ResourceCardStatus.vue'
 const props = defineProps<ResourceCardInfo & { tool: Resource; detail?: RouteLocationRaw; unavailableReason?: string; opensDialog?: boolean; status?: string }>()
 const displayedVersion = computed(() => props.bundle ? undefined : props.currentVersion ?? activeCapabilityVersion(props.tool))
 const emit = defineEmits<{ open: [] }>()
-const identifier = computed(() => props.tool.toolIdentifier?.trim() || props.tool.id)
+const identifier = computed(() => toolIdentifier(props.tool))
 </script>
 
 <template>

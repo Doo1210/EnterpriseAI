@@ -37,12 +37,15 @@ async function updateEntry(item: { id: string; name: string }, enabled: boolean)
   }
 
   const memberId = platform.currentUser.id
+  const count = access.affectedAssistantCount(item.id)
+  const impact = count
+    ? `停用后，将从你的 ${count} 个助理及其草稿中移除相关配置。重新开启后需要手动添加。资源和授权不受影响。`
+    : '资源库和个人助理配置将隐藏对应菜单。'
+  const serviceHint = item.id === mcpDirectoryExtension.id ? '仍可在连接器中查看已获授权的服务。' : ''
   confirmingDisable.value = true
   try {
     await ElMessageBox.confirm(
-      item.id === mcpDirectoryExtension.id
-        ? '停用后，资源库和个人助理配置会隐藏 MCP 菜单。仍可在连接器中查看已获授权的服务，助理已有的引用会保留。'
-        : '停用后，资源库和个人助理配置会隐藏对应菜单。助理已有的引用会保留，调用仍按资源权限校验。',
+      impact + serviceHint,
       `停用「${item.name}」入口？`,
       { type: 'warning', confirmButtonText: '确认停用', confirmButtonType: 'danger', cancelButtonText: '取消', autofocus: false },
     )

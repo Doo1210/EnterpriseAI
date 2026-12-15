@@ -57,6 +57,7 @@ const query = useAdminListQuery().field('q')
 interface Row {
   id: string
   name: string
+  icon?: string
   description: string
   modelCategory?: ModelCategory
   modelIdentifier?: string
@@ -415,7 +416,7 @@ function modelOwnerLabel(id?: string) {
           :class="mode === 'tools' ? 'admin-tool-groups' : 'admin-resource-grid'" :aria-label="`${title}目录`">
           <template v-if="mode === 'assistants'">
             <AssistantCard v-for="row in visible" :key="row.id" :name="row.name" :description="row.description"
-              kind="助理" :status="row.bindingStatus" :detail="assistantConfiguration(row)" :authorized-count="platform.assistantAuthorizedMemberCount(row.id)"
+              kind="助理" :assistant-icon-id="row.icon" :status="row.bindingStatus" :detail="assistantConfiguration(row)" :authorized-count="platform.assistantAuthorizedMemberCount(row.id)"
               :unavailable-reason="row.pending">
               <template #actions>
                 <AssistantCardAction v-if="platform.canDistributeResource(row.id)" kind="grant" text="管理授权" :name="row.name" @click="openPermissions(row)" />

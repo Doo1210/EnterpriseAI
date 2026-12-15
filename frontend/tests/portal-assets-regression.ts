@@ -1,5 +1,6 @@
 import { libraryCardStatus } from '@/resourceCard'
 import { demoStorage } from '@/demoStorage'
+import { assistantDraftKey, readConfigurationDraft, saveConfigurationDraft } from '@/resourceConfigurationDraft'
 import { upgradeSampleAuthorization } from './upgradeSampleAuthorization'
 import assert from 'node:assert/strict'
 import { createPinia, setActivePinia } from 'pinia'
@@ -81,6 +82,17 @@ assert(platform.canEditResourceConfiguration(organizationAssistantId))
 assert(!platform.myAssistants.some(item => item.id === organizationAssistantId))
 assert.deepEqual(platform.resourceAssignments(organizationAssistantId), [])
 assert(!platform.createOrganizationAssistant(organizationDraft, organizationAssistantId))
+assert(platform.organizationAssistantResources.some(item => item.id === 'skill-summary'))
+assert(platform.organizationAssistantResources.every(item => item.scope === 'organization'
+  && (item.type === '技能' || item.type === '知识' || item.connectorType === 'MCP')))
+for (const id of ['skill-weekly', 'knowledge-writing', 'tool-sheet']) {
+  assert(platform.assistantBindableResources.some(item => item.id === id))
+  assert(!platform.savePersonalAssistant({ ...organizationDraft, resourceIds: [id] }, organizationAssistantId),
+    'The shared editor must enforce the organization catalog for ' + id)
+}
+const assignedAssistant = platform.saveOrganizationAssistant({ ...organizationDraft, allowedUserIds: ['lin', 'zhou'] })!
+assert(platform.savePersonalAssistant({ ...organizationDraft, instructions: '更新人格' }, assignedAssistant.id))
+assert.deepEqual(assignedAssistant.allowedUserIds, ['lin', 'zhou'], 'Saving as an editor must preserve their existing grant')
 
 assert(platform.connectorAccess('mcp-files').hasUsePermission, 'Legacy MCP direct authorization must resolve to the same connection instance')
 assert(access.canOpenExtension(mcpDirectoryExtension.id), 'MCP stays visible for accounts without a saved preference')
@@ -300,7 +312,9 @@ const legacyAlias = platform.savePersonalAssistant({ ...assistantDraft, resource
 assert.deepEqual(legacyAlias.resourceIds, ['connection-mcp-files'])
 access.setExtensionEntryEnabled(mcpDirectoryExtension.id, false)
 assert(!access.canOpenExtension(mcpDirectoryExtension.id))
-assert(platform.runtimeBinding('connection-mcp-files').canUse, 'The directory preference does not interrupt assistant use')
+assert.deepEqual(legacyAlias.resourceIds, [])
+assert(!platform.savePersonalAssistant({ ...assistantDraft, resourceIds: ['mcp-files'] }, legacyAlias.id))
+assert(platform.runtimeBinding('connection-mcp-files').canUse, 'Removing MCP bindings keeps the service grant')
 assert.deepEqual(access.connectorTools('connection-mcp-files').map(([name]) => name), ['list_files', 'read_file'])
 platform.setCurrentUser('song')
 assert(access.canOpenExtension(mcpDirectoryExtension.id), 'Another account keeps its own MCP preference')
@@ -459,7 +473,8 @@ assert.equal(platform.testPersonalMcp(privateMcp.id)?.status, '正常')
 assert(platform.setPersonalMcpEnabled(privateMcp.id, true))
 assert(platform.runtimeBinding(privateMcp.id).canUse)
 assert(access.connectorConnections(privateMcp.id).some(item => item.id === privateMcp.id))
-assert(platform.savePersonalAssistant({ ...newAssistantDraft, resourceIds: [privateMcp.id] }))
+const songMcpAgent = platform.savePersonalAssistant({ ...newAssistantDraft, resourceIds: [privateMcp.id] })!
+assert(songMcpAgent)
 assert(!JSON.stringify(privateMcp).includes(credential))
 
 platform.setCurrentUser('lin')
@@ -474,7 +489,11 @@ const otherPrivateMcp = platform.importPersonalMcp({ ...mcpDraft, credentialValu
 assert(otherPrivateMcp && platform.runtimeBinding(otherPrivateMcp.id).canUse)
 assert(!platform.saveOrganizationAssistant({ ...newAssistantDraft, resourceIds: [otherPrivateMcp.id] }, organizationAssistantId),
   'Organization assistants cannot bind the editor’s personal MCP service')
+const linMcpAgent = platform.savePersonalAssistant({ ...newAssistantDraft, resourceIds: [otherPrivateMcp.id] })!
 access.setExtensionEntryEnabled(mcpDirectoryExtension.id, false)
+assert.deepEqual(linMcpAgent.resourceIds, [])
+assert.deepEqual(songMcpAgent.resourceIds, [privateMcp.id])
+assert(platform.runtimeBinding(otherPrivateMcp.id).canUse)
 
 const originalEngineGrants = platform.resourceAssignments('knowledge')
 const knowledgeDraft = { name: '知识库绑定验收', description: '独立知识库', documents: [{ title: '交付须知', text: '按交付单编号核对。' }] }
@@ -505,6 +524,12 @@ assert(platform.saveResourceAssignments(libraryId, knowledgeGrants, 'admin'))
 upgradeSampleAuthorization(platform, 'knowledge')
 assert(platform.saveResourceAssignments('knowledge', knowledgeGrants.slice(0, 1), 'admin'))
 const knowledgeAgent = platform.saveOrganizationAssistant({ ...newAssistantDraft, name: '引用知识库验收', resourceIds: [libraryId] })!
+const personalKnowledgeAgent = platform.savePersonalAssistant({ ...newAssistantDraft, resourceIds: [libraryId] })!
+access.setExtensionEntryEnabled('knowledge', false)
+assert.deepEqual(personalKnowledgeAgent.resourceIds, [])
+assert(!platform.savePersonalAssistant({ ...newAssistantDraft, resourceIds: [libraryId] }))
+access.setExtensionEntryEnabled('knowledge', true)
+assert.deepEqual(personalKnowledgeAgent.resourceIds, [])
 assert.deepEqual(knowledgeAgent.resourceIds, [libraryId])
 assert(platform.runtimeBinding(libraryId, 'lin').canUse)
 assert(platform.resourceAccess(libraryId, 'song').hasUsePermission)
@@ -531,7 +556,8 @@ access.setExtensionEntryEnabled('ontology', true)
 access.setExtensionEntryEnabled('workflow', true)
 const extensionAssistant = platform.savePersonalAssistant(extensionDraft)!
 assert.deepEqual(extensionAssistant.resourceIds, extensionInstanceIds)
-assert.deepEqual(platform.copyAssistant(extensionAssistant.id)?.configuration.resourceIds, extensionInstanceIds)
+const extensionCopy = platform.copyAssistant(extensionAssistant.id)!.configuration
+assert.deepEqual(extensionCopy.resourceIds, extensionInstanceIds)
 const organizationBindings = { ...organizationDraft, resourceIds: [...extensionInstanceIds, 'connection-demo-mcp-project-calendar'] }
 assert(!platform.saveOrganizationAssistant(organizationBindings, organizationAssistantId))
 for (const id of ['ontology', 'workflow']) {
@@ -542,9 +568,30 @@ for (const id of ['ontology', 'workflow']) {
 assert(platform.saveOrganizationAssistant(organizationBindings, organizationAssistantId))
 assert.deepEqual(organizationAssistant.resourceIds, organizationBindings.resourceIds)
 assert.deepEqual(platform.resourceAssignments(organizationAssistantId), [])
+const extensionKey = assistantDraftKey('lin', extensionAssistant.id)
+const copyKey = assistantDraftKey('lin', extensionCopy.id)
+saveConfigurationDraft(extensionKey, { revision: platform.assistantConfigurationRevision(extensionAssistant),
+  fields: { ...extensionDraft, instructions: '未保存的人格', resourceIds: ['ontology:equipment-maintenance', 'workflow:knowledge-review'] } })
+saveConfigurationDraft(copyKey, { revision: 'conflict', fields: extensionDraft })
+assert(access.affectedAssistantCount('ontology') >= 2)
 access.setExtensionEntryEnabled('ontology', false)
+assert.deepEqual(extensionAssistant.resourceIds, ['workflow:knowledge-review'])
+assert.deepEqual(extensionCopy.resourceIds, ['workflow:knowledge-review'])
+const cleaned = readConfigurationDraft<AssistantDraft>(extensionKey)!
+assert.deepEqual(cleaned.fields.resourceIds, ['workflow:knowledge-review'])
+assert.equal(cleaned.fields.instructions, '未保存的人格')
+assert.equal(cleaned.revision, platform.assistantConfigurationRevision(extensionAssistant))
+assert.equal(readConfigurationDraft(copyKey)?.revision, 'conflict')
+assert.equal(access.affectedAssistantCount('ontology'), 0)
 access.setExtensionEntryEnabled('workflow', false)
-assert(extensionInstanceIds.every(id => platform.runtimeBinding(id).canUse), 'Hiding entries keeps saved instances available')
+assert.deepEqual(organizationAssistant.resourceIds, organizationBindings.resourceIds)
+assert(!platform.savePersonalAssistant(extensionDraft, extensionAssistant.id))
+for (const id of ['ontology', 'workflow']) access.setExtensionEntryEnabled(id, true)
+assert.deepEqual(extensionAssistant.resourceIds, [])
+assert.deepEqual(extensionCopy.resourceIds, [])
+assert.deepEqual(readConfigurationDraft<AssistantDraft>(extensionKey)?.fields.resourceIds, [])
+assert.deepEqual(readConfigurationDraft<AssistantDraft>(copyKey)?.fields.resourceIds, [])
+assert(platform.savePersonalAssistant(extensionDraft, extensionAssistant.id), 'Instances can be added again explicitly')
 
 const originalOntologyGrants = platform.resourceAssignments('ontology')
 assert(platform.saveResourceAssignments('ontology', [], 'admin'))
@@ -582,4 +629,6 @@ assert.equal(restored.assistants.find(item => item.id === reservedAssistantId)?.
 assert.deepEqual(restored.assistants.find(item => item.id === knowledgeAgent.id)?.resourceIds, [libraryId])
 assert.deepEqual(restored.resources.find(item => item.id === libraryId)?.knowledgeDocuments, updatedDocuments)
 assert.deepEqual(restored.assistants.find(item => item.id === extensionAssistant.id)?.resourceIds, extensionInstanceIds)
+assert.deepEqual(restored.assistants.find(item => item.id === extensionCopy.id)?.resourceIds, [])
+assert.deepEqual(restored.assistants.find(item => item.id === linMcpAgent.id)?.resourceIds, [])
 console.log('Portal phases 3–4 passed: model fields and quotas, explicit selection, personal fallback, canonical connector aliases and approvals, own credentials, configuration/grant isolation, invalid bindings, ownership transfer and in-memory snapshots.')

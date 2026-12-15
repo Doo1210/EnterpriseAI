@@ -215,7 +215,7 @@ export function knowledgeDirectoryItems(kind: 'ontology' | 'workflow', search: s
 export const assistantExtensionInstances = new Map(capabilityExtensionDirectories.flatMap(extension =>
   knowledgeDirectoryAssets[extension.id].filter(item => !item.discover).map(({ id, name, description }) => {
     const bindingId = `${extension.id}:${id}`
-    return [bindingId, { id: bindingId, extensionId: extension.id, type: extension.directoryName, name, description }] as const
+    return [bindingId, { id: bindingId, extensionId: extension.id, entryId: id, type: extension.directoryName, name, description }] as const
   }),
 ))
 

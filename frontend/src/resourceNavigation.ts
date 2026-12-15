@@ -150,7 +150,11 @@ export function memberManagementBreadcrumb(query: LocationQueryRaw) {
   return { label: '用户管理', to: { name: 'admin-members', query: listQuery } }
 }
 
-export function memberResourceBreadcrumbs(member: Pick<User, 'id' | 'name'>, kind: 'assistant' | 'skill' | 'mcp' | 'knowledge', query: LocationQueryRaw) {
+export const memberAssetDirectories = { mcp: 'MCP', knowledge: '知识', ontology: '本体', workflow: '工作流' } as const
+export type MemberAssetKind = keyof typeof memberAssetDirectories
+export type MemberAssetDirectory = typeof memberAssetDirectories[MemberAssetKind]
+
+export function memberResourceBreadcrumbs(member: Pick<User, 'id' | 'name'>, kind: 'assistant' | 'skill' | MemberAssetKind, query: LocationQueryRaw) {
   const { memberResourceOwner: _owner, memberResourceId: _resource, memberResourceAction: _action, ...listQuery } = query
   return [
     memberManagementBreadcrumb(query),

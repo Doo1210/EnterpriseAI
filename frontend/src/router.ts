@@ -10,7 +10,7 @@ import { useAssetAccessStore } from '@/stores/assetAccess'
 import { usePlatformStore } from '@/stores/platform'
 import { useOrganizationAdminStore } from '@/stores/organizationAdmin'
 import { useAdminRuntimeStore } from '@/stores/adminRuntime'
-import { assetDetailListLocation, resourceInfoLocation, type AssetDetailKind } from '@/resourceNavigation'
+import { assetDetailListLocation, memberAssetDirectories, resourceInfoLocation, type AssetDetailKind, type MemberAssetKind } from '@/resourceNavigation'
 import { mcpDirectoryExtension, resourceApplicationsEnabled } from '@/assetAccess'
 
 const adminCatalogView = () => import('@/views/AdminCapabilitiesView.vue')
@@ -83,7 +83,7 @@ export function makeRouter(pinia: Pinia) {
       { path: '/admin/members/:id/resources', name: 'admin-member-resources', component: () => import('@/views/AdminMemberResourcesView.vue') },
       { path: '/admin/members/:memberId/resources/assistants/:id', name: 'admin-member-assistant-detail', component: () => import('@/views/AssistantConfigurationView.vue') },
       { path: '/admin/members/:memberId/resources/skills/:id', name: 'admin-member-skill-detail', component: () => import('@/views/AssetDetailView.vue') },
-      { path: '/admin/members/:memberId/resources/:kind(mcp|knowledge)/:id', name: 'admin-member-asset-detail', component: () => import('@/views/AdminMemberAssetDetailView.vue') },
+      { path: '/admin/members/:memberId/resources/:kind(mcp|knowledge|ontology|workflow)/:id', name: 'admin-member-asset-detail', component: () => import('@/views/AdminMemberAssetDetailView.vue') },
       { path: '/admin/members/:id', redirect: to => adminDetailLocation('admin-members', String(to.params.id), to.query) },
       { path: '/admin/departments', name: 'admin-departments', redirect: to => ({ name: 'admin-members', query: to.query }) },
       { path: '/admin/roles', name: 'admin-roles', component: () => import('@/views/AdminRolesView.vue') },
@@ -183,7 +183,7 @@ export function makeRouter(pinia: Pinia) {
       const member = organization.resourceMemberFor(to.params.memberId)
       if (!member) return { path: organization.adminHome, replace: true }
       const resource = to.name === 'admin-member-asset-detail'
-        ? useMemberResourceCatalog(pinia).detailFor(member.id, to.params.kind === 'mcp' ? 'MCP' : '知识', String(to.params.id))
+        ? useMemberResourceCatalog(pinia).detailFor(member.id, memberAssetDirectories[to.params.kind as MemberAssetKind], String(to.params.id))
         : to.name === 'admin-member-assistant-detail'
           ? organization.assistantForResourceMember(to.params.id, member.id)
           : organization.skillForResourceMember(to.params.id, member.id)
