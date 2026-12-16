@@ -6,7 +6,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { Download, Search, Upload } from '@element-plus/icons-vue'
 import {
   ChevronRight, ClipboardCheck, Download as DownloadIcon, Eye, FileBox, FileImage, FileSpreadsheet, FileText,
-  Folder, FolderInput, FolderOpen, FolderPlus, Pencil, Trash2, UsersRound, X,
+  Copy, Ellipsis, Folder, FolderInput, FolderOpen, FolderPlus, Pencil, Trash2, UsersRound, X,
 } from 'lucide-vue-next'
 import { ElMessage, ElTooltip } from 'element-plus'
 import ConversationMarkdown from '@/components/ConversationMarkdown.vue'
@@ -15,14 +15,14 @@ import EtReviewFindings from '@/components/EtReviewFindings.vue'
 import SharedWorkspaceCards from '@/components/SharedWorkspaceCards.vue'
 import SharedWorkspaceMembersDialog from '@/components/SharedWorkspaceMembersDialog.vue'
 import WorkspaceDialog from '@/components/WorkspaceDialog.vue'
-import {
-  downloadEtReviewDrawing, downloadEtReviewMaterials, etReviewMaterialsSize, reviewDrawingName, reviewDrawingSource, type EtReviewVersion,
-} from '@/components/etReviewDrawing'
+import WorkspaceTransferDialog from '@/components/WorkspaceTransferDialog.vue'
+import type { TransferItem } from '@/workspaceTransfer'
+import type { EtReviewVersion } from '@/components/etReviewDrawing'
 import { useEtDrawingReviewStore } from '@/stores/etDrawingReview'
 import { makeId, nowIso, usePlatformStore, type WorkspaceFile, type WorkspaceFolder } from '@/stores/platform'
-import { etWorkspaceId, isEtWorkspaceSystemFolder, useSharedWorkspacesStore, type SharedWorkspaceFile } from '@/stores/sharedWorkspaces'
+import { etWorkspaceId, useSharedWorkspacesStore, type SharedWorkspaceFile } from '@/stores/sharedWorkspaces'
 import { scenarioStatusLabels, useScenarioTaskStore } from '@/stores/scenarioTasks'
-import { personalFilesName, sharedSpacesName, workspaceName, workspacePath } from '@/workspaceDirectory'
+import { personalFilesName, sharedSpacesName, workspaceName, workspacePath, type WorkspaceDirectory } from '@/workspaceDirectory'
 import { isWorkspaceTextFileName, workspaceTextFileAccept } from '@/workspaceTextFiles'
 
 const EtSharedDrawingPreview = defineAsyncComponent(() => import('@/components/EtSharedDrawingPreview.vue'))
@@ -40,7 +40,6 @@ const sharedGroups = [
   { id: 'joined', name: '我加入的' },
 ] as const
 type SharedGroup = typeof sharedGroups[number]['id']
-const drawingVersions: EtReviewVersion[] = ['V1', 'V2']
 const sharedScope = computed(() => route.query.scope === 'shared')
 const selectedSpace = computed(() => route.query.space)
 const currentSpace = computed(() => sharedScope.value
@@ -87,12 +86,9 @@ type Entry = {
   action?: { label: string; icon: typeof Pencil }
 }
 type EditableEntry = Entry & { editableKind: EntryKind }
-const entryActions = [
-  { id: 'rename', label: '重命名', icon: Pencil },
-  { id: 'move', label: '移动', icon: FolderInput },
-  { id: 'delete', label: '删除', icon: Trash2 },
-] as const
-type EntryAction = (typeof entryActions)[number]
+const renameAction = { id: 'rename', label: '重命名' } as const
+const deleteAction = { id: 'delete', label: '删除' } as const
+type EntryAction = typeof renameAction | typeof deleteAction
 const entryMutation = shallowRef<{ action: EntryAction; entry: EditableEntry }>()
 const entryKindLabel = computed(() => entryMutation.value?.entry.editableKind === 'folder' ? '文件夹' : '文件')
 const entryDialogOpen = computed({
@@ -100,7 +96,8 @@ const entryDialogOpen = computed({
   set: (open: boolean) => { if (!open) entryMutation.value = undefined },
 })
 const renameName = ref('')
-const destinationFolderId = ref('')
+const selected = ref<string[]>([])
+const transfer = shallowRef<{ action: 'copy' | 'move'; directory: WorkspaceDirectory; items: TransferItem[] }>()
 const entryError = ref('')
 const directorySearch = ref('')
 const sharedSearch = ref({ all: '', created: '', joined: '' })
@@ -121,6 +118,7 @@ const previewId = ref('')
 const previewOpen = ref(false)
 const checklistId = ref('')
 const drawingPreview = ref<{ version: EtReviewVersion; indices?: number[] }>()
+const previewDrawingFile = computed(() => drawingPreview.value && etReview.drawingFor(drawingPreview.value.version))
 const checklistPreview = computed(() => isEtSpaceOpen.value ? etReview.confirmed.find(item => item.id === checklistId.value) : undefined)
 const sharedPreviewOpen = computed({
   get: () => isEtSpaceOpen.value && !!(drawingPreview.value || checklistPreview.value),
@@ -166,6 +164,7 @@ const folderError = ref('')
 const personalPreview = computed(() => !sharedScope.value ? platform.myFiles.find(file => file.id === previewId.value) : undefined)
 const preview = computed(() => sharedScope.value
   ? currentSpace.value?.files.find(file => file.id === previewId.value) : personalPreview.value)
+const previewDxf = computed(() => !!preview.value?.content && /\.dxf$/i.test(preview.value.name))
 const previewContext = computed(() => {
   const file = preview.value
   if (file) return [typeLabels[file.type], displaySize(file.size), personalPreview.value ? sourceLabels[personalPreview.value.source] : '共享文件'].join(' · ')
@@ -191,17 +190,8 @@ function folderPath(folderId?: string) {
 const breadcrumbs = computed(() => folderPath(currentFolderId.value))
 const directoryRootName = computed(() => currentSpace.value?.name ?? personalFilesName)
 const directoryPath = computed(() => [directoryRootName.value, ...breadcrumbs.value.map(folder => folder.name)].join(' / '))
-const moveDirectories = computed(() => {
-  const entry = entryMutation.value?.entry
-  if (entryMutation.value?.action.id !== 'move' || !entry) return []
-  return [...foldersById.value.values()].flatMap(folder => {
-    const path = folderPath(folder.id)
-    if (entry.editableKind === 'folder' && path.some(parent => parent.id === entry.id)) return []
-    return [{ id: folder.id, label: path.map(parent => parent.name).join(' / ') }]
-  }).sort((left, right) => left.label.localeCompare(right.label, 'zh-CN'))
-})
 const typeLabels: Record<WorkspaceFile['type'], string> = { document: '文档', sheet: '表格', pdf: 'PDF', text: '文本', image: '图片' }
-const sourceLabels: Record<WorkspaceFile['source'], string> = { assistant: '助理产物', upload: '个人上传', sample: '示例资料', coding: 'Coding 工作台' }
+const sourceLabels: Record<WorkspaceFile['source'], string> = { assistant: '助理产物', upload: '个人上传', sample: '示例资料', coding: 'Coding 工作台', transfer: '工作空间' }
 const fileIcons = {
   document: FileText, sheet: FileSpreadsheet, pdf: FileText, text: FileText, image: FileImage,
   folder: Folder, drawing: FileBox, task: ClipboardCheck,
@@ -217,7 +207,7 @@ function folderEntries(folders: FolderEntry[]): Entry[] {
     .sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'))
     .map(folder => ({
       id: folder.id, name: folder.name, icon: 'folder', date: folder.updatedAt,
-      editableKind: currentSpace.value && isEtWorkspaceSystemFolder(currentSpace.value.id, folder.id) ? undefined : 'folder',
+      editableKind: 'folder',
       open: () => openFolder(folder.id),
     }))
 }
@@ -234,55 +224,34 @@ const personalEntries = computed<Entry[]>(() => {
   ]
 })
 
-const etReferenceFiles = computed<Entry[]>(() => [
-  ...drawingVersions.map(version => ({
-    id: version, name: reviewDrawingName(version), icon: 'drawing' as const,
-    date: version === 'V2' ? etReview.release?.publishedAt : undefined,
-    size: new Blob([reviewDrawingSource(version)]).size,
-    subtitle: version === 'V2' ? etReview.release ? '已发布' : '待发布' : '初始版本',
-    open: () => openSharedDrawing(version),
-    action: { label: '打开', icon: FolderOpen },
-  })),
-  {
-    id: 'materials', name: '材料清单 V1.csv', icon: 'sheet', size: etReviewMaterialsSize,
-    open: downloadEtReviewMaterials, action: { label: '下载', icon: DownloadIcon },
-  },
-])
-
-function sampleEntriesIn(folderId?: string): Entry[] {
-  if (!isEtSpaceOpen.value) return []
-  switch (folderId) {
-    case 'files': return etReferenceFiles.value
-    case 'checklists':
-      return etReview.confirmed.map(item => ({
-        id: item.id, name: '出图检查清单 · ' + item.version, icon: 'document',
-        date: item.confirmedAt, subtitle: item.scope,
-        open: () => { checklistId.value = item.id },
-        action: { label: '预览', icon: Eye },
-      }))
-    case 'deliveries':
-      return sharedTasks.value.map(task => ({
-        id: task.id, name: task.title + ' · ' + task.objectVersion, icon: 'task',
-        date: task.writtenAt ?? task.updatedAt, subtitle: task.writtenAt ? '已写回' : scenarioStatusLabels[task.status],
-        open: () => { void router.push({ name: 'scenario-task', params: { taskId: task.id } }) },
-        action: { label: '查看', icon: Eye },
-      }))
-    default: return []
+function sharedFileEntry(file: SharedWorkspaceFile): Entry {
+  const entry: Entry = {
+    id: file.id, name: file.name, icon: file.type, date: file.updatedAt,
+    editableKind: 'file', size: file.size, open: () => showFile(file),
   }
+  if (!isEtSpaceOpen.value) return entry
+  const version = file.id
+  if (version === 'V1' || version === 'V2') {
+    entry.icon = 'drawing'
+    entry.subtitle = version === 'V1' ? '初始版本' : etReview.release ? '已发布' : '待发布'
+  } else {
+    entry.subtitle = etReview.confirmed.find(item => item.id === file.id)?.scope
+  }
+  return entry
 }
-const etSampleEntries = computed(() => sampleEntriesIn(currentFolderId.value))
 
 const sharedEntries = computed<Entry[]>(() => {
   const space = currentSpace.value
   if (!space || unavailableSpace.value) return []
   return [
     ...folderEntries(space.folders),
-    ...etSampleEntries.value,
-    ...space.files.filter(file => file.folderId === currentFolderId.value).map(file => ({
-      id: file.id, name: file.name, icon: file.type, date: file.updatedAt,
-      editableKind: 'file' as const, size: file.size,
-      open: () => showFile(file),
-    })),
+    ...space.files.filter(file => file.folderId === currentFolderId.value).map(sharedFileEntry),
+    ...(currentFolderId.value === 'deliveries' ? sharedTasks.value.map((task): Entry => ({
+      id: task.id, name: task.title + ' · ' + task.objectVersion, icon: 'task',
+      date: task.writtenAt ?? task.updatedAt, subtitle: task.writtenAt ? '已写回' : scenarioStatusLabels[task.status],
+      open: () => { void router.push({ name: 'scenario-task', params: { taskId: task.id } }) },
+      action: { label: '查看', icon: Eye },
+    })) : []),
   ]
 })
 
@@ -303,7 +272,7 @@ const sharedCards = computed(() => {
         ownerName: platform.users.find(user => user.id === space.creatorId)?.name ?? '未知成员',
         permission: spacePermissionLabel(space.id, isOwner),
         memberCount: space.members.length + 1,
-        fileCount: space.files.length + (isEt ? etReferenceFiles.value.length + etReview.confirmed.length : 0),
+        fileCount: space.files.length,
         to: spaceLocation(space.id),
       }
     })
@@ -316,6 +285,24 @@ const filteredCards = computed(() => sharedCards.value.filter(card =>
   || (card.id === etWorkspaceId && etWorkspaceId.toLocaleLowerCase().includes(searchKeyword.value))))
 const directoryEntries = computed(() => sharedScope.value ? sharedEntries.value : personalEntries.value)
 const filteredEntries = computed(() => directoryEntries.value.filter(entry => entry.name.toLocaleLowerCase().includes(searchKeyword.value)))
+const entryKey = (entry: Entry) => entry.editableKind + ':' + entry.id
+const selectable = computed(() => filteredEntries.value.filter(entry => entry.editableKind))
+const selection = computed(() => selectable.value.filter(entry => selected.value.includes(entryKey(entry))))
+const allSelected = computed(() => !!selectable.value.length && selection.value.length === selectable.value.length)
+watch(searchKeyword, () => { selected.value = [] })
+
+function startTransfer(action: 'copy' | 'move', entries: Entry[]) {
+  if (unavailableSpace.value || (action === 'move' && !canEditDirectory.value)) return
+  const directory = { spaceId: currentSpace.value?.id, folderId: currentFolderId.value }
+  const items = entries.flatMap(entry => entry.editableKind
+    ? [{ ...directory, kind: entry.editableKind, id: entry.id, name: entry.name }] : [])
+  if (items.length) transfer.value = { action, directory, items }
+}
+
+function downloadEntry(entry: Entry) {
+  const file = (currentSpace.value?.files ?? platform.myFiles).find(file => file.id === entry.id)
+  if (file) download(file)
+}
 const visibleCount = computed(() => isSharedList.value ? filteredCards.value.length : filteredEntries.value.length)
 const totalCount = computed(() => isSharedList.value ? sharedCards.value.length : directoryEntries.value.length)
 const emptyMessage = computed(() => {
@@ -326,8 +313,6 @@ const emptyMessage = computed(() => {
     if (activeSharedGroup.value === 'all') return '暂无共享空间'
     return activeSharedGroup.value === 'created' ? '你还没有创建共享空间' : '你还没有加入共享空间'
   }
-  if (isEtSpaceOpen.value && currentFolderId.value === 'checklists') return '暂无已确认的检查清单'
-  if (isEtSpaceOpen.value && currentFolderId.value === 'deliveries') return '暂无可查看的任务与交付结果'
   return '此文件夹为空'
 })
 
@@ -341,6 +326,8 @@ watch([sharedScope, currentFolderId, activeSharedGroup, selectedSpace, () => cur
   checklistId.value = ''
   drawingPreview.value = undefined
   entryMutation.value = undefined
+  selected.value = []
+  transfer.value = undefined
   void nextTick(revealCurrentFolder)
 }, { immediate: true })
 
@@ -389,6 +376,7 @@ function openFolder(id?: string) {
 
 function openSharedDrawing(version: EtReviewVersion, indices?: number[]) {
   if (!isEtSpaceOpen.value) return
+  if (!etReview.drawingFor(version)) return ElMessage.warning('原图纸已移出共享空间或被删除。')
   drawingPreview.value = { version, indices }
 }
 
@@ -471,7 +459,7 @@ function createFolder() {
     return
   }
   const created = currentSpace.value
-    ? !matchesSampleEntry(name, currentFolderId.value) && shared.createFolder(currentSpace.value.id, name, currentFolderId.value)
+    ? shared.createFolder(currentSpace.value.id, name, currentFolderId.value)
     : platform.createWorkspaceFolder(name, currentFolderId.value)
   if (!created) {
     folderError.value = '名称无效或当前目录已有同名项目'
@@ -481,11 +469,6 @@ function createFolder() {
   folderDialog.value = false
 }
 
-function matchesSampleEntry(name: string, folderId: string | undefined) {
-  const normalized = name.normalize('NFC').toLocaleLowerCase()
-  return sampleEntriesIn(folderId).some(entry => entry.name.normalize('NFC').toLocaleLowerCase() === normalized)
-}
-
 function canChangeEntry(entry: Entry): entry is EditableEntry {
   return canEditDirectory.value && !!entry.editableKind
 }
@@ -493,7 +476,6 @@ function canChangeEntry(entry: Entry): entry is EditableEntry {
 function openEntryMutation(action: EntryAction, entry: Entry) {
   if (!canChangeEntry(entry)) return
   renameName.value = entry.name
-  destinationFolderId.value = currentFolderId.value ?? ''
   entryError.value = ''
   entryMutation.value = { action, entry }
 }
@@ -514,17 +496,9 @@ function commitEntryMutation() {
     case 'rename': {
       const name = renameName.value.trim()
       changed = spaceId
-        ? !matchesSampleEntry(name, currentFolderId.value) && shared.renameEntry(spaceId, kind, entry.id, name)
+        ? shared.renameEntry(spaceId, kind, entry.id, name)
         : platform.renameWorkspaceEntry(kind, entry.id, name)
       if (!changed) entryError.value = '名称无效或当前目录已有同名项目'
-      break
-    }
-    case 'move': {
-      const folderId = destinationFolderId.value || undefined
-      changed = spaceId
-        ? !matchesSampleEntry(entry.name, folderId) && shared.moveEntry(spaceId, kind, entry.id, folderId)
-        : platform.moveWorkspaceEntry(kind, entry.id, folderId)
-      if (!changed) entryError.value = '无法移动，请检查目标目录或同名项目'
       break
     }
     case 'delete':
@@ -564,7 +538,6 @@ async function upload(event: Event) {
   const userId = platform.currentUser.id
   const spaceId = currentSpace.value?.id
   const folderId = currentFolderId.value
-  const sampleNames = etSampleEntries.value.map(entry => entry.name.normalize('NFC').toLocaleLowerCase())
   let added = 0
   uploading.value = true
   try {
@@ -572,10 +545,6 @@ async function upload(event: Event) {
       if (platform.currentUser.id !== userId) break
       if (file.size > 1024 * 1024 || (!spaceId && platform.files.reduce((total, item) => total + item.size, 0) + file.size > 2 * 1024 * 1024)) {
         ElMessage.warning(file.name + ' 超出原型本地存储限制')
-        continue
-      }
-      if (sampleNames.includes(file.name.trim().normalize('NFC').toLocaleLowerCase())) {
-        ElMessage.warning('当前目录已存在 ' + file.name)
         continue
       }
       const type = getType(file)
@@ -616,6 +585,13 @@ async function upload(event: Event) {
 }
 
 function showFile(file: WorkspaceFile | SharedWorkspaceFile) {
+  if (isEtSpaceOpen.value) {
+    if (file.id === 'V1' || file.id === 'V2') return openSharedDrawing(file.id)
+    if (etReview.confirmed.some(item => item.id === file.id)) {
+      checklistId.value = file.id
+      return
+    }
+  }
   previewId.value = file.id
   previewOpen.value = true
 }
@@ -726,10 +702,23 @@ const paging = useListPaging({
     <SharedWorkspaceCards v-if="isSharedList && filteredCards.length" :ref="paging.bind" class="list-scroll" :cards="paging.slice(filteredCards)" @action="openSpaceAction" />
     <div v-else-if="!isSharedList && filteredEntries.length" class="workspace-directory list-scroll" :aria-label="sharedScope ? '共享目录' : '个人文件'">
       <div class="file-table">
-        <div class="file-row file-head list-head" aria-hidden="true">
-          <span>名称</span><span class="file-date">修改日期</span><span class="file-size">大小</span><span class="file-actions">操作</span>
+        <div class="file-row file-head list-head">
+          <input v-if="selectable.length" type="checkbox" aria-label="全选当前目录项目" :checked="allSelected"
+            :indeterminate="selection.length > 0 && !allSelected" @change="selected = allSelected ? [] : selectable.map(entryKey)" />
+          <span v-else></span>
+          <div v-if="selection.length" class="batch-actions">
+            <span>已选 {{ selection.length }} 项</span>
+            <el-button text type="primary" :icon="Copy" @click="startTransfer('copy', selection)">复制到</el-button>
+            <el-button v-if="canEditDirectory" text type="primary" :icon="FolderInput" @click="startTransfer('move', selection)">移动到</el-button>
+            <button type="button" class="icon-button" aria-label="取消选择" @click="selected = []"><X :size="15" /></button>
+          </div>
+          <template v-else>
+            <span>名称</span><span class="file-date">修改日期</span><span class="file-size">大小</span><span class="file-actions">操作</span>
+          </template>
         </div>
-        <article v-for="entry in filteredEntries" :key="entry.icon + '-' + entry.id" class="file-row">
+        <article v-for="entry in filteredEntries" :key="entry.icon + '-' + entry.id" class="file-row" :class="{ 'is-selected': selected.includes(entryKey(entry)) }">
+          <input v-if="entry.editableKind" v-model="selected" type="checkbox" :value="entryKey(entry)" :aria-label="'选择 ' + entry.name" />
+          <span v-else></span>
           <button type="button" class="file-name" :title="entry.name"
             :aria-label="entry.icon === 'folder' ? entry.name + ' 文件夹' : entry.name" @click="entry.open()">
             <span class="file-icon" :class="'type-' + entry.icon" aria-hidden="true"><component :is="fileIcons[entry.icon]" /></span>
@@ -746,16 +735,23 @@ const paging = useListPaging({
               :aria-label="entry.action.label + ' ' + entry.name" @click="entry.open()">
               <component :is="entry.action.icon" :size="16" aria-hidden="true" />
             </button>
-            <template v-if="entry.editableKind">
-              <ElTooltip v-for="action in entryActions" :key="action.id" :disabled="canEditDirectory"
-                :trigger="['hover', 'focus']" placement="top" :content="action.label + '需要编辑权限'">
-                <button type="button" class="icon-button file-action" :title="canEditDirectory ? action.label : undefined"
-                  :aria-label="action.label + ' ' + entry.name" :aria-disabled="!canEditDirectory || undefined"
-                  @click="openEntryMutation(action, entry)">
-                  <component :is="action.icon" :size="16" aria-hidden="true" />
-                </button>
-              </ElTooltip>
-            </template>
+            <el-dropdown v-if="entry.editableKind" trigger="click" placement="bottom-end" :show-arrow="false">
+              <button type="button" class="icon-button file-action" :aria-label="'更多操作：' + entry.name" title="更多操作">
+                <Ellipsis :size="17" />
+              </button>
+              <template #dropdown>
+                <el-dropdown-menu>
+                  <template v-if="entry.editableKind === 'file'">
+                    <el-dropdown-item :icon="Eye" @click="entry.open()">预览</el-dropdown-item>
+                    <el-dropdown-item :icon="DownloadIcon" @click="downloadEntry(entry)">下载</el-dropdown-item>
+                  </template>
+                  <el-dropdown-item v-if="canEditDirectory" :icon="Pencil" @click="openEntryMutation(renameAction, entry)">重命名</el-dropdown-item>
+                  <el-dropdown-item :icon="Copy" @click="startTransfer('copy', [entry])">复制到</el-dropdown-item>
+                  <el-dropdown-item v-if="canEditDirectory" :icon="FolderInput" @click="startTransfer('move', [entry])">移动到</el-dropdown-item>
+                  <el-dropdown-item v-if="canEditDirectory" :icon="Trash2" divided @click="openEntryMutation(deleteAction, entry)">删除</el-dropdown-item>
+                </el-dropdown-menu>
+              </template>
+            </el-dropdown>
           </div>
         </article>
       </div>
@@ -804,21 +800,12 @@ const paging = useListPaging({
       </WorkspaceDialog>
     </template>
 
+    <WorkspaceTransferDialog v-if="transfer" :initial="transfer" @close="transfer = undefined; selected = []" />
     <WorkspaceDialog v-model="entryDialogOpen" :title="entryMutation ? entryMutation.action.label + entryKindLabel : ''" :context="directoryPath">
       <el-form v-if="entryMutation" id="workspace-entry-form" class="workspace-dialog-form" label-position="top" @submit.prevent="commitEntryMutation">
         <el-form-item v-if="entryMutation.action.id === 'rename'" :label="entryKindLabel + '名称'">
           <el-input v-model="renameName" :aria-label="entryKindLabel + '名称'" placeholder="输入新名称" @input="entryError = ''" />
         </el-form-item>
-        <template v-else-if="entryMutation.action.id === 'move'">
-          <p class="workspace-dialog-subject">{{ entryMutation.entry.name }}</p>
-          <label class="workspace-dialog-field">
-            <span>移动到</span>
-            <select v-model="destinationFolderId" class="workspace-dialog-select" @change="entryError = ''">
-              <option value="">{{ directoryRootName }}（根目录）</option>
-              <option v-for="directory in moveDirectories" :key="directory.id" :value="directory.id">{{ directoryRootName }} / {{ directory.label }}</option>
-            </select>
-          </label>
-        </template>
         <template v-else>
           <p class="workspace-dialog-subject">删除「{{ entryMutation.entry.name }}」？</p>
           <p v-if="entryMutation.entry.editableKind === 'folder'" class="workspace-dialog-warning">文件夹内的文件和子文件夹将一并删除。</p>
@@ -828,9 +815,8 @@ const paging = useListPaging({
       <template v-if="entryMutation" #footer>
         <el-button @click="entryDialogOpen = false">取消</el-button>
         <el-button native-type="submit" form="workspace-entry-form" :type="entryMutation.action.id === 'delete' ? 'danger' : 'primary'"
-          :disabled="entryMutation.action.id === 'rename' ? !renameName.trim() || renameName.trim() === entryMutation.entry.name
-            : entryMutation.action.id === 'move' && destinationFolderId === (currentFolderId ?? '')">
-          {{ entryMutation.action.id === 'rename' ? '保存' : entryMutation.action.id === 'move' ? '移动' : '删除' + entryKindLabel }}
+          :disabled="entryMutation.action.id === 'rename' && (!renameName.trim() || renameName.trim() === entryMutation.entry.name)">
+          {{ entryMutation.action.id === 'rename' ? '保存' : '删除' + entryKindLabel }}
         </el-button>
       </template>
     </WorkspaceDialog>
@@ -848,9 +834,10 @@ const paging = useListPaging({
       </template>
     </WorkspaceDialog>
 
-    <WorkspaceDialog v-model="previewOpen" :title="preview?.name ?? '文件详情'" :context="previewContext" :width="586" @closed="clearPreviewLocation">
+    <WorkspaceDialog v-model="previewOpen" :title="preview?.name ?? '文件详情'" :context="previewContext" :width="previewDxf ? 940 : 586" @closed="clearPreviewLocation">
       <template v-if="preview">
-        <img v-if="preview.type === 'image' && preview.dataUrl" class="preview-image" :src="preview.dataUrl" :alt="preview.name" />
+        <EtSharedDrawingPreview v-if="previewDxf" :file="preview" />
+        <img v-else-if="preview.type === 'image' && preview.dataUrl" class="preview-image" :src="preview.dataUrl" :alt="preview.name" />
         <ConversationMarkdown v-else-if="preview.content && /\.(?:md|markdown)$/i.test(preview.name)" class="preview-markdown" :text="preview.content" />
         <pre v-else-if="preview.content" class="preview-content">{{ preview.content }}</pre>
         <p v-else class="preview-content">可下载此文件后查看。</p>
@@ -862,19 +849,19 @@ const paging = useListPaging({
     </WorkspaceDialog>
 
     <WorkspaceDialog v-if="sharedScope" v-model="sharedPreviewOpen"
-      :title="drawingPreview ? reviewDrawingName(drawingPreview.version) : '出图检查清单'"
+      :title="previewDrawingFile?.name ?? currentSpace?.files.find(file => file.id === checklistId)?.name ?? '出图检查清单'"
       :parent="drawingPreview && checklistPreview
         ? { label: '出图检查清单', action: () => { drawingPreview = undefined } } : undefined"
       :context="sharedPreviewContext" :width="drawingPreview ? 940 : 586" destroy-on-close>
-      <template v-if="drawingPreview && isEtSpaceOpen">
-        <EtSharedDrawingPreview :version="drawingPreview.version" :indices="drawingPreview.indices" />
+      <template v-if="previewDrawingFile && isEtSpaceOpen">
+        <EtSharedDrawingPreview :file="previewDrawingFile" :indices="drawingPreview?.indices" />
       </template>
       <template v-else-if="checklistPreview">
         <EtReviewFindings :findings="checklistPreview.findings" locate-label="定位图纸" @locate="openSharedDrawing(checklistPreview.version, $event)" />
       </template>
       <template #footer>
         <el-button @click="sharedPreviewOpen = false">关闭</el-button>
-        <el-button v-if="drawingPreview && isEtSpaceOpen" type="primary" :icon="Download" @click="downloadEtReviewDrawing(drawingPreview.version)">下载 DXF</el-button>
+        <el-button v-if="previewDrawingFile && isEtSpaceOpen" type="primary" :icon="Download" @click="download(previewDrawingFile)">下载 DXF</el-button>
       </template>
     </WorkspaceDialog>
   </section>
@@ -910,9 +897,14 @@ const paging = useListPaging({
 .workspace-actions:empty { display: none; }
 .workspace-directory { margin-block-start: var(--page-body-start); padding-inline: var(--page-control-inline); }
 .file-table {
-  --file-actions-width: 100px;
-  --file-columns: minmax(0, 1fr) 126px 64px var(--file-actions-width);
+  --file-actions-width: 44px;
+  --file-columns: 16px minmax(0, 1fr) 126px 64px var(--file-actions-width);
 }
+.file-row input[type=checkbox] { width: 15px; height: 15px; margin: 0; accent-color: var(--accent); cursor: pointer; }
+.file-table .file-row.is-selected { background: var(--soft); }
+.batch-actions { grid-column: 2 / -1; display: flex; gap: 7px; align-items: center; flex-wrap: wrap; color: var(--text); }
+.batch-actions .el-button { margin: 0; padding: 4px; font-size: 13px; }
+.batch-actions .icon-button { margin-inline-start: auto; }
 .file-table .file-row {
   display: grid; grid-template-columns: var(--file-columns); align-items: center; gap: 10px;
   min-height: 48px; padding-inline: 8px; border-bottom: 1px solid var(--line); font-size: 13px;
@@ -961,8 +953,7 @@ const paging = useListPaging({
 .workspace-dialog-actions .create-space-cancel { margin-inline-end: auto; }
 #workspace-space-form :deep(.el-input__wrapper.is-focus .el-input__inner:focus-visible) { outline: none; }
 .workspace-dialog-form :deep(.el-form-item) { margin-bottom: 0; }
-.workspace-dialog-form :deep(.el-form-item__label), .workspace-dialog-field > span { color: var(--text); font-weight: 600; }
-.workspace-dialog-field { display: grid; gap: 6px; }
+.workspace-dialog-form :deep(.el-form-item__label) { color: var(--text); font-weight: 600; }
 .workspace-dialog-subject, .workspace-dialog-warning, .workspace-dialog-error, .workspace-dialog-note { margin: 0; overflow-wrap: anywhere; }
 .workspace-dialog-subject { font-weight: 600; }
 .workspace-dialog-warning { padding: 11px 12px; border-radius: 7px; background: var(--el-color-danger-light-9); color: var(--el-color-danger-dark-2); }
@@ -974,7 +965,7 @@ const paging = useListPaging({
 .empty { display: grid; justify-items: center; padding: 45px 16px; color: var(--muted); }
 .empty p { margin: 9px 0 0; }
 @container (max-width: 620px) {
-  .file-table { --file-columns: minmax(0, 1fr) 64px var(--file-actions-width); }
+  .file-table { --file-columns: 16px minmax(0, 1fr) 64px var(--file-actions-width); }
   .file-date { display: none; }
 }
 @container (max-width: 540px) {
@@ -989,6 +980,11 @@ const paging = useListPaging({
   .workspace-toolbar.is-searching :is(.shared-scope-filter, .workspace-actions) { display: none; }
 }
 @container (max-width: 420px) {
+  .file-table { --file-columns: 16px minmax(0, 1fr) 32px; }
+  .file-size, .batch-actions :deep(.el-icon) { display: none; }
+  .batch-actions { gap: 3px; }
+  .batch-actions :deep(.el-icon + span) { margin: 0; }
+  .file-head .file-actions { padding-inline-start: 3px; }
   .workspace-actions { gap: 4px; }
   .workspace-actions > .el-button { padding-inline: 8px; font-size: 13px; }
   .workspace-actions :deep(.el-button > .el-icon:not(.is-loading)) { display: none; }

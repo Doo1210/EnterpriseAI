@@ -2,7 +2,7 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import { ArrowDown } from '@element-plus/icons-vue'
 import { ElTooltip, ElTree } from 'element-plus'
-import { Check, Folder, FolderOpen, Search } from 'lucide-vue-next'
+import { Check, Folder, FolderOpen, Info, Search } from 'lucide-vue-next'
 import FilterTabs from './FilterTabs.vue'
 import { usePlatformStore } from '@/stores/platform'
 import { useSharedWorkspacesStore } from '@/stores/sharedWorkspaces'
@@ -13,7 +13,7 @@ import {
 
 type DirectoryNode = WorkspaceDirectory & WorkspaceDirectoryDisplay & { key: string; children: DirectoryNode[] }
 
-defineProps<{ display?: WorkspaceDirectoryDisplay }>()
+const props = defineProps<{ display?: WorkspaceDirectoryDisplay; showPath?: boolean; canCopyFromWorkspace?: boolean }>()
 const directory = defineModel<WorkspaceDirectory | undefined>({ required: true })
 const platform = usePlatformStore()
 const shared = useSharedWorkspacesStore()
@@ -30,6 +30,10 @@ const panel = ref<HTMLElement>()
 const trigger = ref<HTMLButtonElement>()
 const tree = ref<InstanceType<typeof ElTree>>()
 const nameOrder = new Intl.Collator('zh-CN', { numeric: true, sensitivity: 'base' })
+const touchOnly = window.matchMedia('(hover: none)').matches
+const viewOnlyHint = computed(() => '设为工作目录需要编辑权限。\n' + (props.canCopyFromWorkspace
+  ? '如需添加文件，请选择「＋ → 工作空间文件」。'
+  : '可先将所需文件保存到「我的云盘」。'))
 
 function makeTree(folders: DirectoryFolder[], spaceId?: string, name?: string) {
   const byId = new Map(folders.map(folder => [folder.id, folder]))
@@ -47,10 +51,14 @@ function makeTree(folders: DirectoryFolder[], spaceId?: string, name?: string) {
 }
 
 const directories = computed(() => scope.value === 'personal' ? [makeTree(platform.myFolders)]
-  : shared.workspaces.map(space => makeTree(space.folders, space.id, space.name)))
+  : shared.editableWorkspaces.map(space => makeTree(space.folders, space.id, space.name)))
 const currentKey = computed(() => scope.value === currentScope.value ? selectedKey.value : undefined)
 const searchTerm = computed(() => keyword.value.trim().toLocaleLowerCase())
-const emptyText = computed(() => searchTerm.value ? '没有匹配的目录' : '暂无可访问的共享空间')
+const emptyText = computed(() => searchTerm.value ? '没有匹配的目录' : '暂无共享空间')
+// Keep view-only roots outside the selectable tree, including during path searches.
+const viewOnlySpaces = computed(() => scope.value === 'shared' ? shared.workspaces.filter(space =>
+  !shared.canEdit(space.id) && `${sharedSpacesName} / ${space.name}`.toLocaleLowerCase().includes(searchTerm.value),
+) : [])
 
 watch(visible, (open) => {
   if (!open) return
@@ -77,25 +85,26 @@ function focusPicker() {
 }
 
 function selectDirectory(node: DirectoryNode) {
+  if (node.spaceId !== undefined && !shared.canEdit(node.spaceId)) return
   directory.value = { spaceId: node.spaceId, folderId: node.folderId }
   closePicker()
 }
 </script>
 
 <template>
-  <ElTooltip v-model:visible="visible" trigger="click" placement="bottom-start" role="dialog" effect="light"
+  <ElTooltip v-model:visible="visible" trigger="click" :placement="showPath ? 'bottom-end' : 'bottom-start'" role="dialog" effect="light"
     aria-label="选择工作目录" popper-class="conversation-directory-popover" :persistent="false" :offset="6"
     @show="focusPicker">
     <button ref="trigger" type="button" class="directory-trigger" aria-label="选择工作目录" :title="display?.path">
-      <FolderOpen :size="15" aria-hidden="true" />
-      <span>{{ display?.label ?? (directory ? '原目录不可用，请重新选择' : '选择工作目录') }}</span>
+      <FolderOpen v-if="!showPath" :size="15" aria-hidden="true" />
+      <span>{{ (showPath ? display?.path : display?.label) ?? (directory ? '原目录不可用，请重新选择' : '选择工作目录') }}</span>
       <ArrowDown class="directory-trigger-chevron" aria-hidden="true" />
     </button>
     <template #content>
       <div ref="panel" class="directory-picker" @keydown.esc.stop.prevent="closePicker">
         <FilterTabs v-model="scope" class="directory-scope-tabs" label="工作目录范围" :options="tabs" />
         <el-input v-model="keyword" :prefix-icon="Search" size="small" clearable aria-label="搜索目录" placeholder="搜索目录" />
-        <div class="directory-tree-scroll">
+        <div class="directory-tree-scroll" :class="{ 'has-view-only': viewOnlySpaces.length }">
           <el-tree :key="scope" ref="tree" :data="directories" node-key="key" :indent="15" :current-node-key="currentKey"
             :default-expanded-keys="scope === 'personal' ? [directories[0]!.key] : []" :expand-on-click-node="false"
             :filter-node-method="(value, node) => node.label.toLocaleLowerCase().includes(value) || node.path.toLocaleLowerCase().includes(value)"
@@ -106,9 +115,20 @@ function selectDirectory(node: DirectoryNode) {
                 <component :is="node.expanded ? FolderOpen : Folder" :size="15" aria-hidden="true" />
                 <span>{{ data.label }}</span>
                 <Check v-if="data.key === currentKey" :size="14" class="directory-selected-mark" aria-hidden="true" />
+                <small v-if="data.spaceId && !data.folderId">{{ shared.canManage(data.spaceId) ? '可管理' : '可编辑' }}</small>
               </span>
             </template>
           </el-tree>
+          <ElTooltip v-for="space in viewOnlySpaces" :key="space.id" :content="viewOnlyHint" placement="right"
+            :fallback-placements="['left', 'top', 'bottom']"
+            :trigger="touchOnly ? 'click' : ['hover', 'focus']" :show-after="touchOnly ? 0 : 180" :hide-after="80"
+            :persistent="false" popper-class="directory-permission-tip">
+            <button type="button" class="directory-tree-label directory-view-only" aria-disabled="true" @click.stop>
+              <Folder :size="15" aria-hidden="true" />
+              <span>{{ space.name }}</span>
+              <small>可查看<Info :size="13" aria-hidden="true" /></small>
+            </button>
+          </ElTooltip>
         </div>
       </div>
     </template>
@@ -129,11 +149,25 @@ function selectDirectory(node: DirectoryNode) {
 .directory-picker .directory-scope-tabs { width: 100%; }
 .directory-scope-tabs :deep(.page-segment) { flex: 1; }
 .directory-tree-scroll { max-height: min(291px, 44dvh); overflow: auto; }
+.directory-tree-scroll.has-view-only :deep(.el-tree__empty-block) { display: none; }
 .directory-tree-scroll :deep(.el-tree-node__content) { height: 29px; border-radius: 5px; }
 .directory-tree-scroll :deep(.el-tree-node.is-current > .el-tree-node__content) { background: var(--soft); color: var(--accent); }
 .directory-tree-scroll :deep(.el-tree-node:focus-visible > .el-tree-node__content) { outline: 1px solid var(--accent); outline-offset: -1px; }
 .directory-tree-label { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; padding-inline-end: 6px; font-size: 13px; }
 .directory-tree-label > svg { flex: none; }
 .directory-tree-label > span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.directory-tree-label small { display: inline-flex; align-items: center; gap: 4px; flex: none; color: var(--muted); font-size: 12px; }
+.directory-view-only {
+  width: 100%; min-height: 29px; padding-inline-start: 24px; border: 0; border-radius: 5px;
+  color: color-mix(in srgb, var(--muted) 88%, var(--surface)); background: transparent; text-align: start; cursor: not-allowed;
+}
+.directory-view-only small { color: inherit; }
+.directory-view-only:is(:hover, :focus-visible) { background: var(--surface-muted); outline-offset: -2px; }
+:global(.el-popper.directory-permission-tip) {
+  box-sizing: border-box; max-width: min(280px, calc(100vw - 24px)); line-height: 1.6; white-space: pre-line; overflow-wrap: anywhere;
+}
+@media (pointer: coarse) {
+  .directory-tree-scroll :deep(.el-tree-node__content), .directory-view-only { min-height: 44px; }
+}
 .directory-selected-mark { color: var(--accent); }
 </style>

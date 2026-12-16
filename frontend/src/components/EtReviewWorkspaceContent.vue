@@ -2,14 +2,14 @@
 import { computed } from 'vue'
 import { ClipboardCheck, Download, FileBox, FileSpreadsheet, MoveUpRight } from 'lucide-vue-next'
 import { useEtDrawingReviewStore } from '@/stores/etDrawingReview'
-import { etReviewId, etReviewTitle, scenarioStatusLabels, useScenarioTaskStore } from '@/stores/scenarioTasks'
+import { etReviewId, scenarioStatusLabels, useScenarioTaskStore } from '@/stores/scenarioTasks'
 import EtReviewFindings from './EtReviewFindings.vue'
-import { downloadEtReviewMaterials, reviewDrawingName, type EtReviewVersion } from './etReviewDrawing'
+import type { EtReviewVersion } from './etReviewDrawing'
 
 const emit = defineEmits<{ openVersion: [version: EtReviewVersion, indices?: number[]] }>()
 const review = useEtDrawingReviewStore()
 const scenarioTasks = useScenarioTaskStore()
-const versions: EtReviewVersion[] = ['V1', 'V2']
+const versions = computed(() => (['V1', 'V2'] as const).filter(version => review.drawingFor(version)))
 const tasks = computed(() => review.hasWorkspaceAccess ? scenarioTasks.tasksForObject('et-review', etReviewId) : [])
 const formatter = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'short', timeStyle: 'short' })
 
@@ -19,7 +19,14 @@ function formatDate(date: string) {
 }
 
 function downloadMaterials() {
-  if (review.hasWorkspaceAccess) downloadEtReviewMaterials()
+  const file = review.materials
+  if (!file) return
+  const url = URL.createObjectURL(new Blob([file.content], { type: 'text/csv;charset=utf-8' }))
+  const link = document.createElement('a')
+  link.href = url
+  link.download = file.name
+  link.click()
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 </script>
 
@@ -27,7 +34,7 @@ function downloadMaterials() {
   <div v-if="review.hasWorkspaceAccess" class="et-shared-workspace">
     <header class="et-shared-heading">
       <span>{{ etReviewId }}</span>
-      <h2>{{ etReviewTitle }}</h2>
+      <h2>{{ review.space?.name }}</h2>
       <p>当前项目成员可在这里打开图纸、接续评审，以及查看已确认的记录。</p>
     </header>
 
@@ -36,16 +43,16 @@ function downloadMaterials() {
       <div v-for="version in versions" :key="version" class="et-shared-row">
         <FileBox :size="17" aria-hidden="true" />
         <div>
-          <strong>{{ reviewDrawingName(version) }}</strong>
+          <strong>{{ review.drawingFor(version)?.name }}</strong>
           <small v-if="version === 'V2' && review.release">{{ review.release.authorName }} · 发布于 {{ formatDate(review.release.publishedAt) }}</small>
           <small v-else>{{ version === 'V1' ? '初始版本' : '待发布 · 已共享供项目成员核对' }}</small>
         </div>
         <button type="button" class="et-shared-action" :aria-label="`打开 ${version} 图纸`" @click="emit('openVersion', version)">打开 <MoveUpRight :size="12" aria-hidden="true" /></button>
       </div>
-      <div class="et-shared-row">
+      <div v-if="review.materials" class="et-shared-row">
         <FileSpreadsheet :size="17" aria-hidden="true" />
-        <div><strong>材料清单 V1</strong><small>接线路径 2 条</small></div>
-        <button type="button" class="et-shared-action" aria-label="下载材料清单 V1" @click="downloadMaterials">下载 <Download :size="13" aria-hidden="true" /></button>
+        <div><strong>{{ review.materials.name }}</strong></div>
+        <button type="button" class="et-shared-action" :aria-label="'下载' + review.materials.name" @click="downloadMaterials">下载 <Download :size="13" aria-hidden="true" /></button>
       </div>
     </section>
 

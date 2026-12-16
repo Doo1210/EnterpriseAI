@@ -135,7 +135,15 @@ assert(restored.capabilityGrantSources(sample, two).includes('直接分配'))
 assert(!restored.resourceAssignments(sample).some(grant => grant.sourceGroupIds))
 const operations = 'sample-group-operations'
 const assistant = 'sample-assistant-delivery-permissions'
-assert(restored.applyGroupAction(operations, 'disable', 'revoke'))
+const current = groups.userGroups.find(item => item.id === operations)!
+const disabled = { ...current, description: '已完成', enabled: false, memberIds: [one] }
+const prior = JSON.stringify([current, restored.resourceAssignments(assistant)])
+assert.equal(groups.saveGroup({ ...disabled, memberIds: ['missing-account'] }, operations, 'revoke'), undefined)
+assert.equal(JSON.stringify([current, restored.resourceAssignments(assistant)]), prior)
+assert(groups.saveGroup(disabled, operations, 'revoke'))
+assert(!current.enabled)
+assert.equal(current.description, disabled.description)
+assert.deepEqual(current.memberIds, [one])
 assert(!restored.capabilityMemberIds(assistant).includes('sample-user-projects-2'))
 assert(groups.saveGroup({ ...groups.userGroups.find(item => item.id === operations)!, enabled: true }, operations))
 assert(!restored.capabilityMemberIds(assistant).includes('sample-user-projects-2'))

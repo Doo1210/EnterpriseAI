@@ -1,10 +1,9 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { usePlatformStore } from '@/stores/platform'
-import { useSharedWorkspacesStore } from '@/stores/sharedWorkspaces'
+import ConversationDirectorySelect from './ConversationDirectorySelect.vue'
 import { automationFrequencies, weekdayOptions, automationRule, localAutomationTime } from '@/automationSchedule'
 import type { AutomationDraft } from '@/stores/personalAutomations'
-import { conversationDirectoryDisplay } from '@/workspaceDirectory'
 
 const draft = defineModel<AutomationDraft>({ required: true })
 defineProps<{ existingSession?: boolean; disabled?: boolean }>()
@@ -17,7 +16,6 @@ const intervalUnits: Partial<Record<AutomationDraft['frequency'], string>> = {
   monthly: '个月',
 }
 const platform = usePlatformStore()
-const shared = useSharedWorkspacesStore()
 const zones = [
   ...new Set([
     Intl.DateTimeFormat().resolvedOptions().timeZone,
@@ -32,31 +30,9 @@ const zones = [
     ...Intl.supportedValuesOf('timeZone'),
   ]),
 ]
-const directories = computed(() => [
-  ...[
-    { space: undefined, name: undefined, folders: platform.myFolders },
-    ...shared.workspaces.map((space) => ({ space: space.id, name: space.name, folders: space.folders })),
-  ].flatMap((source) =>
-    [undefined, ...source.folders.map((folder) => folder.id)].map((folderId) => ({
-      key: JSON.stringify([source.space ?? null, folderId ?? null]),
-      directory: { spaceId: source.space, folderId },
-      label: conversationDirectoryDisplay(
-        source.name,
-        new Map(source.folders.map((folder) => [folder.id, folder])),
-        folderId,
-      ).path,
-    })),
-  ),
-])
-const directoryKey = computed(() =>
-  JSON.stringify([draft.value.directory?.spaceId ?? null, draft.value.directory?.folderId ?? null]),
-)
+const directoryDisplay = computed(() => platform.resolveConversationDirectory(draft.value.directory))
 function change(fields: Partial<AutomationDraft>) {
   draft.value = { ...draft.value, ...fields }
-}
-function selectDirectory(event: Event) {
-  const selected = directories.value.find((item) => item.key === (event.target as HTMLSelectElement).value)
-  if (selected) change({ directory: selected.directory })
 }
 function toggleDay(day: number) {
   const days = draft.value.weekdays ?? []
@@ -124,17 +100,11 @@ function changeFrequency(event: Event) {
             </option>
           </select></label
         >
-        <label class="automation-rule-row"
-          ><span>工作目录</span
-          ><select :value="directoryKey" @change="selectDirectory">
-            <option v-if="!directories.some((item) => item.key === directoryKey)" :value="directoryKey">
-              原目录不可用，请重新选择
-            </option>
-            <option v-for="directory in directories" :key="directory.key" :value="directory.key">
-              {{ directory.label }}
-            </option>
-          </select></label
-        >
+        <div class="automation-rule-row">
+          <span>工作目录</span>
+          <ConversationDirectorySelect :model-value="draft.directory ?? {}" :display="directoryDisplay" show-path
+            @update:model-value="change({ directory: $event })" />
+        </div>
       </template>
     </div>
     <section class="automation-repeat-section" aria-label="运行规则">
@@ -296,6 +266,14 @@ function changeFrequency(event: Event) {
 }
 .automation-rule-row > .el-select {
   width: 225px;
+}
+.automation-rule-row > .directory-trigger {
+  flex: 1;
+  gap: 6px;
+  padding: 6px 0 6px 6px;
+  color: var(--text);
+  background: transparent;
+  text-align: end;
 }
 .automation-rule-row .el-select__wrapper {
   background: transparent;

@@ -3,24 +3,24 @@ import { useConversationUi, conversationActivity } from '@/stores/conversationUi
 import { demoStorage } from '@/demoStorage'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { AlertCircle, ArrowDown, ArrowUp, Bot, Check, ChevronDown, Clock, Copy, Database, FileText, FolderOpen, LoaderCircle, PanelRight, Paperclip, Plus, Shield, ShieldAlert, ShieldCheck, Square, X } from 'lucide-vue-next'
+import { AlertCircle, ArrowDown, Bot, Clock, Copy, FileText, FolderOpen, LoaderCircle, PanelRight, Paperclip } from 'lucide-vue-next'
 import { ElMessage, ElMessageBox, ElTooltip } from 'element-plus'
 import { usePlatformStore, type Assistant, type Message } from '@/stores/platform'
 import { ET_DESIGN_WORKBENCH_ID } from '@/stores/sample'
 import { usePersonalAutomationsStore } from '@/stores/personalAutomations'
 import { etWorkspaceId } from '@/stores/sharedWorkspaces'
-import { workspaceDirectoryKey, workspaceDirectoryLocation, type WorkspaceDirectory } from '@/workspaceDirectory'
+import { workspaceDirectoryKey, type WorkspaceDirectory } from '@/workspaceDirectory'
 import { automationSummary } from '@/automationSchedule'
 import { automationChatExample, isAutomationRequest, parseAutomationRequest } from '@/automationChatRequest'
-import ComposerModelSelect from '@/components/ComposerModelSelect.vue'
+import ConversationComposer from '@/components/ConversationComposer.vue'
 import ConversationArtifactDialog from '@/components/ConversationArtifactDialog.vue'
 import ConversationDirectorySelect from '@/components/ConversationDirectorySelect.vue'
 import ConversationMarkdown from '@/components/ConversationMarkdown.vue'
 import ConversationRightSidebar from '@/components/ConversationRightSidebar.vue'
 import FilterTabs from '@/components/FilterTabs.vue'
 import { readSidebarLayout, resetSidebarFiles, sidebarGuide, type SidebarLayout } from '@/components/conversationSidebarLayout'
-import { conversationAttachmentLimit, conversationAttachmentName, conversationPermissions, defaultConversationPermission,
-  type ConversationAttachment, type ConversationPermission } from '@/conversationPermission'
+import { downloadAttachment, type ConversationAttachment } from '@/conversationAttachments'
+import { conversationPermissions, defaultConversationPermission, type ConversationPermission } from '@/conversationPermission'
 
 const props = withDefaults(defineProps<{ embeddedId?: string; visible?: boolean }>(), { visible: true })
 const ui = useConversationUi()
@@ -33,28 +33,15 @@ const assistantScopes = [{ value: 'mine', label: '我的' }, { value: 'shared', 
 const assistantScope = ref<(typeof assistantScopes)[number]['value']>('mine')
 const draftModelId = ref('')
 const draftPermission = ref<ConversationPermission>(defaultConversationPermission)
-const permissionIcons = { 'read-only': ShieldCheck, 'directory-write': Shield, 'full-access': ShieldAlert }
 const attachments = ref<ConversationAttachment[]>([])
-const attachmentPicker = ref<HTMLInputElement>()
-const modelPicker = ref<InstanceType<typeof ComposerModelSelect>>()
-const permissionButton = ref<HTMLButtonElement>()
-const permissionMenuOpen = ref(false)
 const selectedDirectory = ref<WorkspaceDirectory | undefined>({})
 const draft = ref('')
 const attachedIds = ref<string[]>([])
 const artifactId = ref('')
 const artifactOpen = ref(false)
-const composer = ref<HTMLTextAreaElement>()
-const composerSurface = ref<HTMLFormElement>()
-const referenceButton = ref<HTMLButtonElement>()
-const referencePanel = ref<HTMLElement>()
+const composer = ref<InstanceType<typeof ConversationComposer>>()
 const scrollport = ref<HTMLElement>()
 const followingTail = ref(true)
-const referenceMenuOpen = ref(false)
-const referenceFilter = ref('')
-const mention = ref<{ start: number; end: number }>()
-const menuIndex = ref(0)
-const slashCommand = ref<{ start: number; end: number; query: string }>()
 const sidebarToggle = ref<HTMLButtonElement>()
 const rightSidebar = ref<InstanceType<typeof ConversationRightSidebar>>()
 const sidebarLayout = ref<SidebarLayout>({ ...sidebarGuide, open: false })
@@ -67,7 +54,6 @@ const sidebarWidth = computed(() => sidebarLayout.value.width ? sidebarLayout.va
 const requestedConversation = computed(() => props.embeddedId ?? (typeof route.params.id === 'string' ? route.params.id : ''))
 const conversation = computed(() => platform.personalConversations.find((item) => item.id === requestedConversation.value))
 const pendingId = computed(() => conversation.value && conversationActivity(conversation.value).running ? conversation.value.id : '')
-const commandMenuId = props.embeddedId ? 'conversation-command-menu-' + props.embeddedId : 'conversation-command-menu'
 const requestedSource = computed(() => !requestedConversation.value && typeof route.query.from === 'string' ? route.query.from : '')
 const recoverySource = computed(() => platform.personalConversations.find(item => item.id === requestedSource.value))
 const permission = computed(() => platform.effectiveConversationPermission(conversation.value?.permission ?? draftPermission.value))
@@ -114,17 +100,16 @@ const unavailableBindingDetails = computed(() => runtime.value?.warnings ?? (act
   ? platform.assistantResourceBindings(activeAssistant.value.id).filter(binding => binding.type !== '模型' && binding.status !== '可用')
     .map(binding => `${binding.resource?.name ?? binding.type ?? '资源'}：${binding.reason || binding.resource?.unavailableReason || binding.status}`) : []))
 const unavailableBindings = computed(() => unavailableBindingDetails.value.length)
-const assistantOptions = computed(() => assistantScope.value === 'mine' ? platform.myAssistants : [
+const assistantOptions = computed(() => (assistantScope.value === 'mine' ? platform.myAssistants : [
   ...platform.sharedAssistants.filter(assistant => assistant.scope === 'organization'),
   ...platform.sharedAssistants.filter(assistant => assistant.scope !== 'organization'),
-])
+]).map(assistantOption))
 
 const activeDirectory = computed(() => {
   if (conversation.value) return platform.resolveConversationDirectory(conversation.value.directory)
   if (selectedDirectory.value) return platform.resolveConversationDirectory(selectedDirectory.value)
 })
 const directoryFiles = computed(() => activeDirectory.value?.files ?? [])
-const workspaceLocation = computed(() => workspaceDirectoryLocation(activeDirectory.value ?? {}))
 const assistantDisplay = computed(() => activeAssistant.value?.name ?? conversation.value?.assistantLabel ?? conversation.value?.assistantConfiguration?.assistantName)
 const directoryDisplay = computed(() => activeDirectory.value ?? conversation.value?.directoryLabel)
 const draftBindingIssues = computed(() => {
@@ -156,23 +141,17 @@ const businessContext = computed(() => {
 const contextLabel = computed(() => drawingDraft.value
   ? `${drawingDraft.value.drawingName} · ${drawingDraft.value.scope}` : contextFile.value?.name ?? businessContext.value?.record.title)
 const attachedFiles = computed(() => directoryFiles.value.filter(file => attachedIds.value.includes(file.id)))
-const matchingReferences = computed(() => directoryFiles.value.filter(file =>
-  file.name.toLocaleLowerCase().includes(referenceFilter.value.trim().toLocaleLowerCase())))
-
-const examples = [
-  { title: '整理会议纪要', text: '帮我把会议记录整理成纪要，列出决议、待办和负责人。' },
-  { title: '分析一组数据', text: '帮我分析业务数据，找出变化最明显的指标并说明可能的原因。' },
-  { title: '起草工作汇报', text: '帮我起草一份周报，按本周成果、风险和下周计划组织。' },
-]
-const automationExamples = [{ title: automationChatExample, text: automationChatExample }]
 const automationStartFormat = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'medium', timeStyle: 'short' })
 const messageTimeFormat = new Intl.DateTimeFormat('zh-CN', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
 
-function assistantLabel(assistant: Assistant) {
-  if (assistant.scope === 'organization') return `${assistant.name} · 企业组织授权`
-  if (assistant.userId === platform.currentUser.id) return assistant.name
-  const owner = platform.users.find(user => user.id === assistant.userId)
-  return `${assistant.name} · ${owner?.name ?? '成员'} 授权`
+function assistantOption({ id, name, scope, userId }: Assistant) {
+  let grant = ''
+  if (scope === 'organization') grant = '企业组织授权'
+  else if (userId !== platform.currentUser.id) {
+    const owner = platform.users.find(user => user.id === userId)
+    grant = `${owner?.name ?? '成员'} 授权`
+  }
+  return { id, name, grant, label: grant ? `${name} · ${grant}` : name }
 }
 
 function onAssistantPickerVisibility(open: boolean) {
@@ -189,11 +168,9 @@ function updateScreenSize(event: MediaQueryListEvent) {
 
 onMounted(() => {
   sidebarBreakpoint.addEventListener('change', updateScreenSize)
-  document.addEventListener('pointerdown', dismissReferencesOnPointer)
 })
 onBeforeUnmount(() => {
   sidebarBreakpoint.removeEventListener('change', updateScreenSize)
-  document.removeEventListener('pointerdown', dismissReferencesOnPointer)
 })
 
 watch([() => sidebarLayout.value.open, sidebarOverlay], ([open, overlay], [wasOpen, wasOverlay]) => {
@@ -281,7 +258,7 @@ watch(draftKey, (key, previous) => {
   draftPermission.value = saved?.permission ?? defaultConversationPermission
   artifactOpen.value = false
   artifactId.value = ''
-  closeReferences()
+  composer.value?.closeReferences()
   if (!requestedConversation.value) {
     const source = recoverySource.value
     if (saved) {
@@ -318,13 +295,13 @@ onBeforeUnmount(() => {
 watch([conversation, activeAssistant, activeDirectory], ([chat, assistant, directory]) => {
   if (!chat) return
   chat.assistantLabel ??= chat.assistantConfiguration?.assistantName ?? assistant?.name
-  if (directory && !chat.directoryLabel) chat.directoryLabel = { label: directory.label, path: directory.path }
+  if (directory && chat.directoryLabel?.path !== directory.path) chat.directoryLabel = { label: directory.label, path: directory.path }
 }, { immediate: true })
 
 watch(() => selectedDirectory.value && workspaceDirectoryKey(selectedDirectory.value), () => {
   if (requestedConversation.value || restoring) return
   attachedIds.value = []
-  closeReferences()
+  composer.value?.closeReferences()
   const layout = sidebarLayout.value
   updateSidebarLayout({ ...layout, ...resetSidebarFiles(layout),
     secondary: layout.secondary && resetSidebarFiles(layout.secondary) })
@@ -363,61 +340,8 @@ onMounted(scrollToLatest)
 
 function fillDraft(text: string) {
   draft.value = text
-  closeReferences()
+  composer.value?.closeReferences()
   void nextTick(() => composer.value?.focus())
-}
-
-function toggleFile(id: string) {
-  attachedIds.value = attachedIds.value.includes(id)
-    ? attachedIds.value.filter((current) => current !== id)
-    : [...attachedIds.value, id]
-}
-
-function closeReferences() {
-  referenceMenuOpen.value = false
-  referenceFilter.value = ''
-  mention.value = undefined
-  slashCommand.value = undefined
-  menuIndex.value = 0
-}
-
-function toggleReferenceMenu(event: MouseEvent) {
-  if (referenceMenuOpen.value) {
-    closeReferences()
-    return
-  }
-  referenceMenuOpen.value = true
-  if (!event.detail) void nextTick(() => referencePanel.value?.querySelector<HTMLButtonElement>('button')?.focus())
-}
-
-function dismissReferencesOnPointer(event: PointerEvent) {
-  if (referenceMenuOpen.value && event.target instanceof Node && event.target !== composer.value
-    && !referenceButton.value?.contains(event.target) && !referencePanel.value?.contains(event.target)) closeReferences()
-}
-
-function updateMention(event: Event) {
-  if ('isComposing' in event && event.isComposing) return
-  const input = composer.value
-  if (!input) return
-  const end = input.selectionStart
-  const slash = /(?:^|\s)(\/([a-z-]*))$/i.exec(input.value.slice(0, end))
-  if (slash) {
-    mention.value = undefined
-    slashCommand.value = { start: end - slash[1]!.length, end, query: slash[2]!.toLowerCase() }
-    menuIndex.value = 0
-    referenceMenuOpen.value = true
-    return
-  }
-  const match = /(?:^|\s)(@([^@\s]*))$/u.exec(input.value.slice(0, end))
-  if (!match) {
-    if (mention.value || slashCommand.value) closeReferences()
-    return
-  }
-  slashCommand.value = undefined
-  mention.value = { start: end - match[1].length, end }
-  referenceFilter.value = match[2]
-  menuIndex.value = 0
-  referenceMenuOpen.value = true
 }
 
 async function choosePermission(value: ConversationPermission) {
@@ -434,106 +358,9 @@ async function choosePermission(value: ConversationPermission) {
   else draftPermission.value = value
 }
 
-const commands = [
-  { id: 'files', group: '添加', icon: Paperclip, label: '文件', description: '从本机添加文本附件', action: () => attachmentPicker.value?.click() },
-  { id: 'permission', group: '指令', icon: Shield, label: '权限', description: '查看或切换会话权限', action: () => permissionButton.value?.click() },
-  { id: 'model', group: '指令', icon: Database, label: '模型', description: '选择下一轮使用的模型', action: () => modelPicker.value?.open() },
-]
-const matchingCommands = computed(() => commands.filter(item => item.id.startsWith(slashCommand.value?.query ?? '')
-  && (!automationMode.value || item.id !== 'permission')))
-const commandGroups = computed(() => ['添加', '指令'].map(label => ({ label, commands: matchingCommands.value.filter(item => item.group === label) }))
-  .filter(group => group.commands.length))
-
-function runComposerCommand(action: () => void) {
-  const range = slashCommand.value
-  if (range) draft.value = draft.value.slice(0, range.start) + draft.value.slice(range.end)
-  closeReferences()
-  action()
-}
-
-async function addAttachments(files: File[]) {
-  if (!files.length || pendingId.value) return
-  if (files.some(file => !conversationAttachmentName.test(file.name))) {
-    ElMessage.warning('支持 TXT、Markdown、CSV、TSV 和 JSON 附件。')
-    return
-  }
-  if (files.reduce((total, file) => total + file.size, 0) > conversationAttachmentLimit) {
-    ElMessage.warning('本次添加的附件请控制在 256 KB 以内。')
-    return
-  }
-  const owner = platform.currentUser.id
-  const target = requestedConversation.value
-  try {
-    const picked = await Promise.all(files.map(async file => ({ name: file.name, content: await file.text() })))
-    if (owner !== platform.currentUser.id || target !== requestedConversation.value || pendingId.value) return
-    const next = [...attachments.value, ...picked.filter(file => !attachments.value.some(item => item.name === file.name && item.content === file.content))]
-    if (next.reduce((total, file) => total + new Blob([file.content]).size, 0) > conversationAttachmentLimit) {
-      ElMessage.warning('附件共计超过 256 KB，请移除部分附件后再添加。')
-      return
-    }
-    attachments.value = next
-    void nextTick(() => composer.value?.focus())
-  } catch {
-    ElMessage.warning('附件读取失败，请重新选择。')
-  }
-}
-
-function pickAttachments(event: Event) {
-  const input = event.target as HTMLInputElement
-  const files = Array.from(input.files ?? [])
-  input.value = ''
-  void addAttachments(files)
-}
-
-function dropAttachments(event: DragEvent) {
-  const files = Array.from(event.dataTransfer?.files ?? [])
-  if (!files.length) return
-  event.preventDefault()
-  void addAttachments(files)
-}
-
-function allowAttachmentDrop(event: DragEvent) {
-  if (event.dataTransfer?.types.includes('Files')) event.preventDefault()
-}
-
-function pasteAttachments(event: ClipboardEvent) {
-  const files = Array.from(event.clipboardData?.files ?? [])
-  if (!files.length) return
-  event.preventDefault()
-  void addAttachments(files)
-}
-
-function chooseReference(id: string) {
-  const range = mention.value
-  if (!range) {
-    toggleFile(id)
-    return
-  }
-  if (contextFile.value?.id !== id && !attachedIds.value.includes(id)) attachedIds.value = [...attachedIds.value, id]
-  draft.value = draft.value.slice(0, range.start) + draft.value.slice(range.end)
-  closeReferences()
-  void nextTick(() => {
-    composer.value?.focus()
-    composer.value?.setSelectionRange(range.start, range.start)
-  })
-}
-
-function navigateComposerMenu(event: KeyboardEvent, direction: number) {
-  if (event.isComposing || !referenceMenuOpen.value) return
-  const count = slashCommand.value ? matchingCommands.value.length : mention.value ? matchingReferences.value.length : 0
-  if (!count) return
-  event.preventDefault()
-  menuIndex.value = (menuIndex.value + direction + count) % count
-  void nextTick(() => referencePanel.value?.querySelector('.keyboard-current')?.scrollIntoView({ block: 'nearest' }))
-}
-
 function handleEscape(event: KeyboardEvent) {
   if (event.defaultPrevented || event.isComposing || event.repeat) return
-  if (referenceMenuOpen.value) {
-    event.stopPropagation()
-    closeReferences()
-    if (event.target instanceof Node && referencePanel.value?.contains(event.target)) referenceButton.value?.focus()
-  } else if (sidebarLayout.value.open && (event.target === composer.value
+  if (sidebarLayout.value.open && (event.target === composer.value?.editor
     || (event.target instanceof Element && event.target.closest('#conversation-right-sidebar')))) {
     if (sidebarExpanded.value && !narrowScreen.value) toggleSidebarExpanded()
     else toggleSidebar()
@@ -594,7 +421,7 @@ function replyToAutomation(id: string, text: string, previousRequest?: string) {
 
 async function send() {
   const text = draft.value.trim()
-  if (!text || pendingId.value || conversation.value?.archived) return
+  if ((!text && (!attachments.value.length || automationMode.value)) || pendingId.value || conversation.value?.archived) return
   const directory = activeDirectory.value
   if (bindingIssue.value || !directory) {
     ElMessage.warning(bindingIssue.value)
@@ -615,7 +442,8 @@ async function send() {
     return
   }
   const id = conversation.value?.id ?? platform.createConversation(selectedAssistant.value,
-    text.replace(/\s+/g, ' ').slice(0, 28), { spaceId: directory.spaceId, folderId: directory.folderId }, etDrawingLaunchId.value)
+    (text || sentAttachments[0]?.name || '新建会话').replace(/\s+/g, ' ').slice(0, 28),
+    { spaceId: directory.spaceId, folderId: directory.folderId }, etDrawingLaunchId.value)
   if (!id) {
     ElMessage.warning('会话绑定已失效，请检查助理、工作目录和引用上下文')
     return
@@ -626,7 +454,7 @@ async function send() {
   }
   const owner = platform.currentUser.id
   followingTail.value = true
-  closeReferences()
+  composer.value?.closeReferences()
   draft.value = ''
   attachedIds.value = []
   attachments.value = []
@@ -660,22 +488,6 @@ async function decide(review: 'accept' | 'decline') {
   } catch (error) {
     ElMessage.info(error instanceof Error ? error.message : '本次复核未完成')
   }
-}
-
-function handleEnter(event: KeyboardEvent) {
-  if (event.shiftKey || event.isComposing) return
-  event.preventDefault()
-  if (mention.value && referenceMenuOpen.value) {
-    const file = matchingReferences.value[menuIndex.value]
-    if (file) chooseReference(file.id)
-    return
-  }
-  if (slashCommand.value && referenceMenuOpen.value) {
-    const command = matchingCommands.value[menuIndex.value]
-    if (command) runComposerCommand(command.action)
-    return
-  }
-  void send()
 }
 
 function openArtifact(messageId: string) {
@@ -745,10 +557,11 @@ function adoptPlan(message: Message) {
                 </template>
               </div>
               <div v-if="message.attachments?.length" class="message-references" aria-label="本轮附件">
-                <span v-for="(item, index) in message.attachments" :key="index"><Paperclip :size="14" aria-hidden="true" />{{ item.name }}</span>
+                <button v-for="(item, index) in message.attachments" :key="index" type="button"
+                  :title="'下载 ' + item.name" @click="downloadAttachment(item)"><Paperclip :size="14" aria-hidden="true" />{{ item.name }}</button>
               </div>
-              <p v-if="message.role === 'user'" class="message-text">{{ message.text }}</p>
-              <ConversationMarkdown v-else class="assistant-response" :text="message.text" />
+              <p v-if="message.role === 'user' && message.text" class="message-text">{{ message.text }}</p>
+              <ConversationMarkdown v-else-if="message.role !== 'user'" class="assistant-response" :text="message.text" />
               <p v-if="message.execution?.state === 'blocked'" class="message-execution-warning" role="status">本轮未执行：{{ message.execution.reason }}</p>
               <details v-if="message.execution?.warnings?.length" class="message-execution-warning"><summary>本轮使用范围提示</summary><ul><li v-for="warning in message.execution.warnings" :key="warning">{{ warning }}</li></ul></details>
               <div v-if="message.artifactName" class="artifact-card">
@@ -770,7 +583,7 @@ function adoptPlan(message: Message) {
               </RouterLink>
             </div>
             <div class="message-actions">
-              <button type="button" :aria-label="message.role === 'user' ? '复制消息' : '复制回复'" title="复制" @click="copyMessage(message.text)">
+              <button v-if="message.text" type="button" :aria-label="message.role === 'user' ? '复制消息' : '复制回复'" title="复制" @click="copyMessage(message.text)">
                 <Copy :size="15" aria-hidden="true" />
               </button>
               <span v-if="message.model" class="message-model" :title="message.model.name">{{ message.model.name }}</span>
@@ -796,7 +609,8 @@ function adoptPlan(message: Message) {
             <p v-else role="status">原会话不存在或当前账号无权查看，请重新选择助理和工作目录。</p>
           </div>
           <div v-if="!requestedConversation" class="composer-bindings" role="group" aria-label="会话绑定">
-            <ConversationDirectorySelect v-model="selectedDirectory" :display="activeDirectory" />
+            <ConversationDirectorySelect v-model="selectedDirectory" :display="activeDirectory"
+              :can-copy-from-workspace="activeDirectory?.canWrite && permission !== 'read-only' && !bindingIssue && !pendingId" />
             <el-select v-model="selectedAssistant" aria-label="选择助理" placeholder="选择助理" class="assistant-select"
               popper-class="conversation-binding-options" @visible-change="onAssistantPickerVisibility"
               :popper-options="{ modifiers: [{ name: 'preventOverflow', options: { padding: 8, tether: false } }] }"
@@ -805,8 +619,13 @@ function adoptPlan(message: Message) {
               <template #header>
                 <FilterTabs v-model="assistantScope" class="assistant-picker-tabs" label="助理范围" :options="assistantScopes" />
               </template>
-              <template #label><span>{{ activeAssistant ? assistantLabel(activeAssistant) : '原助理已不可用，请重新选择' }}</span></template>
-              <el-option v-for="assistant in assistantOptions" :key="assistant.id" :value="assistant.id" :label="assistantLabel(assistant)" />
+              <template #label><span>{{ activeAssistant ? assistantOption(activeAssistant).label : '原助理已不可用，请重新选择' }}</span></template>
+              <el-option v-for="option in assistantOptions" :key="option.id" :value="option.id" :label="option.label">
+                <span class="assistant-option" :title="option.label">
+                  <span>{{ option.name }}</span>
+                  <small v-if="option.grant">· {{ option.grant }}</small>
+                </span>
+              </el-option>
             </el-select>
           </div>
           <div v-if="requestedConversation && !conversation" class="binding-issue archived-conversation">
@@ -839,25 +658,12 @@ function adoptPlan(message: Message) {
             <el-button size="small" @click="decide('decline')">拒绝</el-button>
             <el-button size="small" type="primary" @click="decide('accept')">允许本次复核</el-button>
           </div>
-          <form v-else ref="composerSurface" class="composer" @submit.prevent="send" @dragover="allowAttachmentDrop" @drop="dropAttachments">
-            <input ref="attachmentPicker" type="file" hidden multiple accept=".txt,.md,.csv,.tsv,.json" @change="pickAttachments" />
-            <div v-if="contextLabel || attachedFiles.length || attachments.length" class="attachments">
-              <button v-if="contextLabel" class="file-chip" type="button" aria-label="移除引用上下文" @click="removeContext">
-                <Paperclip :size="14" aria-hidden="true" />{{ contextLabel }}<X :size="13" aria-hidden="true" />
-              </button>
-              <button v-for="file in attachedFiles" :key="file.id" type="button" class="file-chip"
-                :aria-label="'移除引用 ' + file.name" @click="toggleFile(file.id)">
-                <FileText :size="14" aria-hidden="true" />{{ file.name }}<X :size="13" aria-hidden="true" />
-              </button>
-              <button v-for="(file, index) in attachments" :key="file.name + index" class="file-chip" type="button"
-                :aria-label="'移除附件 ' + file.name" :title="file.name" @click="attachments.splice(index, 1)">
-                <Paperclip :size="14" aria-hidden="true" />{{ file.name }}<X :size="13" aria-hidden="true" />
-              </button>
-            </div>
-            <textarea ref="composer" v-model="draft" rows="1" aria-label="工作内容"
-              :placeholder="automationMode ? '输入执行时间和任务内容…' : '给助理发消息，输入 / 调用指令，@ 引用文件'"
-              @input="updateMention" @compositionend="updateMention" @keydown.enter="handleEnter"
-              @keydown.down="navigateComposerMenu($event, 1)" @keydown.up="navigateComposerMenu($event, -1)" @paste="pasteAttachments"></textarea>
+          <ConversationComposer v-else ref="composer" v-model="draft" v-model:model-id="composerModelId"
+            v-model:attachments="attachments" v-model:attached-ids="attachedIds" :session-id="requestedConversation"
+            :directory="activeDirectory" :initial="!conversation" :automation-mode="automationMode"
+            :context-label="contextLabel" :context-file-id="contextFile?.id" :permission="permission"
+            :pending="!!pendingId" :blocked="!!bindingIssue" @permission="choosePermission" @remove-context="removeContext"
+            @send="send" @stop="platform.stopConversationReply(pendingId)">
             <div v-if="draftBindingIssues.length" class="binding-issue" role="status">
               <p v-for="issue in draftBindingIssues" :key="issue">{{ issue }}</p>
               <button v-if="etDrawingLaunchId && !drawingDraft" type="button" @click="removeContext">移除图纸引用</button>
@@ -870,79 +676,7 @@ function adoptPlan(message: Message) {
             <p v-if="!automationMode && modelIssue" class="binding-issue" role="status">
               {{ modelIssue }}<RouterLink to="/work/resources">查看模型资产</RouterLink>
             </p>
-            <el-popover :visible="referenceMenuOpen" :virtual-ref="composerSurface" virtual-triggering
-              placement="top-start" width="calc(100cqi + 18px)" :show-arrow="false" :teleported="false"
-              popper-class="conversation-command-popper">
-              <div :id="commandMenuId" ref="referencePanel" class="attach-list"
-                :aria-label="mention ? '引用文件' : '添加与指令'">
-                <template v-if="!mention && !referenceFilter">
-                  <div v-for="group in commandGroups" :key="group.label" class="command-group">
-                    <strong>{{ group.label }}</strong>
-                    <button v-for="command in group.commands" :key="command.id" type="button" class="attach-item composer-command"
-                      :class="{ 'keyboard-current': slashCommand && command === matchingCommands[menuIndex] }"
-                      @click="runComposerCommand(command.action)">
-                      <component :is="command.icon" :size="15" aria-hidden="true" />
-                      <span>{{ command.label }}</span><code>/{{ command.id }}</code><small>{{ command.description }}</small>
-                    </button>
-                  </div>
-                  <p v-if="!matchingCommands.length">没有匹配的指令</p>
-                </template>
-                <template v-if="!slashCommand">
-                  <el-input v-if="!mention" v-model="referenceFilter" class="reference-search" aria-label="搜索工作目录文件" placeholder="搜索工作目录文件" clearable />
-                  <strong v-if="matchingReferences.length">{{ activeDirectory?.label }}</strong>
-                  <button v-for="(file, index) in matchingReferences" :key="file.id" class="attach-item"
-                    :class="{ 'keyboard-current': mention && index === menuIndex }" type="button"
-                    :aria-pressed="attachedIds.includes(file.id)" @click="chooseReference(file.id)">
-                    <component :is="attachedIds.includes(file.id) ? Check : FileText" :size="15" aria-hidden="true" />
-                    <span>{{ file.name }}</span>
-                  </button>
-                  <p v-if="activeDirectory && !directoryFiles.length" class="muted">暂无文件。<RouterLink :to="workspaceLocation">打开工作目录</RouterLink></p>
-                  <p v-else-if="!matchingReferences.length" class="muted">没有匹配的文件</p>
-                  <template v-if="!mention && !conversation && !referenceFilter">
-                    <strong>工作示例</strong>
-                    <button v-for="example in automationMode ? automationExamples : examples" :key="example.title" class="attach-item"
-                      type="button" @click="fillDraft(example.text)">{{ example.title }}</button>
-                  </template>
-                </template>
-              </div>
-            </el-popover>
-            <div class="composer-toolbar">
-              <div class="composer-tools">
-                <button ref="referenceButton" class="attach-button" type="button" aria-label="添加文件或指令" :aria-expanded="referenceMenuOpen"
-                  :aria-controls="commandMenuId" title="添加文件或指令"
-                  @click="toggleReferenceMenu">
-                  <Plus :size="16" aria-hidden="true" />
-                </button>
-                <el-dropdown v-if="!automationMode" trigger="click" placement="top-start" :show-arrow="false"
-                  popper-class="conversation-permission-popper" @command="choosePermission" @visible-change="permissionMenuOpen = $event">
-                  <button ref="permissionButton" type="button" class="composer-mode composer-permission" aria-label="会话权限"
-                    :title="conversationPermissions[permission]" :aria-expanded="permissionMenuOpen" :disabled="!!pendingId">
-                    <component :is="permissionIcons[permission]" :size="15" aria-hidden="true" />
-                    <span>{{ conversationPermissions[permission] }}</span><ChevronDown class="composer-chevron" :size="12" aria-hidden="true" />
-                  </button>
-                  <template #dropdown>
-                    <el-dropdown-menu>
-                      <el-dropdown-item v-for="(label, value) in conversationPermissions" :key="value" :command="value"
-                        :disabled="value === 'full-access' && platform.currentUser.role !== 'admin'">
-                        <component :is="permissionIcons[value]" :size="14" aria-hidden="true" />{{ label }}
-                        <Check v-if="value === permission" :size="14" class="permission-check" aria-label="当前档位" />
-                      </el-dropdown-item>
-                    </el-dropdown-menu>
-                  </template>
-                </el-dropdown>
-              </div>
-              <div class="composer-trailing">
-                <ComposerModelSelect ref="modelPicker" v-model="composerModelId" class="conversation-model-select" dropdown
-                  :disabled="!!pendingId || !!bindingIssue" />
-                <button v-if="pendingId && conversation?.id === pendingId" type="button" class="send-button" aria-label="停止处理"
-                  @click="platform.stopConversationReply(pendingId)"><Square :size="15" aria-hidden="true" /></button>
-                <button v-else type="submit" class="send-button" aria-label="发送消息" :aria-busy="!!pendingId"
-                  :disabled="!draft.trim() || !!pendingId || !!bindingIssue">
-                  <ArrowUp :size="18" aria-hidden="true" />
-                </button>
-              </div>
-            </div>
-          </form>
+          </ConversationComposer>
         </section>
       </div>
     </div>
@@ -1045,7 +779,7 @@ function adoptPlan(message: Message) {
 .automation-card-copy strong { font-weight: 500; color: var(--text); overflow-wrap: anywhere; }
 .automation-card-copy small { font-size: 12px; }
 .reply-status { display: flex; align-items: center; gap: 7px; min-height: 28px; color: var(--muted); font-size: 13px; }
-.reply-status svg, .send-button[aria-busy='true'] svg { animation: spin 1.2s linear infinite; }
+.reply-status svg { animation: spin 1.2s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
 .composer-section { position: relative; flex: none; min-width: 0; padding-inline: var(--composer-gutter); }
@@ -1069,24 +803,17 @@ function adoptPlan(message: Message) {
 :global(.conversation-binding-options .el-select-dropdown__header) { padding: 8px; }
 .assistant-picker-tabs { width: 100%; }
 .assistant-picker-tabs :deep(.page-segment) { flex: 1; }
-.composer { container-type: inline-size; border-radius: 18px; }
-.conversation-page:not(.with-thread) textarea { min-height: 57px; }
-.composer-toolbar, .composer-trailing { flex-wrap: nowrap; }
-.composer-tools { display: flex; flex: none; align-items: center; gap: 8px; }
-.composer-permission { padding-inline: 7px; font-size: 13px; white-space: nowrap; }
-.composer-permission:is(:enabled:hover, [aria-expanded='true']) { background: var(--surface-muted); color: var(--text); }
-.composer-chevron { color: var(--muted); }
-.composer-permission[aria-expanded='true'] .composer-chevron { rotate: 180deg; }
-.permission-check { margin-inline-start: auto; color: var(--accent); }
-:global(.conversation-permission-popper .el-dropdown-menu__item) { gap: 7px; }
-.composer .send-button:disabled { background: color-mix(in srgb, var(--accent) 38%, var(--surface)); color: var(--on-accent); }
+.assistant-option { display: flex; align-items: baseline; gap: 4px; }
+.assistant-option > * { overflow: hidden; text-overflow: ellipsis; }
+.assistant-option small {
+  flex: none; max-width: 48%; font-size: 12px; font-weight: 400;
+  color: color-mix(in srgb, var(--muted) 88%, var(--surface));
+}
 .conversation-turn + .conversation-turn { margin-top: 18px; }
 .turn-process { width: fit-content; max-width: 100%; margin: 4px 0 8px; color: var(--muted); font-size: 12px; }
 .turn-process summary { cursor: pointer; }
 .turn-process ul { display: flex; flex-wrap: wrap; gap: 3px 15px; margin: 6px 0; padding-inline-start: 16px; }
-.attach-button, .latest-button { display: grid; flex: none; place-items: center; border: 0; border-radius: 50%; }
-.attach-button { width: 30px; height: 30px; background: var(--surface-muted); color: var(--text); }
-.attach-button:is(:hover, [aria-expanded='true']) { background: var(--surface-hover); }
+.latest-button { display: grid; flex: none; place-items: center; border: 0; border-radius: 50%; }
 .latest-button {
   position: absolute; z-index: 1; inset: -11px auto auto 50%; translate: -50% 0; width: 30px; height: 30px;
   border: 1px solid var(--line); background: var(--surface); color: var(--text-secondary);
@@ -1114,37 +841,6 @@ function adoptPlan(message: Message) {
 .archived-conversation button { padding: 2px 4px; border: 0; background: transparent; color: var(--accent); }
 .composer .binding-issue { margin: 0 0 5px; padding: 3px 7px; border: 0; font-size: 12px; }
 
-.attachments, .message-references { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 5px; }
-.file-chip, .message-references > * {
-  display: inline-flex; align-items: center; gap: 5px; max-width: 100%; min-width: 0; overflow-wrap: anywhere;
-  padding: 5px 7px; border: 1px solid var(--line); border-radius: var(--radius-surface); background: var(--surface-muted); color: var(--muted); font-size: 12px; text-align: start;
-}
-.file-chip svg, .message-references svg { flex: none; }
-.file-chip:hover, .message-references button:hover { color: var(--accent); }
-.attach-list { max-height: min(40dvh, 340px); overflow: auto; }
-.composer :deep(.conversation-command-popper.el-popover) {
-  padding: 5px; max-width: calc(100vw - 24px); border-radius: 13px; box-shadow: var(--el-box-shadow-light);
-}
-.attach-list strong { display: block; margin: 8px 3px 4px; color: var(--muted); font-size: 12px; font-weight: 600; }
-.attach-list p { margin: 8px 3px; font-size: 12px; }
-.attach-list a { color: var(--accent); }
-.reference-search { margin-top: 6px; }
-.attach-item {
-  width: 100%; display: flex; align-items: center; gap: 7px; padding: 8px 7px;
-  border: 0; border-radius: 6px; background: transparent; color: var(--text); text-align: start; font-size: 13px;
-}
-.attach-item svg { flex: none; }
-.attach-item span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.attach-item:is(:hover, :focus-visible, .keyboard-current, [aria-pressed='true']) { background: var(--soft); color: var(--accent); }
-
-.composer-command small, .composer-command code { color: var(--muted); font: inherit; font-size: 12px; }
-.composer-command small { min-width: 0; margin-inline-start: auto; text-align: end; }
-
-@container (max-width: 360px) {
-  .composer-permission span { display: none; }
-  .composer-command small { display: none; }
-}
-
 @media (max-width: 767px) {
   .conversation-layout.has-sidebar { grid-template-columns: minmax(0, 1fr); }
   .conversation-sidebar { position: fixed; inset: 0; z-index: 22; border: 0; }
@@ -1155,5 +851,5 @@ function adoptPlan(message: Message) {
   .session-heading h1 { max-width: 42%; }
   .conversation-page.is-new-chat { --composer-gutter: 12px; }
 }
-@media (prefers-reduced-motion: reduce) { .reply-status svg, .send-button svg { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .reply-status svg { animation: none; } }
 </style>

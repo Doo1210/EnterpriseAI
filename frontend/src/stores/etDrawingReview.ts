@@ -20,6 +20,16 @@ interface EtConfirmedReview extends EtReviewDraft {
   confirmedAt: string
 }
 
+function checklistDocument(checklist: EtConfirmedReview) {
+  const title = '出图检查清单 · ' + checklist.version
+  const content = [
+    '# ' + title, checklist.scope + ' · ' + checklist.authorName + '确认 · ' + checklist.confirmedAt,
+    ...checklist.findings.map((finding, index) =>
+      '## ' + (index + 1) + '. ' + finding.layer + '\n\n' + finding.evidence + '\n\n' + finding.conclusion),
+  ].join('\n\n')
+  return { title, content }
+}
+
 interface EtDrawingRelease {
   taskId: string
   authorName: string
@@ -49,11 +59,19 @@ export const useEtDrawingReviewStore = defineStore('et-drawing-review', () => {
   const workspaces = useSharedWorkspacesStore()
   const state = shallowRef<EtDrawingReviewState>(readReviewState() ?? { drafts: {}, confirmed: [] })
   let storageWritable = true
-  const hasWorkspaceAccess = computed(() => workspaces.canAccess(etWorkspaceId))
+  const space = computed(() => workspaces.workspaces.find(item => item.id === etWorkspaceId))
+  const hasWorkspaceAccess = computed(() => !!space.value)
+  const drawingFor = (version: EtReviewVersion) => space.value?.files.find(file => file.id === version)
+  const materials = computed(() => space.value?.files.find(file => file.id === 'materials'))
   const canEdit = computed(() => workspaces.canEdit(etWorkspaceId))
-  const confirmed = computed(() => hasWorkspaceAccess.value ? state.value.confirmed : [])
+  const confirmed = computed(() => {
+    if (!space.value) return []
+    const files = new Map(space.value.files.map(file => [file.id, file.content]))
+    // A changed document remains usable as a file, but no longer represents the confirmed findings.
+    return state.value.confirmed.filter(item => files.get(item.id) === checklistDocument(item).content)
+  })
   const release = computed(() => hasWorkspaceAccess.value ? state.value.release : undefined)
-  const canPublish = computed(() => canEdit.value && !release.value
+  const canPublish = computed(() => canEdit.value && !!drawingFor('V2') && !release.value
     && confirmed.value.some(checklist => checklist.version === 'V2'))
 
   function latest() {
@@ -113,6 +131,8 @@ export const useEtDrawingReviewStore = defineStore('et-drawing-review', () => {
       authorName: platform.currentUser.name,
       confirmedAt: nowIso(),
     }
+    const { title, content } = checklistDocument(checklist)
+    if (!workspaces.saveGeneratedDocument(etWorkspaceId, 'checklists', checklist.id, title, content)) return false
     commit({ ...current, drafts: { ...current.drafts, [userId]: userDrafts }, confirmed: [checklist, ...current.confirmed] })
     return true
   }
@@ -127,5 +147,5 @@ export const useEtDrawingReviewStore = defineStore('et-drawing-review', () => {
     commit({ ...current, release: { taskId, authorName: platform.currentUser.name, publishedAt: nowIso() } })
   }
 
-  return { hasWorkspaceAccess, canEdit, confirmed, release, canPublish, draftFor, setDraft, clearDraft, clearDeletedMemberDrafts, confirmDraft, publish }
+  return { space, drawingFor, materials, hasWorkspaceAccess, canEdit, confirmed, release, canPublish, draftFor, setDraft, clearDraft, clearDeletedMemberDrafts, confirmDraft, publish }
 })

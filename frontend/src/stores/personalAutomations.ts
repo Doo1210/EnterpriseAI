@@ -194,7 +194,9 @@ export const usePersonalAutomationsStore = defineStore('personal-automations', (
     const target = draft.target ?? 'new_once'
     if (target === 'session') {
       const conversation = platform.personalConversations.find((item) => item.id === draft.sessionId)
-      if (!conversation || conversation.archived) return
+      if (!conversation || conversation.archived || platform.conversationDirectoryIssue(conversation.directory)) return
+      values.directory = conversation.directory ?? {}
+      values.assistantId = conversation.assistantId
     } else if (
       !platform.visibleAssistants.some((item) => item.id === assistantId) ||
       !platform.resolveConversationDirectory(draft.directory)
@@ -245,11 +247,15 @@ export const usePersonalAutomationsStore = defineStore('personal-automations', (
       if (sessionId) {
         const conversation = platform.personalConversations.find((item) => item.id === sessionId)
         if (!conversation || conversation.archived) throw new Error('关联会话已归档或不可访问，请更换执行位置。')
+        const issue = platform.conversationDirectoryIssue(conversation.directory)
+        if (issue) throw new Error(issue)
         if (conversation.messages.some((message) => message.execution?.state === 'pending'))
           throw new Error('关联会话正在执行，请稍后再试。')
       } else if (target === 'session') {
         throw new Error('关联会话不可访问，请更换执行位置。')
       } else {
+        const issue = platform.conversationDirectoryIssue(task.directory)
+        if (issue) throw new Error(issue)
         sessionId = platform.createConversation(task.assistantId ?? 'default', task.name, task.directory)
         if (!sessionId) throw new Error('助理或工作目录不可用，请检查执行配置和权限。')
         task.sessionId = sessionId

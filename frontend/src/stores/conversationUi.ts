@@ -1,7 +1,8 @@
 import { defineStore } from 'pinia'
 import { reactive, ref } from 'vue'
 import type { Conversation } from './platform'
-import type { ConversationAttachment, ConversationPermission } from '@/conversationPermission'
+import type { ConversationAttachment } from '@/conversationAttachments'
+import type { ConversationPermission } from '@/conversationPermission'
 import type { WorkspaceDirectory } from '@/workspaceDirectory'
 
 export interface ComposerDraft {

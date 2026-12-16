@@ -248,11 +248,11 @@ export const useScenarioTaskStore = defineStore('scenario-tasks', () => {
     if (Number.isFinite(next)) timer = setTimeout(finishDue, Math.max(0, next - Date.now()))
   }
 
-  function failAttempt(task: ScenarioTask, attempt: ScenarioAttempt) {
+  function failAttempt(task: ScenarioTask, attempt: ScenarioAttempt, message = '依赖连接未就绪，等待管理员恢复。') {
     const at = nowIso()
     attempt.status = 'failed'
     attempt.endedAt = at
-    attempt.message = '依赖连接未就绪，等待管理员恢复。'
+    attempt.message = message
     task.status = 'blocked'
     task.completesAt = undefined
     log(task, `${attempt.operation}异常`, attempt.message, at)
@@ -352,6 +352,15 @@ export const useScenarioTaskStore = defineStore('scenario-tasks', () => {
     if (!isConnectionAvailable(attempt.connectionId)) {
       failAttempt(task, attempt)
       return
+    }
+    // Publish the approved project deliverable, keeping personal assignments and task history private.
+    if (task.scenarioId === 'et-review' && task.origin === '业务事件') {
+      const title = '图纸交付核对 · ' + task.objectVersion
+      const content = '# ' + title + '\n\n' + task.objectTitle + '\n\n' + task.result
+      if (!workspaces.saveGeneratedDocument(etWorkspaceId, 'deliveries', task.id, title, content)) {
+        failAttempt(task, attempt, '交付文件保存失败，请检查共享空间编辑权限和存储空间后重试。')
+        return
+      }
     }
     const at = nowIso()
     attempt.status = 'succeeded'

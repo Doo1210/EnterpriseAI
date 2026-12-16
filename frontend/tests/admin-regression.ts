@@ -50,14 +50,20 @@ const firstDebugDirectory = platform.startOrganizationAssistantDebug(debugAssist
 const firstDebugWorkspace = platform.readOrganizationAssistantDebug(firstDebugDirectory)?.directory
 assert.equal(firstDebugWorkspace?.path, firstDebugDirectory)
 assert.deepEqual(firstDebugWorkspace?.files, [])
-assert(platform.sendOrganizationAssistantDebug(firstDebugDirectory, '请整理一份会议纪要'))
+const debugAttachment = { name: '仅本次调试.md', content: '临时会议记录' }
+assert(platform.sendOrganizationAssistantDebug(firstDebugDirectory, '请整理一份会议纪要', undefined, { attachments: [debugAttachment] }))
+const debugFile = firstDebugWorkspace!.files[0]!
+assert.equal(debugFile.name, debugAttachment.name)
+assert.equal(debugFile.folderId, firstDebugDirectory)
+assert.equal(firstDebugWorkspace?.canWrite, false)
 assert.equal(platform.readOrganizationAssistantDebug(firstDebugDirectory)?.messages.length, 2)
 const defaultDebugModel = platform.readOrganizationAssistantDebug(firstDebugDirectory)?.defaultSelection.model
 const otherDebugModel = platform.availableComposerModels.find(model => model.id !== defaultDebugModel?.id)!
 assert(defaultDebugModel && otherDebugModel)
-assert(platform.sendOrganizationAssistantDebug(firstDebugDirectory, '请用另一个模型继续验证', otherDebugModel.id))
+assert(platform.sendOrganizationAssistantDebug(firstDebugDirectory, '请用另一个模型继续验证', otherDebugModel.id, { references: [debugFile.id] }))
 const debugMessages = platform.readOrganizationAssistantDebug(firstDebugDirectory)?.messages
 assert.equal(debugMessages?.[1]?.model?.id, defaultDebugModel.id)
+assert(debugMessages?.at(-1)?.text.includes(debugAttachment.name))
 assert.equal(debugMessages?.at(-1)?.model?.id, otherDebugModel.id)
 assert.equal(platform.readOrganizationAssistantDebug(firstDebugDirectory)?.defaultSelection.model?.id, defaultDebugModel.id)
 assert(!platform.sendOrganizationAssistantDebug(firstDebugDirectory, '拦截无效选模', 'missing-model'))
@@ -70,6 +76,9 @@ assert.notEqual(firstDebugDirectory, secondDebugDirectory)
 const secondDebugWorkspace = platform.readOrganizationAssistantDebug(secondDebugDirectory)?.directory
 assert.equal(secondDebugWorkspace?.path, secondDebugDirectory)
 assert.notEqual(firstDebugWorkspace?.files, secondDebugWorkspace?.files)
+assert.deepEqual(secondDebugWorkspace?.files, [])
+assert(!platform.sendOrganizationAssistantDebug(secondDebugDirectory, '引用旧附件', undefined, { references: [debugFile.id] }))
+assert(!platform.sendOrganizationAssistantDebug(secondDebugDirectory, '引用个人文件', undefined, { references: [platform.myFiles[0]!.id] }))
 assert.deepEqual(platform.readOrganizationAssistantDebug(secondDebugDirectory)?.messages, [])
 assert.equal(platform.conversations.length, portalConversationsBeforeDebug)
 assert.equal(platform.files.length, filesBeforeDebug)
@@ -1578,3 +1587,5 @@ await import('./grant-members-regression')
 await import('./edit-protection-regression')
 await import('./member-resources-regression')
 await import('./role-permissions-regression')
+await import('./workspace-transfer-regression')
+await import('./conversation-attachments-regression')

@@ -12,7 +12,6 @@ const props = defineProps<{
   removed: ReadonlySet<string>
   ownerId?: string
   workspace?: boolean
-  organizationOnly?: boolean
   allowEveryone: boolean
   membersOnly: boolean
 }>()
@@ -98,11 +97,10 @@ function choose(row: Node, checked: boolean) {
 </script>
 
 <template>
-  <aside class="grant-picker" :aria-label="organizationOnly ? '选择组员' : workspace ? '新增成员' : '新增授权'">
-    <strong v-if="organizationOnly">组织树</strong>
-    <FilterTabs v-else-if="!membersOnly" v-model="tab" :options="tabs" :label="workspace ? '新增成员来源' : '新增授权对象类型'" />
-    <el-input v-model="query" :prefix-icon="Search" :aria-label="organizationOnly ? '搜索组织成员' : workspace ? '搜索新增成员' : '搜索新增授权用户'"
-      :placeholder="tab === 'groups' ? '搜索分组或成员' : organizationOnly ? '搜索姓名、用户名或部门' : '搜索组织成员'" clearable />
+  <aside class="grant-picker" :aria-label="workspace ? '新增成员' : '新增授权'">
+    <FilterTabs v-if="!membersOnly" v-model="tab" :options="tabs" :label="workspace ? '新增成员来源' : '新增授权对象类型'" />
+    <el-input v-model="query" :prefix-icon="Search" :aria-label="workspace ? '搜索新增成员' : '搜索新增授权用户'"
+      :placeholder="tab === 'groups' ? '搜索分组或成员' : '搜索组织成员'" clearable />
     <small v-if="!workspace && tab === 'groups'" class="muted">可整组或逐人勾选。保存后增减组员不影响已有授权。</small>
     <div ref="list" class="grant-tree" role="group" :aria-label="tab === 'groups' ? '用户分组列表' : '组织树列表'">
       <div v-for="row in rows" :key="row.key" class="grant-node" :class="{ picked: row.checked, branch: row.scope }"

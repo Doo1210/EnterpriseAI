@@ -5,6 +5,8 @@ const summaryRequest = /汇总|整理|梳理|总结|周报|汇报|报告|提炼/
 const actionLine = /待办|后续事项|行动项|下一步|后续安排|下周安排|截止/
 const actionHeading = /^(?:待办|后续事项|行动项|下一步|后续安排|下周安排)[:：]?$/
 const sectionHeading = /^(?:#{1,6}\s+|[一二三四五六七八九十]+[、.．])/
+export const officeTextName = /\.(?:md|txt|csv|tsv|json)$/i
+export const officeExcerptLength = 24000
 
 export function draftOfficeDocument(prompt: string, files: Pick<DirectoryFile, 'name' | 'dataUrl' | 'content'>[]) {
   const isMeeting = meetingRequest.test(prompt)
@@ -16,14 +18,14 @@ export function draftOfficeDocument(prompt: string, files: Pick<DirectoryFile, '
   const unavailable: string[] = []
 
   for (const [index, file] of files.entries()) {
-    const supported = !file.dataUrl && /\.(?:md|txt|csv|tsv|json)$/i.test(file.name) && file.content.trim()
+    const supported = !file.dataUrl && officeTextName.test(file.name) && file.content.trim()
     if (!supported) {
       unavailable.push(file.name)
       continue
     }
     let readingActions = false
     let included = 0
-    for (const line of file.content.slice(0, 24000).split(/\r?\n/)) {
+    for (const line of file.content.slice(0, officeExcerptLength).split(/\r?\n/)) {
       const item = line.trim()
       if (!item) continue
       if (sectionHeading.test(item) || actionHeading.test(item)) {

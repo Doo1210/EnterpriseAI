@@ -69,8 +69,9 @@ try {
   await button('新建分组').click()
   const name = '本轮演示临时分组'
   await page.locator('#group-editor-form input[aria-label="分组名称"]').fill(name)
-  await button('创建并添加成员').click()
-  await page.getByRole('dialog', { name: name + ' · 管理成员' }).waitFor()
+  await button('保存分组').click()
+  await link(name).click()
+  await page.getByRole('dialog', { name: '编辑分组' }).waitFor()
   await page.waitForURL(/detail=/)
   await page.reload()
   await button('新建分组').waitFor()

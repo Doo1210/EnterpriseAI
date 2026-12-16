@@ -1,4 +1,5 @@
 import { passwordIssue, passwordResetIssue } from '@/memberAccount'
+import type { GroupDecision } from '@/groupGrants'
 import { memberGrantPolicy, type ResourceGrant } from '@/resourceGovernance'
 import { connectionTargetIssue, mcpImportConnectionState, mcpImportCredential, uniqueMcpName, type McpImportDraft } from '@/mcpConnection'
 import { validModelProtocol, validModelProvider } from '@/modelConfiguration'
@@ -428,7 +429,7 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
     return `${group.name} · ${group.enabled ? '已启用' : '已停用'} · 成员：${memberLabel(group.memberIds)}${group.description ? ` · ${group.description}` : ''}`
   }
 
-  function saveGroup(draft: GroupDraft, id?: string) {
+  function saveGroup(draft: GroupDraft, id?: string, disableDecision?: GroupDecision) {
     const name = draft.name.trim()
     const description = draft.description.trim()
     const current = userGroups.value.find(item => item.id === id)
@@ -437,6 +438,8 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
       || userGroups.value.some(item => item.id !== id && item.name.toLowerCase() === name.toLowerCase())
       || !knownMembers(memberIds) || memberIds.some(member => !current?.memberIds.includes(member)
         && platform.users.find(user => user.id === member)?.status === 'disabled')) return
+    // 校验全部通过后，先按原名单处理停用授权，再写入本次编辑的资料和成员。
+    if (disableDecision && (!current || draft.enabled || !platform.applyGroupAction(current.id, 'disable', disableDecision))) return
     const before = current ? groupSummary(current) : '无'
     const next = { id: current?.id ?? makeId('group'), name, description, enabled: draft.enabled, memberIds, capabilityIds: current?.capabilityIds ?? [] }
     const relatedIds = [...new Set([...next.capabilityIds, ...(current?.memberIds ?? []), ...memberIds])]

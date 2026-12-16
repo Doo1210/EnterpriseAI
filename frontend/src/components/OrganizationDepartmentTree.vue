@@ -6,12 +6,13 @@ import { useOrganizationAdminStore } from '@/stores/organizationAdmin'
 import { buildDepartmentTree, type OrganizationDepartment } from '@/stores/organizationAdminData'
 import DepartmentSelectField from './DepartmentSelectField.vue'
 
-const props = defineProps<{ selectedId?: string }>()
+const props = defineProps<{ selectedId?: string; pickerCounts?: ReadonlyMap<string, number> }>()
 const emit = defineEmits<{ select: [id: string] }>()
 const keyword = ref('')
 const organization = useOrganizationAdminStore()
 const tree = computed(() => buildDepartmentTree(organization.visibleDepartments))
 const counts = computed(() => {
+  if (props.pickerCounts) return props.pickerCounts
   const result = new Map<string, number>()
   for (const member of organization.visibleMembers) if (member.departmentId) result.set(member.departmentId, (result.get(member.departmentId) ?? 0) + 1)
   return result
@@ -105,10 +106,10 @@ watch([treeRef, keyword, tree], ([instance, value]) => instance?.filter(value), 
 watch([treeRef, currentKey], ([instance, key]) => instance?.setCurrentKey(key))
 </script>
 <template>
-  <aside class="organization-tree-panel" aria-label="部门目录">
+  <aside class="organization-tree-panel" :class="{ 'picker-tree': pickerCounts }" aria-label="部门目录">
     <header class="tree-heading">
       <h2>组织架构</h2>
-      <div v-if="organization.canManageUsers">
+      <div v-if="!pickerCounts && organization.canManageUsers">
         <el-button text :icon="Plus" aria-label="新增部门" title="新增部门" @click="openDialog('create')" />
         <el-button text :icon="Pencil" aria-label="编辑当前部门" title="编辑当前部门" :disabled="!selected" @click="openDialog('edit')" />
         <el-button text :icon="Move" aria-label="移动部门" title="移动部门" :disabled="!isMovable" @click="openDialog('move')" />
@@ -117,10 +118,11 @@ watch([treeRef, currentKey], ([instance, key]) => instance?.setCurrentKey(key))
     </header>
     <el-input v-model="keyword" class="filter-field" :prefix-icon="Search" aria-label="搜索部门" placeholder="搜索部门" clearable />
     <button type="button" class="all-members" :class="{ selected: !currentKey }" :aria-pressed="!currentKey" @click="emit('select', '')">
-      <UsersRound :size="16" /><span>全部用户</span><small>{{ organization.visibleMembers.length }}</small>
+      <UsersRound :size="16" /><span>{{ pickerCounts ? '全部组织' : '全部用户' }}</span><small>{{ organization.visibleMembers.length }}</small>
     </button>
     <div ref="treeScroll" class="tree-scroll">
-      <el-tree :data="tree" node-key="id" :props="{ label: 'name' }" :current-node-key="currentKey ?? undefined" :default-expanded-keys="tree.map(node => node.id)" :indent="16"
+      <el-tree :data="tree" node-key="id" :props="{ label: 'name' }" :current-node-key="currentKey ?? undefined" :default-expanded-keys="tree.map(node => node.id)" :default-expand-all="!!pickerCounts" :indent="16"
+        empty-text="没有匹配的部门"
         :filter-node-method="(value, data) => String(data.name).toLocaleLowerCase().includes(value.trim().toLocaleLowerCase())" highlight-current :expand-on-click-node="false" @node-click="node => emit('select', node.id)" ref="treeRef">
         <template #default="{ data }"><span class="department-node"><component :is="data.parentId ? FolderTree : Building2" :size="14" /><span :title="data.name">{{ data.name }}</span><small v-if="counts.has(data.id)">{{ counts.get(data.id) }}</small></span></template>
       </el-tree>
@@ -156,6 +158,14 @@ watch([treeRef, currentKey], ([instance, key]) => instance?.setCurrentKey(key))
 .all-members span { flex: 1; }
 .all-members small, .department-node small { padding: 1px 5px; border-radius: var(--radius-pill); background: var(--admin-header-surface); color: var(--muted); font-size: 11px; }
 .tree-scroll { overflow: auto; overscroll-behavior-y: contain; }
+.picker-tree { padding: 0 10px 6px; }
+.picker-tree .tree-heading {
+  margin: 0 -10px 10px; padding: 0 13px; height: 40px; color: var(--text);
+  background: var(--admin-panel-tint); border-bottom: 1px solid var(--admin-stroke); border-radius: var(--admin-card-radius) var(--admin-card-radius) 0 0;
+}
+.picker-tree .all-members { margin-bottom: 2px; padding: 5px 7px; background: transparent; color: var(--text); }
+.picker-tree .all-members.selected { background: var(--soft); border-color: transparent; color: var(--accent); }
+.picker-tree .tree-scroll { max-height: none; }
 @media (max-width: 780px) {
   .tree-scroll { max-height: min(13dvh, 120px); }
 }

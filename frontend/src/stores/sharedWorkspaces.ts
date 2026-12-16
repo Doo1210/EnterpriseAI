@@ -1,7 +1,9 @@
 import { demoStorage } from '@/demoStorage'
+import { etReviewMaterialsSource, reviewDrawingName, reviewDrawingSource } from '@/components/etReviewDrawing'
 import { computed, shallowRef } from 'vue'
 import { defineStore } from 'pinia'
-import { validWorkspaceEntryName as validEntryName, workspaceFolderTree } from '@/workspaceDirectory'
+import { validWorkspaceEntryName as validEntryName, workspaceDirectoryKey, workspaceFolderTree, type WorkspaceDirectory } from '@/workspaceDirectory'
+import { failedTransfer, planWorkspaceTransfer, type TransferRequest } from '@/workspaceTransfer'
 import { isWorkspaceTextFile, planWorkspaceTextFiles, workspaceFileSizeLimit, workspaceTotalSizeLimit, type WorkspaceTextWrite } from '@/workspaceTextFiles'
 import { makeId, nowIso, usePlatformStore, type WorkspaceFile, type WorkspaceFolder } from './platform'
 
@@ -41,16 +43,11 @@ const storageKey = 'ai-worker-shared-workspaces-v1'
 const fileSizeLimit = workspaceFileSizeLimit
 const sharedSizeLimit = workspaceTotalSizeLimit
 const fileTypes = new Set<WorkspaceFile['type']>(['document', 'sheet', 'pdf', 'text', 'image'])
-const etSystemFolderIds = new Set(['files', 'checklists', 'deliveries'])
 const normalizedName = (value: string) => value.normalize('NFC').toLowerCase()
 const allowedRoles: Record<'owner' | 'edit' | 'member', WorkspaceRole[]> = {
   owner: ['owner'],
   edit: ['owner', 'edit'],
   member: ['view', 'edit'],
-}
-
-export function isEtWorkspaceSystemFolder(spaceId: string, folderId: string) {
-  return spaceId === etWorkspaceId && etSystemFolderIds.has(folderId)
 }
 
 const etWorkspaceExample = {
@@ -60,6 +57,12 @@ const etWorkspaceExample = {
 
 function sampleWorkspace(): SharedWorkspace {
   const date = '2026-11-16T00:00:00.000Z'
+  const documents = [
+    ...(['V1', 'V2'] as const).map(version => ({
+      id: version, name: reviewDrawingName(version), type: 'document' as const, content: reviewDrawingSource(version),
+    })),
+    { id: 'materials', name: '材料清单 V1.csv', type: 'sheet' as const, content: etReviewMaterialsSource },
+  ]
   return {
     ...etWorkspaceExample, createdAt: date, updatedAt: date,
     members: [{ userId: 'zhou', permission: 'edit' }],
@@ -68,7 +71,9 @@ function sampleWorkspace(): SharedWorkspace {
       { id: 'checklists', name: '已确认的检查清单', updatedAt: date },
       { id: 'deliveries', name: 'AI 员工任务与交付', updatedAt: date },
     ],
-    files: [],
+    files: documents.map(file => ({
+      ...file, folderId: 'files', size: new Blob([file.content]).size, updatedAt: date, uploadedById: etWorkspaceExample.creatorId,
+    })),
   }
 }
 
@@ -225,6 +230,7 @@ export const useSharedWorkspacesStore = defineStore('shared-workspaces', () => {
 
   const workspaces = computed(() => state.value.filter(workspace => roleFor(workspace, platform.currentUser.id))
     .sort((left, right) => right.updatedAt.localeCompare(left.updatedAt)))
+  const editableWorkspaces = computed(() => workspaces.value.filter(space => canEdit(space.id)))
 
   function loadLatest() {
     const stored = readWorkspaces()
@@ -383,6 +389,16 @@ export const useSharedWorkspacesStore = defineStore('shared-workspaces', () => {
     return writeFile(spaceId, file, { id, rootFolderId })
   }
 
+  function saveGeneratedDocument(spaceId: string, folderId: string, id: string, title: string, content: string) {
+    const space = workspaces.value.find(item => item.id === spaceId)
+    if (!space || space.files.some(file => file.id === id)) return false
+    // Follow renamed/moved folders by ID. Never recreate a folder the member removed.
+    const destination = space.folders.find(folder => folder.id === folderId)?.id
+    let name = title + '.md'
+    for (let n = 2; directoryHasName(space, name, destination); n++) name = title + ' (' + n + ').md'
+    return saveArtifact(spaceId, id, { name, type: 'text', content, folderId: destination, size: new Blob([content]).size })
+  }
+
   function writeWorkspaceTextFile(spaceId: string, rootId: string | undefined, change: WorkspaceTextWrite) {
     let fileId: string | undefined
     const saved = changeWorkspace(spaceId, 'edit', workspace => {
@@ -411,6 +427,41 @@ export const useSharedWorkspacesStore = defineStore('shared-workspaces', () => {
     return saved ? fileId : undefined
   }
 
+  function canCopyIntoChat(chat: NonNullable<TransferRequest['chat']>, target: WorkspaceDirectory) {
+    if (chat.readOnly || chat.root.spaceId !== target.spaceId) return false
+    if (chat.id) {
+      const current = platform.personalConversations.find(item => item.id === chat.id)
+      if (!current || !platform.canSaveConversationArtifact(current)
+        || workspaceDirectoryKey(current.directory ?? {}) !== workspaceDirectoryKey(chat.root)) return false
+    }
+    const directory = platform.resolveConversationDirectory(chat.root)
+    return !!directory && (directory.folderId === target.folderId || directory.folders.some(item => item.id === target.folderId))
+  }
+
+  function transferEntries(request: TransferRequest) {
+    const fail = (reason: string) => ({ conflicts: [] as string[], results: request.items.map(item => failedTransfer(item, reason)) })
+    const spaces = loadLatest()
+    if (request.userId !== platform.currentUser.id || !isActive(request.userId)) return fail('账号已变更，请重新选择')
+    if (request.chat && (request.action !== 'copy' || !canCopyIntoChat(request.chat, request.target)))
+      return fail('会话没有该目录的写入权限')
+    const personal = { files: platform.files.map(file => ({ ...file })), folders: platform.workspaceFolders.map(folder => ({ ...folder })) }
+    const next = spaces.map(space => ({ ...space, folders: space.folders.map(folder => ({ ...folder })), files: space.files.map(file => ({ ...file })) }))
+    const { results, changed, conflicts } = planWorkspaceTransfer(request, personal, next, canAccess, canEdit)
+    if (conflicts.length) return { conflicts, results: [] }
+    // Stage both snapshots before publishing either. Restore the shared snapshot on a failed personal write.
+    const sharedChanged = next.some(space => changed.has(space.id))
+    if (sharedChanged) {
+      for (const space of next) if (changed.has(space.id)) space.updatedAt = nowIso()
+      if (!writeWorkspaces(next)) return fail('无法保存共享空间，原件已保留')
+    }
+    if (changed.has(undefined) && !platform.commitWorkspaceFiles(personal.files, personal.folders)) {
+      if (sharedChanged) writeWorkspaces(spaces)
+      return fail('无法保存我的云盘，原件已保留')
+    }
+    if (sharedChanged) state.value = next
+    return { results, conflicts }
+  }
+
   function changeEntry(
     spaceId: string, kind: EntryKind, id: string,
     update: (workspace: SharedWorkspace, current: EntryLocation) => EntryLocation | undefined,
@@ -424,7 +475,7 @@ export const useSharedWorkspacesStore = defineStore('shared-workspaces', () => {
         const changed = { ...file, ...next, updatedAt: nowIso() }
         return { files: workspace.files.map(item => item.id === id ? changed : item) }
       }
-      if (kind !== 'folder' || isEtWorkspaceSystemFolder(spaceId, id)) return
+      if (kind !== 'folder') return
       const folder = workspace.folders.find(item => item.id === id)
       if (!folder) return
       const next = update(workspace, { name: folder.name, folderId: folder.parentId })
@@ -457,9 +508,8 @@ export const useSharedWorkspacesStore = defineStore('shared-workspaces', () => {
         if (!workspace.files.some(file => file.id === id)) return
         return { files: workspace.files.filter(file => file.id !== id) }
       }
-      if (kind !== 'folder' || isEtWorkspaceSystemFolder(spaceId, id) || !workspace.folders.some(folder => folder.id === id)) return
+      if (kind !== 'folder' || !workspace.folders.some(folder => folder.id === id)) return
       const folderIds = workspaceFolderTree(workspace.folders, id)
-      if ([...folderIds].some(folderId => isEtWorkspaceSystemFolder(spaceId, folderId))) return
       return {
         folders: workspace.folders.filter(folder => !folderIds.has(folder.id)),
         files: workspace.files.filter(file => file.folderId === undefined || !folderIds.has(file.folderId)),
@@ -468,8 +518,8 @@ export const useSharedWorkspacesStore = defineStore('shared-workspaces', () => {
   }
 
   return {
-    workspaces, canAccess, canEdit, canManage, createWorkspace, updateWorkspaceInfo, deleteWorkspace, leaveWorkspace,
-    saveMemberChanges, inviteMembers, setMember, removeMember, removeDeletedMember, createFolder, addFile, saveArtifact, writeWorkspaceTextFile,
-    renameEntry, moveEntry, deleteEntry,
+    workspaces, editableWorkspaces, canAccess, canEdit, canManage, createWorkspace, updateWorkspaceInfo, deleteWorkspace, leaveWorkspace,
+    saveMemberChanges, inviteMembers, setMember, removeMember, removeDeletedMember, createFolder, addFile, saveArtifact, saveGeneratedDocument, writeWorkspaceTextFile,
+    renameEntry, moveEntry, deleteEntry, transferEntries, canCopyIntoChat,
   }
 })

@@ -6,11 +6,3 @@ export const conversationPermissions = {
 
 export type ConversationPermission = keyof typeof conversationPermissions
 export const defaultConversationPermission: ConversationPermission = 'directory-write'
-
-export interface ConversationAttachment {
-  name: string
-  content: string
-}
-
-export const conversationAttachmentLimit = 256 * 1024
-export const conversationAttachmentName = /\.(md|txt|csv|tsv|json)$/i

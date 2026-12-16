@@ -106,17 +106,16 @@ const directorySearch = ref('')
 const directoryOptions = computed(() => {
   function options(folders: DirectoryFolder[], space?: { id: string; name: string }) {
     const byId = new Map(folders.map(folder => [folder.id, folder]))
-    const readOnly = !!space && !shared.canEdit(space.id)
     return [undefined, ...folders].map(folder => {
       const binding = { spaceId: space?.id, folderId: folder?.id }
       const { path } = conversationDirectoryDisplay(space?.name, byId, folder?.id)
-      return { binding, path, readOnly, name: folder?.name ?? space?.name ?? personalFilesName }
+      return { binding, path, name: folder?.name ?? space?.name ?? personalFilesName }
     }).sort((a, b) => a.path.localeCompare(b.path, 'zh-CN'))
   }
   const term = directorySearch.value.trim().toLowerCase()
   return [
     { name: personalFilesName, directories: options(platform.myFolders) },
-    { name: sharedSpacesName, directories: shared.workspaces.flatMap(space => options(space.folders, space)) },
+    { name: sharedSpacesName, directories: shared.editableWorkspaces.flatMap(space => options(space.folders, space)) },
   ].map(group => ({ ...group, directories: group.directories.filter(item => item.path.toLowerCase().includes(term)) }))
 })
 
@@ -392,7 +391,7 @@ function runChecks() {
       <p v-if="migration.failed" class="coding-storage" role="alert">部分旧仓库迁移未完成，浏览器中的原有数据已保留。</p>
       <div v-if="!directory" class="coding-surface coding-editor-empty">
         <FolderOpen :size="25" aria-hidden="true" />
-        <p>此仓库目录已不可访问</p>
+        <p>仓库目录不可用，请选择有编辑权限的目录。</p>
         <button class="coding-button" type="button" @click="showRepositories">选择工作空间目录</button>
       </div>
       <div v-else class="coding-surface" :data-pane="compactPane">
@@ -510,7 +509,7 @@ function runChecks() {
             <button v-for="item in group.directories" :key="workspaceDirectoryKey(item.binding)" type="button" class="coding-repo-option"
               :aria-current="bindingKey === workspaceDirectoryKey(item.binding) ? 'true' : undefined" @click="switchRepository(item.binding)">
               <Folder :size="17" aria-hidden="true" />
-              <span><strong>{{ item.name }}<small v-if="item.readOnly"> · 只读</small></strong><small :title="item.path">{{ item.path }}</small></span>
+              <span><strong>{{ item.name }}</strong><small :title="item.path">{{ item.path }}</small></span>
               <Check v-if="bindingKey === workspaceDirectoryKey(item.binding)" :size="17" aria-hidden="true" />
             </button>
           </section>

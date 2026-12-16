@@ -41,10 +41,6 @@ const open = defineModel<boolean>({ required: true })
 .workspace-dialog-context { margin: 4px 0 0; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
 .workspace-dialog-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
 .workspace-dialog-actions .el-button { margin: 0; border-radius: 7px; }
-.workspace-dialog-select {
-  width: 100%; min-width: 0; min-height: 34px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 7px;
-  color: var(--text); background: var(--surface); font: inherit;
-}
 @media (max-width: 450px) {
   .workspace-dialog.el-dialog { --workspace-dialog-inset: 12px; }
 }

@@ -1,13 +1,12 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { ElMessage } from 'element-plus'
 import { Power, Trash2, X } from 'lucide-vue-next'
 import type { GroupAction, GroupDecision } from '@/groupGrants'
 import type { OrganizationGroup } from '@/stores/organizationAdminData'
 import { usePlatformStore } from '@/stores/platform'
 
 const props = defineProps<{ group: OrganizationGroup; action: GroupAction }>()
-const emit = defineEmits<{ close: [] }>()
+const emit = defineEmits<{ close: []; confirm: [decision: GroupDecision, hasGrants: boolean] }>()
 const platform = usePlatformStore()
 const deleting = props.action === 'delete'
 const verb = deleting ? '删除' : '停用'
@@ -19,20 +18,14 @@ const effects = computed(() => [
   .filter(item => item.names.length))
 
 function confirm() {
-  if (!decision.value) return
-  const hasGrants = !!affected.value.length
-  if (platform.applyGroupAction(props.group.id, props.action, decision.value)) {
-    const result = decision.value === 'keep' ? '原有权限已保留' : '本组授权已撤回'
-    ElMessage.success('分组已' + verb + (hasGrants ? '，' + result : ''))
-  } else ElMessage.warning('分组已变更或无操作权限，请重新核对')
-  emit('close')
+  if (decision.value) emit('confirm', decision.value, !!affected.value.length)
 }
 </script>
 
 <template>
   <el-dialog :model-value="true" :title="verb + '「' + group.name + '」？'" class="organization-dialog" align-center append-to-body
     width="min(500px, calc(100vw - 24px))" :close-on-click-modal="false" :before-close="() => emit('close')">
-    <p class="muted">{{ deleting ? '删除后无法恢复分组和成员名单，用户账号不受影响。' : '停用后保留成员名单，新增授权时不能再从本组选人。' }}</p>
+    <p class="muted"><slot>{{ deleting ? '删除后无法恢复分组和成员名单，用户账号不受影响。' : '停用后保留成员名单，新增授权时不能再从本组选人。' }}</slot></p>
     <fieldset>
       <legend>如何处理通过本组授予的权限？</legend>
       <label>

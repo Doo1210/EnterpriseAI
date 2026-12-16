@@ -5,19 +5,19 @@ import { computed, nextTick, ref, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { CircleAlert, CircleCheck, ClipboardCheck, Download, FileBox, FolderOpen, Send, Sparkles } from 'lucide-vue-next'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { usePlatformStore, type EtDrawingContext, type WorkspaceFile } from '@/stores/platform'
+import { usePlatformStore, type EtDrawingContext } from '@/stores/platform'
 import { ET_DESIGN_WORKBENCH_ID } from '@/stores/sample'
 import { useEtDrawingReviewStore } from '@/stores/etDrawingReview'
-import { etWorkspaceId } from '@/stores/sharedWorkspaces'
+import { etWorkspaceId, useSharedWorkspacesStore } from '@/stores/sharedWorkspaces'
 import { etReviewId, etReviewTitle, useScenarioTaskStore } from '@/stores/scenarioTasks'
 import { useWorkbenchAssistant } from '@/workbenchAssistant'
-import { personalFilesName, workspaceName } from '@/workspaceDirectory'
+import { personalFilesName, sharedSpacesName, workspaceName, type DirectoryFile } from '@/workspaceDirectory'
 import WorkbenchAssistantSelect from '@/components/WorkbenchAssistantSelect.vue'
 import ConversationFileTree from './ConversationFileTree.vue'
 import EtDrawingCanvas from './EtDrawingCanvas.vue'
 import EtReviewWorkspace from './EtReviewWorkspace.vue'
 import { drawingSvg, getBounds, parseDrawing, sampleDxf, type DrawingEntity } from './etDrawing'
-import { getReviewFindings, reviewDrawingName, reviewDrawingSource, type EtReviewVersion } from './etReviewDrawing'
+import { getReviewFindings, type EtReviewVersion } from './etReviewDrawing'
 
 defineProps<{ pageTitle: string }>()
 
@@ -38,6 +38,13 @@ type Format = typeof formats[number]['id']
 type Drawing = ReturnType<typeof parseDrawing> & { name: string, file: Blob, reviewVersion?: EtReviewVersion }
 
 const platform = usePlatformStore()
+const shared = useSharedWorkspacesStore()
+const pickerSpaceId = ref('')
+const pickerDirectory = computed(() => {
+  const space = shared.workspaces.find(item => item.id === pickerSpaceId.value)
+  if (space) return { spaceId: space.id, label: space.name, path: sharedSpacesName + ' / ' + space.name,
+    folders: space.folders, files: space.files, canWrite: shared.canEdit(space.id) }
+})
 const route = useRoute()
 const router = useRouter()
 const review = useEtDrawingReviewStore()
@@ -123,8 +130,17 @@ function openSample() {
 function openReviewVersion(version: EtReviewVersion) {
   if (!reviewOpen.value) return
   closeDrawing()
-  const source = reviewDrawingSource(version)
-  setDrawing({ ...parseDrawing(source), name: reviewDrawingName(version), file: new Blob([source], { type: 'application/dxf' }), reviewVersion: version })
+  const file = review.drawingFor(version)
+  if (!file) {
+    importError.value = '原图纸已移出共享空间或被删除。'
+    return
+  }
+  try {
+    setDrawing({ ...parseDrawing(file.content), name: file.name, file: new Blob([file.content], { type: 'application/dxf' }), reviewVersion: version })
+  } catch {
+    importError.value = '无法解析当前图纸，请检查 DXF 文件内容。'
+    return
+  }
   tab.value = 'ask'
 }
 
@@ -169,7 +185,11 @@ async function openSharedVersion(version: EtReviewVersion, indices?: number[]) {
 }
 
 function confirmChecklist() {
-  if (!reviewVersion.value || !review.confirmDraft(reviewVersion.value)) return
+  if (!reviewVersion.value) return
+  if (!review.confirmDraft(reviewVersion.value)) {
+    ElMessage.warning('未能保存检查清单，请检查编辑权限和可用空间。')
+    return
+  }
   recordWorkbenchOperation('workbench-design', '确认并保存图纸检查清单')
   ElMessage.success(`检查清单已保存到 ${etReviewId} 共享空间`)
 }
@@ -190,11 +210,11 @@ function publishReview() {
   const checklist = review.confirmed.find(item => item.version === 'V2')
   if (!checklist) return
   const task = scenarioTasks.createEventTask({
-    scenarioId: 'et-review', objectId: etReviewId, objectTitle: etReviewTitle, objectVersion: 'V2',
+    scenarioId: 'et-review', objectId: etReviewId, objectTitle: review.space?.name ?? etReviewTitle, objectVersion: 'V2',
     triggerKey: `et-review:${etReviewId}:V2`,
     evidence: [
       { label: '电气图纸 V2', detail: '接线路径和线缆标记更新，见图纸 WIRING、CABLE_TAGS 图层。' },
-      { label: '材料清单 V1', detail: '共享空间中的材料清单仍为 V1，待核对 V2 变更。' },
+      { label: review.materials?.name ?? '材料清单', detail: review.materials ? '待核对 V2 变更。' : '原材料清单已移出共享空间或被删除。' },
       { label: '已确认的检查清单', detail: `${checklist.authorName}已确认 ${checklist.findings.length} 项，范围为${checklist.scope}。` },
     ],
   })
@@ -274,7 +294,7 @@ function handleFileInput(event: Event) {
   picker.value = ''
 }
 
-async function readWorkspaceFile(file: WorkspaceFile) {
+async function readWorkspaceFile(file: DirectoryFile) {
   if (!file.dataUrl) return new Blob([file.content], { type: 'application/dxf' })
   try {
     if (file.dataUrl.startsWith('data:')) {
@@ -288,7 +308,8 @@ async function readWorkspaceFile(file: WorkspaceFile) {
 }
 
 function openWorkspaceFile(id: string) {
-  const file = platform.myFiles.find(item => item.id === id)
+  const files = pickerSpaceId.value ? pickerDirectory.value?.files : platform.myFiles
+  const file = files?.find(item => item.id === id)
   if (!file || !isDxf(file.name)) return
   workspacePickerOpen.value = false
   void openDrawing(file.name, () => readWorkspaceFile(file))
@@ -337,7 +358,7 @@ function openDrawingConversation() {
   const layers = context.layers.length > 500 ? context.layers.slice(0, 500) + '…' : context.layers
   const launch = platform.prepareEtDrawingConversation({ ...context, layers })
   if (!launch) {
-    ElMessage.warning('当前账号无法在会话中引用此图纸')
+    ElMessage.warning(context.reviewVersion ? '请确认工作台可用且具备评审空间的编辑权限。' : '当前账号无法在会话中引用此图纸')
     return
   }
   void router.push({ path: '/work/chat', query: {
@@ -400,7 +421,7 @@ async function askDrawing(text = question.value) {
         <div class="et-review-context">
           <div class="et-review-heading">
             <ClipboardCheck :size="18" aria-hidden="true" />
-            <div><h2>{{ etReviewTitle }}</h2><span>{{ etReviewId }}</span></div>
+            <div><h2>{{ review.space?.name }}</h2><span>{{ etReviewId }}</span></div>
           </div>
           <div v-if="reviewOpen" class="et-review-versions" role="group" aria-label="图纸版本">
             <button type="button" class="et-review-version" :aria-pressed="reviewVersion === 'V1'" @click="selectReviewVersion('V1')">V1 <small>{{ review.release ? '上一版' : '已发布' }}</small></button>
@@ -493,7 +514,8 @@ async function askDrawing(text = question.value) {
             <span :title="drawing.name">{{ reviewVersion ? `${etReviewId} · ${reviewVersion}` : drawing.name }}</span>
             <strong>{{ selection.length ? `框选 ${selection.length} 个` : '整张图纸' }}</strong>
           </div>
-          <button v-if="drawing" type="button" class="et-review-button drawing-conversation-button" @click="openDrawingConversation">带图纸进入会话</button>
+          <p v-if="reviewVersion && !review.canEdit" class="format-detail">需要评审空间的编辑权限才能带图纸进入会话。</p>
+          <button v-else-if="drawing" type="button" class="et-review-button drawing-conversation-button" @click="openDrawingConversation">带图纸进入会话</button>
           <p v-if="drawing?.skipped" class="format-detail">问图统计仅覆盖当前可预览的实体。</p>
           <section v-if="reviewVersion && review.canEdit" class="et-checklist" aria-label="出图检查清单">
             <div class="et-checklist-header">
@@ -541,11 +563,19 @@ async function askDrawing(text = question.value) {
       append-to-body
       destroy-on-close
     >
-      <p class="workspace-picker-hint">从「{{ personalFilesName }}」打开 ASCII DXF 图纸。</p>
+      <el-select v-model="pickerSpaceId" class="workspace-file-source" aria-label="图纸来源" :empty-values="[null, undefined]">
+        <el-option :label="personalFilesName" value="" />
+        <el-option-group v-if="shared.workspaces.length" :label="sharedSpacesName">
+          <el-option v-for="space in shared.workspaces" :key="space.id" :value="space.id" :label="space.name" />
+        </el-option-group>
+      </el-select>
+      <p v-if="pickerSpaceId && !pickerDirectory" class="workspace-picker-hint">当前共享空间不可用，请重新选择。</p>
       <ConversationFileTree
+        v-else
         class="workspace-picker-files"
+        :directory="pickerDirectory"
         :file-filter="file => isDxf(file.name)"
-        :empty-text="`${personalFilesName}暂无 DXF 图纸。可先上传到「${personalFilesName}」，或在工作台直接上传本地文件。`"
+        empty-text="此处暂无 DXF 图纸，请切换目录或上传本地文件。"
         hide-heading
         @open-file="openWorkspaceFile"
       />
@@ -555,6 +585,7 @@ async function askDrawing(text = question.value) {
 
 <style scoped>
 .workspace-picker-hint { margin: 0 0 10px; color: var(--muted); font-size: 13px; }
+.workspace-file-source { margin-bottom: 10px; }
 .workspace-picker-files { max-height: 50vh; overflow: auto; border: 1px solid var(--line); border-radius: 8px; }
 .et-workbench { container-type: inline-size; --et-record-height: 0px; }
 .et-workbench:has(.et-review-head) { --et-record-height: 61px; }

@@ -39,10 +39,10 @@ import { DESIGN_STUDIO_WORKBENCH_ID } from './designStudio'
 import { PROJECT_WORKBENCH_ID } from './projectWorkbench'
 import { draftOfficeDocument } from '@/officeDocument'
 import { orderConversationsByActivity } from '@/conversationOrder'
-import { conversationAttachmentLimit, conversationAttachmentName, conversationPermissions, defaultConversationPermission,
-  type ConversationAttachment, type ConversationPermission } from '@/conversationPermission'
-import { conversationDirectoryDisplay, validWorkspaceEntryName, workspaceFolderTree, type ResolvedWorkspaceDirectory, type WorkspaceDirectory, type WorkspaceDirectoryDisplay } from '@/workspaceDirectory'
-import { isWorkspaceTextFile, planWorkspaceTextFiles, workspaceFileSizeLimit, workspaceTotalSizeLimit, type WorkspaceTextWrite } from '@/workspaceTextFiles'
+import { attachmentIssue, type ConversationAttachment } from '@/conversationAttachments'
+import { conversationPermissions, defaultConversationPermission, type ConversationPermission } from '@/conversationPermission'
+import { conversationDirectoryDisplay, validWorkspaceEntryName, workspaceFolderTree, type DirectoryFile, type ResolvedWorkspaceDirectory, type WorkspaceDirectory, type WorkspaceDirectoryDisplay } from '@/workspaceDirectory'
+import { isWorkspaceTextFile, isWorkspaceTextFileName, planWorkspaceTextFiles, workspaceFileSizeLimit, workspaceTotalSizeLimit, type WorkspaceTextWrite } from '@/workspaceTextFiles'
 import { managementRoleFor, migrateOrganizationRoles, permissionsForRole, permissionsForSystemRole, type ManagementPermission, type OrganizationRole, type RoleAssignment } from './organizationRoles'
 import { organizationDepartmentSampleVersion, upgradeSampleOrganizationDepartments } from './organizationDepartmentSample'
 import { addOrganizationUserSamples } from './organizationUserSample'
@@ -170,7 +170,7 @@ interface OrganizationAssistantDebugSession {
   assistantId: string
   userId: string
   configuration: AssistantRuntimeConfiguration
-  directory: ResolvedWorkspaceDirectory
+  directory: Omit<ResolvedWorkspaceDirectory, 'files'> & { files: (DirectoryFile & ConversationAttachment)[] }
   messages: Message[]
 }
 
@@ -190,7 +190,7 @@ export interface WorkspaceFile {
   size: number
   content: string
   updatedAt: string
-  source: 'upload' | 'assistant' | 'sample' | 'coding'
+  source: 'upload' | 'assistant' | 'sample' | 'coding' | 'transfer'
   folderId?: string
   dataUrl?: string
 }
@@ -346,6 +346,8 @@ export interface PlatformState {
 }
 
 const storageKey = 'ai-worker-platform-prototype-v2'
+// The page-local JSON snapshot cannot encode File objects. Only retain originals for live messages.
+const snapshotFiles = new Map<string, (File | undefined)[]>()
 const retiredWorkbenchIds = new Set(['workbench-service', 'workbench-procurement', 'workbench-quality'])
 export const nowIso = () => new Date().toISOString()
 export const generalAssistantName = '通用助理'
@@ -358,6 +360,12 @@ export const makeId = (prefix = 'item') => `${prefix}-${globalThis.crypto?.rando
 function persistState(state: PlatformState) {
   try {
     demoStorage.set(storageKey, JSON.stringify(state))
+    snapshotFiles.clear()
+    for (const conversation of state.conversations) {
+      for (const message of conversation.messages) {
+        if (message.attachments?.length) snapshotFiles.set(message.id, message.attachments.map(item => item.sourceFile))
+      }
+    }
     return true
   } catch {
     return false
@@ -708,6 +716,8 @@ function loadState(): PlatformState {
         let recoveredInterruptedTurns = false
         for (const conversation of state.conversations) {
           for (const message of conversation.messages) {
+            const originals = snapshotFiles.get(message.id)
+            message.attachments?.forEach((item, index) => { item.sourceFile = originals?.[index] })
             if (message.execution?.state !== 'pending') continue
             message.execution = { state: 'blocked', reason: '页面刷新中断了本轮执行，请重新发送。' }
             message.estimatedTokens = undefined
@@ -887,6 +897,7 @@ function draftEtDrawingReply(prompt: string, drawing: EtDrawingContext) {
 }
 
 function draftReply(prompt: string, name: string, sourceNames: string[], resourceNames: string[]) {
+  if (!prompt && sourceNames.length) return { text: '已收到附件。希望我如何处理这些文件？' }
   const context = sourceNames.length ? `\n\n参考资料：${sourceNames.join('、')}` : ''
   const abilities = resourceNames.length ? `\n已选用的配置资源：${resourceNames.join('、')}` : ''
   if (/会议|纪要|周会/.test(prompt)) {
@@ -925,7 +936,7 @@ export const usePlatformStore = defineStore('platform', () => {
   const workbenchShortcuts = reactive(new Map<string, string[]>())
   const etDrawingLaunch = shallowRef<{ id: string; userId: string; context: EtDrawingContext }>()
   const pendingConversations = new Map<string, AbortController>()
-  // Each key identifies an empty, in-memory work directory owned by this debug session.
+  // Temporary files belong only to the debug session, never to a member's workspace.
   const debugSessionsByDirectory = reactive(new Map<string, OrganizationAssistantDebugSession>())
   const pendingThreads = new Set<string>()
   const timers = new Map<string, ReturnType<typeof setTimeout>>()
@@ -2896,7 +2907,7 @@ export const usePlatformStore = defineStore('platform', () => {
   function resolveConversationDirectory(directory: WorkspaceDirectory = {}): ResolvedWorkspaceDirectory | undefined {
     const { spaceId, folderId } = directory
     const shared = spaceId === undefined ? undefined : useSharedWorkspacesStore()
-    const space = shared?.workspaces.find(workspace => workspace.id === spaceId)
+    const space = shared?.editableWorkspaces.find(workspace => workspace.id === spaceId)
     if (shared && !space) return
 
     const folders = space?.folders ?? myFolders.value
@@ -2909,8 +2920,15 @@ export const usePlatformStore = defineStore('platform', () => {
       ...conversationDirectoryDisplay(space?.name, foldersById, folderId),
       folders: subtree ? folders.filter(folder => folder.id !== folderId && subtree.has(folder.id)) : folders,
       files: subtree ? files.filter(file => file.folderId !== undefined && subtree.has(file.folderId)) : files,
-      canWrite: !space || shared?.canEdit(space.id) === true,
+      canWrite: true,
     }
+  }
+
+  function commitWorkspaceFiles(files: WorkspaceFile[], workspaceFolders: WorkspaceFolder[]) {
+    if (!persistState({ ...state, files, workspaceFolders })) return false
+    state.files = files
+    state.workspaceFolders = workspaceFolders
+    return true
   }
 
   function addWorkspaceTextFiles(
@@ -2928,10 +2946,7 @@ export const usePlatformStore = defineStore('platform', () => {
     if (files.reduce((total, file) => total + file.size, 0) > workspaceTotalSizeLimit) return
     const workspaceFolders = [...state.workspaceFolders, ...(rootFolder ? [rootFolder] : []),
       ...additions.folders.map(folder => ({ ...folder, userId, updatedAt }))]
-    if (!persistState({ ...state, files, workspaceFolders })) return
-    state.files = files
-    state.workspaceFolders = workspaceFolders
-    return addedFiles
+    if (commitWorkspaceFiles(files, workspaceFolders)) return addedFiles
   }
 
   function importWorkspaceTextProject(id: string, name: string, entries: Record<string, string>, source: 'sample' | 'upload') {
@@ -2966,7 +2981,7 @@ export const usePlatformStore = defineStore('platform', () => {
 
   function canUseEtDrawingContext(context: EtDrawingContext) {
     return openableWorkbenches.value.some(workbench => workbench.id === ET_DESIGN_WORKBENCH_ID)
-      && (!context.reviewVersion || useSharedWorkspacesStore().canAccess(etWorkspaceId))
+      && (!context.reviewVersion || useSharedWorkspacesStore().canEdit(etWorkspaceId))
   }
 
   function prepareEtDrawingConversation(context: EtDrawingContext) {
@@ -3054,14 +3069,26 @@ export const usePlatformStore = defineStore('platform', () => {
     return { directory: session.directory, messages: session.messages, model, defaultSelection, blockers, warnings }
   }
 
-  function sendOrganizationAssistantDebug(directoryId: string, text: string, modelId?: string) {
+  function sendOrganizationAssistantDebug(
+    directoryId: string, text: string, modelId?: string, { attachments = [], references = [] }: Pick<Message, 'attachments' | 'references'> = {},
+  ) {
     const content = text.trim()
     const session = debugSessionsByDirectory.get(directoryId)
-    if (!session || !content) return false
-    const context = readOrganizationAssistantDebug(directoryId, Array.from(content).length, modelId)
+    if (!session || (!content && !attachments.length)) return false
+    const context = readOrganizationAssistantDebug(directoryId, Math.max(1, Array.from(content).length), modelId)
     if (!context?.model || context.blockers.length) return false
-    const reply = draftReply(content, session.configuration.assistantName ?? '组织助理', [], []).text
-    session.messages.push(newMessage('user', content), newMessage('assistant', reply, { model: context.model }))
+    const files = session.directory.files
+    const referenced = files.filter(file => references.includes(file.id))
+    if (referenced.length !== new Set(references).size || attachmentIssue(attachments)) return false
+    for (const file of attachments) {
+      if (files.some(item => item.name === file.name && item.sourceFile === file.sourceFile && item.content === file.content)) continue
+      const type = file.sourceFile?.type.startsWith('image/') ? 'image' : /\.(?:xlsx?|csv|tsv)$/i.test(file.name) ? 'sheet'
+        : /\.pdf$/i.test(file.name) ? 'pdf' : isWorkspaceTextFileName(file.name) ? 'text' : 'document'
+      files.push({ ...file, id: makeId('debug-file'), folderId: directoryId, type })
+    }
+    const sources = [...referenced, ...attachments].map(({ name, content, sourceFile }) => ({ name, content, sourceFile }))
+    const reply = draftReply(content, session.configuration.assistantName ?? '组织助理', sources.map(file => file.name), []).text
+    session.messages.push(newMessage('user', content, { attachments: sources }), newMessage('assistant', reply, { model: context.model }))
     return true
   }
 
@@ -3070,8 +3097,10 @@ export const usePlatformStore = defineStore('platform', () => {
   }
 
   function conversationDirectoryIssue(directory: WorkspaceDirectory = {}) {
-    if (directory.spaceId !== undefined && !useSharedWorkspacesStore().canAccess(directory.spaceId)) {
-      return '原共享空间已不存在，或当前账号已无权访问。'
+    if (directory.spaceId !== undefined) {
+      const shared = useSharedWorkspacesStore()
+      if (!shared.canAccess(directory.spaceId)) return '原共享空间已不存在，或当前账号已无权访问。'
+      if (!shared.canEdit(directory.spaceId)) return '当前仅可查看该共享空间。请恢复编辑权限，或新建会话选择其他工作目录。'
     }
     return resolveConversationDirectory(directory) ? '' : '原工作目录已删除或不存在。'
   }
@@ -3204,7 +3233,10 @@ export const usePlatformStore = defineStore('platform', () => {
       ...source, id: makeId('chat'), title: base + ' (' + number + ')', archived: false, pinned: false,
       unread: undefined, createdAt, updatedAt: createdAt, messages: source.messages.slice(0, end),
     }))
-    for (const message of branch.messages) {
+    for (const [index, message] of branch.messages.entries()) {
+      // File is immutable and can be shared, while the branch owns its own attachment list.
+      const attachments = source.messages[index]?.attachments
+      if (attachments) message.attachments = attachments.map(item => ({ ...item }))
       // New artifact keys isolate future saves. Replaying history consumes no quota or scheduled jobs.
       message.id = makeId('message')
       delete message.estimatedTokens
@@ -3247,20 +3279,15 @@ export const usePlatformStore = defineStore('platform', () => {
   ) {
     const conversation = personalConversations.value.find(item => item.id === id)
     const content = text.trim()
-    if (!conversation || !content || pendingConversations.has(id)) return
+    const attachments = options.attachments ?? []
+    if (!conversation || (!content && !attachments.length) || pendingConversations.has(id)) return
     if (conversation.archived) throw new Error('请取消归档后继续会话。')
     if (conversation.etDrawing && !canUseEtDrawingContext(conversation.etDrawing)) throw new Error('当前账号已无法使用会话中的图纸上下文。')
     const interaction = conversation.messages.at(-1)?.interaction
     if (interaction === 'approval' && !options.review) throw new Error('请先处理当前审批。')
     if (options.review && interaction !== 'approval') throw new Error('审批状态已变化。')
-    const attachments = options.attachments ?? []
-    if (attachments.length) {
-      const existing = state.conversations.flatMap(item => item.messages.flatMap(message => message.attachments ?? []))
-      const total = [...existing, ...attachments].reduce((size, file) => size + new Blob([file.content]).size, 0)
-      if (total > conversationAttachmentLimit || attachments.some(file => !conversationAttachmentName.test(file.name))) {
-        throw new Error('当前原型仅支持文本附件，所有会话附件共用 256 KB 的本地存储额度。')
-      }
-    }
+    const issue = attachmentIssue(attachments)
+    if (issue) throw new Error(issue)
     const desired = Math.max(1, Array.from(content).length)
     const runtime = conversationRuntime(id, conversation.modelId, desired, !!automationReply)
     if (!runtime || runtime.blockedReason || !runtime.configuration || !runtime.assistant) throw new Error(runtime?.blockedReason || '当前会话不可用。')
@@ -3276,7 +3303,7 @@ export const usePlatformStore = defineStore('platform', () => {
     conversation.messages.push(pendingMessage)
     const userMessage = conversation.messages[conversation.messages.length - 1]!
     if (conversation.messages.length === 1 && conversation.title === '新建会话') {
-      conversation.title = content.replace(/\s+/g, ' ').slice(0, 24)
+      conversation.title = (content || attachments[0]?.name || '新建会话').replace(/\s+/g, ' ').slice(0, 24)
     }
     conversation.updatedAt = nowIso()
     try {
@@ -3551,7 +3578,7 @@ export const usePlatformStore = defineStore('platform', () => {
     setCurrentUser, importPersonalSkill, commitImportedResources, savePersonalResource, skillConfigurationRevision, assistantResourceBindings, assistantConfigurationRevision, createPersonalAssistant, createOrganizationAssistant, savePersonalAssistant, saveOrganizationAssistant,
     createWorkspaceFolder, renameWorkspaceEntry, moveWorkspaceEntry, deleteWorkspaceEntry, workspaceDirectoryHasName,
     canUseEtDrawingContext, prepareEtDrawingConversation, getEtDrawingLaunch,
-    resolveConversationDirectory, writeWorkspaceTextFile, importWorkspaceTextProject,
+    resolveConversationDirectory, writeWorkspaceTextFile, importWorkspaceTextProject, commitWorkspaceFiles,
     transferResourceOwnership, conversationRuntime, conversationAssistantIssue, conversationDirectoryIssue,
     createConversation, renameConversation, forkConversation, setConversationArchived, setConversationModel,
     effectiveConversationPermission, setConversationPermission, sendConversationMessage, stopConversationReply,

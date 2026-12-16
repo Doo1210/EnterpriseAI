@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue'
-import { ArrowUp, ClipboardList, FolderOpen, MessageSquare, PanelRight, PanelRightClose, RotateCcw, X } from 'lucide-vue-next'
+import { ClipboardList, FolderOpen, MessageSquare, PanelRight, PanelRightClose, Paperclip, X } from 'lucide-vue-next'
 import AssistantCardAction from '@/components/AssistantCardAction.vue'
-import ComposerModelSelect from '@/components/ComposerModelSelect.vue'
+import ConversationComposer from '@/components/ConversationComposer.vue'
 import ConversationFileTree from '@/components/ConversationFileTree.vue'
 import ConversationMarkdown from '@/components/ConversationMarkdown.vue'
+import { downloadAttachment, type ConversationAttachment } from '@/conversationAttachments'
 import { usePlatformStore } from '@/stores/platform'
 
 const props = defineProps<{ assistantId: string; name: string; iconOnly?: boolean }>()
@@ -14,8 +15,10 @@ const open = ref(false)
 const directoryId = ref('')
 const input = ref('')
 const modelId = ref('')
+const attachments = ref<ConversationAttachment[]>([])
+const attachedIds = ref<string[]>([])
 const transcript = ref<HTMLElement>()
-const editor = ref<HTMLTextAreaElement>()
+const editor = ref<InstanceType<typeof ConversationComposer>>()
 const sidebarId = useId()
 const sidebarOpen = ref(false)
 const sidebarTab = ref('details')
@@ -30,6 +33,8 @@ function clearSession() {
   directoryId.value = ''
   input.value = ''
   modelId.value = ''
+  attachments.value = []
+  attachedIds.value = []
 }
 
 function closeConversation() {
@@ -38,28 +43,31 @@ function closeConversation() {
 }
 
 function startConversation() {
-  if (!open.value) {
-    sidebarOpen.value = window.matchMedia('(min-width: 768px)').matches
-    sidebarTab.value = 'details'
-  }
-  clearSession()
+  if (open.value) return
+  sidebarOpen.value = window.matchMedia('(min-width: 768px)').matches
+  sidebarTab.value = 'details'
   directoryId.value = platform.startOrganizationAssistantDebug(props.assistantId) ?? ''
   open.value = !!directoryId.value
   if (open.value) void nextTick(() => editor.value?.focus())
 }
 
+function referenceFile(id: string) {
+  if (!attachedIds.value.includes(id)) attachedIds.value = [...attachedIds.value, id]
+  if (window.matchMedia('(max-width: 767px)').matches) sidebarOpen.value = false
+  void nextTick(() => editor.value?.focus())
+}
+
 async function send() {
-  if (!open.value || !platform.sendOrganizationAssistantDebug(directoryId.value, input.value, modelId.value)) return
+  if (!open.value || !platform.sendOrganizationAssistantDebug(directoryId.value, input.value, modelId.value, {
+    attachments: attachments.value, references: attachedIds.value,
+  })) return
+  editor.value?.closeReferences()
   input.value = ''
+  attachments.value = []
+  attachedIds.value = []
   await nextTick()
   transcript.value?.scrollTo({ top: transcript.value.scrollHeight })
   editor.value?.focus()
-}
-
-function handleEnter(event: KeyboardEvent) {
-  if (event.shiftKey || event.isComposing) return
-  event.preventDefault()
-  void send()
 }
 
 watch([allowed, () => props.assistantId, () => platform.currentUser.id], closeConversation)
@@ -70,7 +78,7 @@ onBeforeUnmount(clearSession)
   <template v-if="allowed">
     <AssistantCardAction v-if="iconOnly" kind="chat" label="临时对话" :name="name" @click="startConversation" />
     <el-button v-else :icon="MessageSquare" @click="startConversation">对话</el-button>
-    <el-dialog v-model="open" :title="`临时对话 · ${name}`" width="calc(100vw - 44px)"
+    <el-dialog v-model="open" :title="`临时对话 · ${name}`" width="100%"
       class="admin-assistant-conversation" modal-class="admin-assistant-conversation-overlay" append-to-body
       align-center destroy-on-close :show-close="false" :close-on-click-modal="false" @closed="clearSession" @open-auto-focus="editor?.focus()">
       <template #header="{ close }">
@@ -92,8 +100,12 @@ onBeforeUnmount(clearSession)
                 <section v-else class="thread" role="log" aria-label="临时对话消息">
                   <article v-for="message in context.messages" :key="message.id" class="message" :class="'is-' + message.role">
                     <div class="message-body">
-                      <p v-if="message.role === 'user'" class="message-text">{{ message.text }}</p>
-                      <ConversationMarkdown v-else class="assistant-response" :text="message.text" />
+                      <div v-if="message.attachments?.length" class="message-references" aria-label="本轮附件">
+                        <button v-for="(file, index) in message.attachments" :key="index" type="button"
+                          :title="'下载 ' + file.name" @click="downloadAttachment(file)"><Paperclip :size="14" aria-hidden="true" />{{ file.name }}</button>
+                      </div>
+                      <p v-if="message.role === 'user' && message.text" class="message-text">{{ message.text }}</p>
+                      <ConversationMarkdown v-else-if="message.role !== 'user'" class="assistant-response" :text="message.text" />
                     </div>
                     <div v-if="message.model" class="message-actions">
                       <span class="message-model" :title="message.model.name">模拟回复 · {{ message.model.name }}</span>
@@ -102,25 +114,14 @@ onBeforeUnmount(clearSession)
                 </section>
               </div>
               <div class="debug-composer-section" aria-label="会话操作">
-                <form class="composer" @submit.prevent="send">
-                  <textarea ref="editor" v-model="input" rows="1" aria-label="调试消息" placeholder="给助理发消息"
-                    @keydown.enter="handleEnter"></textarea>
+                <ConversationComposer ref="editor" v-model="input" v-model:model-id="modelId" temporary
+                  v-model:attachments="attachments" v-model:attached-ids="attachedIds" :session-id="directoryId"
+                  :directory="context.directory" :initial="!context.messages.length" permission="read-only"
+                  :selection="context.defaultSelection" :blocked="!!context.blockers.length" @send="send">
                   <ul v-if="context.blockers.length" class="debug-blockers" role="status">
                     <li v-for="reason in context.blockers" :key="reason">{{ reason }}</li>
                   </ul>
-                  <div class="composer-toolbar">
-                    <button type="button" class="composer-mode" @click="startConversation">
-                      <RotateCcw :size="15" aria-hidden="true" />重新开始
-                    </button>
-                    <div class="composer-trailing">
-                      <ComposerModelSelect v-model="modelId" class="conversation-model-select" :selection="context.defaultSelection" />
-                      <button type="submit" class="send-button" aria-label="发送消息" title="发送消息"
-                        :disabled="!input.trim() || !!context.blockers.length">
-                        <ArrowUp :size="18" aria-hidden="true" />
-                      </button>
-                    </div>
-                  </div>
-                </form>
+                </ConversationComposer>
               </div>
             </div>
           </div>
@@ -145,13 +146,13 @@ onBeforeUnmount(clearSession)
                     <dt>临时工作目录</dt>
                     <dd><code>{{ context.directory.path }}</code></dd>
                     <dt>清理时机</dt>
-                    <dd>关闭或重新开始时清理目录和对话。</dd>
+                    <dd>关闭临时对话时清除消息、附件和临时工作目录。</dd>
                   </dl>
                   <ul v-if="context.warnings.length">
                     <li v-for="(warning, index) in context.warnings" :key="index">{{ warning }}</li>
                   </ul>
                 </div>
-                <ConversationFileTree v-else :directory="context.directory" :key="directoryId" />
+                <ConversationFileTree v-else :directory="context.directory" :key="directoryId" @open-file="referenceFile" />
               </div>
             </section>
           </aside>
@@ -166,16 +167,14 @@ onBeforeUnmount(clearSession)
 @import '../conversationSidebar.css';
 
 :global(.admin-assistant-conversation-overlay) {
-  --debug-float-top: 52px;
-  --debug-float-bottom: 18px;
   background: rgb(10 14 21 / 69%);
   backdrop-filter: blur(3px) saturate(.8);
 }
 :global(.admin-assistant-conversation-overlay > .el-overlay-dialog) {
-  padding-block: var(--debug-float-top) var(--debug-float-bottom);
+  padding: 52px 36px;
 }
 :global(body:has(.app-shell.admin-mode) .admin-assistant-conversation.el-dialog) {
-  display: flex; flex-direction: column; height: calc(100dvh - var(--debug-float-top) - var(--debug-float-bottom));
+  display: flex; flex-direction: column; height: 100%;
   padding: 0; overflow: visible; border-color: rgb(255 255 255 / 70%);
   --el-dialog-border-radius: 16px;
   box-shadow: 0 28px 80px rgb(0 0 0 / 48%), 0 6px 22px rgb(0 0 0 / 30%);
@@ -210,7 +209,6 @@ onBeforeUnmount(clearSession)
 .debug-layout:not(.has-sidebar) .thread { padding-top: 40px; }
 .debug-empty { margin: auto; padding: 20px; text-align: center; color: var(--muted); }
 .debug-composer-section { flex: none; padding: 8px var(--composer-gutter) 12px; }
-.debug-composer-section .composer-trailing { flex-wrap: nowrap; --composer-model-max: min(224px, 42cqi); }
 .debug-blockers { color: var(--el-color-danger); margin: 4px 7px 0; padding-inline-start: 17px; font-size: 13px; }
 .debug-sidebar { border-inline-start: 1px solid var(--line); }
 .debug-sidebar .sidebar-toolbar { padding-inline-end: 46px; }
@@ -226,9 +224,9 @@ onBeforeUnmount(clearSession)
   .debug-sidebar { border-inline-start: 0; }
 }
 @media (max-width: 520px) {
-  :global(.admin-assistant-conversation-overlay) { --debug-float-bottom: 8px; }
+  :global(.admin-assistant-conversation-overlay > .el-overlay-dialog) { padding-inline: 16px; }
   :global(body:has(.app-shell.admin-mode) .admin-assistant-conversation.el-dialog) {
-    width: calc(100vw - 16px); --el-dialog-border-radius: 12px;
+    --el-dialog-border-radius: 12px;
   }
   :global(body:has(.app-shell.admin-mode) .admin-assistant-conversation > .el-dialog__header) { right: 0; }
 }
