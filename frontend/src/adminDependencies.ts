@@ -27,7 +27,7 @@ function slotIssues(deployment: PackageDeployment | undefined, resourceIds: stri
   return issues
 }
 
-export function capabilityNodes(state: Pick<PlatformState, 'assistants' | 'employees' | 'workbenches' | 'resources'> & Partial<Pick<PlatformState, 'organizationConnections' | 'organizationExtensions'>>): CapabilityNode[] {
+export function capabilityNodes(state: Pick<PlatformState, 'assistants' | 'employees' | 'workbenches' | 'resources'> & Partial<Pick<PlatformState, 'organizationConnections' | 'organizationExtensions' | 'disabledPresetExtensionIds'>>): CapabilityNode[] {
   return [
     ...state.assistants.filter(item => item.scope === 'organization').map(assistant => {
       const configuration = activeConfiguration(assistant)
@@ -55,7 +55,7 @@ export function capabilityNodes(state: Pick<PlatformState, 'assistants' | 'emplo
         enabled: item.status === '可用', dependencies: dependencies.map(id => assistantExtensionInstances.get(id)?.extensionId ?? id) }
     }),
     ...[...capabilityExtensionCatalog, ...(state.organizationExtensions ?? [])].map(item => ({
-      ...item, enabled: 'enabled' in item ? item.enabled : true, dependencies: [] as string[], versionSnapshots: undefined,
+      ...item, enabled: 'enabled' in item ? item.enabled : !state.disabledPresetExtensionIds?.includes(item.id), dependencies: [] as string[], versionSnapshots: undefined,
     })),
   ].map(item => ({ id: item.id, name: item.versionSnapshots?.[activeCapabilityVersion(item) ?? '']?.name ?? item.name, enabled: item.enabled,
     deployment: 'deployment' in item ? item.deployment : undefined,

@@ -4,21 +4,19 @@ import ListPagination from '@/components/ListPagination.vue'
 import { computed, ref, useTemplateRef, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { adminCardStatus } from '@/adminCatalogs'
-import { ElDescriptions, ElDescriptionsItem, ElDrawer, ElMessage, ElMessageBox } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { ChevronLeft, ChevronRight, Search } from 'lucide-vue-next'
 import AdminAssistantConversation from '@/components/AdminAssistantConversation.vue'
-import AdminBundleAuthorizationVersions from '@/components/AdminBundleAuthorizationVersions.vue'
 import AssistantCard from '@/components/AssistantCard.vue'
 import AssistantCardAction from '@/components/AssistantCardAction.vue'
 import DeleteByNameDialog, { type DeleteTarget } from '@/components/DeleteByNameDialog.vue'
 import FilterTabs from '@/components/FilterTabs.vue'
+import ModelAccessForm from '@/components/ModelAccessForm.vue'
 import ModelCatalogCard from '@/components/ModelCatalogCard.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import ResourcePermissionDialog from '@/components/ResourcePermissionDialog.vue'
 import ToolCatalogCard from '@/components/ToolCatalogCard.vue'
-import ResourceInfoDialog from '@/components/ResourceInfoDialog.vue'
 import ResourceMenuLabel from '@/components/ResourceMenuLabel.vue'
-import DetailBlock from '@/components/asset-details/DetailBlock.vue'
 import { useMemberResourceCatalog, type MemberResourceSection, type ResourceSummary } from '@/memberResourceCatalog'
 import { matchesResourceSearch, memberManagementBreadcrumb } from '@/resourceNavigation'
 import { useOrganizationAdminStore } from '@/stores/organizationAdmin'
@@ -51,7 +49,7 @@ const sectionLabel = computed(() => selected.value?.label ?? '助理')
 const scope = ref<Scope>('all')
 const search = ref('')
 const permissionId = ref('')
-const viewedId = ref('')
+const viewedModelId = ref('')
 const portalAssistantIds = computed(() => new Set(platform.visibleAssistants.map(assistant => assistant.id)))
 const transferId = ref('')
 const deletingAssistant = ref<DeleteTarget>()
@@ -67,7 +65,7 @@ function selectSection(type: string, nextScope: Scope = 'all', nextSearch = '') 
   scope.value = nextScope
   search.value = nextSearch
   permissionId.value = ''
-  viewedId.value = ''
+  viewedModelId.value = ''
   transferId.value = ''
   deletingAssistant.value = undefined
 }
@@ -108,6 +106,11 @@ function ownedResource(id: string) {
   if ((target?.kind === 'assistant' || target?.kind === 'skill') && target.item.scope !== 'organization'
     && organization.canInspectResource(target.kind === 'assistant' ? '助理' : '技能')
     && member.value && target.ownerId === member.value.id) return target
+}
+
+function canManageGrants(id: string) {
+  return section.value === 'MCP' ? platform.canManageMcpServiceGrants(id)
+    : platform.canDistributeResource(id) && !platform.needsAuthorizationUpgrade(id)
 }
 
 watch(() => [route.params.id, route.query.memberResourceType, route.query.memberResourceId,
@@ -174,13 +177,7 @@ function transferResource() {
 }
 
 const entries = computed(() => selected.value?.entries(selected.value.id ? search.value : '') ?? [])
-const viewed = computed(() => entries.value.find(item => item.id === viewedId.value))
-const references = computed(() => {
-  if (!member.value || !viewed.value || !['连接器', '工具'].includes(section.value)) return []
-  const connector = section.value === '连接器'
-  return platform.portalReferencesFor(member.value.id, viewed.value.id, connector)
-    .map(item => `${item.kind} · ${item.name}`)
-})
+const viewedModel = computed(() => viewedModelId.value ? entries.value.find(item => item.id === viewedModelId.value) : undefined)
 const visible = computed(() => {
   const term = search.value.trim().toLowerCase()
   if (selected.value?.id === 'ontology' || selected.value?.id === 'workflow') return entries.value
@@ -234,7 +231,7 @@ const paging = useListPaging({
         <template v-for="item in paging.slice(visible)" :key="item.id">
           <AssistantCard v-if="section === '助理'" :name="item.name" :description="item.description"
             kind="助理" :assistant-icon-id="item.assistantIconId" :detail="resourceDetail(item)" :unavailable-reason="item.reason"
-            :metadata="item.metadata" :authorized-count="item.grant ? undefined : item.authorizedCount" :grant="item.grant">
+            :source-label="item.sourceLabel" :status="item.reason ? undefined : '可用'" :authorized-count="item.authorizedCount" :grant="item.grant">
             <template #actions>
               <AssistantCardAction v-if="item.owned && platform.canDistributeResource(item.id)" kind="grant" text="管理授权" :name="item.name" @click="permissionId = item.id" />
               <AssistantCardAction kind="view" text="查看" :secondary="item.owned && platform.canDistributeResource(item.id)" :name="item.name" :to="resourceDetail(item)" />
@@ -249,22 +246,23 @@ const paging = useListPaging({
           </AssistantCard>
           <ModelCatalogCard v-else-if="item.model" opens-dialog :name="item.name"
             :description="item.description" :grant="item.grant" :model-category="item.model.modelCategory" :capabilities="item.model.modelCapabilities"
-            :identifier="item.model.modelIdentifier"
+            :identifier="item.model.modelIdentifier" :source-label="item.sourceLabel"
             :status="adminCardStatus(item.status)" :unavailable-reason="item.reason"
-            :owner-label="item.owned ? '本人接入' : undefined" @open="viewedId = item.id" />
+            @open="viewedModelId = item.id" />
           <ToolCatalogCard v-else-if="item.tool" :tool="item.tool" :unavailable-reason="item.reason"
-            :current-version="item.currentVersion" :grant="item.grant" opens-dialog @open="viewedId = item.id" />
+            :current-version="item.currentVersion" :grant="item.grant" :source-label="item.sourceLabel" />
           <AssistantCard v-else :compact="section !== '技能' && section !== 'MCP'" :name="item.name"
             :description="item.description || '暂无用途说明'" :kind="section" :icon-component="selected?.id ? selected.icon : undefined"
             :status="adminCardStatus(item.status)"
-            :detail="resourceDetail(item)" :opens-dialog="!resourceDetail(item)"
-            :metadata="item.metadata" :current-version="item.currentVersion"
+            :detail="resourceDetail(item)"
+            :metadata="item.metadata" :current-version="item.currentVersion" :source-label="item.sourceLabel"
             :grant="item.grant" :authorized-count="item.grant ? undefined : item.authorizedCount"
-            :unavailable-reason="item.reason" @open="viewedId = item.id">
+            :unavailable-reason="item.reason">
             <template v-if="item.categoryLabel" #subtitle><small class="muted">{{ item.categoryLabel }}</small></template>
-            <template v-if="section === '技能'" #actions>
-              <AssistantCardAction kind="view" text="查看" label="查看技能" :name="item.name" :to="resourceDetail(item)" />
-              <AssistantCardAction v-if="item.owned && platform.canDistributeResource(item.id) && !platform.needsAuthorizationUpgrade(item.id)" kind="grant" text="管理授权" :name="item.name" @click="permissionId = item.id" />
+            <template v-if="section === '技能' || section === 'MCP'" #actions>
+              <AssistantCardAction v-if="canManageGrants(item.id)" kind="grant" text="管理授权" :name="item.name" @click="permissionId = item.id" />
+              <AssistantCardAction kind="view" text="查看" secondary :label="section === '技能' ? '查看技能' : '查看 MCP'"
+                :name="item.name" :to="resourceDetail(item)" />
             </template>
             <template v-if="section === '技能' && item.owned && organization.isAdmin" #more>
               <el-dropdown-item @click="manageResource(item.id, 'transfer')">变更归属人</el-dropdown-item>
@@ -277,32 +275,13 @@ const paging = useListPaging({
       <ListPagination :paging="paging" />
     </section>
     <el-empty v-else :description="member ? '该用户暂无可查看的资源分类' : '用户不存在或当前账号无权查看'" :image-size="72" />
-    <ResourceInfoDialog v-if="member && viewed?.model" :id="viewed.id"
-      :inspection="{ member, model: viewed.model, authorizedCount: viewed.authorizedCount, usage: management.modelCalls(viewed.id) }" @close="viewedId = ''" />
-    <ElDrawer v-else :model-value="!!viewed" :title="viewed?.name ?? '资源详情'" destroy-on-close
-      size="min(580px, 100vw)"
-      @update:model-value="(value: boolean) => { if (!value) viewedId = '' }">
-      <ElDescriptions v-if="viewed" :column="1" border>
-        <ElDescriptionsItem v-if="viewed.description" label="用途">{{ viewed.description }}</ElDescriptionsItem>
-        <ElDescriptionsItem v-for="fact in viewed.facts" :key="fact.label" :label="fact.label">{{ fact.value }}</ElDescriptionsItem>
-        <ElDescriptionsItem label="当前可用状态">{{ viewed.reason ? '不可用' : '可用' }}</ElDescriptionsItem>
-        <ElDescriptionsItem v-if="viewed.reason" label="不可用原因">{{ viewed.reason }}</ElDescriptionsItem>
-        <ElDescriptionsItem label="该用户的授权">{{ viewed.authorization || '—' }}</ElDescriptionsItem>
-        <ElDescriptionsItem v-if="viewed.authorizedCount !== undefined" label="已授权人数">{{ viewed.authorizedCount }} 人</ElDescriptionsItem>
-        <ElDescriptionsItem v-if="viewed.currentVersion" label="成员版本">
-          <AdminBundleAuthorizationVersions :current-version="viewed.currentVersion" />
-        </ElDescriptionsItem>
-        <ElDescriptionsItem v-if="references.length" label="配置引用">
-          <div v-for="(reference, index) in references" :key="index">{{ reference }}</div>
-        </ElDescriptionsItem>
-      </ElDescriptions>
-      <div v-if="viewed?.sections" :key="viewed.id" class="member-resource-details">
-        <DetailBlock v-for="block in viewed.sections" :key="block.title" :section="block" />
-      </div>
-    </ElDrawer>
+    <ModelAccessForm v-if="member && viewedModel?.model" :key="[platform.currentUser.id, member.id, viewedModel.id].join(':')"
+      admin :inspection="{ model: viewedModel.model.config }"
+      @close="viewedModelId = ''" />
     <DeleteByNameDialog v-model="deletingAssistant" kind="助理"
       :remove="(id, name) => ownedResource(id)?.kind === 'assistant' && management.remove(id, name)" />
-    <ResourcePermissionDialog v-if="member" :open="!!permissionId" :resource-id="permissionId" via="admin"
+    <ResourcePermissionDialog v-if="member && permissionId && entries.some(item => item.id === permissionId)" open
+      :resource-id="permissionId" :via="section === 'MCP' ? 'admin-mcp' : 'admin'"
       @update:open="value => { if (!value) permissionId = '' }" />
     <el-dialog :model-value="!!transferId" title="变更归属人" width="min(480px, 92vw)"
       @update:model-value="(value: boolean) => { if (!value) transferId = '' }">
@@ -325,7 +304,6 @@ const paging = useListPaging({
 </template>
 
 <style scoped>
-.member-resource-details { display: grid; gap: 20px; margin-top: 20px; container: asset-detail-main / inline-size; }
 .member-resource-categories { position: relative; margin-inline: var(--page-control-inline); box-shadow: inset 0 -1px var(--line); }
 .member-resource-nav {
   gap: clamp(14px, 10cqi - 90px, 28px); padding-inline: 0; background: transparent;

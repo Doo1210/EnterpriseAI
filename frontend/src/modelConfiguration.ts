@@ -34,6 +34,7 @@ export function validModelProvider(value: string): value is ModelProvider {
 
 export const modelCapabilityLabels = {
   chat: '对话', vision: '视觉', embedding: '向量', rerank: '重排序', image: '图片生成',
+  voice: '语音识别', decision: '决策',
 } as const
 
 export type ModelCapability = keyof typeof modelCapabilityLabels
@@ -58,17 +59,12 @@ export function modelConnectionIssue(endpoint: string, protocol: ModelProtocol, 
   return ''
 }
 
-export function modelDraftTestMessage(modelId: string, capabilities: ModelCapability[]) {
-  const declared = capabilities.map(capability => modelCapabilityLabels[capability]).join('、')
-  return `模拟检查通过，已核对模型 ID「${modelId.trim()}」的接入配置。${declared ? `所选能力（${declared}）` : '模型实际调用'}待真实调用验证。`
-}
-
 export const modelCategories = {
-  chat: { label: '对话模型', portal: true, usage: '可在助理配置和会话中选择。' },
-  embedding: { label: '向量模型', portal: false, usage: '供知识引擎建立索引和检索。' },
-  generation: { label: '生成模型', portal: true, usage: '随图片、视频等生成任务提供。' },
-  voice: { label: '语音模型', portal: true, usage: '随语音转写、语音合成等功能提供。' },
-  decision: { label: '决策模型', portal: false, usage: '供业务流程进行分类、评分等判断。' },
+  chat: { label: modelCapabilityLabels.chat, directGrant: true, usage: '可在会话中选择。' },
+  embedding: { label: modelCapabilityLabels.embedding, directGrant: false, usage: '供知识引擎建立索引和检索。' },
+  rerank: { label: modelCapabilityLabels.rerank, directGrant: false, usage: '供知识检索对候选结果重新排序。' },
+  voice: { label: modelCapabilityLabels.voice, directGrant: true, usage: '将语音转写为文字。' },
+  decision: { label: modelCapabilityLabels.decision, directGrant: false, usage: '供业务流程进行分类、评分等判断。' },
 } as const
 
 export type ModelCategory = keyof typeof modelCategories
@@ -88,17 +84,16 @@ export function modelCategoryOf(item: CategorizedModel): ModelCategory {
 }
 
 export function defaultModelCapabilities(category: ModelCategory): ModelCapability[] {
-  if (category === 'chat') return ['chat']
-  if (category === 'embedding') return ['embedding']
-  return []
+  return [category]
 }
 
 export function isConversationModel(item: CategorizedModel & { type: string; modelCapabilities?: readonly ModelCapability[] }) {
   return item.type === '模型' && modelCategoryOf(item) === 'chat' && (item.modelCapabilities?.includes('chat') ?? true)
 }
 
-export function isPortalModel(item: CategorizedModel) {
-  return modelCategories[modelCategoryOf(item)].portal
+export function isPortalModel(item: CategorizedModel & { scope?: 'personal' | 'shared' | 'organization' }) {
+  // 个人接入支持全部分类，企业模型按是否可直接授权给成员区分。
+  return item.scope === 'personal' || item.scope === 'shared' || modelCategories[modelCategoryOf(item)].directGrant
 }
 
 export function modelMatchesCategory(item: CategorizedModel, category: ModelCategoryFilter) {
@@ -107,6 +102,6 @@ export function modelMatchesCategory(item: CategorizedModel, category: ModelCate
 
 export function portalModelCategoryFilter(value: unknown): ModelCategoryFilter {
   if (value === 'all') return value
-  return validModelCategory(value) && modelCategories[value].portal ? value : 'chat'
+  return validModelCategory(value) ? value : 'chat'
 }
 

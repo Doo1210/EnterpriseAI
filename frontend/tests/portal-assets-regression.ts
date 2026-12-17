@@ -84,14 +84,15 @@ assert.deepEqual(platform.resourceAssignments(organizationAssistantId), [])
 assert(!platform.createOrganizationAssistant(organizationDraft, organizationAssistantId))
 assert(platform.organizationAssistantResources.some(item => item.id === 'skill-summary'))
 assert(platform.organizationAssistantResources.every(item => item.scope === 'organization'
-  && (item.type === '技能' || item.type === '知识' || item.connectorType === 'MCP')))
-for (const id of ['skill-weekly', 'knowledge-writing', 'tool-sheet']) {
+  && ['技能', '知识', '工具', '连接器'].includes(item.type)))
+for (const id of ['skill-weekly', 'knowledge-writing', 'personal-mcp-demo-notes-lin']) {
   assert(platform.assistantBindableResources.some(item => item.id === id))
-  assert(!platform.savePersonalAssistant({ ...organizationDraft, resourceIds: [id] }, organizationAssistantId),
+  assert(!platform.saveOrganizationAssistant({ ...organizationDraft, resourceIds: [id] }, organizationAssistantId),
     'The shared editor must enforce the organization catalog for ' + id)
 }
 const assignedAssistant = platform.saveOrganizationAssistant({ ...organizationDraft, allowedUserIds: ['lin', 'zhou'] })!
-assert(platform.savePersonalAssistant({ ...organizationDraft, instructions: '更新人格' }, assignedAssistant.id))
+assert(!platform.savePersonalAssistant({ ...organizationDraft, instructions: '更新人格' }, assignedAssistant.id))
+assert(platform.saveOrganizationAssistant({ ...organizationDraft, instructions: '更新人格' }, assignedAssistant.id))
 assert.deepEqual(assignedAssistant.allowedUserIds, ['lin', 'zhou'], 'Saving as an editor must preserve their existing grant')
 
 assert(platform.connectorAccess('mcp-files').hasUsePermission, 'Legacy MCP direct authorization must resolve to the same connection instance')
@@ -102,19 +103,60 @@ assert(access.connectorTools('connection-demo-discovery-mcp').some(([name]) => n
 assert.deepEqual(access.connectorTools('missing-connection'), [])
 const legacyPersonalTool = platform.resources.find(item => item.type === '工具' && item.ownerId === 'lin')!
 assert(legacyPersonalTool && !platform.resourceAccess(legacyPersonalTool.id).canEdit)
+assert(!platform.saveOrganizationAssistant({ ...organizationDraft, resourceIds: [legacyPersonalTool.id] }, organizationAssistantId))
 assert(!platform.savePersonalResource({ ...legacyPersonalTool, description: '不能从门户覆盖工具配置' }, legacyPersonalTool.id))
 const legacyConnector = governance.connectors.find(item => item.id === 'connection-demo-supplier-directory')!
 assert(platform.connectorAccess(legacyConnector.id, 'song').hasUsePermission)
 assert(governance.saveConnector({ name: legacyConnector.name, type: legacyConnector.type, endpoint: legacyConnector.endpoint, credentialMode: 'member' }, legacyConnector.id))
 assert(platform.connectorAccess(legacyConnector.id, 'song').hasUsePermission, 'Editing a legacy connector preserves existing approvals as explicit grants')
-const generationModel = platform.visibleResources.find(item => item.modelCategory === 'generation')!
-assert(generationModel && platform.resourceAccess(generationModel.id).canUse)
-assert(!platform.availableComposerModels.some(item => item.id === generationModel.id))
-assert(!platform.setDefaultModel(generationModel.id))
-assert.equal(platform.modelSelectionStatus(generationModel.id).model, undefined, 'An explicit category mismatch must block conversation use')
-const embeddingModel = governance.models.find(item => item.modelCategory === 'embedding')!
-assert(embeddingModel && !platform.setAssetDiscoverable(embeddingModel.id, true))
-assert(!platform.visibleResources.some(item => item.id === embeddingModel.id))
+const speechModel = platform.visibleResources.find(item => item.modelCategory === 'voice')!
+assert(speechModel && platform.resourceAccess(speechModel.id).canUse)
+assert.equal(platform.authorizedModelConfig(speechModel.id)?.group, 'voice')
+assert.equal(platform.testAuthorizedModel(speechModel.id), '')
+assert(!platform.availableComposerModels.some(item => item.id === speechModel.id))
+assert(!platform.setDefaultModel(speechModel.id))
+assert.equal(platform.modelSelectionStatus(speechModel.id).model, undefined, 'An explicit category mismatch must block conversation use')
+for (const category of ['embedding', 'rerank', 'decision']) {
+  const model = governance.models.find(item => item.modelCategory === category)
+  assert(model && !platform.setAssetDiscoverable(model.id, true))
+  assert(!platform.visibleResources.some(item => item.id === model.id))
+  assert.equal(platform.authorizedModelConfig(model.id), undefined)
+  assert.match(platform.testAuthorizedModel(model.id), /无权/)
+}
+const sharedModel = governance.savePublicModelAccess({
+  modelIdentifier: 'authorized/chat', name: '授权查阅验收', description: '', modelCategory: 'chat', modelCapabilities: ['chat'],
+  modelProvider: 'bailian', modelProtocol: 'openai-chat', endpoint: 'https://organization.example.com/v1',
+  connectionId: '', credentialValue: 'DEMO-ORGANIZATION-SECRET', tested: true,
+})!
+assert(sharedModel && platform.saveResourceAssignments(sharedModel.id, [{ subject: 'member', id: 'song', permission: 'use' }], 'admin'))
+const orgLink = platform.organizationConnections.find(item => item.id === sharedModel.connectionId)!
+assert(orgLink?.credentialRef)
+assert.equal(platform.authorizedModelConfig(sharedModel.id), undefined, 'Admin rights alone cannot open a portal model')
+assert.match(platform.testAuthorizedModel(sharedModel.id), /无权/)
+platform.setCurrentUser('song')
+assert.deepEqual(platform.authorizedModelConfig(sharedModel.id), {
+  id: 'authorized/chat', name: '授权查阅验收', group: 'chat', provider: 'bailian',
+  protocol: 'openai-chat', url: 'https://organization.example.com/v1',
+})
+const orgBefore = JSON.stringify([sharedModel, orgLink, platform.modelQuota(sharedModel.id)])
+assert.equal(platform.testAuthorizedModel(sharedModel.id), '')
+assert.equal(JSON.stringify([sharedModel, orgLink, platform.modelQuota(sharedModel.id)]), orgBefore)
+const originalCredential = orgLink.credentialRef
+orgLink.credentialRef = undefined
+assert.match(platform.testAuthorizedModel(sharedModel.id), /配置不完整/)
+orgLink.credentialRef = originalCredential
+orgLink.status = '异常'
+orgLink.lastError = 'DEMO-ORGANIZATION-SECRET'
+assert.match(platform.testAuthorizedModel(sharedModel.id), /^连接测试未通过，请联系管理员检查企业模型。$/)
+assert.equal(orgLink.status, '异常')
+orgLink.status = '正常'
+delete orgLink.lastError
+platform.setCurrentUser('lin')
+assert(platform.saveResourceAssignments(sharedModel.id, [], 'admin'))
+platform.setCurrentUser('song')
+assert.equal(platform.authorizedModelConfig(sharedModel.id), undefined)
+assert.match(platform.testAuthorizedModel(sharedModel.id), /无权/)
+platform.setCurrentUser('lin')
 assert(governance.savePublicModel({ name: '多周期额度模型', description: '', connectionId: 'connection-model-deepseek', modelCapabilities: ['chat'] }))
 const model = governance.models.find(item => item.name === '多周期额度模型')!
 const groupId = admin.saveGroup({ name: '模型月额度组', description: '', enabled: true, memberIds: ['song'] })!
@@ -157,6 +199,8 @@ assert(platform.saveResourceAssignments(model.id, grants, 'admin'))
 assert(governance.toggle(model.id, false))
 platform.setCurrentUser('song')
 assert(platform.visibleResources.some(item => item.id === model.id && item.status === '停用'))
+assert.match(platform.testAuthorizedModel(model.id), /停用/)
+assert.equal(model.status, '停用')
 assert(!platform.modelQuota(model.id).allowed)
 assert(platform.modelSelectionStatus().model?.id !== model.id)
 
@@ -165,11 +209,25 @@ const personal = platform.savePersonalResource({ name: '本人接入模型', typ
   modelIdentifier: 'local/model-id', modelProtocol: 'openai-responses', personalEndpoint: 'https://model.example.com/v1',
   credentialValue: secret, modelCapabilities: ['chat'] })!
 assert(personal && !JSON.stringify(personal).includes(secret))
+assert.equal(platform.authorizedModelConfig(personal.id), undefined)
+assert.match(platform.testAuthorizedModel(personal.id), /无权/)
 assert.equal(platform.testPersonalModel(personal.id), '')
 assert(platform.setDefaultModel(personal.id))
 const nonChatDraft = { name: '个人非对话模型', type: '模型' as const, description: '', status: '未连接' as const,
   allowedUserIds: [], modelIdentifier: 'local/non-chat', personalEndpoint: 'https://model.example.com/v1', credentialValue: secret,
   modelCapabilities: ['vision', 'embedding', 'rerank', 'image'] satisfies ModelCapability[] }
+for (const category of ['embedding', 'rerank', 'decision'] as const) {
+  const draft = { ...nonChatDraft, name: '个人-' + category, modelIdentifier: 'local/' + category,
+    modelCategory: category, modelCapabilities: [category] }
+  const item = platform.savePersonalResource(draft)!
+  assert(item && platform.testPersonalModel(item.id) === '')
+  assert(platform.catalogResourcesFor('song', '模型').some(row => row.id === item.id))
+  assert(!platform.catalogResourcesFor('lin', '模型').some(row => row.id === item.id))
+  assert(!platform.setDefaultModel(item.id))
+  assert(platform.savePersonalResource({ ...draft, name: draft.name + '-edit' }, item.id))
+  assert(platform.removeMyModel(item.id, 'delete'))
+  assert(!platform.visibleResources.some(row => row.id === item.id))
+}
 assert(!platform.savePersonalResource({ ...nonChatDraft, modelIdentifier: '本地模型' }))
 const nonChatModel = platform.savePersonalResource(nonChatDraft)!
 assert.deepEqual(nonChatModel.modelCapabilities, ['vision', 'embedding', 'rerank', 'image'])
@@ -518,7 +576,9 @@ assert(platform.runtimeBinding(emptyLibraryId).canUse)
 assert.equal(libraryLabel(), undefined)
 assert(platform.saveResourceAssignments(emptyLibraryId, [], 'admin'))
 assert(!platform.runtimeBinding(emptyLibraryId).canUse)
-assert(!platform.saveOrganizationAssistant({ ...newAssistantDraft, resourceIds: [libraryId] }), 'Management does not grant library access')
+const catalogAssistant = platform.saveOrganizationAssistant({ ...newAssistantDraft, resourceIds: [libraryId] })
+assert(catalogAssistant, 'Enterprise references use catalog permissions')
+assert(!platform.runtimeBinding(libraryId).canUse, 'Configuration does not grant library access')
 const knowledgeGrants = ['lin', 'song'].map(id => ({ subject: 'member' as const, id, permission: 'use' as const }))
 assert(platform.saveResourceAssignments(libraryId, knowledgeGrants, 'admin'))
 upgradeSampleAuthorization(platform, 'knowledge')
@@ -599,7 +659,7 @@ assert.equal(platform.runtimeBinding(extensionInstanceIds[0]).status, '未授权
 assert(platform.savePersonalAssistant(extensionDraft, extensionAssistant.id), 'An existing instance may be retained after revocation')
 assert(!platform.savePersonalAssistant(extensionDraft), 'A revoked extension cannot be added to another assistant')
 assert(platform.saveOrganizationAssistant(organizationBindings, organizationAssistantId), 'An existing organization binding survives revocation')
-assert(!platform.saveOrganizationAssistant(organizationBindings, knowledgeAgent.id), 'An editor cannot add a revoked instance to an organization assistant')
+assert(platform.saveOrganizationAssistant(organizationBindings, catalogAssistant.id), 'Portal revocation does not change the organization catalog')
 assert(platform.saveResourceAssignments('ontology', originalOntologyGrants, 'admin'))
 platform.setCurrentUser('song')
 

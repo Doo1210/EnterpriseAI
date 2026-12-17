@@ -33,7 +33,8 @@ const organizationMenus = [
 
 export const managementPermissions = [
   ...organizationMenus,
-  ...resourceMenus.map(({ id, name }) => ({ id, name, description: '查阅' + name + '目录并管理适用授权。' })),
+  ...resourceMenus.map(({ id, name }) => ({ id, name, description: ['assistant', 'model', 'skill', 'mcp', 'knowledge'].includes(id)
+    ? '配置企业' + name + '并管理适用授权。' : '查阅' + name + '目录并管理适用授权。' })),
   { id: 'platform', name: '插件管理', description: '导入、安装与维护插件。' },
   { id: 'assets', name: '资产包管理', description: '导入业务资产包并查看导入记录。' },
 ] as const

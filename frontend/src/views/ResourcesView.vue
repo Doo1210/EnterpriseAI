@@ -9,7 +9,8 @@ import ResourcePermissionDialog from '@/components/ResourcePermissionDialog.vue'
 import ResourceEditorDialog from '@/components/ResourceEditorDialog.vue'
 import KnowledgeLibraryEditor from '@/components/KnowledgeLibraryEditor.vue'
 import DeleteByNameDialog, { type DeleteTarget } from '@/components/DeleteByNameDialog.vue'
-import ResourceInfoDialog from '@/components/ResourceInfoDialog.vue'
+import ModelAccessDialog from '@/components/ModelAccessDialog.vue'
+import ModelAccessForm from '@/components/ModelAccessForm.vue'
 import ToolCatalogGroups from '@/components/ToolCatalogGroups.vue'
 import ToolInfoDialog from '@/components/ToolInfoDialog.vue'
 import SkillImportDialog from '@/components/SkillImportDialog.vue'
@@ -54,8 +55,20 @@ const infoId = computed(() => {
   const id = route.query[infoType.value === '模型' ? 'model' : 'tool']
   return typeof id === 'string' ? id : undefined
 })
+const selectedModel = computed(() => {
+  const id = infoId.value
+  if (infoType.value !== '模型' || !id) return
+  const model = platform.authorizedModelConfig(id)
+  if (model) return { id, inspection: { model, test: () => platform.testAuthorizedModel(id) } }
+  if (platform.catalogResources.some(item => item.type === '模型' && item.id === id && isOwnResource(item))) return { id }
+})
+// 旧链接、撤权和切换账号均按当前成员的目录权限重新校验。
+watch([infoType, infoId, selectedModel], ([type, id, model]) => {
+  if (type === '模型' && id && !model) void router.replace(resourceLibraryLocation(route.query, type))
+}, { immediate: true })
 const permissionsOpen = ref(false)
 const permissionResourceId = ref('')
+const addedModels = ref(new Set<string>())
 const visible = computed(() => {
   const term = search.value.trim().toLowerCase()
   const matches = platform.catalogResources.filter(resource => {
@@ -64,6 +77,7 @@ const visible = computed(() => {
     if (tab.value !== 'mine' && tab.value !== 'shared') return true
     return (resource.scope !== 'organization' && platform.resourceAccess(resource.id).isOwner) === (tab.value === 'mine')
   })
+  if (typeFilter.value === '模型') return matches.sort((a, b) => Number(addedModels.value.has(b.id)) - Number(addedModels.value.has(a.id)))
   if (typeFilter.value !== '工具') return matches
   const buckets = matches.map(item => ({ item, category: toolPresentation(item).category }))
   return toolCategories.flatMap(category => buckets.filter(row => row.category === category).map(row => row.item))
@@ -109,7 +123,7 @@ watch(() => route.query.edit, edit => {
   if (typeof edit !== 'string' || discover.value) return
   const item = platform.catalogResources.find(resource => resource.id === edit && resource.type === typeFilter.value)
   if (item?.type === '技能') {
-    void router.replace(assetDetailLocation({ kind: 'resource', id: item.id, type: '技能' }, route.query))
+    void router.replace(skillEditor(item.id))
   } else {
     if (item && item.type !== '知识' && item.type !== 'MCP' && isOwnResource(item)) open(item)
     void router.replace(resourceLibraryLocation(route.query, typeFilter.value))
@@ -124,6 +138,11 @@ function isOwnResource(resource: Resource) {
   return platform.resourceAccess(resource.id).canEdit
 }
 
+function skillEditor(id: string) {
+  const detail = router.resolve(assetDetailLocation({ kind: 'resource', id, type: '技能' }, route.query))
+  return { path: detail.path, query: { ...detail.query, edit: '1' } }
+}
+
 function open(resource?: Resource) {
   if (!resource && typeFilter.value === '技能') {
     importOpen.value = true
@@ -134,11 +153,19 @@ function open(resource?: Resource) {
 }
 
 function modelCardState(resource: Resource) {
+  if (resource.scope !== 'organization' && resource.status === '未连接') return { status: '待检测' }
   if (resource.status === '可用' && isConversationModel(resource)) {
     const quota = platform.modelQuota(resource.id)
-    if (!quota.allowed) return { status: '额度不足', unavailableReason: quota.reason }
+    const quotaSummary = quota.unlimited ? undefined : quota.summary
+    if (!quota.allowed) return { status: '额度不足', unavailableReason: quota.reason, quotaSummary }
+    return { canSetDefault: platform.currentUser.defaultModelId !== resource.id, quotaSummary }
   }
   return { status: resourceCardStatus(resource.status), unavailableReason: resourceUnavailableReason(resource) }
+}
+
+function setDefaultModel(resource: Resource) {
+  if (platform.setDefaultModel(resource.id)) ElMessage.success('已设为本人的默认模型')
+  else ElMessage.warning('模型当前不可用，请检查授权或额度。')
 }
 
 async function removeModel(resource: Resource) {
@@ -162,7 +189,8 @@ async function removeModel(resource: Resource) {
   ElMessage.success(`已${verb}模型`)
 }
 
-function onSaved(resource: Resource, created: boolean) {
+function onSaved(resource: Resource, created: boolean, modelIds?: string[]) {
+  if (created && modelIds) addedModels.value = new Set(modelIds)
   if (created) void router.replace(resourceLibraryLocation({ ...route.query, q: null }, resource.type))
 }
 
@@ -225,7 +253,7 @@ async function removeSkill(resource: Resource, owned: boolean) {
           :capabilities="resource.modelCapabilities" :management="resource.scope === 'organization' ? 'authorized' : 'owner'"
           v-bind="modelCardState(resource)"
           :detail="assetDetailLocation({ kind: 'resource', id: resource.id, type: '模型' }, route.query)"
-          @remove="removeModel(resource)" />
+          @set-default="setDefaultModel(resource)" @remove="removeModel(resource)" />
       </template>
       <template v-else-if="typeFilter === '技能'">
         <AssistantCard v-for="card in paging.slice(skillCards)" :key="card.resource.id" :name="card.resource.name"
@@ -234,7 +262,7 @@ async function removeSkill(resource: Resource, owned: boolean) {
           :detail="assetDetailLocation({ kind: 'resource', id: card.resource.id, type: '技能' }, route.query)"
           :authorized-count="card.authorizedCount" :grant="card.grant" :unavailable-reason="card.unavailableReason">
           <template v-if="card.owned" #actions>
-            <AssistantCardAction kind="edit" text="编辑技能" :name="card.resource.name" @click="open(card.resource)" />
+            <AssistantCardAction kind="edit" text="编辑" :name="card.resource.name" :to="skillEditor(card.resource.id)" />
             <AssistantCardAction kind="grant" :name="card.resource.name" @click="shareResource(card.resource)" />
           </template>
           <template #more>
@@ -285,11 +313,13 @@ async function removeSkill(resource: Resource, owned: boolean) {
 
     <KnowledgeLibraryEditor v-if="typeFilter === '知识'" v-model="dialogOpen" :resource-id="resourceId" via="portal"
       @saved="id => router.push(assetDetailLocation({ kind: 'resource', id, type: '知识' }, route.query))" />
-    <ResourceEditorDialog v-else v-model="dialogOpen" :type="typeFilter" :resource-id="resourceId" @saved="onSaved" />
+    <ResourceEditorDialog v-else-if="typeFilter !== '技能'" v-model="dialogOpen" :type="typeFilter" :resource-id="resourceId" @saved="onSaved" />
     <DeleteByNameDialog v-if="typeFilter === '知识'" v-model="deletingLibrary" kind="知识库"
       :remove="(id, name) => platform.deleteKnowledgeLibrary(id, 'portal', name)" />
     <SkillImportDialog v-if="typeFilter === '技能'" v-model="importOpen" @imported="onSkillImported" />
-    <ResourceInfoDialog v-if="infoType === '模型'" :id="infoId" @close="closeResourceInfo" />
+    <ModelAccessForm v-if="selectedModel?.inspection" :key="platform.currentUser.id + ':' + selectedModel.id"
+      :inspection="selectedModel.inspection" @close="closeResourceInfo" />
+    <ModelAccessDialog v-else-if="selectedModel" :model-id="selectedModel.id" :model-value="true" @update:model-value="closeResourceInfo" />
     <ToolInfoDialog v-if="infoType === '工具'" :id="infoId" @close="closeResourceInfo" />
     <ResourcePermissionDialog v-model:open="permissionsOpen" :resource-id="permissionResourceId" via="portal" />
   </AssetCatalog>

@@ -1,18 +1,20 @@
 import type { LucideIcon } from 'lucide-vue-next'
 import type { Pinia } from 'pinia'
 import { capabilityExtensionDirectories, mcpDirectoryExtension } from '@/assetAccess'
-import { connectionModes, connectorDetailSections, connectorIdentityFacts, connectorToolSection, knowledgeDirectoryItems, knowledgeDocumentsFor, ownedResourceSections, type AssetDetailSection } from '@/assetDetailContent'
+import { connectionModes, connectorDetailSections, connectorIdentityFacts, knowledgeDocumentsFor, ownedResourceSections, type AssetDetailSection } from '@/assetDetailContent'
 import { mcpTransportLabels } from '@/mcpConnection'
+import { modelConfigForDisplay, type ReadonlyModelConfig } from '@/modelAccess'
 import { isConversationModel, isPortalModel } from '@/modelConfiguration'
 import { libraryCardStatus, organizationUseGrant, type ResourceCardInfo, type ResourceCardKind } from '@/resourceCard'
 import { resourceUnavailableReason } from '@/resourceAvailability'
-import { effectivePermissionLabels, formatEffectivePermissions, grantSummaryLabels, managedPermissionLabels } from '@/resourceGovernance'
+import { effectivePermissionLabels, grantSummaryLabels } from '@/resourceGovernance'
 import { resourceIcons, resourceLibraryMenu, type MemberAssetDirectory } from '@/resourceNavigation'
 import { useAssetAccessStore } from '@/stores/assetAccess'
 import { useOrganizationAdminStore } from '@/stores/organizationAdmin'
+import { capabilityConnectionId } from '@/stores/organizationAdminData'
 import { usePlatformStore, type Resource } from '@/stores/platform'
 import { useResourceManagementStore } from '@/stores/resourceManagement'
-import { toolCategories, toolPresentation, toolUsage } from '@/toolPresentation'
+import { toolCategories, toolPresentation } from '@/toolPresentation'
 
 export interface MemberResourceSection {
   type: ResourceCardKind
@@ -30,8 +32,8 @@ export interface ResourceSummary extends ResourceCardInfo {
   assistantIconId?: string
   reason?: string
   status?: string
-  authorization?: string
-  model?: Resource
+  model?: Pick<Resource, 'id' | 'name' | 'description' | 'modelIdentifier' | 'modelCategory' | 'modelCapabilities'>
+    & { config: ReadonlyModelConfig }
   tool?: Resource
   skillSlug?: string
   categoryLabel?: string
@@ -68,12 +70,6 @@ export function useMemberResourceCatalog(pinia?: Pinia) {
     return sections.filter(item => organization.canInspectResource(item.type))
   }
 
-  function authorizationSummary(id: string, memberId: string, labels: string[]) {
-    const permissions = formatEffectivePermissions(labels)
-    const sources = [...new Set(platform.capabilityGrantSources(id, memberId))]
-    return [permissions, ...sources].filter(Boolean).join(' · ')
-  }
-
   function directoryFor(memberId: string, section: MemberResourceSection): {
     count: number; entries: (search?: string) => ResourceSummary[]; entry?: (id: string) => ResourceSummary | undefined
   } {
@@ -81,13 +77,15 @@ export function useMemberResourceCatalog(pinia?: Pinia) {
     if (!user || !organization.canInspectResource(section.type)) return emptyDirectory
     const { type, id: extensionId } = section
     const inactive = user.status === 'disabled'
+    const sourcesFor = (id: string) => [...new Set(platform.capabilityGrantSources(id, memberId))].join('、')
     if (type === '助理') {
       const { owned, shared } = platform.portalAssistantsFor(memberId)
+      const modelIssue = inactive ? '' : platform.modelSelectionForMember(memberId).reason
       return directory([...owned, ...shared], item => {
         const personal = item.scope !== 'organization' && item.userId === memberId
         return { id: item.id, name: item.name, description: item.description, owned: personal,
-          reason: inactive ? '账号已停用。' : undefined,
-          authorization: personal ? '自有' : authorizationSummary(item.id, memberId, [managedPermissionLabels.use]),
+          reason: inactive ? '账号已停用。' : platform.conversationAssistantIssue(item.id, memberId) || modelIssue,
+          sourceLabel: personal ? '自有' : sourcesFor(item.id),
           organizationAssistant: item.scope === 'organization', assistantIconId: item.icon,
           authorizedCount: personal ? platform.assistantAuthorizedMemberCount(item.id) : undefined,
           grant: personal ? undefined : platform.assistantGrantDetails(item, memberId) }
@@ -108,27 +106,28 @@ export function useMemberResourceCatalog(pinia?: Pinia) {
         const owned = item.scope !== 'organization' && (inactive ? item.ownerId === memberId : rights.isOwner)
         const reason = inactive ? '账号已停用。'
           : resourceUnavailableReason(item) || (isConversationModel(item) ? platform.modelQuota(item.id, memberId).reason : '')
-        const permissions = effectivePermissionLabels(rights)
         const owner = item.scope === 'organization' ? '企业组织' : platform.users.find(user => user.id === rights.ownerId)?.name ?? '成员'
         const row: ResourceSummary = {
           id: item.id, name: item.name, description: item.description, owned, reason,
           status: libraryCardStatus(item),
-          authorization: owned ? '自有' : authorizationSummary(item.id, memberId, permissions),
+          sourceLabel: owned ? '自有' : sourcesFor(item.id),
           authorizedCount: platform.capabilityMemberIds(item.id, item.allowedUserIds)
             .filter(id => item.scope === 'organization' || id !== rights.ownerId).length,
         }
-        if (item.type === '技能') return { ...row, skillSlug: item.skillSlug, grant: owned ? undefined : platform.skillCatalogAccess(item, memberId).grant }
-        if (item.type === '模型') return { ...row, model: item, grant: owned ? undefined : organizationUseGrant,
-          status: item.status === '可用' && reason && !inactive ? '额度不足' : item.status }
-        if (item.type === '工具') {
-          const usage = toolUsage(item)
-          return { ...row, tool: item, grant: organizationUseGrant, currentVersion: management.portalCardVersion(item),
-            facts: [{ label: '调用名', value: item.toolIdentifier?.trim() || item.id }, { label: '风险', value: item.risk ?? '常规' },
-              { label: '操作范围', value: usage.scope }, { label: '使用限制', value: usage.limit }] }
+        if (item.type === '技能') return { ...row, skillSlug: item.skillSlug,
+          grant: owned ? undefined : { authorizationLabel: `${owner} 授权`, permissions: effectivePermissionLabels(rights) } }
+        if (item.type === '模型') {
+          const { id, name, description, modelIdentifier, modelCategory, modelCapabilities } = item
+          const connectionId = item.scope === 'organization' ? capabilityConnectionId(item) : undefined
+          const connection = connectionId ? platform.organizationConnections.find(link => link.type === '模型' && link.id === connectionId) : undefined
+          const model = { id, name, description, modelIdentifier, modelCategory, modelCapabilities, config: modelConfigForDisplay(item, connection) }
+          return { ...row, model, grant: owned ? undefined : organizationUseGrant,
+            status: item.status === '可用' && reason && !inactive ? '额度不足' : item.status }
         }
+        if (item.type === '工具') return { ...row, tool: item, grant: organizationUseGrant, currentVersion: management.portalCardVersion(item) }
         return { ...row, metadata: `${knowledgeDocumentsFor(item).length} 份资料`,
           grant: owned ? undefined : { authorizationLabel: `${owner} 授权`, permissions: grantSummaryLabels('knowledge', rights).slice(-1) },
-          facts: [{ label: '归属', value: owner }, { label: '文档数', value: `${knowledgeDocumentsFor(item).length} 份` }],
+          facts: [{ label: '类型', value: '知识' }, { label: '文档数', value: `${knowledgeDocumentsFor(item).length} 份` }],
           sections: ownedResourceSections({ ...item, kind: 'resource' }) }
       })
     }
@@ -136,37 +135,33 @@ export function useMemberResourceCatalog(pinia?: Pinia) {
     function capabilityInfo(id: string) {
       return {
         grant: organizationUseGrant,
-        authorization: authorizationSummary(id, memberId, [managedPermissionLabels.use]),
+        sourceLabel: sourcesFor(id),
         authorizedCount: platform.bundleAuthorizedMemberIds(id).length,
       }
     }
 
     if (type === '工作台') {
       return directory(platform.workbenchDirectoryFor(memberId), item => {
-        const plugin = management.pluginFor(item.id)
         const entry = platform.workbenchEntryEnabled(item.id, memberId) ? '已开启' : '已关闭'
         return { id: item.id, name: item.name, description: item.description, ...capabilityInfo(item.id),
-          currentVersion: management.portalCardVersion(item), metadata: `个人入口${entry}`, status: item.canOpen ? undefined : '审核中',
-          facts: [{ label: '个人入口', value: entry },
-            { label: '插件状态', value: plugin?.loadStatus ?? '未关联插件' }] }
+          currentVersion: management.portalCardVersion(item), metadata: `个人入口${entry}`, status: item.canOpen ? undefined : '审核中' }
       })
     }
     if (type === 'MCP' || type === '连接器') {
       return directory(access.connectorDirectoryFor(memberId, type === 'MCP'), item => {
         const connection = item.personal && !item.owned ? undefined
           : (item.personal ? platform.personalMcpConnections : platform.organizationConnections).find(candidate => candidate.id === item.id)
+        const card = { id: item.id, name: item.name, description: item.description, owned: item.owned, grant: item.grant,
+          sourceLabel: item.owned ? '自有' : sourcesFor(item.id),
+          reason: item.unavailableReason, status: item.unavailableReason ? connection?.status : undefined }
+        if (type === '连接器') return { ...card, categoryLabel: item.categoryLabel, currentVersion: management.portalCardVersion(item) }
         const config = connection?.mcpConfig
         const rights = platform.connectorAccess(item.id, memberId)
         const credential = connection?.credentialMode === 'none' ? '无需凭据' : rights.hasCredential ? '已配置' : '未配置'
-        const facts = type === 'MCP' ? connectorIdentityFacts(item)
-          : [{ label: '实例标识', value: item.id }, { label: '接入类型', value: item.type }]
+        const facts = connectorIdentityFacts(item)
         if (connection) {
           if (item.type === 'MCP') facts.push({ label: '连接方式', value: mcpTransportLabels[config?.transport ?? 'http'] })
-          if (type === '连接器') {
-            if (config?.transport === 'stdio') facts.push({ label: '启动程序', value: config.command })
-            else facts.push({ label: '接入地址', value: connection.endpoint || '—' })
-          }
-          if (config?.transport === 'stdio' && (type === '连接器' || item.owned)) {
+          if (config?.transport === 'stdio' && item.owned) {
             facts.push({ label: '环境变量名', value: config.envKeys.join('、') || '无' })
           }
           const identity = item.personal && connection.credentialMode === 'organization'
@@ -174,30 +169,24 @@ export function useMemberResourceCatalog(pinia?: Pinia) {
           facts.push({ label: '调用身份', value: identity }, { label: '凭据', value: credential }, { label: '连接状态', value: connection.status })
           if (connection.lastCheckedAt && connection.checks?.[0]) facts.push({ label: '最近检测', value: connection.checks[0].message })
         }
-        return { id: item.id, name: item.name, description: item.description, owned: item.owned, grant: item.grant,
-          categoryLabel: type === '连接器' ? item.categoryLabel : undefined,
-          metadata: type === 'MCP' ? `${item.tools.length} 个工具` : undefined, reason: item.unavailableReason,
-          currentVersion: type === '连接器' ? management.portalCardVersion(item) : undefined,
-          authorization: item.personal ? rights.sources.join('、') : authorizationSummary(item.id, memberId, [managedPermissionLabels.use]),
+        return { ...card, metadata: `${item.tools.length} 个工具`,
           authorizedCount: item.authorizedCount ?? (item.personal ? access.personalMcpRecipientCount(item.id, item.ownerId)
             : platform.capabilityMemberIds(item.id).length),
-          status: item.unavailableReason ? connection?.status : undefined,
           facts,
-          sections: type === 'MCP' ? connectorDetailSections({ category: item.type, personal: item.personal,
-            connection, memberId, tools: item.tools }) : [connectorToolSection(item.tools)] }
+          sections: connectorDetailSections({ category: item.type, personal: item.personal, connection, memberId, tools: item.tools }) }
       })
     }
     if (extensionId && !access.canOpenExtension(extensionId, memberId)) return emptyDirectory
     if (extensionId === 'ontology' || extensionId === 'workflow') {
-      const items = knowledgeDirectoryItems(extensionId, '')
+      const items = platform.extensionDirectoryItems(extensionId, '')
       const card = (item: typeof items[number]) => ({
         id: item.id, name: item.name, description: item.description, metadata: item.summary,
-        authorization: authorizationSummary(extensionId, memberId, [managedPermissionLabels.use]),
+        grant: organizationUseGrant, sourceLabel: sourcesFor(extensionId),
         sections: [...item.overview, ...item.sections],
       })
       return {
         ...directory(items, card),
-        entries: (search = '') => (search ? knowledgeDirectoryItems(extensionId, search) : items).map(card),
+        entries: (search = '') => (search ? platform.extensionDirectoryItems(extensionId, search) : items).map(card),
       }
     }
     const extensions = access.extensionDirectoryFor(memberId).filter(item => !extensionId || item.id === extensionId)
@@ -206,8 +195,7 @@ export function useMemberResourceCatalog(pinia?: Pinia) {
       const entry = item.entryEnabled ? '已开启' : '已关闭'
       return { id: item.id, name: item.name, description: item.description, metadata: `个人入口${entry}`,
         currentVersion: management.portalCardVersion(item),
-        ...(builtin ? { authorization: '平台默认' } : capabilityInfo(item.id)),
-        facts: [{ label: '个人入口', value: entry }, { label: '默认状态', value: item.defaultEnabled ? '默认启用' : '默认停用' }] }
+        ...(builtin ? { sourceLabel: '平台默认' } : capabilityInfo(item.id)) }
     })
   }
 

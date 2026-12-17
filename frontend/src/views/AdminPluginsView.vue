@@ -101,7 +101,7 @@ const features = computed(() => [
   ...platform.installedExtensions.map(item => ({
     id: item.id, name: item.name, description: item.description, type: '能力扩展' as const,
     directoryName: 'directoryName' in item ? item.directoryName : undefined,
-    detail: { name: 'admin-extensions', query: { detail: item.id, q: item.name } }, needsSetup: false,
+    detail: { name: 'admin-extensions', query: { q: item.name } }, needsSetup: false,
   })),
 ])
 const featureById = computed(() => new Map(features.value.map(item => [item.id, item])))
@@ -111,6 +111,10 @@ function installationStatus(item: AdminPlugin): ReturnType<typeof pluginStatus> 
 }
 
 function includedFeatures(item: AdminPlugin) {
+  if (item.removedCapability) {
+    const feature = item.removedCapability
+    return [{ ...feature, entryId: feature.id, registered: undefined }]
+  }
   const manifest = item.packageManifests?.[item.version]
   if (manifest) {
     return manifest.features.map(feature => {
@@ -391,9 +395,9 @@ function upgradeDemoManifest(bundle: AdminPlugin): PluginPackage {
   }
 
   const [id] = bundle.capabilityIds
-  const feature = id ? featureById.value.get(id) : undefined
+  const feature = id ? featureById.value.get(id) : bundle.removedCapability && { ...bundle.removedCapability, description: bundle.description }
   const type = pluginPackageFeatureTypes.find(type => type === feature?.type)
-  if (!feature || !type || bundle.capabilityIds.length !== 1) {
+  if (!feature || !type || (!bundle.removedCapability && bundle.capabilityIds.length !== 1)) {
     throw new Error('当前 Bundle 缺少可用于演示的单实例清单。请在插件目录模拟导入，再从演示插件详情模拟升级。')
   }
   const deployment = capabilityNodes(platform).find(node => node.id === feature.id)?.deployment
@@ -718,7 +722,7 @@ async function confirmMaintenance() {
               </div>
               <div class="plugin-entry-actions">
                 <span class="plugin-entry-status" :class="{ 'needs-setup': item.registered?.needsSetup }">
-                  {{ !item.registered ? '待登记' : item.registered.needsSetup ? '已登记 · 待配置' : '已登记' }}
+                  {{ selected.removedCapability ? '已删除' : !item.registered ? '待登记' : item.registered.needsSetup ? '已登记 · 待配置' : '已登记' }}
                 </span>
                 <RouterLink v-if="item.actionLocation && admin.canVisitAdmin(item.actionLocation.name)" class="el-button el-button--small"
                   :to="item.actionLocation" :aria-label="`查看实例：${item.name}`">查看实例</RouterLink>

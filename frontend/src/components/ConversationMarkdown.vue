@@ -7,29 +7,43 @@ function escapeHtml(value: string) {
   })[character]!)
 }
 
-const markdown = new Marked({
-  breaks: true,
-  renderer: {
-    html: ({ text }) => escapeHtml(text),
-    image: ({ text }) => escapeHtml(text),
-    link({ href, tokens }) {
-      const label = this.parser.parseInline(tokens)
-      if (!/^https?:\/\//i.test(href)) return label
-      return `<a href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer">${label}</a>`
+function makeMarkdown(resolveFile?: (href: string) => string | undefined) {
+  return new Marked({
+    breaks: true,
+    renderer: {
+      html: ({ text }) => escapeHtml(text),
+      image: ({ text }) => escapeHtml(text),
+      link({ href, tokens }) {
+        const label = this.parser.parseInline(tokens)
+        const file = resolveFile?.(href)
+        if (file) return `<a href="#" data-package-file="${escapeHtml(file)}">${label}</a>`
+        if (!/^https?:\/\//i.test(href)) return label
+        return `<a href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer">${label}</a>`
+      },
     },
-  },
-})
+  })
+}
+const markdown = makeMarkdown()
 </script>
 
 <script setup lang="ts">
 import { computed } from 'vue'
 
-const props = defineProps<{ text: string }>()
-const rendered = computed(() => markdown.parse(props.text, { async: false }))
+const props = defineProps<{ text: string; resolveFile?: (href: string) => string | undefined }>()
+const emit = defineEmits<{ file: [path: string] }>()
+const rendered = computed(() => (props.resolveFile ? makeMarkdown(props.resolveFile) : markdown).parse(props.text, { async: false }))
+function followFile(event: MouseEvent) {
+  if (!props.resolveFile || !(event.target instanceof Element)) return
+  const path = event.target.closest<HTMLElement>('[data-package-file]')?.dataset.packageFile
+  if (path) {
+    event.preventDefault()
+    emit('file', path)
+  }
+}
 </script>
 
 <template>
-  <div class="conversation-markdown" v-html="rendered"></div>
+  <div class="conversation-markdown" v-html="rendered" @click="followFile"></div>
 </template>
 
 <style scoped>

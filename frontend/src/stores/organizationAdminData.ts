@@ -86,6 +86,7 @@ export interface AdminConnection extends ResourceGovernanceFields {
   modelProvider?: ModelProvider
   modelProtocol?: ModelProtocol
   status: '正常' | '待检测' | '异常' | '已停用'
+  statusBeforeSuspension?: '正常' | '待检测' | '异常'
   lastCheckedAt?: string
   credentialMode?: 'environment' | 'organization' | 'member' | 'none'
   credentialRef?: string
@@ -116,6 +117,8 @@ export interface AdminPlugin extends PluginManifest {
   packageManifests?: Record<string, PluginPackage>
   plugins?: BundlePluginEntry[]
   authorizedVersion?: string
+  /** 实例移除后仍保留插件的类型与原标识，供来源查阅和升级校验。 */
+  removedCapability?: { id: string; name: string; type: typeof pluginPackageFeatureTypes[number] }
   sourceFile?: string
   pendingInstallation?: boolean
   /** 首次安装时沿用门户演示目录的标识，待安装时不登记能力应用。 */

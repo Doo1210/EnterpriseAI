@@ -3,15 +3,14 @@ import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { assetRequestStatus, capabilityExtensionDirectories, resourceApplicationsEnabled, type DiscoverableAsset } from '@/assetAccess'
-import { connectorDetailSections, connectorIdentityFacts, hasKnowledgeContent, knowledgeDirectoryAssets, ownedResourceSections, publicResourceSections, skillResourceSections, type AssetDetailSection } from '@/assetDetailContent'
+import { connectorDetailSections, connectorIdentityFacts, hasKnowledgeContent, ownedResourceSections, publicResourceSections, type AssetDetailSection } from '@/assetDetailContent'
 import { assetDetailListLocation, assetDetailLocation, capabilityExtensionLocation, isAssetDiscovery, memberResourceBreadcrumbs, resourceTypeFromQuery, type AssetDetailKind } from '@/resourceNavigation'
 import { useOrganizationAdminStore } from '@/stores/organizationAdmin'
 import { usePlatformStore } from '@/stores/platform'
-import { useCopySkill } from '@/useCopySkill'
+import SkillDetailView from './SkillDetailView.vue'
+import { packageOrigin } from '@/assetImportDetail'
 import { mcpDescription, useAssetAccessStore } from '@/stores/assetAccess'
-import { effectivePermissionLabels, formatEffectivePermissions } from '@/resourceGovernance'
 import { isContentResource, resourceUnavailableReason } from '@/resourceAvailability'
-import AssetDialog from '@/components/AssetDialog.vue'
 import AssetRequestDialog from '@/components/AssetRequestDialog.vue'
 import AssetDetailPage from '@/components/asset-details/AssetDetailPage.vue'
 import ConnectorCredentialDialog from '@/components/ConnectorCredentialDialog.vue'
@@ -21,11 +20,11 @@ import KnowledgeLibraryEditor from '@/components/KnowledgeLibraryEditor.vue'
 const route = useRoute()
 const router = useRouter()
 const platform = usePlatformStore()
-const copySkill = useCopySkill()
 const organization = useOrganizationAdminStore()
 const access = useAssetAccessStore()
 const memberSkillDetail = computed(() => route.name === 'admin-member-skill-detail')
-const adminSkillDetail = computed(() => memberSkillDetail.value || route.name === 'admin-skill-detail')
+const adminSkillEditor = computed(() => route.name === 'admin-skill-configuration')
+const adminSkillDetail = computed(() => memberSkillDetail.value || adminSkillEditor.value || route.name === 'admin-skill-detail')
 const kind = computed<AssetDetailKind>(() => adminSkillDetail.value ? 'resource' : route.params.kind as AssetDetailKind)
 const id = computed(() => String(route.params.id))
 const discover = computed(() => resourceApplicationsEnabled && !adminSkillDetail.value && route.query.preview !== '0'
@@ -41,12 +40,14 @@ const localKind = computed(() => kind.value === 'ontology' || kind.value === 'wo
 const directoryEntry = computed(() => {
   const category = localKind.value
   if (!category || !access.canOpenExtension(category)) return
-  return knowledgeDirectoryAssets[category].find(item => item.id === id.value && !!item.discover === discover.value)
+  return platform.extensionDirectoryItems(category, '', discover.value).find(item => item.id === id.value)
 })
 const resource = computed(() => {
   if (memberSkillDetail.value) return organization.skillForResourceMember(id.value, route.params.memberId)
-  if (adminSkillDetail.value) return organization.canVisitAdmin('admin-skills')
-    ? platform.resources.find(item => item.id === id.value && item.type === '技能' && item.scope === 'organization') : undefined
+  if (adminSkillDetail.value) {
+    const allowed = adminSkillEditor.value ? platform.canEditResourceConfiguration(id.value) : organization.canVisitAdmin('admin-skills')
+    return allowed ? platform.resources.find(item => item.id === id.value && item.type === '技能' && item.scope === 'organization') : undefined
+  }
   return kind.value === 'resource' && !discover.value ? platform.catalogResources.find(item => item.id === id.value) : undefined
 })
 const resourceMember = computed(() => memberSkillDetail.value ? organization.resourceMemberFor(route.params.memberId) : undefined)
@@ -67,6 +68,13 @@ const directory = computed(() => localKind.value === 'ontology' ? '本体' : loc
 const directoryNames = { connector: '连接器', extension: '能力扩展' } as const
 const parent = computed(() => {
   if (resourceMember.value) return memberResourceBreadcrumbs(resourceMember.value, 'skill', route.query)
+  if (adminSkillDetail.value && organization.isAdmin) {
+    const origin = packageOrigin(router, route.query.returnTo, platform.businessAssetImports, 'skills', id.value)
+    if (origin) return origin
+  }
+  if (adminSkillEditor.value && !organization.canVisitAdmin('admin-skills')) {
+    return { label: '技能', to: assetDetailListLocation('resource', { ...route.query, type: '技能' }) }
+  }
   if (adminSkillDetail.value) return { label: '技能', to: { name: 'admin-skills', query: { q: route.query.q, page: route.query.page } } }
   const label = directory.value ?? (kind.value === 'connector' || kind.value === 'extension'
     ? directoryNames[kind.value] : resourceTypeFromQuery(route.query))
@@ -76,29 +84,7 @@ const parent = computed(() => {
 const request = computed(() => asset.value && access.latestRequest(asset.value))
 const demo = computed(() => !!asset.value && access.usesDemoActivation(asset.value))
 const canApply = computed(() => !!listing.value?.listed && !!asset.value && (demo.value ? access.canActivateDemo(asset.value) : access.canRequest(asset.value)))
-const canReadOriginal = computed(() => !!resource.value && (memberSkillDetail.value
-  || (adminSkillDetail.value ? platform.canEditResourceConfiguration(resource.value.id) : platform.resourceAccess(resource.value.id).canEdit)))
-const canEdit = computed(() => !memberSkillDetail.value && canReadOriginal.value
-  && (resource.value?.type !== '技能' || (adminSkillDetail.value && resource.value.scope === 'organization')))
-const organizationSkillEditor = computed(() => resource.value?.type === '技能' && resource.value.scope === 'organization' && canEdit.value
-  ? { name: 'admin-skill-configuration', params: { id: resource.value.id },
-    query: { ...route.query, edit: undefined, from: adminSkillDetail.value ? 'detail' : 'portal' } }
-  : undefined)
-const canCopy = computed(() => !adminSkillDetail.value && !!resource.value && platform.canCopySkill(resource.value.id))
-const skillInfoOpen = ref(false)
-const memberSkillFacts = computed(() => {
-  const skill = resource.value
-  const user = resourceMember.value
-  if (!user || skill?.type !== '技能') return
-  const rights = platform.resourceAccess(skill.id, user.id)
-  const owner = skill.scope === 'organization' ? '企业组织' : platform.users.find(item => item.id === skill.ownerId)?.name
-  return [
-    { label: '技能标识', value: skill.skillSlug || skill.id },
-    { label: '归属', value: owner ?? '—' },
-    { label: '用户权限', value: formatEffectivePermissions(effectivePermissionLabels(rights)) || '—' },
-    { label: '授权来源', value: rights.sources.join('、') || (rights.canEdit ? '编辑授权' : '—') },
-  ]
-})
+const canEdit = computed(() => !!resource.value && platform.resourceAccess(resource.value.id).canEdit)
 const credentialOpen = ref(false)
 const editorOpen = ref(false)
 const canBindCredential = computed(() => !!connector.value && (connections.value[0]?.credentialMode === 'member' || personalMcp.value?.credentialMode === 'organization'))
@@ -126,11 +112,7 @@ const references = computed(() => {
 
 const resourceNotice = computed(() => {
   const item = resource.value
-  if (!item || (item.type === '知识' && !hasKnowledgeContent(item) && platform.canUseKnowledgeEngine())) return ''
-  if (resourceMember.value?.status === 'disabled') return '账号已停用。'
-  if (resourceMember.value && item.type === '技能') {
-    return resourceUnavailableReason(item) || platform.resourceAccess(item.id, resourceMember.value.id).unavailableReason
-  }
+  if (!item || memberSkillDetail.value || (item.type === '知识' && !hasKnowledgeContent(item) && platform.canUseKnowledgeEngine())) return ''
   if (adminSkillDetail.value) return resourceUnavailableReason(item) || platform.organizationResourceIssues(item.id).join('；')
   return resourceUnavailableReason(item)
 })
@@ -179,7 +161,6 @@ const sections = computed<AssetDetailSection[]>(() => {
   const item = asset.value
   if (!item) return []
   if (discover.value && !listing.value?.listed) return [{ title: '开放情况', description: '当前目录已停止开放申请。可在本页查看已有申请结果。' }]
-  if (resource.value?.type === '技能') return skillResourceSections(resource.value, canReadOriginal.value)
   if (item.kind === 'resource') return discover.value ? publicResourceSections(item) : ownedResourceSections(item)
   if (item.kind === 'connector') return connectorDetailSections({
     category: access.connectors.find(entry => entry.id === item.id)?.type,
@@ -199,13 +180,12 @@ const sections = computed<AssetDetailSection[]>(() => {
 const viewKey = computed(() => [route.name, resourceMember.value?.id, kind.value, id.value, discover.value, member.value.id].join(':'))
 const applyOpen = ref(false)
 watch(viewKey, () => {
-  skillInfoOpen.value = false
   applyOpen.value = false
   credentialOpen.value = false
   editorOpen.value = false
 })
 watch([viewKey, () => route.query.edit], ([, edit]) => {
-  if (adminSkillDetail.value || edit !== '1') return
+  if (adminSkillDetail.value || resource.value?.type === '技能' || edit !== '1') return
   if (canEdit.value) editorOpen.value = true
   void router.replace({ query: { ...route.query, edit: undefined } })
 }, { immediate: true })
@@ -236,20 +216,19 @@ function togglePersonalConnection() {
 </script>
 
 <template>
-  <AssetDetailPage :key="viewKey" :title="title" :parent="parent" :directory="directory" :description="description"
+  <SkillDetailView v-if="resource?.type === '技能'" :key="viewKey" :skill="resource" :parent="parent"
+    :admin="adminSkillDetail" :member="memberSkillDetail" :notice="resourceNotice" />
+  <AssetDetailPage v-else :key="viewKey" :title="title" :parent="parent" :directory="directory" :description="description"
     :sections="sections" :facts="facts" :references="references" :can-edit="canEdit" :discover="discover" :directory-entry="!!directoryEntry"
     :unavailable="asset || directoryEntry ? undefined : '当前资产不可查看'"
     :notice="connector ? platform.connectorAccess(id).reason : resourceNotice"
     :rejected-note="discover && request?.status === 'rejected' ? request.note : undefined">
-    <template v-if="memberSkillFacts || canApply || launch || canEdit || canCopy || canBindCredential || canConfigureOrganizationConnector || personalMcp" #actions>
-      <el-button v-if="memberSkillFacts" @click="skillInfoOpen = true">技能信息</el-button>
+    <template v-if="canApply || launch || canEdit || canBindCredential || canConfigureOrganizationConnector || personalMcp" #actions>
       <el-button v-if="canApply" type="primary" @click="apply">{{ request?.status === 'rejected' ? '重新申请' : '申请使用' }}</el-button>
       <RouterLink v-if="launch" :to="launch" class="el-button el-button--primary">打开目录</RouterLink>
-      <el-button v-if="canCopy" type="primary" @click="copySkill(id)">复制为我的技能</el-button>
       <el-button v-if="canBindCredential" type="primary" @click="credentialOpen = true">{{ platform.connectorAccess(id).hasCredential ? '更新本人凭据' : '绑定本人凭据' }}</el-button>
-      <RouterLink v-if="organizationSkillEditor" :to="organizationSkillEditor" class="el-button el-button--primary">维护配置</RouterLink>
-      <el-button v-else-if="canEdit && resource?.type === '知识'" type="primary" @click="editorOpen = true">配置知识库</el-button>
-      <el-button v-else-if="canEdit" type="primary" @click="editorOpen = true">{{ resource?.type === '技能' && !platform.resourceAccess(resource.id).isOwner ? '维护配置' : `编辑${directory}` }}</el-button>
+      <el-button v-if="canEdit && resource?.type === '知识'" type="primary" @click="editorOpen = true">配置知识库</el-button>
+      <el-button v-else-if="canEdit" type="primary" @click="editorOpen = true">{{ `编辑${directory}` }}</el-button>
       <RouterLink v-if="connector && canConfigureOrganizationConnector" :to="{ name: 'admin-connectors', params: { id: connector.connectionId } }" class="el-button">前往后台配置</RouterLink>
       <template v-if="personalMcp">
         <el-button @click="testPersonalConnection">测试连接</el-button>
@@ -257,11 +236,9 @@ function togglePersonalConnection() {
       </template>
     </template>
 
-    <AssetDialog v-if="memberSkillFacts && resourceMember" v-model="skillInfoOpen" type="技能" :title="title"
-      :context="resourceMember.name + '的资源'" :facts="memberSkillFacts" compact />
     <AssetRequestDialog v-model="applyOpen" :asset="asset" />
     <KnowledgeLibraryEditor v-if="resource?.type === '知识' && canEdit" v-model="editorOpen" :resource-id="resource.id" via="portal" />
-    <ResourceEditorDialog v-else-if="resource && canEdit && !organizationSkillEditor" v-model="editorOpen" :type="resource.type" :resource-id="resource.id" />
+    <ResourceEditorDialog v-else-if="resource && canEdit" v-model="editorOpen" :type="resource.type" :resource-id="resource.id" />
     <ConnectorCredentialDialog v-model="credentialOpen" :resource-id="id" />
   </AssetDetailPage>
 </template>

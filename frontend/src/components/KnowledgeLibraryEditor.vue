@@ -23,8 +23,10 @@ watch(() => platform.currentUser.id, () => { open.value = false })
 watch([open, () => props.resourceId], () => {
   if (!open.value) return
   const item = platform.resources.find(resource => resource.id === props.resourceId && resource.type === '知识')
-  if (props.via === 'admin' ? !organization.isAdmin || (props.resourceId && item?.scope !== 'organization')
-    : !item || !platform.canEditResourceConfiguration(item.id)) {
+  const allowed = props.via === 'admin'
+    ? props.resourceId ? item?.scope === 'organization' && organization.canVisitAdmin('admin-knowledge') : organization.isAdmin
+    : item && platform.resourceAccess(item.id).canEdit
+  if (!allowed) {
     open.value = false
     return
   }

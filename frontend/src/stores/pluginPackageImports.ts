@@ -1,4 +1,5 @@
 import { defineStore } from 'pinia'
+import { capabilityExtensionCatalog } from '@/assetAccess'
 import { capabilityNodes, pluginIssues, pluginRequirementIssues, type CapabilityNode } from '@/adminDependencies'
 import { comparePluginVersions, pluginFeatureId, type PackagePluginDependency, type PluginDelivery, type PluginPackage } from '@/pluginPackage'
 import { groupPath, placePlugins, pluginStatus, type PluginDirectory, type PluginGroup } from '@/pluginDirectory'
@@ -39,7 +40,7 @@ export const usePluginPackageImportsStore = defineStore('plugin-package-imports'
   }
 
   function ownsFeature(plugin: AdminPlugin | undefined, id: string) {
-    return plugin?.capabilityIds.includes(id) || plugin?.presetExtensionId === id
+    return plugin?.capabilityIds.includes(id) || plugin?.presetExtensionId === id || plugin?.removedCapability?.id === id
   }
 
   function featureId(packageId: string, id: string) {
@@ -62,6 +63,8 @@ export const usePluginPackageImportsStore = defineStore('plugin-package-imports'
     if (pack.features.length !== 1 && !installed) return '每个 Bundle 须声明一个能力应用实例。多个实例请分别交付为独立 Bundle。'
     if (installed && JSON.stringify(installed) !== JSON.stringify(pack)) return '相同插件版本的清单内容不同。请调整版本号。'
     const [feature] = pack.features
+    if (current?.removedCapability && feature && (current.removedCapability.id !== featureId(pack.id, feature.id)
+      || current.removedCapability.type !== feature.type)) return '升级须沿用原能力应用实例的标识和类型。'
     if (current?.capabilityIds.length && pack.features.length === 1 && feature
       && !current.capabilityIds.includes(featureId(pack.id, feature.id))) {
       return '升级须沿用已登记的能力应用实例标识。'
@@ -148,7 +151,7 @@ export const usePluginPackageImportsStore = defineStore('plugin-package-imports'
           }
           case '能力扩展': {
             const saved = platform.organizationExtensions.find(item => item.id === id)
-            if (!saved && platform.capabilityExtensions.some(item => item.id === id)) break
+            if (!saved && capabilityExtensionCatalog.some(item => item.id === id)) break
             extensions.push({ ...identity, type: '能力扩展', kind: 'extension', defaultEnabled: false,
               enabled: saved?.enabled ?? false, directoryName: feature.directoryName })
             break

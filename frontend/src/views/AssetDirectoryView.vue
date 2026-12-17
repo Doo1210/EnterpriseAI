@@ -8,11 +8,8 @@ import AssistantCard from '@/components/AssistantCard.vue'
 import AssistantCardAction from '@/components/AssistantCardAction.vue'
 import ResourcePermissionDialog from '@/components/ResourcePermissionDialog.vue'
 import AssetCatalog from '@/components/AssetCatalog.vue'
-import AssetDialog from '@/components/AssetDialog.vue'
 import PortalEntrySwitch from '@/components/PortalEntrySwitch.vue'
-import DetailBlock from '@/components/asset-details/DetailBlock.vue'
 import McpImportDialog from '@/components/McpImportDialog.vue'
-import { connectorToolSection } from '@/assetDetailContent'
 import { assetCatalogTab, assetDetailLocation, isAssetDiscovery, resourceLibraryLocation } from '@/resourceNavigation'
 import { useAssetAccessStore } from '@/stores/assetAccess'
 import { usePlatformStore } from '@/stores/platform'
@@ -40,11 +37,6 @@ const visibleWorkbenches = computed(() => platform.workbenchDirectoryItems.filte
 const visibleConnectors = computed(() => (props.mcpOnly ? access.mcpDirectory : access.connectorDirectory)
   .filter(item => matches(item.name, item.description)
     && (mcpTab.value !== 'mine' || item.owned) && (mcpTab.value !== 'shared' || !item.owned)))
-const connectorId = ref<string>()
-const connector = computed(() => visibleConnectors.value.find(item => item.id === connectorId.value))
-const tools = computed(() => connectorToolSection(connector.value?.tools ?? []))
-watch([() => platform.currentUser.id, () => route.name], () => { connectorId.value = undefined })
-watch(connector, current => { if (!current) connectorId.value = undefined })
 watch([() => platform.currentUser.id, mcpTab], () => { permissionsOpen.value = false })
 
 function shareMcp(id: string) {
@@ -75,7 +67,7 @@ function showImportedMcp() {
         </AssistantCard>
       </div>
       <div v-else-if="!isWorkbench && visibleConnectors.length" :ref="paging.bind" class="page-body asset-grid list-scroll">
-        <AssistantCard v-for="item in paging.slice(visibleConnectors)" :key="item.id" :compact="!mcpOnly" :opens-dialog="!mcpOnly"
+        <AssistantCard v-for="item in paging.slice(visibleConnectors)" :key="item.id" :compact="!mcpOnly"
           :name="item.name" :description="item.description"
           :detail="mcpOnly ? assetDetailLocation({ kind: 'connector', id: item.id }, route.query) : undefined"
           :kind="mcpOnly ? 'MCP' : '连接器'"
@@ -83,7 +75,7 @@ function showImportedMcp() {
           :current-version="mcpOnly ? undefined : management.portalCardVersion(item)"
           :metadata="mcpOnly ? `${item.tools.length} 个工具` : undefined"
           :grant="item.grant" :authorized-count="portalAuthorizedCount(item.authorizedCount)"
-          :unavailable-reason="item.unavailableReason" @open="connectorId = item.id">
+          :unavailable-reason="item.unavailableReason">
           <template v-if="!mcpOnly" #subtitle><small class="muted">{{ item.categoryLabel }}</small></template>
           <template v-if="mcpOnly && item.owned" #actions>
             <AssistantCardAction kind="configure" text="配置" label="配置 MCP 服务" :name="item.name"
@@ -97,13 +89,4 @@ function showImportedMcp() {
   </AssetCatalog>
   <McpImportDialog v-if="mcpOnly" v-model="importingMcp" scope="personal" @saved="showImportedMcp" />
   <ResourcePermissionDialog v-if="mcpOnly && permissionId" v-model:open="permissionsOpen" :resource-id="permissionId" via="portal" />
-  <AssetDialog v-if="!isWorkbench && !mcpOnly" :model-value="!!connector" type="连接器" :title="connector?.name ?? '连接器'"
-    :context="connector?.categoryLabel" :description="connector?.description" @update:model-value="value => { if (!value) connectorId = undefined }">
-    <el-alert v-if="connector?.unavailableReason" :title="connector.unavailableReason" type="warning" :closable="false" />
-    <DetailBlock :section="tools" />
-    <template #footer>
-      <el-button @click="connectorId = undefined">关闭</el-button>
-      <RouterLink v-if="connector" class="el-button" :to="assetDetailLocation({ kind: 'connector', id: connector.id }, route.query)">接入详情</RouterLink>
-    </template>
-  </AssetDialog>
 </template>

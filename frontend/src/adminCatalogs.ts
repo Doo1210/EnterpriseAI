@@ -21,6 +21,7 @@ export function adminEnabledStatus(enabled: boolean) {
 }
 
 export function adminCardStatus(status?: string, pendingUpgrades = 0) {
+  if (status === '停用' || status === '已停用') return '已停用'
   return pendingUpgrades > 0 ? '待升级' : resourceCardStatus(status)
 }
 

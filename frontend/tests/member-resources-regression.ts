@@ -85,6 +85,8 @@ for (const { id, name } of members) {
       assert.deepEqual(ids(actual.filter(item => item.owned === false)), ids(expected).filter(key => !mine.includes(key)), context + ' · 共享')
     }
     for (const item of actual) {
+      if (item.owned) assert.equal(item.sourceLabel, '自有', context)
+      for (const fact of item.facts ?? []) assert.doesNotMatch(fact.label, /归属|授权|用户权限|用户使用状态/, context)
       if (['工具', '连接器', '能力扩展', '工作台'].includes(label)) {
         const bundle = platform.sourceBundleFor(item.id)
         assert.match(item.currentVersion ?? '', /^\d+\.\d+\.\d+$/, context)
@@ -103,7 +105,14 @@ for (const { id, name } of members) {
       if (label === '技能') assert.equal(admin.skillForResourceMember(item.id, id)?.id, item.id, context)
       if (label === '工具' || (label === '模型' && !item.owned)) assert.deepEqual(item.grant, organizationUseGrant, context)
       if (label === '连接器') assert.equal(item.categoryLabel, portal.连接器.find(connector => connector.id === item.id)?.categoryLabel, context)
-      if (item.model?.modelIdentifier) assert(matchesResourceSearch(item.model, item.model.modelIdentifier.toLowerCase()), context)
+      if (item.model) {
+        const { config, modelIdentifier } = item.model
+        if (modelIdentifier) assert(matchesResourceSearch(item.model, modelIdentifier.toLowerCase()), context)
+        assert.deepEqual(Object.keys(config).sort(), ['group', 'id', 'name', 'protocol', 'provider', 'url'], context)
+        assert.equal(config.id, modelIdentifier ?? '', context)
+        assert.equal(config.name, item.name, context)
+        assert.doesNotMatch(JSON.stringify(item), /credentialRef|sample-credential-|apiKey/i, context)
+      }
       if (item.tool) assert(matchesResourceSearch(item.tool, item.tool.id.toLowerCase()), context)
       if (item.skillSlug) assert(matchesResourceSearch(item, item.skillSlug.toLowerCase()), context)
       if (label === '能力扩展' || label === '工作台') {
@@ -117,6 +126,12 @@ console.log(`Member catalog parity passed for ${members.length} accounts and ${c
 assert(pendingPluginCards > 0)
 console.log(`Checked ${pluginCards} member plugin versions, including ${pendingPluginCards} behind the organization version.`)
 
+const sharedSkill = entries('sample-user-design-1', '技能').filter(item => item.id === 'sample-skill-delivery-permissions')
+assert.equal(sharedSkill.length, 1)
+assert.match(sharedSkill[0]!.sourceLabel!, /部门 · /)
+assert.match(sharedSkill[0]!.sourceLabel!, /分组 · 设计评审组/)
+assert.deepEqual(sharedSkill[0]!.grant?.permissions, ['可使用', '可复制'])
+
 const finance = 'sample-user-finance-2'
 const owner = 'sample-user-finance-1'
 const assistantId = 'sample-catalog-assistant-finance-reconciliation'
@@ -126,7 +141,13 @@ skill.skillFiles = [{ name: 'references/checks.md', content: '核对示例' }]
 skill.skillMetadata = { version: '1.0' }
 assert(!platform.resourceAccess(skillId).canEdit && !platform.resourceAccess(skillId).hasUsePermission)
 assert(!platform.visibleAssistants.some(item => item.id === assistantId))
-assert.equal(entries(owner, '模型').find(item => item.owned && item.model?.modelIdentifier === 'finance-reconciliation')?.name, '账务对照模型（个人）')
+const personalModel = entries(owner, '模型').find(item => item.owned && item.model?.modelIdentifier === 'finance-reconciliation')!
+assert.deepEqual(personalModel.model?.config, {
+  id: 'finance-reconciliation', name: '账务对照模型（个人）', group: 'chat',
+  provider: 'openai-compatible', protocol: 'openai-chat', url: 'https://personal-models.example.com/v1',
+})
+assert.equal(platform.authorizedModelConfig(personalModel.id), undefined)
+assert.deepEqual(directory('lin', '模型').entry?.('model-deepseek')?.model?.config, platform.authorizedModelConfig('model-deepseek'))
 assert(!entries(finance, '模型').some(item => item.model?.modelIdentifier === 'finance-reconciliation'))
 for (const memberId of [owner, finance]) {
   const assistant = admin.assistantForResourceMember(assistantId, memberId)!
@@ -160,9 +181,16 @@ assert(admin.skillForResourceMember(skillId, owner))
 const mcp = 'personal-mcp-demo-notes-zhou'
 const orgMcp = 'connection-demo-mcp-project-calendar'
 const tool = platform.resources.find(resource => resource.id === 'tool-sheet')!
+const toolStatus = tool.status
+assert(ids(entries('zhou', '工具')).includes(tool.id))
 tool.status = '停用'
-platform.organizationConnections.find(item => item.id === orgMcp)!.status = '异常'
+assert(!ids(entries('zhou', '工具')).includes(tool.id))
+assert(platform.bundleAuthorizedMemberIds(tool.id).includes('zhou'))
+tool.status = '未连接'
 assert(entries('zhou', '工具').find(item => item.id === tool.id)?.reason)
+tool.status = toolStatus
+assert(ids(entries('zhou', '工具')).includes(tool.id))
+platform.organizationConnections.find(item => item.id === orgMcp)!.status = '异常'
 assert(entries('zhou', '连接器').find(item => item.id === orgMcp)?.reason)
 assert(entries('zhou', 'MCP').find(item => item.id === orgMcp)?.reason)
 assert(entries('zhou', 'MCP').find(item => item.id === orgMcp)?.facts?.some(fact => fact.label === '调用身份' && fact.value === '无需凭据'))

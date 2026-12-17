@@ -12,6 +12,7 @@ import { addResourceCatalogSamples } from './resourceCatalogSample'
 import { toolCatalogSamplePrefix } from './toolCatalogSample'
 import { addPluginPackageSamples } from './pluginPackageSamples'
 import { addBusinessAssetImportSamples } from './businessAssetImportSamples'
+import { seedSkillPackage } from '@/assetDetailContent'
 import { initialPluginDirectory } from '@/pluginDirectory'
 
 const date = (day: number, time = '09:30:00') => `2026-11-${String(day).padStart(2, '0')}T${time}+08:00`
@@ -208,6 +209,8 @@ export function makeSampleState(): PlatformState {
     organizationConnections,
     personalMcpConnections: discovery.personalMcpConnections,
     organizationExtensions: [],
+    disabledPresetExtensionIds: [],
+    clearedExtensionData: [],
     organizationPlugins: [],
     pluginDirectory: initialPluginDirectory(),
     organizationChanges: makeAdminChanges(),
@@ -288,7 +291,14 @@ export function makeSampleState(): PlatformState {
   addPluginPackageSamples(state)
   addBusinessAssetImportSamples(state)
   for (const resource of state.resources) {
-    if (resource.type !== '模型' || resource.modelIdentifier) continue
+    if (resource.type === '技能') seedSkillPackage(resource)
+    if (resource.type !== '模型') continue
+    if (resource.scope !== 'organization' && resource.status === '可用' && !resource.personalEndpoint) {
+      resource.personalEndpoint = 'https://personal-models.example.com/v1'
+      resource.modelProtocol = 'openai-chat'
+      resource.personalCredentialRef = `sample-credential-${resource.id}`
+    }
+    if (resource.modelIdentifier) continue
     resource.modelIdentifier = /^[A-Za-z0-9._-]+$/.test(resource.name) ? resource.name.toLowerCase()
       : resource.id.replace(/^(demo|sample-catalog)-model-/, '')
   }
@@ -297,7 +307,7 @@ export function makeSampleState(): PlatformState {
 
 function addRoleSamples(state: PlatformState) {
   const examples: [string, string, string, ManagementPermission[], string[]][] = [
-    ['role-resource', '资源管理员', '向个人、部门或用户分组分配和撤回资源使用权。', resourceMenus.map(item => item.id), ['product-1', 'delivery-2']],
+    ['role-resource', '资源管理员', '配置企业资源，向个人、部门或用户分组分配和撤回资源使用权。', resourceMenus.map(item => item.id), ['product-1', 'delivery-2']],
     ['role-hr', '人事管理员', '维护部门、普通用户账号和用户分组。', ['members', 'groups'], ['hr-1', 'hr-2']],
     ['role-maintenance', '平台运维人员', '安装和升级插件，导入业务资产包。', ['platform', 'assets'], ['delivery-1']],
     ['role-knowledge', '知识管理员', '管理企业知识库的使用和编辑授权。', ['knowledge'], []],

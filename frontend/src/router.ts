@@ -43,7 +43,7 @@ export function makeRouter(pinia: Pinia) {
       { path: '/work/assistants/:id/configuration', name: 'personal-assistant-configuration', component: () => import('@/views/AssistantConfigurationView.vue') },
       { path: '/admin/assistants/:id/configuration', name: 'admin-assistant-configuration', component: () => import('@/views/AssistantConfigurationView.vue') },
       { path: '/admin/skills/:id/detail', name: 'admin-skill-detail', component: () => import('@/views/AssetDetailView.vue') },
-      { path: '/admin/skills/:id/configuration', name: 'admin-skill-configuration', component: () => import('@/views/SkillConfigurationView.vue') },
+      { path: '/admin/skills/:id/configuration', name: 'admin-skill-configuration', component: () => import('@/views/AssetDetailView.vue') },
       { path: '/work/workspace', component: () => import('@/views/WorkspaceView.vue') },
       { path: '/work/automations', name: 'personal-automations', component: () => import('@/views/PersonalAutomationsView.vue') },
       { path: '/work/automations/:id', name: 'personal-automation-detail', component: () => import('@/views/PersonalAutomationsView.vue') },
@@ -243,11 +243,8 @@ export function makeRouter(pinia: Pinia) {
     if (to.name === 'admin-assistant-configuration') {
       const id = String(to.params.id)
       const item = store.assistants.find(assistant => assistant.id === id)
-      if (item?.scope === 'organization' && store.canEditResourceConfiguration(id)) return true
-      if (to.query.from !== 'portal' && organization.canVisitAdmin('admin-assistants')) {
-        return item?.scope === 'organization' ? true : { name: 'admin-assistants', replace: true }
-      }
-      return { name: 'personal-assistants', replace: true }
+      if (!organization.canVisitAdmin('admin-assistants')) return { path: organization.adminHome, replace: true }
+      return item?.scope === 'organization' ? true : { name: 'admin-assistants', replace: true }
     }
     if (to.name === 'admin-skill-detail') {
       if (!organization.canVisitAdmin('admin-skills')) return { path: organization.adminHome, replace: true }

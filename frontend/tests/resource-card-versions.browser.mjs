@@ -55,11 +55,41 @@ try {
     return rows.map(({ name, value }) => ({ name, value }))
   }
 
+  async function checkStaticCard(type, { actions = false } = {}) {
+    const cards = page.locator(`article[data-resource-kind="${type}"]`)
+    const card = cards.first()
+    await card.waitFor()
+    const catalogUrl = page.url()
+    assert.equal(await cards.locator('.assistant-card-link, a.card-field, button.card-field').count(), 0, type)
+    const fields = ['.assistant-title', '.assistant-card-description']
+    if (type === '工具') fields.push('.tool-identifier')
+    if (!actions && type !== '工具') fields.push('.assistant-card-identity small')
+    if (!actions) fields.push('.assistant-card-footer')
+    for (const field of fields) {
+      await card.locator(field).click()
+      assert.equal(page.url(), catalogUrl, type + field)
+      assert.equal(await page.locator('[role="dialog"]:visible, .el-drawer:visible, dialog[open]').count(), 0, type + field)
+    }
+    if (!actions) return
+    await card.locator('.assistant-more').click()
+    const remove = page.getByRole('menuitem', { name: '删除', exact: true })
+    await remove.waitFor()
+    await card.locator('.assistant-more').click()
+    await remove.waitFor({ state: 'hidden' })
+    const editable = cards.filter({ has: page.locator('button[aria-label^="管理授权："]') }).first()
+    await editable.hover()
+    await editable.getByRole('button', { name: /^管理授权：/ }).click()
+    await page.getByRole('button', { name: '新增授权' }).waitFor()
+    await page.keyboard.press('Escape')
+    await page.getByRole('dialog').waitFor({ state: 'hidden' })
+    assert.equal(page.url(), catalogUrl)
+  }
+
   async function checkAssets(type) {
     const rows = await allCards(type)
     for (const row of rows) {
       assert(!row.version && !row.pending, row.name)
-      if (type === '模型') assert.match(row.value, /^(对话|视觉|向量|重排序|图片生成|生成|语音|决策)( · .+)*$/, row.name)
+      if (type === '模型') assert.match(row.value, /^(对话|视觉|向量|重排序|图片生成|语音识别|决策)( · .+)*$/, row.name)
       if (type === '知识') assert.match(row.value, /^\d+ 份资料$/, row.name)
       if (type === 'MCP') assert.match(row.value, /^\d+ 个工具$/, row.name)
       if (row.value) assert(row.lowerLeft, row.name)
@@ -76,12 +106,7 @@ try {
     for (const [type, suffix] of Object.entries(directories)) {
       await visit('/work/resources' + suffix)
       portal[type] = await versions(type)
-      if (type === '连接器') {
-        await page.locator('article[data-resource-kind="连接器"] .assistant-card-link').first().click()
-        await page.getByRole('dialog').getByText('工具列表', { exact: true }).waitFor()
-        await page.keyboard.press('Escape')
-        await page.getByRole('dialog').waitFor({ state: 'hidden' })
-      }
+      if (type === '工具' || type === '连接器') await checkStaticCard(type)
     }
     let assetCount = 0
     for (const type of Object.keys(assets)) {
@@ -91,18 +116,39 @@ try {
     await visit('/admin/members/lin/resources')
     for (const type of [...Object.keys(assets), ...Object.keys(directories)]) {
       await page.locator('.member-resource-nav').getByRole('button', { name: type, exact: true }).click()
+      const details = page.locator('#member-resource-catalog .resource-card-footer-details')
+      await details.first().waitFor()
+      assert(await details.evaluateAll(rows => rows.every(row => row.scrollWidth <= row.clientWidth + 1)), type)
+      if (type === 'MCP' || type === '知识') {
+        assert(await details.locator('.resource-card-metadata').evaluateAll(labels => labels.every(label =>
+          label.offsetHeight <= parseFloat(getComputedStyle(label).lineHeight) + 1)), type)
+      }
+      if (process.env.QA_DIR) await page.screenshot({ path: `${process.env.QA_DIR}/member-${type}-${width}.png`, animations: 'disabled' })
+      if (type === '技能' || type === 'MCP') {
+        const card = page.locator(`article[data-resource-kind="${type}"]`).first()
+        await card.hover()
+        const grant = await card.locator('.assistant-action-primary').boundingBox()
+        const view = await card.locator('.assistant-action-secondary').boundingBox()
+        assert(grant.x + grant.width <= view.x && grant.y === view.y && view.x + view.width <= width, type)
+      }
       if (type in assets) assetCount += await checkAssets(type)
-      else assert.deepEqual(await versions(type), portal[type], type)
+      else {
+        assert.deepEqual(await versions(type), portal[type], type)
+        await checkStaticCard(type)
+      }
     }
-    const workbench = page.getByRole('article', { name: '辅助设计工作台', exact: true })
-    await workbench.locator('.assistant-card-link').click()
-    const drawer = page.getByRole('dialog')
-    await drawer.getByText('成员版本').waitFor()
-    assert.equal(await drawer.locator('.bundle-version-number').innerText(), 'v1.9.0')
-    assert.doesNotMatch(await drawer.innerText(), /v2\.0\.0|授权 v|组织 v/)
-    await page.keyboard.press('Escape')
-    await drawer.waitFor({ state: 'hidden' })
-    console.log('PASS', width, 'px', Object.values(portal).flat().length, '张卡片的版本、连接器工具列表及用户资源一致性')
+    await visit('/admin/members/sample-user-design-1/resources')
+    await page.locator('.member-resource-nav').getByRole('button', { name: '技能', exact: true }).click()
+    await page.getByLabel('搜索技能').fill('交付材料核查')
+    const shared = page.getByRole('article', { name: '交付材料核查（授权演示）', exact: true })
+    const sources = await shared.locator('.resource-card-source').innerText()
+    assert.match(sources, /部门 · /)
+    assert.match(sources, /分组 · 设计评审组/)
+    assert.equal(await shared.locator('.resource-card-permissions').innerText(), '可使用/复制')
+    assert(await shared.evaluate(el => el.scrollWidth <= el.clientWidth + 1))
+    if (process.env.QA_DIR) await page.screenshot({ path: `${process.env.QA_DIR}/member-sources-${width}.png`, animations: 'disabled' })
+    console.log('PASS', width, 'px 同一技能卡片展示部门和分组两项授权来源及有效权限')
+    console.log('PASS', width, 'px', Object.values(portal).flat().length, '张卡片版本一致，门户工具、连接器和用户资源四类应用卡片点击无跳转、弹窗或侧边栏')
 
     for (const [type, path] of Object.entries(assets)) {
       await visit('/admin/' + path)
@@ -115,6 +161,7 @@ try {
     let upgrades = 0
     for (const [type, path] of Object.entries({ 工具: 'tools', 连接器: 'connectors', 能力扩展: 'extensions', 工作台: 'workbenches' })) {
       await visit('/admin/' + path)
+      if (type === '工具' || type === '连接器') await checkStaticCard(type, { actions: true })
       const plugins = await allCards(type)
       for (const row of plugins) {
         assert(row.version && row.lowerLeft, row.name)

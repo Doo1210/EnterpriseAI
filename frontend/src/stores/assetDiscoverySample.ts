@@ -323,8 +323,8 @@ export function makeAssetDiscoverySamples(previousVersion = 0) {
   })
   if (previousVersion < 8) {
     const modelExamples = [
-      { id: 'demo-model-image-generation', modelCategory: 'generation', name: '图片生成模型（演示）',
-        description: '根据文本提示生成图片。', allowedUserIds: [...sampleMembers] },
+      { id: 'demo-model-search-rerank', modelCategory: 'rerank', name: '检索结果重排序',
+        description: '按问题与候选文档的相关度重新排列检索结果。', allowedUserIds: [] },
       { id: 'demo-model-speech-recognition', modelCategory: 'voice', name: '语音转写模型（演示）',
         description: '将会议录音转写为可编辑文本。', allowedUserIds: [...sampleMembers] },
       { id: 'demo-model-text-embedding', modelCategory: 'embedding', name: '文本向量模型（演示）',

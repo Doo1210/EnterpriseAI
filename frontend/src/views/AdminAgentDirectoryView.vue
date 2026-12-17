@@ -5,7 +5,7 @@ import { Search } from 'lucide-vue-next'
 import { useOrganizationAdminStore } from '@/stores/organizationAdmin'
 import { useAdminListQuery } from '@/adminListQuery'
 import { useListPaging } from '@/useListPaging'
-import { knowledgeDirectoryItems } from '@/assetDetailContent'
+import { usePlatformStore } from '@/stores/platform'
 import { capabilityExtensionIcons } from '@/resourceNavigation'
 import PageHeader from '@/components/PageHeader.vue'
 import ListPagination from '@/components/ListPagination.vue'
@@ -14,11 +14,12 @@ import AssetDetailPage from '@/components/asset-details/AssetDetailPage.vue'
 
 const route = useRoute()
 const admin = useOrganizationAdminStore()
+const platform = usePlatformStore()
 const directory = computed(() => admin.accessibleDirectories.find(item => item.extensionId === route.params.directoryId))
 const search = useAdminListQuery().field('q', '')
 function items(query: string) {
   const id = directory.value?.extensionId
-  return id === 'ontology' || id === 'workflow' ? knowledgeDirectoryItems(id, query) : []
+  return id === 'ontology' || id === 'workflow' ? platform.extensionDirectoryItems(id, query) : []
 }
 const results = computed(() => items(search.value))
 const selected = computed(() => items('').find(item => item.id === route.params.id))

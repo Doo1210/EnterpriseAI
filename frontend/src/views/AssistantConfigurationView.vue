@@ -6,7 +6,8 @@ import { capabilityExtensionDirectories, mcpDirectoryExtension } from '@/assetAc
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { IdCard, Link2, Plus, Search, Smile, type LucideIcon } from 'lucide-vue-next'
 import AdminAssetBindings from '@/components/AdminAssetBindings.vue'
-import { initialValues } from '@/assetSlots'
+import { capabilitySlot, initialValues, slotValue, updateCapabilitySlots } from '@/assetSlots'
+import type { SlotValues } from '@/businessAssetPackage'
 import AssistantIconPicker from '@/components/AssistantIconPicker.vue'
 import AssistantIdField from '@/components/AssistantIdField.vue'
 import AssistantResourceCards, { type ReferenceCard, type ReferenceKind } from '@/components/AssistantResourceCards.vue'
@@ -17,7 +18,6 @@ import AssistantResourcePicker, { type AssistantOption } from '@/components/Assi
 import PageHeader from '@/components/PageHeader.vue'
 import { useAssetAccessStore } from '@/stores/assetAccess'
 import { useOrganizationAdminStore } from '@/stores/organizationAdmin'
-import { assistantExtensionInstances } from '@/assetDetailContent'
 import { assistantPromptLength, assistantPromptLimit } from '@/assistantPrompt'
 import { resourceUnavailableReason } from '@/resourceAvailability'
 import { organizationUseGrant } from '@/resourceCard'
@@ -53,12 +53,7 @@ const memberCatalog = useMemberResourceCatalog()
 const memberDetail = computed(() => route.name === 'admin-member-assistant-detail')
 const organizationConfiguration = computed(() => route.name === 'admin-assistant-configuration')
 const inAdmin = computed(() => memberDetail.value || organizationConfiguration.value)
-const backToAdmin = computed(() => inAdmin.value && route.query.from !== 'portal' && admin.canVisitAdmin('admin-assistants'))
-const catalogAssistant = computed(() => {
-  if (memberDetail.value) return admin.assistantForResourceMember(route.params.id, route.params.memberId)
-  if (!backToAdmin.value) return
-  return platform.assistants.find(item => item.id === route.params.id && item.scope === 'organization')
-})
+const backToAdmin = computed(() => organizationConfiguration.value && admin.canVisitAdmin('admin-assistants'))
 const resourceMember = computed(() => memberDetail.value ? admin.resourceMemberFor(route.params.memberId) : undefined)
 const bindingMemberId = computed(() => resourceMember.value?.id ?? platform.currentUser.id)
 const parent = computed(() => {
@@ -74,36 +69,27 @@ const parent = computed(() => {
     ? { label: '助理', to: { name: 'admin-assistants', query: { q: route.query.q, page: route.query.page } } }
     : { label: '我的助理', to: { name: 'personal-assistants', query: { scope: route.query.scope, q: route.query.q } } }
 })
-const editable = computed(() => platform.editableAssistants.find(item => item.id === route.params.id))
 const assistant = computed(() => {
-  const item = editable.value
-  if (!item || memberDetail.value || (inAdmin.value ? item.scope !== 'organization' : item.scope === 'organization' || route.query.view === '1')) return
-  return item
+  if (memberDetail.value) return
+  if (organizationConfiguration.value) return platform.organizationAssistants.find(item => item.id === route.params.id)
+  if (route.query.view !== '1') return platform.myAssistants.find(item => item.id === route.params.id && platform.canEditResourceConfiguration(item.id))
 })
 const usable = computed(() => platform.visibleAssistants.find(item => item.id === route.params.id))
-const viewedAssistant = computed(() => memberDetail.value ? catalogAssistant.value
+const viewedAssistant = computed(() => memberDetail.value ? admin.assistantForResourceMember(route.params.id, route.params.memberId)
   : !inAdmin.value && route.query.view === '1' ? usable.value : undefined)
-const catalogSummary = computed<Assistant | undefined>(() => {
-  const item = catalogAssistant.value
-  if (!item || assistant.value || viewedAssistant.value) return
-  return { id: item.id, userId: item.userId, scope: item.scope, name: item.name, description: item.description, icon: item.icon,
-    instructions: '', resourceIds: [] }
-})
-const shownAssistant = computed(() => assistant.value ?? viewedAssistant.value ?? catalogSummary.value)
-const memberAssistantIssue = computed(() => {
-  const member = resourceMember.value
-  if (!member || !viewedAssistant.value) return
-  if (member.status === 'disabled') return '账号已停用。'
-  return platform.conversationAssistantIssue(viewedAssistant.value.id, member.id) || platform.modelSelectionForMember(member.id).reason
-})
-const importedAssistant = computed(() => backToAdmin.value && !memberDetail.value && catalogAssistant.value?.deployment
-  ? catalogAssistant.value : undefined)
+const shownAssistant = computed(() => assistant.value ?? viewedAssistant.value)
+const importedAssistant = computed(() => organizationConfiguration.value && assistant.value?.deployment ? assistant.value : undefined)
+function canConfigureCapability(type: string) {
+  if (type === '工具') return admin.canVisitAdmin('admin-tools')
+  if (type === '连接器') return admin.canVisitAdmin('admin-connectors')
+  return true
+}
+const bindingSlots = computed(() => importedAssistant.value?.deployment?.slots?.filter(slot => canConfigureCapability(slot.type)) ?? [])
 const deploymentBlockers = computed(() => importedAssistant.value ? platform.organizationResourceIssues(importedAssistant.value.id) : [])
 const hadOwnership = ref(false)
 const draft = ref<AssistantDraft>(copyDraft())
 const shownDraft = computed(() => assistant.value ? draft.value : copyDraft(shownAssistant.value))
 const visibleSections = computed<readonly ConfigurationSection[]>(() => {
-  if (catalogSummary.value) return [informationSection]
   const organization = organizationConfiguration.value
   const extensions = organization ? platform.installedExtensions : platform.capabilityExtensions
   const resources = portalResourceMenu(extensions, id => {
@@ -113,13 +99,12 @@ const visibleSections = computed<readonly ConfigurationSection[]>(() => {
   })
   const sections = resources.flatMap((item): ConfigurationSection[] => {
     if (item.type === '模型') return []
-    if (organization && (item.type === '工具' || item.type === '连接器'
-      || (item.type === '技能' && !admin.canVisitAdmin('admin-skills')))) return []
+    if (organization && (!canConfigureCapability(item.type) || (item.type === '技能' && !admin.canVisitAdmin('admin-skills')))) return []
     return [item.type === '能力扩展'
       ? { id: `extension:${item.id}`, extensionId: item.id, label: item.label, icon: item.icon }
       : { ...resourceSections[item.type], label: item.label, icon: item.icon }]
   })
-  if (organization && assistant.value?.deployment?.slots?.length) sections.push(bindingsSection)
+  if (bindingSlots.value.length) sections.push(bindingsSection)
   return [...baseSections, ...sections]
 })
 const activeSection = computed(() => visibleSections.value.find(item => item.id === section.value))
@@ -181,10 +166,10 @@ const references = computed(() => {
   const sections = new Set(visibleSections.value.map(item => item.id))
   const connections = new Map(platform.portalConnectorsFor(memberId).map(item => [item.id, item]))
   return shownDraft.value.resourceIds.flatMap(id => {
+    if (!organizationConfiguration.value && platform.capabilitySuspended(id)) return []
     const type = knownTypes.value[id] ?? resourceType(id)
     if (type === '技能') return []
-    const binding = platform.runtimeBinding(id, memberId, undefined, shownAssistant.value)
-    const instance = assistantExtensionInstances.get(id)
+    const instance = platform.extensionInstances.get(id)
     const connection = connections.get(id) ?? platform.personalMcpConnections.find(item => item.id === id)
     const resource = resourcesById.value.get(id)
     let target: Section | undefined
@@ -194,6 +179,12 @@ const references = computed(() => {
     else if (type === 'MCP' || connection?.type === 'MCP') target = 'mcp'
     else if (type === '连接器') target = 'connectors'
     if (!target || !sections.has(target)) return []
+    if (organizationConfiguration.value) {
+      const reason = instance ? platform.organizationBindingIssue(id) : resourceUnavailableReason(resource)
+      return [{ id, name: instance?.name ?? resource?.name ?? '失效的资源引用', description: instance?.description ?? resource?.description,
+        source: '企业组织', target, bound: true, canUse: !reason, status: reason ? '不可用' : '可用', reason }]
+    }
+    const binding = platform.runtimeBinding(id, memberId, undefined, shownAssistant.value)
     const name = (resourceMember.value ? instance?.name ?? connection?.name ?? resource?.name : undefined)
       ?? binding.name ?? (binding.status === '已删除' ? '失效的资源引用' : `未授权的${type ?? binding.type ?? '资源'}`)
     const description = resourceMember.value || binding.name ? instance?.description ?? resource?.description ?? connections.get(id)?.description : undefined
@@ -202,18 +193,25 @@ const references = computed(() => {
     return [{ ...binding, name, description, source, target, bound: true }]
   })
 })
+function capabilityBindings(id: string) {
+  const values = draft.value.assetBindings
+  return values ? bindingSlots.value.filter(slot => capabilitySlot(slot) && slotValue(values, slot.id) === id) : []
+}
 // 开关沿用目录顺序。原有引用失效后仍可查看原因并关闭。
 function capabilityCards(target: 'tools' | 'connectors'): CapabilityCard[] {
   const bound = new Map(references.value.filter(item => item.target === target).map(item => [item.id, item]))
   const cards: CapabilityCard[] = []
-  const catalog = target === 'tools' ? [...resourcesById.value.values()].filter(item => item.type === '工具')
+  const catalog = target === 'tools' || organizationConfiguration.value
+    ? [...resourcesById.value.values()].filter(item => target === 'tools' ? item.type === '工具'
+      : item.type === '连接器' && item.connectorType !== 'MCP')
     : (resourceMember.value ? access.connectorDirectoryFor(bindingMemberId.value, false) : access.connectorDirectory)
       .filter(item => item.type !== 'MCP')
   for (const item of catalog) {
     const current = bound.get(item.id)
     if (!current && (!assistant.value || resourcesById.value.get(item.id)?.status !== '可用')) continue
-    const presentation = 'categoryLabel' in item ? {} : { ...toolPresentation(item), identifier: toolIdentifier(item) }
-    cards.push({ id: item.id, name: item.name, description: item.description, bound: !!current, reason: current?.reason, ...presentation })
+    const presentation = item.type === '工具' ? { ...toolPresentation(item), identifier: toolIdentifier(item) } : {}
+    const bindings = current && capabilityBindings(item.id).map(slot => slot.name)
+    cards.push({ id: item.id, name: item.name, description: item.description, bound: !!current, reason: current?.reason, bindings, ...presentation })
     bound.delete(item.id)
   }
   for (const item of bound.values()) {
@@ -247,7 +245,7 @@ const referenceKind = computed<ReferenceKind | undefined>(() => {
 function referenceDetail(kind: ReferenceKind, id: string): RouteLocationRaw | undefined {
   const memberId = resourceMember.value?.id
   if (kind === '能力扩展') {
-    const instance = assistantExtensionInstances.get(id)
+    const instance = platform.extensionInstances.get(id)
     if (!instance || instance.extensionId !== activeSection.value?.extensionId) return
     const { extensionId, entryId } = instance
     if (memberId) {
@@ -294,8 +292,9 @@ const pickerOpen = ref(false)
 const pickerOptions = computed<AssistantOption[]>(() => {
   if (!pickerOpen.value || !assistant.value) return []
   const extensionId = activeSection.value?.extensionId
-  if (extensionId) return [...assistantExtensionInstances.values()].filter(item => item.extensionId === extensionId).map(item => ({
-    ...item, source: resourceSource('org'), owned: false, reason: platform.runtimeBinding(item.id).reason, bound: attachedIds.value.has(item.id),
+  if (extensionId) return [...platform.extensionInstances.values()].filter(item => item.extensionId === extensionId).map(item => ({
+    ...item, source: resourceSource('org'), owned: false, bound: attachedIds.value.has(item.id),
+    reason: organizationConfiguration.value ? platform.organizationBindingIssue(item.id) : platform.runtimeBinding(item.id).reason,
   }))
   return resources.value.flatMap(item => {
     if (section.value === 'skills' ? item.type !== '技能' : section.value === 'knowledge' ? item.type !== '知识' : item.connectorType !== 'MCP') return []
@@ -402,9 +401,18 @@ function removeBinding(id: string) {
   draft.value.disabledSkillIds = draft.value.disabledSkillIds?.filter(current => current !== id) ?? []
   draft.value.resourceIds = draft.value.resourceIds.filter(current => current !== id)
 }
+function updateBindings(values: SlotValues) {
+  if (!draft.value.assetBindings) return
+  draft.value.resourceIds = updateCapabilitySlots(bindingSlots.value, draft.value.resourceIds, draft.value.assetBindings, values)
+  draft.value.assetBindings = values
+}
 function toggleCapability(id: string, active: boolean) {
   if (!assistant.value) return
-  if (!active) return removeBinding(id)
+  if (!active) {
+    const values = draft.value.assetBindings
+    if (values) for (const slot of capabilityBindings(id)) values[slot.id] = ''
+    return removeBinding(id)
+  }
   const resource = resourcesById.value.get(id)
   if (resource?.status !== '可用' || attachedIds.value.has(id)) return
   if (resource.type !== '工具' && (resource.type !== '连接器' || resource.connectorType === 'MCP')) return
@@ -432,7 +440,9 @@ function save() {
     ElMessage.warning(promptError.value)
     return false
   }
-  const saved = platform.savePersonalAssistant(draft.value, id, savedRevision.value)
+  const saved = organizationConfiguration.value
+    ? platform.saveOrganizationAssistant({ ...draft.value, capabilitySlotsSynced: true }, id, savedRevision.value)
+    : platform.savePersonalAssistant(draft.value, id, savedRevision.value)
   if (!saved) { ElMessage.error('保存失败，请检查最新归属及新增资源的授权与可用状态。'); return false }
   const currentSection = section.value
   if (draftKey.value) saveConfigurationDraft(draftKey.value)
@@ -455,7 +465,7 @@ function save() {
           </el-button>
         </template>
         <template v-else>
-          <span class="save-status muted">{{ catalogSummary ? '配置摘要' : '只读配置' }}</span>
+          <span class="save-status muted">只读配置</span>
           <RouterLink v-if="!inAdmin && usable"
             :to="{ path: '/work/chat', query: { assistant: shownAssistant.id } }" class="el-button el-button--primary">对话</RouterLink>
         </template>
@@ -493,8 +503,8 @@ function save() {
           <el-button size="small" @click="reviewingLatest = true">核对最新配置</el-button>
           <el-button size="small" @click="reloadConfiguration">重新读取配置</el-button>
         </div>
-        <AdminAssetBindings v-if="section === 'bindings' && assistant?.deployment?.slots && draft.assetBindings"
-          v-model="draft.assetBindings" :slots="assistant.deployment.slots" />
+        <AdminAssetBindings v-if="section === 'bindings' && bindingSlots.length && draft.assetBindings"
+          :model-value="draft.assetBindings" :slots="bindingSlots" @update:model-value="updateBindings" />
         <div v-else-if="section === 'information'" class="profile-fields">
           <section class="panel configuration-panel">
             <div class="profile-identity">
@@ -510,18 +520,6 @@ function save() {
                     :placeholder="assistant ? '说明这个助理能帮你完成什么工作' : '暂无描述'" @update:model-value="draft.description = $event" />
                 </el-form-item>
                 <el-form-item label="助理 ID"><AssistantIdField :id="shownAssistant.id" /></el-form-item>
-                <div v-if="resourceMember" class="profile-access">
-                  <el-form-item label="归属">
-                    {{ shownAssistant.scope === 'organization' ? '企业组织' : platform.users.find(user => user.id === shownAssistant?.userId)?.name ?? '—' }}
-                  </el-form-item>
-                  <el-form-item v-if="shownAssistant.creatorId" label="创建人">
-                    {{ platform.users.find(user => user.id === shownAssistant?.creatorId)?.name ?? shownAssistant.creatorId }}
-                  </el-form-item>
-                  <el-form-item label="授权来源">
-                    {{ shownAssistant.scope !== 'organization' && shownAssistant.userId === resourceMember.id ? '自有' : platform.capabilityGrantSources(shownAssistant.id, resourceMember.id).join('、') || '共享' }}
-                  </el-form-item>
-                  <el-form-item label="当前可用状态">{{ memberAssistantIssue || '可用' }}</el-form-item>
-                </div>
               </div>
             </div>
           </section>
@@ -540,7 +538,7 @@ function save() {
           :icon="activeSection?.extensionId ? activeSection.icon : undefined"
           :items="referenceCards" :read-only="!assistant" @remove="removeBinding" />
         <AssistantCapabilitySettings v-else-if="capabilities && activeSection" :key="section" :items="capabilities"
-          :query="capabilityQuery" :read-only="!assistant"
+          :query="capabilityQuery" :read-only="!assistant" :organization="organizationConfiguration"
           :icon="activeSection.icon" :label="activeSection.label" @toggle="toggleCapability" />
         <section v-else-if="activeSection?.extensionId" class="panel configuration-panel binding-panel" :aria-label="'助理' + noun">
           <AssistantResourceRow v-for="item in bindingRows" :key="item.id" :name="item.name"
@@ -589,10 +587,6 @@ function save() {
 .profile-identity { display: grid; grid-template-columns: 176px minmax(0, 1fr); gap: 20px; align-items: start; }
 .profile-identity > :deep(.el-form-item .el-form-item__content) { justify-content: center; }
 .profile-text { display: grid; gap: 12px; min-width: 0; }
-.profile-access {
-  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr));
-  gap: 8px 16px; padding-top: 12px; border-top: 1px solid var(--line); overflow-wrap: anywhere;
-}
 .heading-actions { display: flex; align-items: center; justify-content: space-between; gap: 6px 12px; flex-wrap: wrap; }
 .heading-actions :deep(.el-button svg) { margin-inline-end: 5px; }
 .capability-search { width: min(232px, 100%); }

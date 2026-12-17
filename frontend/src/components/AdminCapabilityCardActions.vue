@@ -2,28 +2,29 @@
 import { computed } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import AssistantCardAction from '@/components/AssistantCardAction.vue'
-import type { RouteLocationRaw } from 'vue-router'
+import { useOrganizationAdminStore } from '@/stores/organizationAdmin'
 import type { AdminPlugin } from '@/stores/organizationAdminData'
 import { usePlatformStore } from '@/stores/platform'
 
 const props = defineProps<{
-  id: string; name: string; bundle?: AdminPlugin; canAuthorize: boolean; pendingMemberIds?: string[]; bundleLocation?: RouteLocationRaw
+  id: string; name: string; bundle?: AdminPlugin; pendingMemberIds?: string[]
 }>()
-const emit = defineEmits<{ authorize: []; view: [] }>()
+const emit = defineEmits<{ authorize: [] }>()
 const platform = usePlatformStore()
+const admin = useOrganizationAdminStore()
 const pending = computed(() => Boolean(props.pendingMemberIds?.length))
-const canUpgrade = computed(() => props.bundle?.capabilityIds.length === 1 && pending.value
-  && platform.canDistributeResource(props.id))
-const showPrimary = computed(() => pending.value ? canUpgrade.value : props.canAuthorize)
+const showPrimary = computed(() => platform.canDistributeResource(props.id)
+  && (!pending.value || props.bundle?.capabilityIds.length === 1))
 const primaryLabel = computed(() => pending.value ? '升级授权版本' : '管理授权')
 
 async function primaryAction() {
   const { bundle, pendingMemberIds, id, name } = props
+  if (!showPrimary.value) return
   if (!pending.value) {
-    if (props.canAuthorize) emit('authorize')
+    emit('authorize')
     return
   }
-  if (!bundle || !pendingMemberIds?.length || !canUpgrade.value) return
+  if (!bundle || !pendingMemberIds?.length) return
   if (!bundle.enabled || bundle.loadStatus !== '已加载' || bundle.pendingInstallation) {
     ElMessage.warning('请先确认组织侧 Bundle 已安装。')
     return
@@ -45,8 +46,7 @@ async function primaryAction() {
 
 <template>
   <AssistantCardAction v-if="showPrimary" :kind="pending ? 'upgrade' : 'grant'" :text="primaryLabel" :label="primaryLabel" :name="name" @click="primaryAction" />
-  <slot :has-primary="showPrimary">
-    <AssistantCardAction v-if="showPrimary || bundleLocation" kind="view" label="查看" text="查看" :secondary="showPrimary" :name="name" @click="emit('view')" />
-  </slot>
-  <AssistantCardAction v-if="bundleLocation" kind="bundle" :name="name" :to="bundleLocation" />
+  <AssistantCardAction v-if="admin.canVisitAdmin('admin-plugins')" kind="bundle"
+    :name="name" :to="bundle ? { name: 'admin-plugins', params: { id: bundle.id } } : undefined"
+    :disabled-reason="bundle ? undefined : '此实例未关联来源插件'" />
 </template>

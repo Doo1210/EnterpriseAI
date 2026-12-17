@@ -128,7 +128,7 @@ const publicModels: readonly PublicModelSample[] = [
   { id: 'customer-service', name: '客户服务问答模型', modelCategory: 'chat', departmentId: 'department-customer', description: '根据工单摘要起草服务回复和回访问题。' },
   { id: 'operations-analysis', name: '运营台账分析模型', modelCategory: 'chat', departmentId: 'department-operations', description: '归纳运营台账中的指标异常和待跟进事项。' },
   { id: 'archive-embedding', name: '制度归档向量模型', modelCategory: 'embedding', description: '为制度文档和业务手册生成检索向量。' },
-  { id: 'campaign-image', name: '营销配图生成模型', modelCategory: 'generation', departmentId: 'department-sales', description: '按活动主题生成宣传草图供人工审阅。' },
+  { id: 'sales-transcript', name: '客户回访录音转写', modelCategory: 'voice', departmentId: 'department-sales', description: '将回访录音转为文字，供销售人员核对。' },
   { id: 'interview-transcript', name: '访谈录音转写模型', modelCategory: 'voice', departmentId: 'department-hr', description: '将模拟访谈录音转写成可编辑文本。' },
   { id: 'supplier-routing', name: '供应商来件分类模型', modelCategory: 'decision', description: '按来件内容提供采购归类与分派建议。' },
 ]

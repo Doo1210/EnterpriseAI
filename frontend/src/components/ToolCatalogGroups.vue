@@ -2,15 +2,12 @@
 import { computed, useId } from 'vue'
 import { useResourceManagementStore } from '@/stores/resourceManagement'
 import { organizationUseGrant } from '@/resourceCard'
-import { useRoute } from 'vue-router'
-import { assetDetailLocation } from '@/resourceNavigation'
 import type { Resource } from '@/stores/platform'
 import { toolCategories, toolPresentation } from '@/toolPresentation'
 import ToolCatalogCard from './ToolCatalogCard.vue'
 
 const props = defineProps<{ tools: Resource[] }>()
 const management = useResourceManagementStore()
-const route = useRoute()
 const headingId = useId()
 const groups = computed(() => {
   const cards = props.tools.map(tool => ({ tool, currentVersion: management.portalCardVersion(tool), category: toolPresentation(tool).category }))
@@ -27,8 +24,7 @@ const groups = computed(() => {
       <h2 :id="group.id" class="tool-catalog-heading">{{ group.category }}</h2>
       <div class="tool-catalog-grid">
         <ToolCatalogCard v-for="{ tool, currentVersion } in group.items" :key="tool.id" :tool="tool"
-          :current-version="currentVersion" :grant="organizationUseGrant"
-          :detail="assetDetailLocation({ kind: 'resource', id: tool.id, type: '工具' }, route.query)" />
+          :current-version="currentVersion" :grant="organizationUseGrant" />
       </div>
     </section>
   </div>

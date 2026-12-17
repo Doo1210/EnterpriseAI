@@ -519,15 +519,16 @@ const packages = useResourceManagementStore()
 collaboration.setCurrentUser('lin')
 const packageContents = JSON.stringify({ resources: [{ key: 'collaboration-assistant', type: '助理',
   name: '协作助理验收', instructions: '首次保存的指令' }] })
-assert.throws(() => packages.importPackage(packageContents, false, 'organization'), /初始编辑者/)
 assert.equal(packages.importPackage(packageContents, false), 1)
-assert.equal(packages.importPackage(packageContents, false, 'organization', 'zhou'), 1)
+assert.equal(packages.importPackage(packageContents, false, 'organization'), 1)
 const original = collaboration.assistants.find(item => item.packageKey === 'collaboration-assistant' && item.scope === 'personal')!
 const organizationAssistant = collaboration.assistants.find(item => item.packageKey === 'collaboration-assistant' && item.scope === 'organization')!
 assert.notEqual(organizationAssistant.id, original.id)
 assert.equal(organizationAssistant.userId, 'org')
 assert(!collaboration.transferResourceOwnership([organizationAssistant.id], 'zhou', true))
-assert.equal(collaboration.canEditResourceConfiguration(organizationAssistant.id), false)
+assert(collaboration.canEditResourceConfiguration(organizationAssistant.id))
+assert.deepEqual(collaboration.capabilityMemberIds(organizationAssistant.id), [])
+assert(!collaboration.visibleAssistants.includes(organizationAssistant))
 
 assert(collaborationAdmin.saveRole({ name: '资源分配验收', kind: 'management', description: '',
   capabilityIds: [], managementPermissions: ['catalog'] }))
@@ -544,14 +545,15 @@ assert.deepEqual(collaboration.resourceAssignments(original.id), [])
 assert(!collaboration.saveResourceAssignments(organizationAssistant.id, [useGrant], 'admin', {
   editors: editorChange(organizationAssistant.id, ['zhou', 'song']),
 }))
-organizationAssistant.editorIds = ['zhou', 'song'] // Existing maintainers for the concurrent configuration test.
+assert(collaboration.canEditResourceConfiguration(organizationAssistant.id))
+organizationAssistant.editorIds = ['zhou', 'song'] // Legacy member rights do not confer admin access.
 assert(collaboration.saveResourceAssignments(organizationAssistant.id, [useGrant], 'admin'))
 assert(collaboration.saveResourceAssignments('tool-sheet', collaboration.resourceAssignments('tool-sheet'), 'admin'))
 
 const draftFor = (instructions: string) => ({ name: organizationAssistant.name, description: '', instructions, resourceIds: [], allowedUserIds: [] })
 const baseRevision = collaboration.assistantConfigurationRevision(organizationAssistant)
 collaboration.setCurrentUser('zhou')
-assert(collaboration.editableAssistants.includes(organizationAssistant))
+assert(!collaboration.editableAssistants.includes(organizationAssistant))
 assert(collaboration.visibleAssistants.includes(organizationAssistant))
 assert(collaboration.createConversation(organizationAssistant.id))
 const assistantCopy = collaboration.copyAssistant(organizationAssistant.id)?.configuration
@@ -567,9 +569,13 @@ const oldSession = collaboration.createConversation(organizationAssistant.id)!
 await collaboration.sendConversationMessage(oldSession, '核对原版本')
 assert.equal(collaboration.personalConversations.find(item => item.id === oldSession)?.assistantConfiguration?.instructions, '首次保存的指令')
 collaboration.setCurrentUser('zhou')
-assert(collaboration.savePersonalAssistant(zhouDraft, organizationAssistant.id, baseRevision))
-collaboration.setCurrentUser('song')
-assert.equal(collaboration.savePersonalAssistant(songDraft, organizationAssistant.id, baseRevision), undefined)
+assert(!collaboration.savePersonalAssistant(zhouDraft, organizationAssistant.id, baseRevision))
+assert(!collaboration.saveOrganizationAssistant(zhouDraft, organizationAssistant.id, baseRevision))
+collaboration.setCurrentUser(manager.id)
+assert(!collaboration.savePersonalAssistant(zhouDraft, organizationAssistant.id, baseRevision))
+assert(collaboration.saveOrganizationAssistant(zhouDraft, organizationAssistant.id, baseRevision))
+collaboration.setCurrentUser('lin')
+assert.equal(collaboration.saveOrganizationAssistant(songDraft, organizationAssistant.id, baseRevision), undefined)
 assert.equal(organizationAssistant.instructions, '周可欣的草稿')
 const afterSave = collaboration.assistantConfigurationRevision(organizationAssistant)
 collaboration.setCurrentUser('lin')
@@ -587,7 +593,7 @@ assert.equal(collaboration.savePersonalAssistant(songDraft, organizationAssistan
 assert(collaboration.canCopyAssistant(organizationAssistant.id))
 assert(collaboration.visibleAssistants.includes(organizationAssistant))
 assert.deepEqual(collaboration.assistantGrantDetails(organizationAssistant, 'song').permissions, ['可使用'])
-assert(collaboration.canEditResourceConfiguration(organizationAssistant.id, 'zhou'))
+assert(!collaboration.canEditResourceConfiguration(organizationAssistant.id, 'zhou'))
 assert.deepEqual(collaboration.assistantGrantDetails(organizationAssistant, 'zhou').permissions, ['可使用'])
 collaboration.setCurrentUser(manager.id)
 assert(collaboration.saveResourceAssignments(organizationAssistant.id, [useGrant, { ...songCopy, permission: 'use' }], 'admin'))
@@ -598,12 +604,14 @@ assert.deepEqual(collaboration.assistantGrantDetails(organizationAssistant, 'son
 
 collaboration.setCurrentUser('lin')
 const organizationSkill = collaboration.importPersonalSkill({ name: '协作技能验收', description: '', skillSlug: 'collaboration-skill',
-  skillInstructions: '已保存正文', skillFiles: [{ name: 'ref.md', content: '原附件' }], skillMetadata: {} }, 'admin', 'zhou')
+  skillInstructions: '已保存正文', skillFiles: [{ name: 'ref.md', content: '原附件' }], skillMetadata: {} }, 'admin')
 assert.equal(organizationSkill.ownerId, 'org')
+assert.deepEqual(collaboration.capabilityMemberIds(organizationSkill.id), [])
+assert(collaboration.canEditResourceConfiguration(organizationSkill.id))
 collaboration.setCurrentUser(manager.id)
 assert(!collaboration.saveResourceAssignments(organizationSkill.id, [{ ...useGrant, permission: 'copy' }], 'admin',
   { editors: editorChange(organizationSkill.id, ['zhou', 'song']) }))
-organizationSkill.editorIds = ['zhou', 'song'] // Existing maintainers for the revision conflict test.
+organizationSkill.editorIds = ['zhou', 'song'] // Legacy portal rights remain independent of the menu.
 assert(collaboration.saveResourceAssignments(organizationSkill.id, [{ ...useGrant, permission: 'copy' }], 'admin'))
 const baseSkillRevision = collaboration.skillConfigurationRevision(organizationSkill)
 const skillDraft = { ...organizationSkill, skillInstructions: '协作修改后的正文' }
@@ -614,10 +622,12 @@ assert(organizationSkillRights.hasUsePermission)
 assert(organizationSkillRights.canEdit)
 assert.equal(formatEffectivePermissions(grantSummaryLabels('skill', organizationSkillRights)), '可使用/复制')
 assert(collaboration.canCopySkill(organizationSkill.id))
-assert(collaboration.savePersonalResource(skillDraft, organizationSkill.id, baseSkillRevision))
-collaboration.setCurrentUser('song')
-assert.equal(collaboration.savePersonalResource({ ...skillDraft, skillInstructions: '过期草稿' }, organizationSkill.id, baseSkillRevision), undefined)
+assert(!collaboration.savePersonalResource(skillDraft, organizationSkill.id, baseSkillRevision))
+assert(!collaboration.saveOrganizationSkill(skillDraft, organizationSkill.id, baseSkillRevision))
+collaboration.setCurrentUser(manager.id)
+assert(collaboration.saveOrganizationSkill(skillDraft, organizationSkill.id, baseSkillRevision))
 collaboration.setCurrentUser('lin')
+assert.equal(collaboration.saveOrganizationSkill({ ...skillDraft, skillInstructions: '过期草稿' }, organizationSkill.id, baseSkillRevision), undefined)
 const skillCopy = collaboration.copySkill(organizationSkill.id)!
 assert.equal(skillCopy.scope, 'personal')
 assert.equal(skillCopy.skillInstructions, '协作修改后的正文')
@@ -638,18 +648,18 @@ assert(collaboration.resourceAccess(cascadeSkill, productEditor).canCopy)
 assert(collaboration.resourceAccess(cascadeSkill, designMember).canCopy)
 assert(collaboration.resourceAccess(cascadeSkill, projectException).hasUsePermission)
 assert(!collaboration.resourceAccess(cascadeSkill, projectException).canCopy)
-assert(!collaboration.canEditResourceConfiguration(cascadeAssistant, productEditor))
+assert(collaboration.canEditResourceConfiguration(cascadeAssistant, productEditor))
 assert(collaboration.capabilityMemberIds(cascadeAssistant).includes(projectException), 'An independent group continues to grant use to the excluded member')
 collaboration.setCurrentUser('lin')
 const assistantDepartment = collaboration.resourceAssignments(cascadeAssistant).find(grant => grant.subject === 'department' && grant.id === 'department-delivery')!
 const assistantDraft = collaboration.resourceAssignments(cascadeAssistant).filter(grant => !grant.sourceGroupIds?.includes('sample-group-operations'))
 assert(collaboration.saveResourceAssignments(cascadeAssistant, assistantDraft, 'admin'))
 assert(!collaboration.capabilityMemberIds(cascadeAssistant).includes(projectException))
-assert(!collaboration.canEditResourceConfiguration(cascadeAssistant, productEditor))
+assert(collaboration.canEditResourceConfiguration(cascadeAssistant, productEditor))
 const uniformAssistant = assistantDraft.map(grant => grant.id === assistantDepartment.id ? { ...grant, departmentPolicy: undefined } : grant)
 assert(collaboration.saveResourceAssignments(cascadeAssistant, uniformAssistant, 'admin'))
 assert(collaboration.capabilityMemberIds(cascadeAssistant).includes(projectException))
-assert(!collaboration.canEditResourceConfiguration(cascadeAssistant, productEditor))
+assert(collaboration.canEditResourceConfiguration(cascadeAssistant, productEditor))
 const unauthorizedDepartmentEdit: ResourceGrant = { subject: 'department', id: 'department-customer', permission: 'use', departmentPolicy: { permissions: ['edit'] } }
 assert(!collaboration.saveResourceAssignments(skillCopy.id, [unauthorizedDepartmentEdit], 'admin'))
 

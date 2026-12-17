@@ -34,8 +34,8 @@ const visible = computed(() => {
   const term = query.value.trim().toLocaleLowerCase()
   return libraries.value.filter(item => [item.name, item.description].some(value => value.toLocaleLowerCase().includes(term)))
 })
-const canRead = computed(() => !!selected.value && (organization.isAdmin || (platform.canUseKnowledgeEngine()
-  && platform.resourceAccess(selected.value.id).hasUsePermission)))
+const canConfigure = computed(() => organization.canVisitAdmin('admin-knowledge'))
+const canRead = computed(() => !!selected.value && canConfigure.value)
 const sections = computed(() => selected.value && canRead.value ? ownedResourceSections({ ...selected.value, kind: 'resource' }) : [])
 const facts = computed(() => {
   const library = selected.value
@@ -80,11 +80,11 @@ const paging = useListPaging({
 <template>
   <AssetDetailPage v-if="route.params.id" :key="String(route.params.id)" :title="selected?.name ?? '知识'"
     :parent="origin ?? { label: '知识', to: listLocation }" directory="知识" :description="selected?.description"
-    :can-edit="organization.isAdmin" :sections="sections" :facts="facts" :notice="resourceUnavailableReason(selected)"
+    :can-edit="canConfigure" :sections="sections" :facts="facts" :notice="resourceUnavailableReason(selected)"
     :references="selected && canRead ? organization.organizationAssistantReferences(selected.id) : []"
     :unavailable="!selected ? '知识库不存在' : !canRead ? '当前账号无权查阅此知识库的资料' : undefined">
     <template v-if="selected && platform.canDistributeResource(selected.id)" #actions>
-      <el-button v-if="organization.isAdmin" type="primary" @click="openEditor(selected)">配置知识库</el-button>
+      <el-button v-if="canConfigure" type="primary" @click="openEditor(selected)">配置知识库</el-button>
       <el-button @click="openPermissions(selected.id)">管理授权</el-button>
     </template>
   </AssetDetailPage>
@@ -107,7 +107,7 @@ const paging = useListPaging({
           :metadata="`${knowledgeDocumentsFor(item).length} 份资料`" :authorized-count="platform.capabilityMemberIds(item.id, item.allowedUserIds).length">
           <template v-if="platform.canDistributeResource(item.id)" #actions>
             <AssistantCardAction kind="grant" text="管理授权" :name="item.name" @click="openPermissions(item.id)" />
-            <AssistantCardAction v-if="organization.isAdmin" kind="configure" text="配置知识库" label="配置知识库" secondary :name="item.name" @click="openEditor(item)" />
+            <AssistantCardAction v-if="canConfigure" kind="configure" text="配置知识库" label="配置知识库" secondary :name="item.name" @click="openEditor(item)" />
           </template>
           <template v-if="organization.isAdmin" #more>
             <el-dropdown-item @click="deletingLibrary = { id: item.id, name: item.name }">删除</el-dropdown-item>

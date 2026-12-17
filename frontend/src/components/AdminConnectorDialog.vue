@@ -41,7 +41,7 @@ watch(() => draft.value.credentialMode, () => { draft.value.credentialValue = ''
 watch(() => platform.currentUser.id, () => { open.value = false })
 
 function save() {
-  if (!open.value || !admin.isAdmin) return
+  if (!open.value) return
   const name = draft.value.name.trim()
   const { command, args, env, ...fields } = draft.value
   const mcpConfig = usesStdio.value ? mcpStdioFromFields(command, args, env) : undefined
@@ -62,7 +62,7 @@ function save() {
         <el-input v-model="draft.name" aria-label="名称" maxlength="60" placeholder="输入名称" />
       </el-form-item>
       <el-form-item v-if="!usesStdio" label="类型" required>
-        <el-select v-model="draft.type" aria-label="类型">
+        <el-select v-model="draft.type" aria-label="类型" :disabled="!admin.isAdmin">
           <el-option v-for="(label, type) in adminConnectorLabels" :key="type" :value="type" :label="label" />
         </el-select>
       </el-form-item>

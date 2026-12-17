@@ -4,6 +4,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { useOrganizationAdminStore, type AdminConnection } from '@/stores/organizationAdmin'
 import { usePlatformStore } from '@/stores/platform'
 import ModelProviderFields from './ModelProviderFields.vue'
+import { savedKeyMask } from '@/modelAccess'
 import { modelConnectionIssue, type ModelProtocol, type ModelProviderSelection } from '@/modelConfiguration'
 
 const props = defineProps<{ connectionId?: string }>()
@@ -54,7 +55,7 @@ function test() {
     : !fields.modelProvider ? '请选择提供商。' : modelConnectionIssue(fields.endpoint, fields.modelProtocol, hasCredential)
   error.value = ''
   testResult.value = { configuration: configuration.value, type: issue ? 'error' : 'success',
-    text: issue || '模拟检查通过，已核对连接参数。可保存后继续测试指定模型。' }
+    text: issue || '连接参数检查通过，保存后可测试指定模型。' }
 }
 
 function save() {
@@ -118,7 +119,7 @@ async function toggle() {
       </el-form-item>
       <el-form-item v-if="draft.credentialMode === 'organization' || draft.credentialMode === 'member'" label="API Key">
         <el-input v-model="draft.credentialValue" aria-label="API Key" type="password" show-password autocomplete="new-password"
-          :placeholder="selected?.credentialRef || selected?.memberCredentialRefs?.[draft.credentialMemberId] ? '已配置，留空保留当前凭据' : '输入演示凭据'" />
+          :placeholder="selected?.credentialRef || selected?.memberCredentialRefs?.[draft.credentialMemberId] ? savedKeyMask : '输入 API Key'" />
       </el-form-item>
       <p v-if="error" class="model-connection-error" role="alert">{{ error }}</p>
       <p v-else-if="selected?.lastError" class="muted">{{ selected.lastError }}</p>

@@ -24,6 +24,7 @@ import { usePlatformStore } from '@/stores/platform'
 const platform = usePlatformStore()
 const access = useAssetAccessStore()
 const admin = useOrganizationAdminStore()
+const canConfigure = computed(() => admin.canVisitAdmin('admin-mcp'))
 const { field } = useAdminListQuery()
 const query = field('q')
 const route = useRoute()
@@ -78,7 +79,7 @@ watch(() => platform.currentUser.id, () => {
 })
 
 watch(() => route.query.configure, async id => {
-  if (typeof id !== 'string' || !admin.isAdmin) return
+  if (typeof id !== 'string' || !canConfigure.value) return
   editingId.value = id
   await nextTick()
   if (editing.value) editorOpen.value = true
@@ -107,8 +108,8 @@ const paging = useListPaging({
     :description="selected.description" :sections="sections" :facts="facts" :notice="selected.reason"
     :references="admin.organizationAssistantReferences(selected.id, true)">
     <template #actions>
-      <el-button v-if="admin.isAdmin" type="primary" @click="editingId = selected.id; editorOpen = true">配置 MCP 服务</el-button>
-      <RouterLink :to="adminConnectionLocation(selected)" class="el-button">查看连接器</RouterLink>
+      <el-button v-if="canConfigure" type="primary" @click="editingId = selected.id; editorOpen = true">配置 MCP 服务</el-button>
+      <RouterLink v-if="admin.canVisitAdmin('admin-connectors')" :to="adminConnectionLocation(selected)" class="el-button">查看连接器</RouterLink>
     </template>
   </AssetDetailPage>
   <section v-else class="page-surface page-with-control-inset list-page" aria-label="MCP">
@@ -130,7 +131,7 @@ const paging = useListPaging({
           <template #actions>
             <AssistantCardAction v-if="platform.canManageMcpServiceGrants(item.id)" kind="grant" text="管理授权"
               :name="item.name" @click="openPermissions(item.id)" />
-            <AssistantCardAction v-if="admin.isAdmin && item.status" kind="configure" text="配置" label="配置 MCP"
+            <AssistantCardAction v-if="canConfigure && item.status" kind="configure" text="配置" label="配置 MCP"
               :name="item.name" secondary :to="detailLocation(item.id)" />
           </template>
         </AssistantCard>
@@ -139,7 +140,7 @@ const paging = useListPaging({
       <ListPagination :paging="paging" />
     </div>
   </section>
-  <AdminConnectorDialog v-if="admin.isAdmin" v-model="editorOpen" :connection="editing"
+  <AdminConnectorDialog v-if="canConfigure" v-model="editorOpen" :connection="editing"
     @update:model-value="value => { if (!value && route.query.configure) returnToPackage(editingId) }" />
   <McpImportDialog v-if="admin.isAdmin" v-model="creating" scope="organization" @saved="name => query = name.replace(/（演示）$/, '')" />
   <ResourcePermissionDialog v-if="permissionId" v-model:open="permissionOpen" :resource-id="permissionId" via="admin-mcp" />

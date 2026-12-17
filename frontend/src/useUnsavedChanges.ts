@@ -2,8 +2,9 @@ import { onBeforeUnmount, onMounted, type ComputedRef } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 import { ElMessageBox } from 'element-plus'
 
-// Only block leaving when the current editor would lose important, unrecoverable work.
-export function useUnsavedChanges(needsConfirmation: ComputedRef<boolean>, editorKeys: string[] = []) {
+// In-app navigation can offer to save. A full page unload only supports the browser's native warning.
+export function useUnsavedChanges(needsConfirmation: ComputedRef<boolean>, editorKeys: string[] = [],
+  confirmNavigation?: () => boolean | Promise<boolean>) {
   let pending: Promise<boolean> | undefined
   function confirmDiscard() {
     if (!needsConfirmation.value) return true
@@ -18,9 +19,10 @@ export function useUnsavedChanges(needsConfirmation: ComputedRef<boolean>, edito
     event.returnValue = ''
   }
   async function beforeClose(done: () => void) { if (await confirmDiscard()) done() }
-  onBeforeRouteLeave(confirmDiscard)
+  const confirmLeave = confirmNavigation ?? confirmDiscard
+  onBeforeRouteLeave(confirmLeave)
   onBeforeRouteUpdate((to, from) => to.path !== from.path || editorKeys.some(key => to.query[key] !== from.query[key])
-    ? confirmDiscard() : true)
+    ? confirmLeave() : true)
   onMounted(() => window.addEventListener('beforeunload', beforeUnload))
   onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload))
   return { confirmDiscard, beforeClose }

@@ -24,7 +24,7 @@ export const useResourceManagementStore = defineStore('resource-management', () 
   const allowed = () => platform.currentUser.role === 'admin'
   const connectors = computed(() => platform.organizationConnections.filter(item => item.type !== '模型'))
   const skills = computed(() => platform.resources.filter(item => item.type === '技能'))
-  const models = computed(() => platform.resources.filter(item => item.type === '模型'))
+  const models = computed(() => platform.resources.filter(item => item.type === '模型' && item.scope === 'organization'))
   const tools = computed(() => platform.resources.filter(item => item.type === '工具' && item.scope === 'organization'))
 
   function log(target: { id: string; name: string }, action: string, before: string, after: string, targetType: AdminChange['targetType'] = 'capability') {
@@ -68,17 +68,15 @@ export const useResourceManagementStore = defineStore('resource-management', () 
     })
   }
 
-  function importPackage(contents: string, overwrite: boolean, scope: 'personal' | 'organization' = 'personal', editorId?: string) {
+  function importPackage(contents: string, overwrite: boolean, scope: 'personal' | 'organization' = 'personal') {
     if (!allowed()) throw new Error('当前账号无权导入资源包。')
     const entries = previewPackage(contents, scope)
-    if (scope === 'organization' && entries.some(entry => !entry.existing)
-      && !platform.users.some(user => user.id === editorId && user.status !== 'disabled')) throw new Error('请选择启用的成员作为初始编辑者。')
     const targets = new Map(entries.map(entry => [entry.key, entry.existing?.id ?? makeId(entry.type === '助理' ? 'assistant' : 'skill')]))
     const known = new Set([...platform.resources.filter(item => scope !== 'organization' || item.scope === 'organization').map(item => item.id),
       ...connectors.value.map(item => item.id), ...entries.filter(entry => entry.type === '技能').map(entry => targets.get(entry.key))])
     const plans = entries.filter(entry => overwrite || !entry.existing).map(entry => {
       if (entry.existing && !platform.canEditResourceConfiguration(entry.existing.id)) {
-        if (scope === 'organization') throw new Error(`请先取得「${entry.name}」的编辑权，再覆盖配置。`)
+        if (scope === 'organization') throw new Error(`当前账号无权配置企业${entry.type}。`)
         throw new Error(`「${entry.name}」归属其他成员，请先移交给当前账号或使用新的资源标识。`)
       }
       const resourceIds = entry.resourceIds.map(key => targets.get(key) ?? key)
@@ -86,7 +84,7 @@ export const useResourceManagementStore = defineStore('resource-management', () 
       return { ...entry, id: targets.get(entry.key)!, resourceIds }
     })
     const owner = scope === 'organization' ? 'org' : platform.currentUser.id
-    const editors = scope === 'organization' && editorId ? { editorIds: [editorId] } : {}
+    const editors = scope === 'organization' ? { editorIds: [] } : {}
     const assistants: Assistant[] = []
     const importedSkills: Resource[] = []
     const changes: AdminChange[] = []
@@ -156,13 +154,13 @@ export const useResourceManagementStore = defineStore('resource-management', () 
     if (target.kind === 'knowledge') return confirmedName !== undefined && platform.deleteKnowledgeLibrary(id, 'admin', confirmedName)
     if (confirmedName !== undefined) return false
     if (target.kind === 'skill') return platform.deleteSkill(id, 'admin')
+    if (target.kind === 'connector') return !platform.removeCapabilityInstance(id)
     platform.resources = platform.resources.filter(item => item.id !== id)
-    platform.organizationConnections = platform.organizationConnections.filter(item => item.id !== id)
     for (const group of platform.organizationGroups) group.capabilityIds = group.capabilityIds.filter(value => value !== id)
     for (const plugin of platform.organizationPlugins) plugin.capabilityIds = plugin.capabilityIds.filter(value => value !== id)
     for (const member of platform.users) platform.organizationDirectGrants[member.id] =
       (platform.organizationDirectGrants[member.id] ?? []).filter(value => value !== id)
-    log(target.item, '删除资源', target.item.name, '已删除', target.kind === 'connector' ? 'connection' : 'capability')
+    log(target.item, '删除资源', target.item.name, '已删除')
     return true
   }
 
@@ -201,7 +199,7 @@ export const useResourceManagementStore = defineStore('resource-management', () 
   }
 
   function publicModelTestIssue(fields: { modelIdentifier: string; connectionId: string; modelCapabilities: readonly ModelCapability[] }) {
-    if (!allowed()) return '当前账号无权测试公共模型。'
+    if (!admin.canVisitAdmin('admin-models')) return '当前账号无权测试公共模型。'
     const identifierIssue = modelIdentifierIssue(fields.modelIdentifier)
     if (identifierIssue) return identifierIssue
     if (!validModelCapabilities(fields.modelCapabilities)) return modelCapabilitiesRequiredMessage
@@ -222,7 +220,7 @@ export const useResourceManagementStore = defineStore('resource-management', () 
   }
 
   function publicModelAccessIssue(fields: PublicModelAccessFields, id?: string, testing = false) {
-    if (!allowed()) return '当前账号无权接入公共模型。'
+    if (!admin.canVisitAdmin('admin-models') || (!id && !admin.isAdmin)) return '当前账号无权接入公共模型。'
     if (!validModelProvider(fields.modelProvider)) return '请选择提供商。'
     const identifierIssue = modelIdentifierIssue(fields.modelIdentifier)
     if (identifierIssue) return identifierIssue
@@ -273,7 +271,7 @@ export const useResourceManagementStore = defineStore('resource-management', () 
     const modelIdentifier = fields.modelIdentifier?.trim() ?? existing?.modelIdentifier
     const modelCapabilities = fields.modelCapabilities ?? existing?.modelCapabilities ?? (existing ? defaultModelCapabilities(category) : [])
     const connection = modelConnection(fields.connectionId)
-    if (!allowed() || !name || !validModelCategory(category)
+    if (!admin.canVisitAdmin('admin-models') || (!id && !admin.isAdmin) || !name || !validModelCategory(category)
       || (existing && fields.modelCategory && category !== modelCategoryOf(existing))
       || (fields.modelIdentifier !== undefined && modelIdentifierIssue(fields.modelIdentifier))
       || !validModelCapabilities(modelCapabilities)
@@ -287,7 +285,7 @@ export const useResourceManagementStore = defineStore('resource-management', () 
       === JSON.stringify([...(existing?.modelCapabilities ?? defaultModelCapabilities(category))].sort())
     const modelChanged = !existing || connectionChanged || connectionId !== capabilityConnectionId(existing)
       || modelIdentifier !== existing.modelIdentifier || !equalCapabilities
-    const modelChecked = fields.tested ? true : modelIdentifier && modelChanged ? false : existing?.modelChecked
+    const modelChecked = fields.tested ?? (modelIdentifier && modelChanged ? false : existing?.modelChecked)
     const status = existing?.status === '停用' ? '停用' as const
       : modelChecked === undefined ? existing?.status ?? '可用' : modelChecked ? '可用' : '未连接'
     const changes = { name, description: fields.description.trim(), connectionId, versionSnapshots: undefined,
@@ -349,7 +347,7 @@ export const useResourceManagementStore = defineStore('resource-management', () 
   function saveConnector(fields: { name: string; type: AdminConnection['type']; endpoint: string;
     credentialMode: NonNullable<AdminConnection['credentialMode']>; credentialValue?: string; credentialMemberId?: string;
     mcpConfig?: AdminConnection['mcpConfig'] }, id?: string) {
-    if (!admin.isAdmin || fields.type === '模型') return false
+    if (fields.type === '模型') return false
     const existing = connectors.value.find(item => item.id === id)
     if ((id && !existing) || !admin.saveConnection(fields, id)) return false
     const connector = existing ?? connectors.value.find(item => item.name === fields.name.trim())
@@ -368,6 +366,6 @@ export const useResourceManagementStore = defineStore('resource-management', () 
   }
 
   return { connectors, skills, models, tools, pluginFor, sourcePluginsFor, sourceBundleFor, portalCardVersion, bundleAuthorization, grantsForGroup, previewPackage, importPackage, transfer, toggle,
-    remove, createTool, savePublicModel, publicModelTestIssue, savePublicModelAccess, publicModelAccessIssue,
+    remove, createTool, savePublicModel, publicModelTestIssue, savePublicModelAccess, publicModelAccessIssue, hasConnectionCredential,
     modelCalls, installPlugin, installConnectorPlugin, saveConnector }
 })

@@ -88,8 +88,6 @@ export function connectorDetailSections({ category, connection, memberId, person
 
 export function skillResourceSections(resource: Resource, canReadOriginal: boolean): AssetDetailSection[] {
   if (!canReadOriginal) return [{ title: '使用方式', description: assetUsageGuidance.技能 }]
-  const example = skillInstructions[resource.id]
-  if (example && resource.skillInstructions === undefined && !resource.skillFiles && !resource.skillMetadata) return example
   return [
     { title: '使用指令', code: resource.skillInstructions || '尚未填写技能指令。' },
     ...(resource.skillFiles?.length ? [{ title: '参考资料', entries: resource.skillFiles.map(file => ({
@@ -374,6 +372,11 @@ const mcpResources: Record<string, string[][]> = {
 }
 
 const skillInstructions: Record<string, AssetDetailSection[]> = {
+  'skill-weekly': [
+    { title: '本周进展', steps: ['收集本周计划、工作记录和交付结果，按项目归并。', '对照上周承诺，分别列出已完成、进行中和延期的事项。'] },
+    { title: '风险与协调', steps: ['说明风险影响、待协调事项和需要支持的时间。', '日期或责任人缺失时标注「待确认」。'] },
+    { title: '下周计划', columns: ['事项', '填写要求'], rows: [['主要目标', '列出最重要的三项交付'], ['完成条件', '注明负责人、验收条件和计划日期']] },
+  ],
   'skill-summary': [
     { title: '输入材料', entries: [{ title: '待整理文档', text: '使用任务提供的文档、会议纪要或评审记录，保留每份材料的日期与版本。' }, { title: '交付对象', text: '给项目负责人时突出结论和待办，给评审人时补充依据、分歧与待核对条件。' }] },
     { title: '使用指令', steps: ['确认摘要读者、时间范围和资料版本。', '逐份提取原文结论、决定和待办，保留页码或小节。', '合并重复观点。将冲突和缺少依据的内容列入待确认清单。'] },
@@ -409,6 +412,35 @@ const skillInstructions: Record<string, AssetDetailSection[]> = {
     { title: '使用指令', steps: ['根据采购清单统一物料、规格、数量和含税口径。', '拆分价格、交付期、付款条件和服务条款。', '单列不可直接比较的缺项并明确询价动作。'] },
     { title: '交付结构', columns: ['维度', '结果'], rows: [['报价', '分项价、合计、税率'], ['履约', '交付期、保修和付款要求'], ['需确认', '来源差异、缺项与对应供应商']] },
   ],
+}
+
+// 只在生成演示数据时写入原件，详情、编辑、复制和会话都读取同一份已保存内容。
+export function seedSkillPackage(skill: Resource) {
+  const example = skillInstructions[skill.id]
+  skill.skillSlug ??= skill.id === 'skill-summary' ? 'document-summary' : skill.id === 'skill-weekly' ? 'weekly-report'
+    : skill.id.replace(/^(demo-|sample-catalog-)/, '').replace(/^skill-/, '')
+  if (skill.skillInstructions !== undefined) return
+  const sections = example ?? [
+    { title: '执行步骤', steps: ['核对输入材料的范围、日期和来源。', skill.description, '保留原文依据，将信息缺失或有冲突的内容列为待确认项。'] },
+  ]
+  const blocks: string[] = []
+  for (const part of sections) {
+    if (part.title === '参考资料') {
+      skill.skillFiles = part.entries?.map(entry => ({
+        name: entry.meta ?? entry.title,
+        content: ['# ' + entry.title, entry.text, ...entry.paragraphs?.map(p => '## ' + p.heading + '\n\n' + p.body) ?? []].join('\n\n'),
+      }))
+      blocks.push(part.entries?.map(entry => '[' + entry.title + '](' + entry.meta + ')').join(' · ') ?? '')
+      continue
+    }
+    blocks.push('## ' + part.title)
+    if (part.entries) blocks.push(part.entries.map(entry => '**' + entry.title + '**　' + entry.text).join('\n\n'))
+    if (part.steps) blocks.push(part.steps.map((step, i) => (i + 1) + '. ' + step).join('\n'))
+    if (part.columns && part.rows) {
+      blocks.push([part.columns, part.columns.map(() => '---'), ...part.rows].map(row => '| ' + row.join(' | ') + ' |').join('\n'))
+    }
+  }
+  skill.skillInstructions = blocks.join('\n\n')
 }
 
 const modelTasks: Record<string, [string, string, string]> = {

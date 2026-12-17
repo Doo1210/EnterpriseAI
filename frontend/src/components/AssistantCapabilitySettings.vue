@@ -16,9 +16,10 @@ export interface CapabilityCard {
   icon?: LucideIcon
   bound: boolean
   reason?: string
+  bindings?: string[]
 }
 
-const props = defineProps<{ items: CapabilityCard[]; label: string; icon: LucideIcon; readOnly: boolean; query: string }>()
+const props = defineProps<{ items: CapabilityCard[]; label: string; icon: LucideIcon; readOnly: boolean; query: string; organization: boolean }>()
 const emit = defineEmits<{ toggle: [id: string, enabled: boolean] }>()
 const headingId = useId()
 const catalog = ref<HTMLElement>()
@@ -75,11 +76,15 @@ watch(() => props.query, () => catalog.value?.scrollTo(0, 0))
           <el-switch v-else size="small" :model-value="item.bound" :aria-label="'启用' + label + ' ' + item.name"
             @change="emit('toggle', item.id, Boolean($event))" />
           <small v-if="item.reason" class="capability-warning">{{ item.reason }}</small>
+          <small v-if="item.bindings?.length" class="capability-warning">关闭将清空「{{ item.bindings.join('」「') }}」的资源绑定。</small>
         </article>
       </div>
     </section>
     <p v-if="!groups.length" class="capability-empty" role="status">
-      {{ query.trim() ? '没有匹配的' + label + '。' : readOnly ? '尚未开启' + label + '。' : '暂无可用' + label + '，请先在资源库完成安装和认证。' }}
+      <template v-if="query.trim()">没有匹配的{{ label }}。</template>
+      <template v-else-if="readOnly">尚未开启{{ label }}。</template>
+      <template v-else-if="organization">暂无可用的企业{{ label }}，请在「能力应用」中检查启用状态。</template>
+      <template v-else>暂无可用{{ label }}，请先在资源库完成安装和认证。</template>
     </p>
   </div>
 </template>

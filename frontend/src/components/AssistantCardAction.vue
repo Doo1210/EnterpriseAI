@@ -34,7 +34,7 @@ const actions = {
     filledPath: 'M12 1 2 6.4 12 12l10-5.6ZM1 8l10 5.5V23L1 17.6ZM23 8l-10 5.5V23l10-5.4Z',
   },
 } as const
-const props = defineProps<{ kind: keyof typeof actions; name: string; text?: string; label?: string; to?: RouteLocationRaw; secondary?: boolean }>()
+const props = defineProps<{ kind: keyof typeof actions; name: string; text?: string; label?: string; to?: RouteLocationRaw; secondary?: boolean; disabledReason?: string }>()
 const emit = defineEmits<{ click: [] }>()
 const label = computed(() => props.label ?? actions[props.kind].label)
 </script>
@@ -42,7 +42,8 @@ const label = computed(() => props.label ?? actions[props.kind].label)
 <template>
   <ElTooltip :content="label" :disabled="Boolean(text)" :persistent="false" :trigger="['hover', 'focus']"
     placement="top" :show-after="200" :enterable="false">
-    <component :is="to ? RouterLink : 'button'" v-bind="to ? { to } : { type: 'button' }"
+    <component :is="to && !disabledReason ? RouterLink : 'button'"
+      v-bind="to && !disabledReason ? { to } : { type: 'button', disabled: !!disabledReason, title: disabledReason, 'aria-description': disabledReason }"
       class="assistant-card-action"
       :class="text
         ? ['assistant-action-text', secondary ? 'assistant-action-secondary' : 'assistant-action-primary', { 'assistant-action-upgrade': kind === 'upgrade' }]
@@ -75,6 +76,7 @@ const label = computed(() => props.label ?? actions[props.kind].label)
 .assistant-action-primary:is(:hover,:focus-visible) { background: #29395b; }
 .assistant-action-secondary { background: #eaf0fa; color: #374d78; }
 .assistant-action-secondary:is(:hover,:focus-visible) { background: #d6e0f2; }
+.assistant-card-action:disabled { color: var(--text-secondary); background: var(--soft); cursor: not-allowed; }
 .assistant-action-upgrade { flex-grow: 1.6; }
 @container (max-width: 295px) {
   .assistant-action-text { padding-inline: 5px; }

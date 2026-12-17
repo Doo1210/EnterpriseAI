@@ -68,13 +68,21 @@ try {
     await link('配置助理：通用助理').click()
     await config.waitFor()
   }
+  const assertProfile = async () => {
+    await config.getByLabel('助理 ID', { exact: true }).waitFor()
+    assert.deepEqual(await config.locator('.profile-fields .el-form-item__label').allInnerTexts(), ['图标', '名称', '描述', '助理 ID'])
+  }
   const enterAdmin = async () => {
     await open('/admin/members/zhou/resources')
     await page.getByRole('radio', { name: '自有' }).check()
     await page.getByLabel('搜索助理').fill('通用')
-    await page.locator('.assistant-card[aria-label="通用助理"]').hover()
+    const card = page.locator('.assistant-card[aria-label="通用助理"]')
+    assert.equal(await card.locator('.resource-card-source').innerText(), '自有')
+    assert.equal(await card.locator('.card-state').innerText(), '可用')
+    await card.hover()
     await link('查看助理：通用助理').click()
     await page.getByText('只读配置', { exact: true }).waitFor()
+    await assertProfile()
   }
   const assertReadOnly = async () => {
     assert.equal(await button('保存并生效').count(), 0)
@@ -119,6 +127,10 @@ try {
     const detail = page.locator('.asset-detail-page')
     await detail.locator('.asset-detail-main').waitFor()
     assert.match(page.url(), destination)
+    if (before.includes('/admin/members/')) {
+      assert.equal(await detail.locator('.skill-grant, .asset-detail-message').count(), 0)
+      assert.doesNotMatch(await detail.innerText(), /技能信息|用户权限|授权来源|用户使用状态|该用户的授权|已授权人数/)
+    }
     const path = detail.locator('.detail-breadcrumbs').filter({ has: page.locator('h1') })
     assert.deepEqual(await path.locator('.directory-path-item').allTextContents(), [...parents, name])
     if (name === '文档总结' && before.includes('/work/assistants/')) await capture('skill-detail-path')
@@ -348,16 +360,12 @@ try {
       assert.equal(await references.locator('.card-state').count(), 0, name + section)
       if (id === 'assistant-review' || id === 'assistant-org-documents') await capture(id + '-' + section)
     }
-    if (org) {
-      assert(!(await sections()).some(label => ['工具', '连接器'].includes(label)))
-    } else {
-      await select('工具')
-      assert(await tool.count() > 0 && await tool.count() < await cards.count())
-      if (connector) {
-        await select('连接器')
-        await cards.filter({ hasText: connector }).locator('.el-switch.is-checked').waitFor()
-      }
-    }
+    await select('工具')
+    assert(await tool.count() < await cards.count())
+    if (!org) assert(await tool.count() > 0)
+    await select('连接器')
+    if (connector) await cards.filter({ hasText: connector }).locator('.el-switch.is-checked').waitFor()
+    if (org) await cards.getByText('MES 生产执行', { exact: true }).waitFor()
   }
   assert.equal(personas.size, examples.length)
   console.log('PASS — distinct saved personas and usable resources in four personal and three organization assistants')
@@ -455,6 +463,7 @@ try {
     await page.locator('#member-resource-catalog').getByRole('link', { name, exact: true }).click()
     await page.locator('.asset-detail-page .asset-detail-main').waitFor()
     assert.equal(await page.locator('.asset-detail-page h1').innerText(), name)
+    assert.equal(await page.locator('.asset-detail-page .detail-facts').count(), 0)
     await link('周可欣的资源').click()
     assert.equal(await search.inputValue(), name)
     assert.equal(await category.getAttribute('aria-pressed'), 'true')
@@ -475,8 +484,16 @@ try {
   assert.equal(await references.getByRole('link').count(), 0)
   assert.doesNotMatch(await config.innerText(), /工作笔记/)
   await assertReadOnly()
-  await open('/admin/members/lin/resources/assistants/assistant-customer-writing')
-  await config.locator('.profile-access').waitFor()
+  await open('/admin/members/lin/resources')
+  await page.getByLabel('搜索助理').fill('客户沟通助理')
+  const sharedAssistant = page.getByRole('article', { name: '客户沟通助理', exact: true })
+  assert.match(await sharedAssistant.locator('.resource-card-grant').innerText(), /周可欣 授权/)
+  assert.match(await sharedAssistant.locator('.resource-card-source').innerText(), /直接分配/)
+  await page.mouse.move(0, 0)
+  await capture('member-shared-card')
+  await sharedAssistant.locator('.assistant-card-link').click()
+  await assertProfile()
+  await capture('member-shared-profile')
   assert.deepEqual(await sections(), shared)
   await select('知识')
   assert.deepEqual(await references.locator('.assistant-title').allTextContents(), ['业务邮件范例'])
@@ -488,7 +505,7 @@ try {
   await assertReadOnly()
   await open('/admin/members/zhou/resources/assistants/assistant-org-documents')
   await page.getByRole('heading', { name: '文档整理助理', exact: true }).waitFor()
-  await config.locator('.profile-access').getByText('归属', { exact: true }).waitFor()
+  await assertProfile()
   assert.deepEqual(await sections(), portal)
   await select('技能')
   await inspectReference('文档总结', /admin\/members\/zhou\/resources\/skills\//)
@@ -601,11 +618,6 @@ try {
   console.log('PASS — reopening starts empty across assistants, preserves unrelated edits and allows explicit reconfiguration')
 
   const orgPath = '/admin/assistants/assistant-org-tender-review/configuration'
-  const assertOrganizationProfile = async () => {
-    await config.getByLabel('助理 ID', { exact: true }).waitFor()
-    assert.equal(await config.getByText('归属', { exact: true }).count(), 0)
-    assert.equal(await config.locator('.profile-access').count(), 0)
-  }
   const enterOrganization = async name => {
     await open('/admin/assistants')
     await page.getByLabel('搜索助理').fill(name)
@@ -614,9 +626,9 @@ try {
     await button('保存并生效').waitFor()
     assert.equal(await headerChat.count(), 0)
   }
-  const orgSections = shared.filter(name => !['工具', '连接器'].includes(name))
+  const orgSections = shared
   await open('/admin/assistants/assistant-org-documents/configuration')
-  await assertOrganizationProfile()
+  await assertProfile()
   await capture('organization-documents-profile')
   await enterOrganization('招投标合规审查助理')
   assert.deepEqual(await sections(), orgSections)
@@ -632,7 +644,7 @@ try {
   await open('/work/resources/extensions')
   for (const name of ['本体引擎', '工作流']) await page.locator(`.assistant-card[aria-label="${name}"] .portal-entry-toggle`).click()
   await enterPortal()
-  const editorSections = (await sections()).filter(name => !['工具', '连接器'].includes(name))
+  const editorSections = await sections()
   await select('MCP')
   await startAdding('MCP')
   await picker.getByText('工作笔记 MCP', { exact: true }).waitFor()
@@ -650,6 +662,25 @@ try {
   await page.getByRole('heading', { name: '招投标合规审查助理', exact: true }).waitFor()
   assert.deepEqual(await sections(), editorSections)
   const orgIcon = await chooseIcon('客服助理')
+  const orgSwitches = { 工具: '表格分析', 连接器: 'QMS 质量管理' }
+  const capability = name => cards.filter({ has: page.getByText(name, { exact: true }) })
+  for (const [section, name] of Object.entries(orgSwitches)) {
+    await select(section)
+    assert.equal(await cards.locator('.el-switch').count(), await cards.count())
+    if (section === '工具') assert(await groups.count() > 1)
+    else {
+      assert.equal(await groups.count(), 0)
+      assert.doesNotMatch(await catalog.innerText(), /MCP|工作笔记|待办清单/)
+    }
+    await assertCapabilityLayout()
+    await capture(section === '工具' ? 'organization-tools' : 'organization-connectors')
+    const search = config.getByLabel('搜索' + section)
+    await search.fill(section === '工具' ? 'analyze_sheet' : name)
+    assert.equal(await cards.count(), 1)
+    await capability(name).locator('.el-switch:not(.is-checked) .el-switch__core').click()
+    await capability(name).locator('.el-switch.is-checked').waitFor()
+    await assertUnsaved()
+  }
   await select('知识')
   await add('知识', ['设计交付规范'])
   await inspectReference('设计交付规范', /admin\/knowledge\//)
@@ -679,6 +710,11 @@ try {
   for (const section of editorSections) {
     await select(section)
     if (assigned[section]) await referenceCard(assigned[section]).waitFor()
+    if (orgSwitches[section]) {
+      await capability(orgSwitches[section]).locator('.el-switch.is-checked').waitFor()
+      assert.equal(await columnCount(), 1)
+      await assertCapabilityLayout()
+    }
     if (section === '技能') {
       assert.equal(await skillDescription('文档总结').innerText(), summaryDescription)
       await capture('organization-skills-narrow')
@@ -696,6 +732,10 @@ try {
   await slot.click()
   await page.getByRole('option', { name: connector }).click()
   await assertUnsaved()
+  await select('连接器')
+  await capability(connector).locator('.el-switch.is-checked').waitFor()
+  await capability(connector).getByText('关闭将清空「设备维护系统」的资源绑定。').waitFor()
+  await select('资源绑定')
   await button('保存并生效').click()
   await page.locator('.save-status').getByText('已生效', { exact: true }).waitFor()
   await slot.getByText(connector).waitFor()
@@ -704,17 +744,70 @@ try {
   await slot.getByText(connector).waitFor()
   await slot.hover()
   await slot.locator('.el-select__clear').click()
+  await select('连接器')
+  await capability(connector).locator('.el-switch:not(.is-checked) .el-switch__core').click()
+  await button('保存并生效').click()
+  await page.locator('.save-status').getByText('已生效', { exact: true }).waitFor()
+  await capability(connector).locator('.el-switch.is-checked').waitFor()
+  await select('资源绑定')
+  await slot.getByText('选择连接器', { exact: true }).waitFor()
+  await slot.click()
+  await page.getByRole('option', { name: connector }).click()
+  await select('连接器')
+  await capability(connector).locator('.el-switch.is-checked .el-switch__core').click()
+  await select('资源绑定')
+  await slot.getByText('选择连接器', { exact: true }).waitFor()
   await button('保存并生效').click()
   await page.locator('.save-status').getByText('已生效', { exact: true }).waitFor()
   await enterOrganization('设备点检记录助理')
   await select('资源绑定')
   await slot.getByText('选择连接器', { exact: true }).waitFor()
-  assert(!(await sections()).includes('连接器'))
-  await open('/admin/assistants/sample-assistant-service-review/configuration')
-  await page.getByText('配置摘要', { exact: true }).waitFor()
-  await assertOrganizationProfile()
-  assert.deepEqual(await sections(), ['基本信息'])
+  await select('连接器')
+  await capability(connector).locator('.el-switch:not(.is-checked)').waitFor()
+  const serviceReview = '售后工单复盘助理'
+  await enterOrganization(serviceReview)
+  await assertProfile()
+  assert.deepEqual(await sections(), editorSections)
+  await select('人格')
+  const changed = '按客户和工单类型整理服务复盘。'
+  await prompt.fill(changed)
+  await button('保存并生效').click()
+  await page.locator('.save-status').getByText('已生效', { exact: true }).waitFor()
+  await switchAccount('陈亦航')
+  await enterOrganization(serviceReview)
+  for (const [section, name] of Object.entries(orgSwitches)) {
+    await select(section)
+    await capability(name).locator('.el-switch:not(.is-checked) .el-switch__core').click()
+  }
+  await select('人格')
+  assert.equal(await prompt.inputValue(), changed)
+  const secondChange = changed + '列出待回访事项。'
+  await prompt.fill(secondChange)
+  await button('保存并生效').click()
+  await page.locator('.save-status').getByText('已生效', { exact: true }).waitFor()
+  await switchAccount('林知远')
+  await open('/admin/members/zhou/resources/assistants/sample-assistant-service-review?section=instructions')
+  await page.getByText('只读配置', { exact: true }).waitFor()
+  assert.equal(await prompt.inputValue(), secondChange)
   await assertReadOnly()
+  for (const [section, name] of Object.entries(orgSwitches)) {
+    await select(section)
+    await capability(name).getByText('已开启', { exact: true }).waitFor()
+    await assertReadOnly()
+  }
+  await enterOrganization(serviceReview)
+  for (const [section, name] of Object.entries(orgSwitches)) {
+    await select(section)
+    await capability(name).locator('.el-switch.is-checked .el-switch__core').click()
+  }
+  await button('保存并生效').click()
+  await page.locator('.save-status').getByText('已生效', { exact: true }).waitFor()
+  await enterOrganization(serviceReview)
+  for (const [section, name] of Object.entries(orgSwitches)) {
+    await select(section)
+    await capability(name).locator('.el-switch:not(.is-checked)').waitFor()
+  }
+  console.log('PASS — organization tool and connector cards, cross-admin saves, member inspection and independent switches')
   await open('/admin/plugins/plugin-sample-workflow')
   await button('升级').waitFor()
   await page.reload()
@@ -729,7 +822,7 @@ try {
   await select('知识')
   assert.deepEqual(await references.locator('.assistant-title').allTextContents(), ['业务邮件范例'])
   assert.deepEqual(errors, [])
-  console.log('PASS — organization editing, MCP scope, extension saves, package slots, debug and summary permissions')
+  console.log('PASS — organization editing by two administrators, read-only member view, MCP scope, extension saves, slots and debug')
 } finally {
   await browser.close()
   await server.close()

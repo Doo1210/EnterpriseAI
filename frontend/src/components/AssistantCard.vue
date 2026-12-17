@@ -10,7 +10,7 @@ import { isPluginType, type ResourceCardInfo, type ResourceCardKind } from '@/re
 import ResourceCardFooter from './ResourceCardFooter.vue'
 
 const props = defineProps<ResourceCardInfo & {
-  name: string; description?: string; kind?: ResourceCardKind; ownerLabel?: string; iconComponent?: LucideIcon; detail?: RouteLocationRaw
+  name: string; description?: string; kind?: ResourceCardKind; iconComponent?: LucideIcon; detail?: RouteLocationRaw
   compact?: boolean; status?: string; opensDialog?: boolean; unavailableReason?: string; assistantIconId?: string
 }>()
 const hasVersion = computed(() => isPluginType(props.kind) && Boolean(props.bundle || props.currentVersion))
@@ -57,7 +57,7 @@ const emit = defineEmits<{ open: [] }>()
         </slot>
       </div>
     </div>
-    <ResourceCardFooter class="assistant-card-footer" :metadata="hasVersion ? undefined : metadata" :owner-label="ownerLabel"
+    <ResourceCardFooter class="assistant-card-footer" :metadata="hasVersion ? undefined : metadata" :source-label="sourceLabel"
       :bundle="hasVersion ? bundle : undefined" :current-version="hasVersion ? currentVersion : undefined"
       :grant="grant" :authorized-count="authorizedCount">
       <template v-if="$slots.actions" #actions><slot name="actions" /></template>

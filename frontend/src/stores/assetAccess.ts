@@ -28,7 +28,7 @@ export const useAssetAccessStore = defineStore('asset-access', () => {
   const platform = usePlatformStore()
   const organization = useOrganizationAdminStore()
   const demoExtensionsByMember = reactive(new Map<string, Set<string>>())
-  const connectors = computed(() => platform.portalConnectors)
+  const connectors = computed(() => platform.portalConnectors.filter(item => item.personal || !platform.capabilitySuspended(item.id)))
   const portalExtensions = computed(() => [mcpDirectoryExtension, ...platform.capabilityExtensions])
   function canonicalAsset(asset: AssetReference): AssetReference {
     const id = asset.kind === 'connector' || asset.kind === 'resource' ? platform.resolveConnectorId(asset.id) : undefined
@@ -82,11 +82,12 @@ export const useAssetAccessStore = defineStore('asset-access', () => {
   }
 
   function hasConnectorAccess(connectorId: string) {
-    return platform.connectorAccess(connectorId).hasUsePermission
+    const id = platform.resolveConnectorId(connectorId)
+    return !!id && !platform.capabilitySuspended(id) && platform.connectorAccess(id).hasUsePermission
   }
 
   function connectorConnections(connectorId: string) {
-    if (!platform.connectorAccess(connectorId).hasUsePermission) return []
+    if (!hasConnectorAccess(connectorId)) return []
     const personal = platform.myMcpConnections.find(item => item.id === connectorId)
     return personal ? [personal] : connectionsForConnector(connectorId)
   }
@@ -94,7 +95,7 @@ export const useAssetAccessStore = defineStore('asset-access', () => {
   function connectorTools(connectorId: string, via: 'portal' | 'admin' = 'portal'): ConnectorTool[] {
     const id = platform.resolveConnectorId(connectorId)
     if (!id || (via === 'admin' ? !organization.canVisitAdmin('admin-mcp') || !connectionsForConnector(id).length
-      : !platform.connectorAccess(id).hasUsePermission)) return []
+      : !hasConnectorAccess(id))) return []
     return registeredTools(id)
   }
 
@@ -110,6 +111,7 @@ export const useAssetAccessStore = defineStore('asset-access', () => {
     const items = memberId === platform.currentUser.id ? connectors.value : platform.portalConnectorsFor(memberId)
     return items.flatMap(item => {
       if (mcpOnly ? item.type !== 'MCP' : item.personal) return []
+      if (!item.personal && platform.capabilitySuspended(item.id)) return []
       const rights = platform.connectorAccess(item.id, memberId)
       if (!rights.hasUsePermission) return []
       const owned = item.personal && item.ownerId === memberId
@@ -132,6 +134,7 @@ export const useAssetAccessStore = defineStore('asset-access', () => {
 
   function hasAccess(asset: AssetReference, memberId: string) {
     const canonical = canonicalAsset(asset)
+    if (platform.capabilitySuspended(canonical.id)) return false
     if (canonical.kind === 'connector') return platform.connectorAccess(canonical.id, memberId).hasUsePermission
     if (canonical.kind === 'resource') return platform.resourceAccess(canonical.id, memberId).hasUsePermission
     if (canonical.kind === 'workbench') return (capabilities.value.get(canonical.id)?.memberIds.includes(memberId) ?? false)

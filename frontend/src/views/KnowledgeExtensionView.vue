@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { capabilityExtensionDirectories } from '@/assetAccess'
-import { knowledgeDirectoryItems } from '@/assetDetailContent'
+import { usePlatformStore } from '@/stores/platform'
 import AssistantCard from '@/components/AssistantCard.vue'
 import AssetCatalog from '@/components/AssetCatalog.vue'
 import { assetDetailLocation, capabilityExtensionIcons, isAssetDiscovery } from '@/resourceNavigation'
@@ -11,6 +11,7 @@ import { useAssetAccessStore } from '@/stores/assetAccess'
 const route = useRoute()
 const router = useRouter()
 const access = useAssetAccessStore()
+const platform = usePlatformStore()
 const extension = computed(() => capabilityExtensionDirectories.find(item => item.id === route.params.id
   && access.canOpenExtension(item.id)))
 const discover = computed(() => isAssetDiscovery(route.query))
@@ -20,7 +21,7 @@ const search = computed({
 })
 const visible = computed(() => {
   if (!extension.value) return []
-  return knowledgeDirectoryItems(extension.value.id, search.value, discover.value)
+  return platform.extensionDirectoryItems(extension.value.id, search.value, discover.value)
 })
 </script>
 

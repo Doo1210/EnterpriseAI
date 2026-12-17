@@ -513,6 +513,9 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
   function canConfigureCapability(id: string) {
     const target = findTarget(id)
     if (!target) return false
+    if (target.kind === 'assistant' || (target.kind === 'resource' && ['技能', '模型', '知识'].includes(target.item.type))) {
+      return platform.canEditResourceConfiguration(id)
+    }
     if (target.kind === 'workbench') return isAdmin.value
     const memberId = platform.currentUser.id
     return isAdmin.value || (target.kind === 'employee'
@@ -800,8 +803,8 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
   }
 
   function editableKnowledgeLibrary(id: string, via: 'admin' | 'portal') {
-    if (via === 'admin') return isAdmin.value ? organizationKnowledgeLibrary(id) : undefined
-    if (!platform.canEditResourceConfiguration(id)) return
+    if (via === 'admin') return canVisitAdmin('admin-knowledge') ? organizationKnowledgeLibrary(id) : undefined
+    if (!platform.resourceAccess(id).canEdit) return
     return platform.resources.find(item => item.id === id && item.type === '知识')
   }
 
@@ -878,13 +881,20 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
     return !!saveConnectionRecord(draft, id)
   }
 
+  function canConfigureConnection(type: AdminConnection['type']) {
+    if (type === '模型') return canVisitAdmin('admin-models')
+    if (type === 'MCP') return canVisitAdmin('admin-mcp')
+    return isAdmin.value
+  }
+
   function saveConnectionRecord(draft: ConnectionDraft, id?: string,
     initial?: Pick<AdminConnection, 'status' | 'checks' | 'lastCheckedAt' | 'lastError'>) {
     const name = draft.name.trim()
     const current = connections.value.find(connection => connection.id === id)
     const mcpConfig = draft.type === 'MCP' ? draft.mcpConfig ?? current?.mcpConfig : undefined
     const endpoint = mcpConfig?.transport === 'stdio' ? '' : draft.endpoint.trim()
-    if (!isAdmin.value || !name || connectionTargetIssue(endpoint, mcpConfig) || (id && !current)
+    if (!canConfigureConnection(draft.type) || (!isAdmin.value && (current ? current.type !== draft.type : draft.type !== '模型'))
+      || !name || connectionTargetIssue(endpoint, mcpConfig) || (id && !current)
       || !['模型', 'MCP', '业务 API', '业务系统', '企业消息'].includes(draft.type)
       || connections.value.some(connection => connection.id !== id && connection.name.toLocaleLowerCase() === name.toLocaleLowerCase())) return false
     const mode = mcpConfig?.transport === 'stdio' ? 'none' : draft.credentialMode ?? current?.credentialMode ?? 'environment'
@@ -903,6 +913,7 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
       const credentialChanged = (current.credentialMode ?? 'environment') !== mode || !!draft.credentialValue?.trim()
       if (current.type !== draft.type || current.endpoint !== endpoint) delete current.businessApiOperations
       if (connectionChanged || credentialChanged) {
+        delete current.statusBeforeSuspension
         current.lastCheckedAt = undefined
         current.lastError = undefined
         if (current.status !== '已停用') current.status = '待检测'
@@ -926,6 +937,7 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
   }
 
   function importMcpConnection(draft: McpImportDraft, enabled: boolean, tested: boolean) {
+    if (!isAdmin.value) return false
     const initial = mcpImportConnectionState(draft, enabled, tested)
     if (!initial) return false
     const name = uniqueMcpName(draft.name, connections.value.map(item => item.name))
@@ -945,13 +957,14 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
 
   function testConnection(id: string, simulateFailure = false) {
     const connection = connections.value.find(item => item.id === id)
-    if (!isAdmin.value || !connection || (connection.status === '已停用' && !connection.mcpConfig)
+    if (!connection || !canConfigureConnection(connection.type) || (connection.status === '已停用' && !connection.mcpConfig)
       || connectionTargetIssue(connection.endpoint, connection.mcpConfig)) return false
     if (connection.deployment && platform.organizationResourceIssues(id, 'connect').length) return false
     const previous = connection.status
     const missing = connection.credentialMode === 'organization' && !connection.credentialRef
     connection.lastCheckedAt = nowIso()
     const status = simulateFailure || missing ? '异常' : '正常'
+    delete connection.statusBeforeSuspension
     if (previous !== '已停用') connection.status = status
     connection.lastError = missing ? '组织凭据缺失，请配置组织凭据后重新检测。' : simulateFailure ? '连接超时，请检查地址与服务后重新检测。' : undefined
     connection.checks ??= []
@@ -967,7 +980,13 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
     const previous = connection.status
     if (enabled === (previous !== '已停用')) return true
     if (enabled && connection.mcpConfig && connection.lastError) return false
-    connection.status = enabled ? connection.mcpConfig && connection.lastCheckedAt ? '正常' : '待检测' : '已停用'
+    if (!enabled && previous !== '已停用') {
+      if (connection.type !== '模型') connection.statusBeforeSuspension = previous
+      connection.status = '已停用'
+    } else {
+      connection.status = connection.statusBeforeSuspension ?? (connection.mcpConfig && connection.lastCheckedAt ? '正常' : '待检测')
+      delete connection.statusBeforeSuspension
+    }
     record(enabled ? '启用连接' : '停用连接', { id: connection.id, name: connection.name, type: 'connection' }, previous, connection.status)
     return true
   }

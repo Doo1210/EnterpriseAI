@@ -39,7 +39,8 @@ const canDistribute = computed(() => props.via === 'admin-mcp' ? platform.canMan
 const upgradeRequired = computed(() => props.via === 'admin' && platform.needsAuthorizationUpgrade(props.resourceId))
 const canManageSharing = computed(() => !upgradeRequired.value && canDistribute.value)
 const canShareWithEveryone = computed(() => !!target.value
-  && via.value === 'admin' && ['model', 'workbench', 'connector', 'extension'].includes(target.value.kind))
+  && via.value === 'admin' && ['model', 'workbench', 'connector', 'extension'].includes(target.value.kind)
+  && !(target.value.kind === 'connector' && target.value.ownerId))
 const savedGrants = computed(() => platform.resourceAssignments(props.resourceId))
 const showGrantSummary = computed(() => via.value === 'admin' && props.open
   && target.value?.kind !== 'assistant' && !isSkill.value)
@@ -80,6 +81,8 @@ const originalRows = computed(() => {
   const dismissed = new Set(dismissedMembers.value.map(member => member.id))
   const editors = new Set(platform.resourceEditorIds(props.resourceId))
   const item = target.value
+  const editorSource = (item?.kind === 'assistant' || item?.kind === 'skill') && item.item.scope === 'organization'
+    ? '历史授权' : '编辑职责'
   const defaultAccess = item?.kind !== 'tool' && item?.item.defaultAccess
   const names = new Map(base.value.map(grant => [grant, platform.resourceAssignmentSubject(grant).name]))
   return directory.value.people.flatMap(person => {
@@ -87,7 +90,7 @@ const originalRows = computed(() => {
     if (id === owner.value?.id) return []
     const grants = sources.value.get(id)
     const roles = platform.legacyCapabilityRoles(props.resourceId, id)
-    const retained = editors.has(id) ? '编辑职责' : roles.length ? '历史角色'
+    const retained = editors.has(id) ? editorSource : roles.length ? '历史角色'
       : defaultAccess ? '默认开放' : ''
     if (!grants && !retained && !dismissed.has(id)) return []
     const value: MemberValue = grants ? memberValue(id, grants) : { permission: 'use' }

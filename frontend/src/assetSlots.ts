@@ -4,13 +4,14 @@ import { boundSlotValue, isReference, type AssetBinding, type AssetSlot, type Sl
 import type { PlatformState } from './stores/platform'
 import type { PackageDeployment } from './stores/organizationAdminData'
 
-type Directory = Pick<PlatformState, 'resources' | 'organizationConnections' | 'workbenches' | 'organizationExtensions'>
+type Directory = Pick<PlatformState, 'resources' | 'organizationConnections' | 'workbenches' | 'organizationExtensions' | 'clearedExtensionData'>
 export function bindingOptions(state: Directory, type: AssetSlot['type'], usable: (id: string) => boolean) {
   const options = (): { id: string; name: string }[] => {
     switch (type) {
       case '现场参数': return []
       case '工作流':
-      case '本体': return [...assistantExtensionInstances.values()].filter(item => item.extensionId === (type === '工作流' ? 'workflow' : 'ontology'))
+      case '本体': return [...assistantExtensionInstances.values()].filter(item => item.extensionId === (type === '工作流' ? 'workflow' : 'ontology')
+        && !state.clearedExtensionData?.includes(item.extensionId))
       case '工作台': return state.workbenches.filter(item => item.status === 'active')
       case '能力扩展': return [...capabilityExtensionCatalog, ...state.organizationExtensions.filter(item => item.enabled)]
       case '连接器':
@@ -40,8 +41,26 @@ export function initialValues(slots: AssetBinding[] = [], resourceIds: string[] 
   return Object.fromEntries(slots.map(slot => [slot.id, boundSlotValue(slot, { resourceIds }) ?? ''])) as SlotValues
 }
 
+export function capabilitySlot(slot: AssetSlot) {
+  return slot.type === '工具' || slot.type === '连接器'
+}
+
+// 助理的资源绑定和开关共用同一份草稿。多个插槽可指向同一实例。
+export function updateCapabilitySlots(slots: AssetBinding[], ids: string[], previous: SlotValues, next: SlotValues) {
+  const selected = new Set(ids)
+  const capabilities = slots.filter(capabilitySlot)
+  const targets = new Set(capabilities.map(slot => slotValue(next, slot.id)).filter(Boolean))
+  for (const slot of capabilities) {
+    const before = slotValue(previous, slot.id)
+    if (before && !targets.has(before)) selected.delete(before)
+  }
+  for (const id of targets) selected.add(id)
+  return [...selected]
+}
+
 // Only changed bindings are checked here. An unavailable original must not block unrelated edits.
-export function editBindings(deployment: PackageDeployment, original: string[], current: string[], values: SlotValues, options: SlotOptions) {
+export function editBindings(deployment: PackageDeployment, original: string[], current: string[], values: SlotValues, options: SlotOptions,
+  capabilitySlotsSynced = false) {
   const ids = new Set(current)
   const slots: AssetBinding[] = []
   for (const slot of deployment.slots ?? []) {
@@ -50,7 +69,8 @@ export function editBindings(deployment: PackageDeployment, original: string[], 
     // 资源分区取消引用时清空绑定，保留插槽供后续补齐。
     if (previous && isReference(slot.type) && !current.includes(previous) && next === previous) next = undefined
     if (next && next !== previous) validateSlot(slot, next, options)
-    if (previous && next !== previous && isReference(slot.type)) ids.delete(previous)
+    // 开关已同步的草稿允许把替换掉的工具或连接器另行开启。
+    if (previous && next !== previous && isReference(slot.type) && !(capabilitySlotsSynced && capabilitySlot(slot))) ids.delete(previous)
     slots.push({ ...slot, value: next || undefined })
   }
   // Two slots can share a target, or swap targets in the same save.
