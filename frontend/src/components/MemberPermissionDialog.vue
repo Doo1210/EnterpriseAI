@@ -224,7 +224,7 @@ async function cancel() {
               <input v-if="canSelect(row)" v-model="selected" type="checkbox"
                 :value="row.id" :aria-label="'选择 ' + row.name" />
               <span v-else-if="!readOnly" class="grant-space" />
-              <div class="grant-person" :title="[row.name, row.login, row.path, row.origin].filter(Boolean).join(' · ')">
+              <div class="grant-person" :title="[row.name, row.login, row.path].filter(Boolean).join(' · ')">
                 <span class="grant-avatar" aria-hidden="true">{{ row.name.slice(0, 1) }}</span>
                 <div>
                   <strong>{{ row.name }}</strong>

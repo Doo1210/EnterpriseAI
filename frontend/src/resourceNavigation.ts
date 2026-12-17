@@ -1,4 +1,4 @@
-import { BookOpen, Bot, Cable, Cpu, Layers3, LayoutGrid, Network, Plug, Puzzle, Server, Workflow, Wrench, type LucideIcon } from 'lucide-vue-next'
+import { BookOpen, Bot, Cable, Cpu, Layers3, LayoutGrid, Network, PanelsRightBottom, Plug, Puzzle, Server, Workflow, Wrench, type LucideIcon } from 'lucide-vue-next'
 import type { LocationQueryRaw, RouteLocationRaw } from 'vue-router'
 import type { AssetKind, AssetType } from '@/assetAccess'
 import { mcpDirectoryExtension, resourceApplicationsEnabled } from '@/assetAccess'
@@ -16,6 +16,7 @@ export const resourceIcons = {
   可调用服务: Server,
   连接器: Plug,
   能力扩展: Puzzle,
+  会话扩展: PanelsRightBottom,
   工作台: LayoutGrid,
 } satisfies Record<AssetType | '助理', LucideIcon>
 
@@ -57,6 +58,7 @@ export function resourceLibraryMenu(...args: Parameters<typeof portalResourceMen
   return [
     ...portalResourceMenu(...args),
     { type: '能力扩展', id: undefined, label: '能力扩展', icon: resourceIcons.能力扩展 } as const,
+    { type: '会话扩展', label: '会话扩展', icon: resourceIcons.会话扩展 } as const,
     { type: '工作台', label: '工作台', icon: resourceIcons.工作台 } as const,
   ]
 }
@@ -72,6 +74,7 @@ export function assetCatalogTabs(type: AssetType) {
     case 'MCP':
     case '知识':
     case '技能': return ownershipTabs
+    case '会话扩展':
     case '工具': return []
     case '工作台':
     case '连接器':

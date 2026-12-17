@@ -140,6 +140,13 @@ export function useMemberResourceCatalog(pinia?: Pinia) {
       }
     }
 
+    if (type === '会话扩展') {
+      return directory(platform.sessionExtensionDirectoryFor(memberId), item => ({
+        id: item.id, name: item.name, description: item.description, ...capabilityInfo(item.id),
+        currentVersion: management.portalCardVersion(item), metadata: item.entryEnabled ? '个人入口已开启' : '个人入口已关闭',
+        status: item.suspended ? '已停用' : !item.available ? '暂不可用' : undefined,
+      }))
+    }
     if (type === '工作台') {
       return directory(platform.workbenchDirectoryFor(memberId), item => {
         const entry = platform.workbenchEntryEnabled(item.id, memberId) ? '已开启' : '已关闭'

@@ -1,6 +1,7 @@
 // Build first. Use the Playwright settings documented for demo-reset.browser.mjs.
 import assert from 'node:assert/strict'
 import { preview } from 'vite'
+import { checkGrantDialog } from './grantDialog.mjs'
 
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright')
 const browser = await chromium.launch({ executablePath: process.env.BROWSER_EXECUTABLE_PATH })
@@ -184,6 +185,7 @@ try {
   await adminCard.hover()
   await press('查看权限：接入测试向量乙')
   const permissions = page.locator('.grant-manager:visible')
+  await checkGrantDialog(permissions)
   assert.match(await permissions.innerText(), /查看权限/)
   assert.equal(await form.count(), 0)
   await permissions.locator('.el-dialog__footer').getByText('关闭').click()

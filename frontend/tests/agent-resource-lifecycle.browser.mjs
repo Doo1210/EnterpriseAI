@@ -1,6 +1,7 @@
 // Run after npm run build with the Playwright settings used by demo-reset.browser.mjs.
 import assert from 'node:assert/strict'
 import { preview } from 'vite'
+import { stageBatchRevocation } from './grantDialog.mjs'
 
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright')
 const browser = await chromium.launch({ executablePath: process.env.BROWSER_EXECUTABLE_PATH })
@@ -75,18 +76,18 @@ try {
     await press(dialog, '确认停用')
     await status.waitFor()
     await choose('删除')
-    await dialog.getByText(/请先撤回全部授权/).waitFor()
+    await dialog.getByText(/逐人或批量撤回授权并保存/).waitFor()
     await press(dialog, '管理授权')
     if (process.env.QA_DIR && directory === 'models') {
-      await manager.getByRole('button', { name: '撤回全部授权', exact: true }).waitFor()
+      await manager.getByLabel('全选可撤回的授权').waitFor()
       await page.screenshot({ path: process.env.QA_DIR + '/model-grants.png', animations: 'disabled' })
     }
-    await press(manager, '撤回全部授权')
-    await press(dialog, '取消')
+    await stageBatchRevocation(manager)
+    await press(dialog, '继续编辑')
     await dialog.waitFor({ state: 'hidden' })
     assert.equal(await count.textContent(), original)
-    await press(manager, '撤回全部授权')
-    await press(dialog, '确认撤回全部授权')
+    await press(manager, '保存权限')
+    await press(dialog, '确认撤回并保存')
     await manager.waitFor({ state: 'hidden' })
     await card.getByText('已授权 0 人').waitFor()
     await status.waitFor()

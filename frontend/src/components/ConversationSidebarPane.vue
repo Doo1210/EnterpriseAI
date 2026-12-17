@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { Clock, Compass, FileText, FolderOpen, Globe, Terminal } from 'lucide-vue-next'
-import type { Conversation, Message } from '@/stores/platform'
+import { Box, Clock, Compass, FileText, FolderOpen, Globe, Terminal } from 'lucide-vue-next'
+import { usePlatformStore, type Conversation, type Message } from '@/stores/platform'
 import type { ResolvedWorkspaceDirectory } from '@/workspaceDirectory'
 import type { SidebarTab } from './conversationSidebarLayout'
+import { cadExtensionId } from '@/stores/sessionExtensionSample'
+import EtSharedDrawingPreview from './EtSharedDrawingPreview.vue'
 import ConversationFileTree from './ConversationFileTree.vue'
 import ConversationMarkdown from './ConversationMarkdown.vue'
 import ConversationSidebarBrowser from './ConversationSidebarBrowser.vue'
@@ -23,8 +25,12 @@ const emit = defineEmits<{
   reference: [id: string]
   editArtifact: [id: string]
 }>()
+const platform = usePlatformStore()
 const tools = computed(() => [
   { id: 'files' as const, label: '工作区文件', description: '查看或引用当前工作目录的资料', icon: FolderOpen },
+  ...platform.activeSessionExtensions.map(item => ({
+    id: `extension:${item.id}` as const, label: item.name, description: '', icon: Box,
+  })),
   { id: 'terminal' as const, label: '新建终端', description: '查看原型中的模拟命令输出', icon: Terminal },
   { id: 'browser' as const, label: '浏览器', description: '在侧栏尝试预览网页', icon: Globe },
   ...(props.tasks.length ? [{ id: 'tasks' as const, label: '关联自动化', description: '查看关联任务及其状态', icon: Clock }] : []),
@@ -36,6 +42,11 @@ const activeArtifact = computed(() => props.tab.startsWith('artifact:')
   ? artifacts.value.find(message => message.id === props.tab.slice(9)) : undefined)
 const savedArtifact = computed(() => props.directory?.files.find(file => file.id === 'artifact-' + activeArtifact.value?.id))
 const previewText = computed(() => activeFile.value?.content ?? savedArtifact.value?.content ?? activeArtifact.value?.artifactContent ?? activeArtifact.value?.text)
+const cadArtifact = computed(() => {
+  const message = activeArtifact.value
+  if (!message || !/\.dxf$/i.test(artifactName(message) ?? '') || !platform.activeSessionExtensions.some(item => item.id === cadExtensionId)) return
+  return { id: message.id, name: artifactName(message)!, type: 'text' as const, content: previewText.value ?? '' }
+})
 const markdown = computed(() => !!activeArtifact.value || !!activeFile.value?.name.toLowerCase().endsWith('.md'))
 
 function artifactName(item: Message) {
@@ -59,13 +70,14 @@ function downloadFile() {
     <div v-if="tab === 'guide'" class="sidebar-guide">
       <Compass :size="52" :stroke-width="1.3" class="guide-icon" aria-hidden="true" />
       <div class="guide-tools">
-        <button v-for="tool in tools" :key="tool.id" type="button" @click="emit('openTab', tool.id, true)">
+        <button v-for="tool in tools" :key="tool.id" :data-tool="tool.id" type="button" :title="tool.description || tool.label" @click="emit('openTab', tool.id, true)">
           <component :is="tool.icon" :size="21" aria-hidden="true" />
-          <span><strong>{{ tool.label }}</strong><small>{{ tool.description }}</small></span>
+          <span>{{ tool.label }}</span>
         </button>
       </div>
     </div>
 
+    <p v-else-if="tab.startsWith('extension:')" class="preview-note">此扩展的侧栏界面尚未接入。</p>
     <div v-else-if="tab === 'files'">
       <ConversationFileTree v-if="directory" :directory="directory" :active-file-id="activeFileId" @open-file="emit('openTab', `file:${$event}`)" />
       <p v-else class="preview-note">工作目录不可用。</p>
@@ -101,6 +113,7 @@ function downloadFile() {
         </div>
       </div>
       <img v-if="activeFile?.type === 'image' && activeFile.dataUrl" class="preview-image" :src="activeFile.dataUrl" :alt="activeFile.name" />
+      <EtSharedDrawingPreview v-else-if="cadArtifact" :file="cadArtifact" />
       <ConversationMarkdown v-else-if="markdown && previewText" class="preview-markdown" :text="previewText" />
       <pre v-else-if="previewText" class="preview-text">{{ previewText }}</pre>
       <p v-else class="preview-note">可下载后查看此文件。</p>
@@ -117,9 +130,9 @@ function downloadFile() {
 .guide-tools button { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 9px 16px; border: 1px solid var(--line); border-radius: 16px; color: var(--text); background: var(--surface); text-align: start; }
 .guide-tools button:hover { border-color: var(--line-strong); background: var(--surface-hover); }
 .guide-tools svg { flex: none; color: var(--muted); }
-.guide-tools strong, .guide-tools small { display: block; }
-.guide-tools strong { font-size: 14px; font-weight: 550; }
-.guide-tools small { margin-top: 3px; color: var(--muted); }
+.guide-tools span { font-size: 14px; overflow-wrap: anywhere; }
+.guide-tools [data-tool="files"] svg { color: #ce8b25; }
+.guide-tools :is([data-tool="browser"], [data-tool="terminal"]) svg { color: #427bc8; }
 .sidebar-list { padding: 10px 12px; border-top: 1px solid var(--line); }
 .sidebar-list h3 { margin: 2px 0 5px; font-size: 12px; color: var(--muted); }
 .sidebar-list :is(button, a) { display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 5px; border: 0; border-radius: 5px; background: transparent; text-align: start; color: var(--text); overflow-wrap: anywhere; }

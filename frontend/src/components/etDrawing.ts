@@ -14,6 +14,7 @@ export interface DrawingEntity {
   type: string
   layer: string
   points: Point[]
+  dxf?: string
 }
 
 type Group = [number, string]
@@ -66,7 +67,7 @@ function readEntity(type: string, groups: Group[]): DrawingEntity | undefined {
   }
 }
 
-export function parseDrawing(source: string) {
+export function parseDrawing(source: string, preserveEntities = false) {
   if (source.includes('\0')) throw new Error('此文件不是文本 DXF。请另存为 ASCII DXF 后再打开。')
   const lines = source.replace(/^\uFEFF/, '').split(/\r\n|\n|\r/)
   const entities: DrawingEntity[] = []
@@ -97,6 +98,7 @@ export function parseDrawing(source: string) {
       skipped++
       continue
     }
+    if (preserveEntities) entity.dxf = [0, value, ...groups.flat()].join('\n')
     entities.push(entity)
     pointCount += entity.points.length
   }

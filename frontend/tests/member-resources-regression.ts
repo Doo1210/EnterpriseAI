@@ -28,7 +28,7 @@ function directory(id: string, label: string) {
 const entries = (id: string, label: string) => directory(id, label).entries()
 const portalLabels = () => ['助理', ...access.libraryMenu.map(item => item.label)]
 
-const defaults = ['助理', '模型', '技能', 'MCP', '知识', '工具', '连接器', '能力扩展', '工作台']
+const defaults = ['助理', '模型', '技能', 'MCP', '知识', '工具', '连接器', '能力扩展', '会话扩展', '工作台']
 const members = platform.users.filter(user => user.status !== 'disabled')
 const card = ({ id, name, description }: { id: string; name: string; description: string }) => ({ id, name, description })
 let checkedCards = 0
@@ -50,6 +50,7 @@ for (const { id, name } of members) {
     工具: toolCategories.flatMap(category => tools.filter(item => toolPresentation(item).category === category)),
     连接器: access.connectorDirectory,
     能力扩展: access.extensionDirectory,
+    会话扩展: platform.sessionExtensionDirectoryFor(),
     工作台: platform.workbenchDirectoryItems,
   }
   const owned = new Map([
@@ -61,6 +62,7 @@ for (const { id, name } of members) {
   ])
   const switches = new Map([
     ...portal.能力扩展.map(item => [item.id, access.extensionEntryEnabled(item.id)] as const),
+    ...portal.会话扩展.map(item => [item.id, item.entryEnabled] as const),
     ...portal.工作台.map(item => [item.id, platform.workbenchEntryEnabled(item.id)] as const),
   ])
   const granted = platform.portalConnectors.filter(item => platform.connectorAccess(item.id).hasUsePermission)
@@ -88,7 +90,7 @@ for (const { id, name } of members) {
     for (const item of actual) {
       if (item.owned) assert.equal(item.sourceLabel, '自有', context)
       for (const fact of item.facts ?? []) assert.doesNotMatch(fact.label, /归属|授权|用户权限|用户使用状态/, context)
-      if (['工具', '连接器', '能力扩展', '工作台'].includes(label)) {
+      if (['工具', '连接器', '能力扩展', '会话扩展', '工作台'].includes(label)) {
         const bundle = platform.sourceBundleFor(item.id)
         assert.match(item.currentVersion ?? '', /^\d+\.\d+\.\d+$/, context)
         if (bundle) {
@@ -116,7 +118,7 @@ for (const { id, name } of members) {
       }
       if (item.tool) assert(matchesResourceSearch(item.tool, item.tool.id.toLowerCase()), context)
       if (item.skillSlug) assert(matchesResourceSearch(item, item.skillSlug.toLowerCase()), context)
-      if (label === '能力扩展' || label === '工作台') {
+      if (label === '能力扩展' || label === '会话扩展' || label === '工作台') {
         assert.equal(item.metadata, switches.get(item.id) ? '个人入口已开启' : '个人入口已关闭', context)
       }
     }
@@ -227,7 +229,7 @@ const changedLabels = portalLabels()
 assert.equal(platform.workbenchDirectoryItems.length, workbenchCount)
 platform.setCurrentUser('lin')
 assert.deepEqual(labels('lin'), defaults)
-assert.deepEqual(labels('zhou'), ['助理', '模型', '技能', '本体', '工作流', '工具', '连接器', '能力扩展', '工作台'])
+assert.deepEqual(labels('zhou'), ['助理', '模型', '技能', '本体', '工作流', '工具', '连接器', '能力扩展', '会话扩展', '工作台'])
 assert(!catalog.detailFor('zhou', 'MCP', orgMcp))
 assert(!catalog.detailFor('zhou', '知识', 'knowledge-design'))
 assert.deepEqual(changedLabels, labels('zhou'))

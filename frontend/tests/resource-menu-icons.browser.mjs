@@ -24,7 +24,7 @@ try {
   for (const name of ['本体引擎', '工作流']) {
     await page.locator(`.assistant-card[aria-label="${name}"] .portal-entry-toggle`).click()
   }
-  for (const name of ['模型', '技能', 'MCP', '知识', '工具', '连接器', '能力扩展', '工作台', '本体', '工作流']) {
+  for (const name of ['模型', '技能', 'MCP', '知识', '工具', '连接器', '能力扩展', '会话扩展', '工作台', '本体', '工作流']) {
     portal[name] = await icon(link(name))
   }
   await link('工具').click()
@@ -51,7 +51,7 @@ try {
   await page.setViewportSize({ width: 390, height: 844 })
   await button('打开菜单').click()
   assert.deepEqual(await icon(link('工具')), portal.工具)
-  console.log('PASS — 11 类资源的门户、后台与用户资源图标一致，窄屏工具图标正常')
+  console.log('PASS — 12 类资源的门户、后台与用户资源图标一致，窄屏工具图标正常')
 } finally {
   await browser.close()
   await server.close()

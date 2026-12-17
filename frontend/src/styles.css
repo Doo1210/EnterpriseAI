@@ -249,6 +249,7 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
 .resource-card-elevated[data-resource-kind="知识"] { --card-ink: #41765f; --card-tint: #edf3f0; }
 .resource-card-elevated[data-resource-kind="工具"] { --card-ink: #51677e; --card-tint: #eef0f3; }
 .resource-card-elevated[data-resource-kind="连接器"] { --card-ink: #3e748d; --card-tint: #ecf2f5; }
+.resource-card-elevated[data-resource-kind="会话扩展"] { --card-ink: #216e92; --card-tint: #e5f4fb; }
 .resource-card-elevated[data-resource-kind="能力扩展"] { --card-ink: #695f92; --card-tint: #f0eff5; }
 .resource-card-elevated[data-resource-kind]:is(:hover, :focus-within) {
   border-color: color-mix(in srgb, var(--card-ink) 48%, #dfe3e9);

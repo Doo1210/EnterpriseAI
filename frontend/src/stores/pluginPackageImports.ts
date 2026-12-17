@@ -74,6 +74,7 @@ export const usePluginPackageImportsStore = defineStore('plugin-package-imports'
       工具: platform.resources.filter(item => item.type === '工具'),
       连接器: platform.organizationConnections,
       能力扩展: platform.capabilityExtensions,
+      会话扩展: platform.sessionExtensions,
     }
     const names = new Set<string>()
     for (const feature of pack.features) {
@@ -149,10 +150,11 @@ export const usePluginPackageImportsStore = defineStore('plugin-package-imports'
             connections.push(saved ? { ...saved, deployment } : { id, name: feature.name, deployment, type: '业务 API', status: '已停用', endpoint: '', grants: [] })
             break
           }
+          case '会话扩展':
           case '能力扩展': {
             const saved = platform.organizationExtensions.find(item => item.id === id)
             if (!saved && capabilityExtensionCatalog.some(item => item.id === id)) break
-            extensions.push({ ...identity, type: '能力扩展', kind: 'extension', defaultEnabled: false,
+            extensions.push({ ...identity, type: feature.type, kind: 'extension', defaultEnabled: false,
               enabled: saved?.enabled ?? false, directoryName: feature.directoryName })
             break
           }

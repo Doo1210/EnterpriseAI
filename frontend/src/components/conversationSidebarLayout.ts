@@ -1,4 +1,4 @@
-export type SidebarTab = 'guide' | 'files' | 'terminal' | 'browser' | 'tasks' | `file:${string}` | `artifact:${string}` | `session:${string}`
+export type SidebarTab = 'guide' | 'files' | 'terminal' | 'browser' | 'tasks' | `file:${string}` | `artifact:${string}` | `session:${string}` | `extension:${string}`
 export type SidebarPaneId = 'primary' | 'secondary'
 
 export interface SidebarPane {
@@ -18,7 +18,7 @@ export interface SidebarLayout extends SidebarPane {
 export const sidebarGuide: SidebarPane = { tabs: ['guide'], active: 'guide' }
 
 function isSidebarTab(value: unknown): value is SidebarTab {
-  return typeof value === 'string' && /^(guide|files|terminal|browser|tasks|file:.+|artifact:.+|session:.+)$/.test(value)
+  return typeof value === 'string' && /^(guide|files|terminal|browser|tasks|file:.+|artifact:.+|session:.+|extension:.+)$/.test(value)
 }
 
 function readPane(value: unknown): SidebarPane | undefined {
@@ -47,4 +47,19 @@ export function readSidebarLayout(value: unknown): SidebarLayout | undefined {
 export function resetSidebarFiles(pane: SidebarPane): SidebarPane {
   const tabs = pane.tabs.filter(tab => !tab.startsWith('file:'))
   return tabs.length ? { tabs, active: tabs.includes(pane.active) ? pane.active : tabs[0]! } : sidebarGuide
+}
+
+// A disabled extension must disappear from parked sessions as well as the mounted panes.
+export function filterSidebarExtensions(layout: SidebarLayout, allowed: Set<string>): SidebarLayout {
+  function clean(pane: SidebarPane): SidebarPane {
+    const tabs = pane.tabs.filter(tab => !tab.startsWith('extension:') || allowed.has(tab.slice(10)))
+    if (tabs.length === pane.tabs.length) return pane
+    return { tabs, active: tabs.includes(pane.active) ? pane.active : tabs[0] ?? 'guide' }
+  }
+  const primary = clean(layout)
+  const second = layout.secondary && clean(layout.secondary)
+  if (primary === layout && second === layout.secondary) return layout
+  const first = primary.tabs.length ? primary : second?.tabs.length ? second : sidebarGuide
+  const secondary = primary.tabs.length && second?.tabs.length ? second : undefined
+  return { ...layout, tabs: first.tabs, active: first.active, secondary, focused: secondary ? layout.focused : 'primary' }
 }

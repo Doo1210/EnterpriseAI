@@ -46,7 +46,6 @@ export type PermissionRow<P extends PermissionLevel> = Omit<GrantDirectory['peop
   value?: MemberValue<P>
   locked?: boolean
   retained?: string
-  origin?: string
   dismissed?: boolean
 }
 export const matchesMember = (item: { search: string }, search: string) =>

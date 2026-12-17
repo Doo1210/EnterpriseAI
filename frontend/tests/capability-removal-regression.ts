@@ -101,12 +101,10 @@ assert.equal(platform.capabilityRemovalIssue(tool), '')
 assert(platform.saveResourceAssignments(tool, [{ subject: 'member', id: 'zhou', permission: 'use' }], 'admin'))
 assert.match(platform.removeCapabilityInstance(tool), /已授权 1 人/)
 const recipient = platform.users.find(user => user.id === 'zhou')!
-const previous = platform.resourceGrantSnapshot(tool)
 recipient.status = 'disabled'
 assert.equal(platform.bundleAuthorizedMemberIds(tool).length, 0)
 assert.match(platform.removeCapabilityInstance(tool), /仍有授权记录/)
-assert(!platform.revokeAllResourceGrants(tool, previous))
-assert(platform.revokeAllResourceGrants(tool, platform.resourceGrantSnapshot(tool)))
+assert(platform.saveResourceAssignments(tool, [], 'admin'))
 recipient.status = 'active'
 assert(!platform.resourceAccess(tool, recipient.id).hasUsePermission)
 
@@ -167,10 +165,9 @@ const fresh = usePlatformStore()
 assert(fresh.extensionDirectoryItems('ontology', '').length)
 for (const id of ['tool-file-read', 'connection-demo-plm-engineering', 'workbench-ao']) {
   if (fresh.needsAuthorizationUpgrade(id)) {
-    assert(!fresh.revokeAllResourceGrants(id, fresh.resourceGrantSnapshot(id)))
     upgradeSampleAuthorization(fresh, id)
   }
-  assert(fresh.revokeAllResourceGrants(id, fresh.resourceGrantSnapshot(id)), id)
+  assert(fresh.saveResourceAssignments(id, [], 'admin'), id)
   assert(fresh.sharingTarget(id))
   assert.equal(fresh.resourceGrantSnapshot(id), '', id)
   assert.equal(fresh.removeCapabilityInstance(id), '')
@@ -180,7 +177,7 @@ const personal = fresh.resources.filter(item => item.type === '知识' && item.s
 assert(personal.length && fresh.capabilityDataSummary('knowledge').includes('企业知识库'))
 assert(fresh.removeCapabilityInstance('knowledge', true))
 upgradeSampleAuthorization(fresh, 'knowledge')
-assert(fresh.revokeAllResourceGrants('knowledge', fresh.resourceGrantSnapshot('knowledge')))
+assert(fresh.saveResourceAssignments('knowledge', [], 'admin'))
 assert.equal(fresh.removeCapabilityInstance('knowledge', true), '')
 assert.deepEqual(fresh.resources.filter(item => item.type === '知识'), personal)
 console.log('Capability lifecycle passed: portal suspension, grants, stale confirmation, retained plugins, optional data deletion.')

@@ -38,7 +38,7 @@ for (const id of ids) {
   assert.equal(platform.resourceGrantSnapshot(id), snapshot)
   assert.deepEqual(platform.bundleAuthorizedMemberIds(id), effective)
   assert(platform.agentResourceSuspended(id))
-  assert.match(platform.resourceRemovalIssue(id), /撤回全部授权/)
+  assert.match(platform.resourceRemovalIssue(id), /逐人或批量撤回授权并保存/)
   const target = platform.sharingTarget(id)!
   const confirmed = id === assistant || id === knowledge ? target.item.name : undefined
   assert(!management.remove(id, confirmed))
@@ -77,13 +77,13 @@ assert(!management.toggle('skill-weekly', false))
 platform.setCurrentUser(member)
 for (const id of ids) {
   assert(!management.toggle(id, false))
-  assert(!platform.revokeAllResourceGrants(id, platform.resourceGrantSnapshot(id)))
+  assert(!platform.saveResourceAssignments(id, [], 'admin'))
   assert(!management.remove(id))
 }
 platform.setCurrentUser('lin')
-const stale = platform.resourceGrantSnapshot(model)
+const stale = JSON.stringify(platform.resourceAssignments(model))
 assert(platform.saveResourceAssignments(model, [use], 'admin'))
-assert(!platform.revokeAllResourceGrants(model, stale))
+assert(!platform.saveResourceAssignments(model, [], 'admin', { expectedGrants: stale }))
 const recipient = platform.users.find(user => user.id === member)!
 recipient.status = 'disabled'
 assert.equal(platform.bundleAuthorizedMemberIds(model).length, 0)
@@ -94,7 +94,9 @@ for (const id of ids) {
   const name = platform.sharingTarget(id)!.item.name
   const confirmed = id === assistant || id === knowledge ? name : undefined
   assert(management.toggle(id, false))
-  assert(platform.revokeAllResourceGrants(id, platform.resourceGrantSnapshot(id), id === mcp ? 'admin-mcp' : 'admin'))
+  const editors = id === assistant || id === skill
+    ? { expectedMemberIds: [...platform.resourceEditorIds(id)], memberIds: [] } : undefined
+  assert(platform.saveResourceAssignments(id, [], id === mcp ? 'admin-mcp' : 'admin', { editors }))
   assert.equal(platform.resourceGrantSnapshot(id), '')
   assert(platform.sharingTarget(id), '撤回授权后仍保留资源')
   if (id === skill || id === model || id === knowledge) {
@@ -126,7 +128,7 @@ for (const kind of ['ontology', 'workflow'] as const) {
   assert(!platform.runtimeBinding(id).canUse && !management.remove(id))
   assert(management.toggle(id, true))
   assert(platform.runtimeBinding(id).canUse)
-  assert(platform.revokeAllResourceGrants(id, platform.resourceGrantSnapshot(id)))
+  assert(platform.saveResourceAssignments(id, [], 'admin'))
   assert(!platform.runtimeBinding(id).canUse)
   assert(management.remove(id))
   assert(!platform.extensionDirectoryItems(kind, '').some(item => item.id === instance.id))

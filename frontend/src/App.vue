@@ -55,6 +55,7 @@ const adminNavigation = [
     { name: resourceModules['admin-tools'], path: '/admin/tools', icon: resourceIcons.工具, route: 'admin-tools' },
     { name: '连接器', path: '/admin/connectors', icon: resourceIcons.连接器, route: 'admin-connectors' },
     { name: '能力扩展', path: '/admin/extensions', icon: resourceIcons.能力扩展, route: 'admin-extensions' },
+    { name: '会话扩展', path: '/admin/session-extensions', icon: resourceIcons.会话扩展, route: 'admin-session-extensions' },
     { name: adminCatalogs['admin-workbenches'].title, path: '/admin/workbenches', icon: resourceIcons.工作台, route: 'admin-workbenches' },
   ] },
   { id: 'organization', name: '组织与用户', items: [
@@ -119,6 +120,9 @@ const resourceNavigationItems = computed(() => {
     if (item.type === '能力扩展' && item.id) {
       return { ...item, key: 'extension:' + item.id, to: capabilityExtensionLocation(item.id),
         active: isExtensionDetail(item.id) || (route.name === 'asset-knowledge-extension' && route.params.id === item.id) }
+    }
+    if (item.type === '会话扩展') {
+      return { ...item, key: item.type, to: { name: 'asset-session-extensions' }, active: route.name === 'asset-session-extensions' }
     }
     if (item.type === '能力扩展' || item.type === '工作台' || item.type === '连接器') {
       const name = item.type === '能力扩展' ? 'asset-extensions' : item.type === '工作台' ? 'asset-workbenches' : 'asset-connectors'

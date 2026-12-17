@@ -18,7 +18,6 @@ const owner = computed(() => members.value.find(member => member.id === ownerId.
 const ownerLabel = computed(() => target.value?.kind === 'tool' ? '平台'
   : owner.value ? [owner.value.name, owner.value.department].filter(Boolean).join(' · ')
     : ownerId.value === 'org' ? '企业组织' : '')
-const sources = (id: string) => platform.capabilityGrantSources(props.resourceId, id).join('、')
 const grantedMembers = computed(() => {
   const resource = target.value
   if (!resource) return []
@@ -34,9 +33,7 @@ const grantedMembers = computed(() => {
       <summary>获授权成员 · {{ grantedMembers.length }} 人</summary>
       <p v-if="!grantedMembers.length" class="muted">暂无获授权成员</p>
       <ul v-else>
-        <li v-for="user in grantedMembers" :key="user.id">
-          <strong>{{ user.name }}</strong><span class="muted">{{ sources(user.id) }}</span>
-        </li>
+        <li v-for="user in grantedMembers" :key="user.id">{{ user.name }}</li>
       </ul>
     </details>
   </div>
@@ -49,5 +46,5 @@ const grantedMembers = computed(() => {
 .grant-summary summary { cursor: pointer; font-weight: 650; }
 .grant-summary details > p { margin-block-start: 8px; }
 .grant-summary ul { max-height: 160px; overflow: auto; list-style: none; margin: 6px 0 0; padding: 0; }
-.grant-summary li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; padding: 4px 0; }
+.grant-summary li { padding: 4px 0; }
 </style>

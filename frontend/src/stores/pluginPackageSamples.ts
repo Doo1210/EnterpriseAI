@@ -149,6 +149,7 @@ const runtimeRoles = {
   连接器: ['连接配置与身份', '业务接口适配'],
   工具: ['参数校验', '工具执行'],
   能力扩展: ['引擎服务', '实例管理'],
+  会话扩展: ['会话服务', '侧栏界面'],
 } as const
 
 function sampleRuntimePlugins(capability: { name: string; type: keyof typeof runtimeRoles }): BundlePluginEntry[] {
@@ -211,7 +212,7 @@ const installationSamples: InstallationSample[] = [
 
 function addInstallationSamples(state: PlatformState) {
   const added: AdminPlugin[] = []
-  const catalogs = { 工具: state.resources, 连接器: state.organizationConnections, 能力扩展: state.organizationExtensions, 工作台: state.workbenches }
+  const catalogs = { 工具: state.resources, 连接器: state.organizationConnections, 能力扩展: state.organizationExtensions, 会话扩展: state.organizationExtensions, 工作台: state.workbenches }
   for (const sample of installationSamples) {
     const { id, name, type, description, groupId, version = '1.0.0', source = '项目定制（演示）' } = sample
     const pluginName = `${name}插件`

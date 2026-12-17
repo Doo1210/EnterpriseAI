@@ -252,6 +252,7 @@ const exampleFeatureTypes = new Map<string, string>([
   ...platform.workbenches.map(item => [item.id, '工作台'] as const),
   ...platform.organizationConnections.filter(item => item.type !== '模型' && !assetMcpIds.has(item.id)).map(item => [item.id, '连接器'] as const),
   ...platform.installedExtensions.map(item => [item.id, '能力扩展'] as const),
+  ...platform.sessionExtensions.map(item => [item.id, '会话扩展'] as const),
   ...platform.resources.filter(item => item.type === '工具' && item.scope === 'organization').map(item => [item.id, '工具'] as const),
 ])
 const registeredPlugins = admin.plugins.filter(item => !item.pendingInstallation)

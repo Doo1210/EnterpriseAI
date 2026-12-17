@@ -22,6 +22,7 @@ export const resourceMenus = [
   { id: 'tool', name: '工具', route: 'admin-tools' },
   { id: 'connector', name: '连接器', route: 'admin-connectors' },
   { id: 'extension', name: '能力扩展', route: 'admin-extensions' },
+  { id: 'session-extension', name: '会话扩展', route: 'admin-session-extensions' },
   { id: 'workbench', name: '工作台', route: 'admin-workbenches' },
 ] as const
 

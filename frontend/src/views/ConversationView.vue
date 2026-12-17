@@ -18,7 +18,9 @@ import ConversationDirectorySelect from '@/components/ConversationDirectorySelec
 import ConversationMarkdown from '@/components/ConversationMarkdown.vue'
 import ConversationRightSidebar from '@/components/ConversationRightSidebar.vue'
 import FilterTabs from '@/components/FilterTabs.vue'
-import { readSidebarLayout, resetSidebarFiles, sidebarGuide, type SidebarLayout } from '@/components/conversationSidebarLayout'
+import CadSessionPanel from '@/components/CadSessionPanel.vue'
+import { cadExtensionId } from '@/stores/sessionExtensionSample'
+import { filterSidebarExtensions, readSidebarLayout, resetSidebarFiles, sidebarGuide, type SidebarLayout } from '@/components/conversationSidebarLayout'
 import { downloadAttachment, type ConversationAttachment } from '@/conversationAttachments'
 import { conversationPermissions, defaultConversationPermission, type ConversationPermission } from '@/conversationPermission'
 
@@ -179,12 +181,19 @@ watch([() => sidebarLayout.value.open, sidebarOverlay], ([open, overlay], [wasOp
   }
 })
 
+const enabledExtensions = computed(() => new Set(platform.activeSessionExtensions.map(item => item.id)))
+watch(enabledExtensions, allowed => {
+  if (props.embeddedId) return
+  const layout = filterSidebarExtensions(sidebarLayout.value, allowed)
+  if (layout !== sidebarLayout.value) updateSidebarLayout(layout)
+})
+
 watch([sidebarSession, () => platform.currentUser.id], ([id]) => {
   sidebarLayout.value = { ...sidebarGuide, open: false }
   const key = sidebarStorageKey(id)
   if (props.embeddedId) return
   const saved = readSidebarLayout(JSON.parse(demoStorage.get(key) ?? 'null'))
-  if (saved) sidebarLayout.value = saved
+  if (saved) sidebarLayout.value = filterSidebarExtensions(saved, enabledExtensions.value)
 }, { immediate: true })
 
 function storeSidebarLayout(id: string, layout: SidebarLayout) {
@@ -207,6 +216,13 @@ function toggleSidebar() {
 function toggleSidebarExpanded() {
   if (narrowScreen.value) toggleSidebar()
   else updateSidebarLayout({ ...sidebarLayout.value, expanded: !sidebarExpanded.value })
+}
+
+function askAboutDrawing(prompt: string) {
+  if (!canCompose.value) return
+  draft.value = [draft.value.trim(), prompt].filter(Boolean).join('\n')
+  if (sidebarOverlay.value) toggleSidebar()
+  void nextTick(() => composer.value?.focus())
 }
 
 function addSidebarReference(id: string) {
@@ -302,6 +318,7 @@ watch(() => selectedDirectory.value && workspaceDirectoryKey(selectedDirectory.v
   if (requestedConversation.value || restoring) return
   attachedIds.value = []
   composer.value?.closeReferences()
+  platform.cadDrawings.delete(platform.cadKey())
   const layout = sidebarLayout.value
   updateSidebarLayout({ ...layout, ...resetSidebarFiles(layout),
     secondary: layout.secondary && resetSidebarFiles(layout.secondary) })
@@ -460,11 +477,20 @@ async function send() {
   attachments.value = []
   try {
     if (!conversation.value) {
+      const drawing = platform.cadDrawings.get(platform.cadKey())
+      if (drawing) {
+        platform.cadDrawings.set(platform.cadKey(id), drawing)
+        platform.cadDrawings.delete(platform.cadKey())
+      }
       storeSidebarLayout(id, sidebarLayout.value)
+      demoStorage.delete(sidebarStorageKey('new'))
       await router.replace('/work/chat/' + id)
     }
-    await platform.sendConversationMessage(id, message, references,
+    const openedCad = await platform.sendConversationMessage(id, message, references,
       scheduling ? () => replyToAutomation(id, text, previousRequest) : undefined, { attachments: sentAttachments })
+    if (openedCad && requestedConversation.value === id && owner === platform.currentUser.id && enabledExtensions.value.has(cadExtensionId)) {
+      rightSidebar.value?.openTab(`extension:${cadExtensionId}`, undefined, true)
+    }
   } catch (error) {
     if (requestedConversation.value === id && owner === platform.currentUser.id && composer.value && !draft.value) {
       draft.value = text
@@ -689,6 +715,12 @@ function adoptPlan(message: Message) {
       :overlay="sidebarOverlay" :can-save="canSaveArtifact" :can-reference="canCompose" :tasks="associatedAutomations"
       @update:layout="updateSidebarLayout" @close="toggleSidebar" @expand="toggleSidebarExpanded"
       @reference="addSidebarReference" @edit-artifact="openArtifact">
+      <template #cad>
+        <CadSessionPanel v-if="enabledExtensions.has(cadExtensionId)" :conversation-id="conversation?.id"
+          :directory="activeDirectory" :host="platform.cadHost(activeAssistant)" :permission="permission"
+          :can-write="conversation ? canSaveArtifact : canCompose && permission !== 'read-only'" :can-ask="canCompose && !pendingId"
+          @ask="askAboutDrawing" />
+      </template>
       <template #session="{ id, visible }">
         <ConversationView :embedded-id="id" :visible="visible" />
       </template>

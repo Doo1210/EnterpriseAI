@@ -65,4 +65,4 @@ export function resourceCardVersion(item: { type: string; version?: string }) {
   return isPluginType(item.type) ? item.version : undefined
 }
 
-export type ResourceCardKind = '助理' | '模型' | '技能' | 'MCP' | '知识' | '工具' | '连接器' | '能力扩展' | '工作台' | '可调用服务'
+export type ResourceCardKind = '助理' | '模型' | '技能' | 'MCP' | '知识' | '工具' | '连接器' | '能力扩展' | '会话扩展' | '工作台' | '可调用服务'

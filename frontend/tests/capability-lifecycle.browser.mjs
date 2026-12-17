@@ -1,6 +1,7 @@
 // Run after npm run build with the Playwright settings used by demo-reset.browser.mjs.
 import assert from 'node:assert/strict'
 import { preview } from 'vite'
+import { stageBatchRevocation } from './grantDialog.mjs'
 
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright')
 const browser = await chromium.launch({ executablePath: process.env.BROWSER_EXECUTABLE_PATH })
@@ -108,10 +109,10 @@ try {
       await upgrade.waitFor({ state: 'detached' })
     }
     await choose('删除')
-    await dialog.getByText(/请先撤回全部授权/).waitFor()
+    await dialog.getByText(/逐人或批量撤回授权并保存/).waitFor()
     await button(dialog, '管理授权').click()
-    await button(manager, '撤回全部授权').click()
-    await button(dialog, '确认撤回全部授权').click()
+    await stageBatchRevocation(manager)
+    await button(dialog, '确认撤回并保存').click()
     await manager.waitFor({ state: 'hidden' })
     await card.getByText('已授权 0 人').waitFor()
     await choose('删除')

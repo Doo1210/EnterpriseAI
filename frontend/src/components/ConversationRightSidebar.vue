@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, useId, watch } from 'vue'
-import { Clock, Columns2, Compass, FileText, FolderOpen, Globe, Maximize2, MessagesSquare, Minimize2, PanelRightClose, Plus, Terminal, X } from 'lucide-vue-next'
+import { Box, Clock, Columns2, Compass, FileText, FolderOpen, Globe, Maximize2, MessagesSquare, Minimize2, PanelRightClose, Plus, Terminal, X } from 'lucide-vue-next'
 import { usePlatformStore, type Conversation } from '@/stores/platform'
 import { useConversationUi } from '@/stores/conversationUi'
 import type { ResolvedWorkspaceDirectory } from '@/workspaceDirectory'
 import { sidebarGuide, type SidebarLayout, type SidebarPane, type SidebarPaneId, type SidebarTab } from './conversationSidebarLayout'
+import { ElMessage } from 'element-plus'
+import { cadExtensionId } from '@/stores/sessionExtensionSample'
 import ConversationSidebarPane from './ConversationSidebarPane.vue'
 
 const props = defineProps<{
@@ -55,7 +57,7 @@ const stacked = computed(() => !!props.layout.secondary && panelWidth.value < mi
 const minRatio = computed(() => Math.max(.2, Math.min(.5, 180 / (panelWidth.value || minSplitWidth))))
 const splitRatio = computed(() => clampRatio(props.layout.ratio ?? .5))
 const tools = {
-  guide: { label: '引导', icon: Compass },
+  guide: { label: '开始', icon: Compass },
   files: { label: '文件', icon: FolderOpen },
   terminal: { label: '终端', icon: Terminal },
   browser: { label: '浏览器', icon: Globe },
@@ -77,6 +79,7 @@ watch(() => [props.layout.open, props.layout.active, props.layout.secondary?.act
 })
 
 function tabLabel(tab: SidebarTab) {
+  if (tab.startsWith('extension:')) return platform.activeSessionExtensions.find(item => item.id === tab.slice(10))?.name ?? '会话扩展'
   if (tab.startsWith('session:')) return platform.personalConversations.find(chat => chat.id === tab.slice(8))?.title || '会话'
   if (tab.startsWith('file:')) return props.directory?.files.find(file => file.id === tab.slice(5))?.name ?? '文件'
   if (tab.startsWith('artifact:')) {
@@ -88,6 +91,7 @@ function tabLabel(tab: SidebarTab) {
 }
 
 function tabIcon(tab: SidebarTab) {
+  if (tab.startsWith('extension:')) return Box
   if (tab.startsWith('session:')) return MessagesSquare
   return tools[tab as keyof typeof tools]?.icon ?? FileText
 }
@@ -147,6 +151,14 @@ function withoutTabs(source: SidebarPane, removed: readonly SidebarTab[]): Sideb
 function openTab(tab: SidebarTab, id = focused.value, replaceGuide = false) {
   const target = pane(id)
   if (!target) return
+  if (tab.startsWith('file:') && platform.activeSessionExtensions.some(item => item.id === cadExtensionId)) {
+    const file = props.directory?.files.find(item => item.id === tab.slice(5))
+    if (file && /\.dxf$/i.test(file.name)) {
+      try { platform.openCadDrawing(props.conversation?.id, file) }
+      catch (error) { ElMessage.warning((error as Error).message) }
+      tab = `extension:${cadExtensionId}`
+    }
+  }
   const existing = tab === 'guide' ? undefined : panes.value.find(item => item.state.tabs.includes(tab))
   if (existing && existing.id !== id) {
     const remaining = replaceGuide ? withoutTabs(target, ['guide']) : target
@@ -361,6 +373,7 @@ defineExpose({ dropSession, openTab, openFile, openArtifact, focusTab })
       class="sidebar-tab-content" role="tabpanel" :aria-labelledby="tabId(body.id, body.tab)"
       :style="{ gridArea: body.id + '-body' }" @focusin="focusPane(body.id)" @pointerdown="focusPane(body.id)">
       <slot v-if="body.tab.startsWith('session:')" name="session" :id="body.tab.slice(8)" :visible="body.active && layout.open" />
+      <slot v-else-if="body.tab === 'extension:' + cadExtensionId" name="cad" />
       <ConversationSidebarPane v-else :tab="body.tab" :active-file-id="activeFileId" :conversation="conversation" :directory="directory" :tasks="tasks" :can-save="canSave" :can-reference="canReference"
         @open-tab="(tab, replaceGuide) => openTab(tab, body.id, replaceGuide)" @reference="emit('reference', $event)" @edit-artifact="emit('editArtifact', $event)" />
     </div>

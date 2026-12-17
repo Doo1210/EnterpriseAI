@@ -1,6 +1,7 @@
 // Run after npm run build with the same Playwright environment as demo-reset.browser.mjs.
 import assert from 'node:assert/strict'
 import { preview } from 'vite'
+import { checkGrantDialog, stageBatchRevocation } from './grantDialog.mjs'
 
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright')
 const browser = await chromium.launch({ executablePath: process.env.BROWSER_EXECUTABLE_PATH })
@@ -28,6 +29,7 @@ try {
     const edit = async () => {
       await card.hover()
       await button('管理授权：' + name).click()
+      await checkGrantDialog(page.locator('.grant-manager:visible'))
     }
     await edit()
     const header = page.locator('.grant-manager .grant-head')
@@ -121,6 +123,7 @@ try {
       const tool = cards.filter({ hasText: '已授权 0 人' }).first()
       await tool.hover()
       await tool.getByRole('button', { name: /^管理授权：/ }).click()
+      await checkGrantDialog(page.locator('.grant-manager:visible'))
       assert.match(await page.locator('.grant-manager .grant-head').textContent(), /已授权\s*0\s*人/)
       await page.keyboard.press('Escape')
       await page.locator('.grant-manager').waitFor({ state: 'hidden' })
@@ -129,6 +132,36 @@ try {
   }
   assert(totals.includes('已授权 0 人'))
   assert(totals.some(label => label !== '已授权 0 人'))
+
+  const manager = page.locator('.grant-manager:visible')
+  await visit('/admin/members/lin/resources')
+  for (const type of ['助理', '技能', 'MCP']) {
+    await page.locator('.member-resource-nav').getByRole('button', { name: type, exact: true }).click()
+    const card = page.locator(`[data-resource-kind="${type}"]`).filter({ has: page.getByRole('button', { name: /^管理授权：/ }) }).first()
+    await card.hover()
+    await card.getByRole('button', { name: /^管理授权：/ }).click()
+    await checkGrantDialog(manager)
+    await manager.getByRole('button', { name: '取消', exact: true }).click()
+    await manager.waitFor({ state: 'hidden' })
+  }
+  console.log('PASS — 用户管理中助理、技能和 MCP 的授权弹窗')
+
+  await visit('/admin/skills?q=' + encodeURIComponent('文档总结'))
+  const skill = page.getByRole('article', { name: '文档总结', exact: true })
+  await skill.hover()
+  await button('管理授权：文档总结').click()
+  await manager.getByLabel('搜索授权名单').fill('周可欣')
+  await stageBatchRevocation(manager)
+  await button('确认撤回并保存').click()
+  await manager.waitFor({ state: 'hidden' })
+  await skill.hover()
+  await button('管理授权：文档总结').click()
+  const roster = manager.getByRole('region', { name: '当前授权列表' })
+  await roster.getByText('林知远', { exact: true }).waitFor()
+  assert.equal(await roster.getByText('周可欣', { exact: true }).count(), 0)
+  await manager.getByRole('button', { name: '取消', exact: true }).click()
+  await manager.waitFor({ state: 'hidden' })
+  console.log('PASS — 筛选后全选撤回，保留名单外成员的授权')
 
   await visit('/admin/knowledge')
   const library = page.locator('[data-resource-kind="知识"]').first()

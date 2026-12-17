@@ -1,6 +1,7 @@
 // Run after npm run build with the same Playwright environment as demo-reset.browser.mjs.
 import assert from 'node:assert/strict'
 import { preview } from 'vite'
+import { stageBatchRevocation } from './grantDialog.mjs'
 
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright')
 const browser = await chromium.launch({ executablePath: process.env.BROWSER_EXECUTABLE_PATH })
@@ -37,10 +38,10 @@ try {
     if (screenshot.startsWith('organization-')) {
       await action(name, '删除')
       const blocker = page.locator('.el-message-box')
-      await blocker.getByText(/请先撤回全部授权/).waitFor()
+      await blocker.getByText(/逐人或批量撤回授权并保存/).waitFor()
       await blocker.getByRole('button', { name: '管理授权' }).click()
-      await page.locator('.grant-manager').getByRole('button', { name: '撤回全部授权', exact: true }).click()
-      await blocker.getByRole('button', { name: '确认撤回全部授权' }).click()
+      await stageBatchRevocation(page.locator('.grant-manager'))
+      await blocker.getByRole('button', { name: '确认撤回并保存' }).click()
       await page.locator('.grant-manager').waitFor({ state: 'hidden' })
     }
     await open()

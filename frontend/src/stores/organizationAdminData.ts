@@ -21,7 +21,7 @@ export interface ImportedCapabilityExtension {
   name: string
   description: string
   kind: 'extension'
-  type: '能力扩展'
+  type: '能力扩展' | '会话扩展'
   defaultEnabled: false
   enabled: boolean
   deployment: PackageDeployment
@@ -96,7 +96,7 @@ export interface AdminConnection extends ResourceGovernanceFields {
 }
 
 export type PluginDeliveryType = 'Plugin' | 'Bundle'
-export const pluginPackageFeatureTypes = ['工作台', '连接器', '能力扩展', '工具'] as const
+export const pluginPackageFeatureTypes = ['工作台', '连接器', '能力扩展', '会话扩展', '工具'] as const
 
 export interface PluginManifest {
   source?: string

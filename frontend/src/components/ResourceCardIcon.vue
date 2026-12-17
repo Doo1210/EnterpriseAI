@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import { Blocks, Bot, Cpu, LibraryBig, Link2, ListChecks, PanelsTopLeft, Server, Waypoints, Wrench, type LucideIcon } from 'lucide-vue-next'
+import { Blocks, Bot, Box, Cpu, LibraryBig, Link2, ListChecks, PanelsTopLeft, Server, Waypoints, Wrench, type LucideIcon } from 'lucide-vue-next'
 import type { ResourceCardKind } from '@/resourceCard'
 import { assistantIconOption } from '@/assistantIcons'
 
 defineProps<{ kind: ResourceCardKind; assistantIconId?: string }>()
 const icons: Record<ResourceCardKind, LucideIcon> = {
   助理: Bot, 模型: Cpu, 技能: ListChecks, MCP: Waypoints, 知识: LibraryBig,
-  工具: Wrench, 连接器: Link2, 能力扩展: Blocks, 工作台: PanelsTopLeft, 可调用服务: Server,
+  工具: Wrench, 连接器: Link2, 能力扩展: Blocks, 会话扩展: Box, 工作台: PanelsTopLeft, 可调用服务: Server,
 }
 </script>
 

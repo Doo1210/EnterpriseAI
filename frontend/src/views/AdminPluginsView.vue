@@ -98,10 +98,10 @@ const features = computed(() => [
     id: item.id, name: item.name, description: item.type, type: '连接器' as const,
     detail: { ...adminConnectionLocation(item), query: { q: item.name } }, needsSetup: !item.endpoint?.trim(),
   })),
-  ...platform.installedExtensions.map(item => ({
-    id: item.id, name: item.name, description: item.description, type: '能力扩展' as const,
+  ...[...platform.installedExtensions, ...platform.sessionExtensions].map(item => ({
+    id: item.id, name: item.name, description: item.description, type: item.type,
     directoryName: 'directoryName' in item ? item.directoryName : undefined,
-    detail: { name: 'admin-extensions', query: { q: item.name } }, needsSetup: false,
+    detail: { name: item.type === '会话扩展' ? 'admin-session-extensions' : 'admin-extensions', query: { q: item.name } }, needsSetup: false,
   })),
 ])
 const featureById = computed(() => new Map(features.value.map(item => [item.id, item])))

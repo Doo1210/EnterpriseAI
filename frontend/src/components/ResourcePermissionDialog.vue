@@ -18,13 +18,14 @@ const platform = usePlatformStore()
 const via = computed(() => props.via === 'admin-mcp' ? 'admin' : props.via)
 
 const base = ref<ResourceGrant[]>([])
+const baseEditors = ref<string[]>([])
 const revision = ref('')
 const edits = ref<MemberEdits>(new Map())
 const dirty = computed(() => props.open && edits.value.size > 0)
 const target = computed(() => platform.sharingTarget(props.resourceId))
 const personalModel = computed(() => target.value?.kind === 'model' && target.value.item.scope !== 'organization')
 const readOnlyModel = computed(() => target.value?.kind === 'model' && (personalModel.value || !isPortalModel(target.value.item)))
-const extensionUsesDefaults = computed(() => target.value?.kind === 'extension' && target.value.item.grants === undefined)
+const extensionUsesDefaults = computed(() => target.value?.kind === 'extension' && target.value.item.type === '能力扩展' && target.value.item.grants === undefined)
 const isSkill = computed(() => target.value?.kind === 'skill')
 const levels = computed(() => managedGrantLevels(target.value?.kind))
 const showQuota = computed(() => target.value?.kind === 'model' && isConversationModel(target.value.item))
@@ -42,38 +43,16 @@ const canShareWithEveryone = computed(() => !!target.value
   && via.value === 'admin' && ['model', 'workbench', 'connector', 'extension'].includes(target.value.kind)
   && !(target.value.kind === 'connector' && target.value.ownerId))
 const savedGrants = computed(() => platform.resourceAssignments(props.resourceId))
-const showGrantSummary = computed(() => via.value === 'admin' && props.open
-  && target.value?.kind !== 'assistant' && !isSkill.value)
+// 企业助理、技能的历史编辑授权也按成员处理。未选中的成员保留原权限。
+const editorChange = computed(() => {
+  if (via.value !== 'admin' || !canDistributeEditors.value || !(isSkill.value || target.value?.kind === 'assistant')) return
+  return {
+    expectedMemberIds: baseEditors.value,
+    memberIds: baseEditors.value.filter(id => !edits.value.has(id)),
+  }
+})
 const skillImpact = computed(() => isSkill.value && props.open && canManageSharing.value && dirty.value
-  ? platform.skillGrantImpact(props.resourceId, draft.value) : [])
-const lastChange = computed(() => platform.organizationChanges.find(item => item.targetId === props.resourceId && /权限|授权/.test(item.action)))
-
-const allGrants = computed(() => props.open && via.value === 'admin' && platform.currentUser.role === 'admin' && canManageSharing.value
-  ? platform.resourceGrantSnapshot(props.resourceId) : '')
-
-async function revokeAll() {
-  const id = props.resourceId
-  const snapshot = allGrants.value
-  const name = target.value?.item.name
-  if (dirty.value || !snapshot) return
-  if (revision.value !== JSON.stringify(savedGrants.value)) {
-    ElMessage.warning('授权已更新，请重新打开核对。')
-    return
-  }
-  const count = platform.bundleAuthorizedMemberIds(id).length
-  try {
-    await ElMessageBox.confirm(`「${name}」当前已授权 ${count} 人。将撤回该资源的全部授权，包括搜索范围外的成员、停用账号和历史授权。资源会保留。`,
-      '撤回全部授权', { type: 'warning', confirmButtonText: '确认撤回全部授权', cancelButtonText: '取消', confirmButtonClass: 'el-button--danger' })
-  } catch { return }
-  if (!props.open || props.resourceId !== id || dirty.value || target.value?.item.name !== name
-    || !platform.revokeAllResourceGrants(id, snapshot, props.via)) {
-    ElMessage.warning('资源或授权已变化，请重新打开核对。')
-    return
-  }
-  ElMessage.success('已撤回全部授权，资源已保留。')
-  emit('saved')
-  emit('update:open', false)
-}
+  ? platform.skillGrantImpact(props.resourceId, draft.value, editorChange.value?.memberIds) : [])
 
 const canSave = computed(() => canManageSharing.value && !readOnlyModel.value && dirty.value)
 const dismissedMembers = computed(() => {
@@ -106,27 +85,25 @@ const sources = computed(() => indexGrants(base.value, directory.value))
 const draft = computed(() => applyMemberEdits(base.value, directory.value, sources.value, edits.value))
 const originalRows = computed(() => {
   const dismissed = new Set(dismissedMembers.value.map(member => member.id))
-  const editors = new Set(platform.resourceEditorIds(props.resourceId))
+  const editors = new Set(baseEditors.value)
   const item = target.value
   const editorSource = (item?.kind === 'assistant' || item?.kind === 'skill') && item.item.scope === 'organization'
     ? '历史授权' : '编辑职责'
   const defaultAccess = item?.kind !== 'tool' && item?.item.defaultAccess
-  const names = new Map(base.value.map(grant => [grant, platform.resourceAssignmentSubject(grant).name]))
   return directory.value.people.flatMap(person => {
     const { id } = person
     if (id === owner.value?.id) return []
     const grants = sources.value.get(id)
     const roles = platform.legacyCapabilityRoles(props.resourceId, id)
-    const retained = editors.has(id) ? editorSource : roles.length ? '历史角色'
+    const managedEditor = editors.has(id) && !!editorChange.value
+    const retained = editors.has(id) && !managedEditor ? editorSource : roles.length ? '历史角色'
       : defaultAccess ? '默认开放' : ''
-    if (!grants && !retained && !dismissed.has(id)) return []
-    const value: MemberValue = grants ? memberValue(id, grants) : { permission: 'use' }
-    const locked = !grants || (value.permission === 'edit' && !canDistributeEditors.value)
-    const details = grants?.map(grant => grant.sourceGroupIds ? platform.resourceAssignmentSubject(grant).detail
-      : grant.subject === 'member' ? '个人授权' : names.get(grant)) ?? []
+    if (!grants && !managedEditor && !retained && !dismissed.has(id)) return []
+    const value: MemberValue = managedEditor ? { permission: isSkill.value ? 'copy' : 'use' }
+      : grants ? memberValue(id, grants) : { permission: 'use' }
+    const locked = (!grants && !managedEditor) || (value.permission === 'edit' && !canDistributeEditors.value)
     const modelRemoved = item?.kind === 'model' && person.user.removedModelIds?.includes(props.resourceId)
-    return [{ ...person, value, retained, locked, dismissed: dismissed.has(id) || !!modelRemoved,
-      origin: [...details, ...roles.map(role => role.name), retained].filter(Boolean).join('、') }]
+    return [{ ...person, value, retained, locked, dismissed: dismissed.has(id) || !!modelRemoved }]
   })
 })
 const workbenchGroupImpact = computed(() => {
@@ -161,6 +138,7 @@ watch(() => [props.open, props.resourceId, platform.currentUser.id], () => {
   edits.value.clear()
   revision.value = JSON.stringify(savedGrants.value)
   base.value = JSON.parse(revision.value)
+  baseEditors.value = [...platform.resourceEditorIds(props.resourceId)]
 }, { immediate: true })
 
 async function save() {
@@ -188,7 +166,9 @@ async function save() {
     return
   }
   const grants = draft.value.map(grant => ({ ...grant, quota: grant.quota ?? undefined, period: grant.quota ? grant.period ?? 'month' : undefined }))
-  const saved = platform.saveResourceAssignments(props.resourceId, grants, props.via, { expectedGrants: revision.value })
+  const saved = platform.saveResourceAssignments(props.resourceId, grants, props.via, {
+    expectedGrants: revision.value, editors: editorChange.value,
+  })
   if (!saved) {
     ElMessage.error(assignmentBlockers.value.join('；') || (showQuota.value ? '请检查授权对象和 Token 限额后重试。' : '请检查授权对象和当前权限后重试。'))
     return
@@ -212,8 +192,7 @@ async function save() {
     <template #readonly>
       <el-empty v-if="!canManageSharing" :description="upgradeRequired ? '请先升级授权版本，再管理授权范围' : '当前账号已无权管理此资源授权'" :image-size="66" />
       <div v-else class="grant-overview">
-        <AdminResourceGrantSummary v-if="showGrantSummary" :resource-id="resourceId" />
-        <el-button v-if="allGrants" link type="danger" @click="revokeAll">撤回全部授权</el-button>
+        <AdminResourceGrantSummary v-if="via === 'admin'" :resource-id="resourceId" />
         <p>{{ personalModel ? '个人接入模型仅接入人可用。' : '使用范围按接入的业务模块管理。' }}</p>
       </div>
     </template>
@@ -222,13 +201,7 @@ async function save() {
       <p v-if="extensionUsesDefaults && dirty" class="grant-note">保存后按当前授权开放，原有默认或临时开通规则结束。</p>
     </template>
     <template #details>
-      <div v-if="allGrants || showGrantSummary || workbenchGroupImpact.length || skillImpact.length" class="grant-details">
-        <el-button v-if="allGrants" link type="danger" :disabled="dirty" @click="revokeAll">撤回全部授权</el-button>
-        <details v-if="showGrantSummary">
-          <summary>查看授权来源</summary>
-          <AdminResourceGrantSummary :resource-id="resourceId" />
-          <p v-if="lastChange">最近修改 {{ lastChange.actor }} · {{ new Date(lastChange.at).toLocaleString() }}</p>
-        </details>
+      <div v-if="workbenchGroupImpact.length || skillImpact.length" class="grant-details">
         <details v-if="workbenchGroupImpact.length">
           <summary>分组授权影响</summary>
           <AdminGroupAccessImpact :items="workbenchGroupImpact" />

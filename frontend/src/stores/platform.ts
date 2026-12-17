@@ -1,3 +1,6 @@
+import { cadReply, currentCad, readCad, type CadDrawing } from '@/sessionCad'
+import { cadExtensionId } from './sessionExtensionSample'
+import { filterSidebarExtensions, readSidebarLayout } from '@/components/conversationSidebarLayout'
 import { clearMemberDrafts, demoStorage } from '@/demoStorage'
 import { changeGroupGrants, groupGrant, type GroupAction, type GroupDecision } from '@/groupGrants'
 import { isContentResource } from '@/resourceAvailability'
@@ -952,11 +955,57 @@ export const usePlatformStore = defineStore('platform', () => {
   watch(() => currentUser.value.id, () => debugSessionsByDirectory.clear(), { flush: 'sync' })
   const nodes = computed(() => capabilityNodes(state))
   // 门户保留预置演示入口，后台只管理已安装插件登记的扩展。
-  const capabilityExtensions = computed(() => [
+  const extensions = computed(() => [
     ...capabilityExtensionCatalog.filter(item => !state.organizationPlugins.some(plugin => plugin.removedCapability?.id === item.id))
       .map(item => ({ ...item, enabled: !state.disabledPresetExtensionIds?.includes(item.id) })),
     ...state.organizationExtensions,
   ])
+  const capabilityExtensions = computed(() => extensions.value.filter(item => item.type === '能力扩展'))
+  const sessionExtensions = computed(() => extensions.value.filter(item => item.type === '会话扩展' && sourceBundleFor(item.id)))
+
+  function sessionExtensionDirectoryFor(memberId = currentUser.value.id) {
+    return sessionExtensions.value.filter(item => activeMemberIds.value.has(memberId) && matchingAssignments(item.id, memberId).length)
+      .map(item => {
+        const suspended = capabilitySuspended(item.id)
+        const available = extensionAvailableForMember(item.id, memberId)
+        return { ...item, suspended, available, entryEnabled: available && extensionEntryEnabled(item.id, memberId) }
+      })
+  }
+  const activeSessionExtensions = computed(() => sessionExtensionDirectoryFor().filter(item => item.entryEnabled))
+
+  const cadDrawings = reactive(new Map<string, CadDrawing>())
+  function cadKey(id = 'new', memberId = currentUser.value.id) {
+    return JSON.stringify([memberId, id])
+  }
+
+  function openCadDrawing(chatId?: string, file?: DirectoryFile) {
+    if (!activeSessionExtensions.value.some(item => item.id === cadExtensionId)) return
+    const key = cadKey(chatId)
+    const previous = cadDrawings.get(key)
+    if (previous && previous.fileId === file?.id && currentCad(previous, file ? [file] : [])) return
+    if (previous?.output && !previous.output.savedId) {
+      throw new Error('请先在「CAD 图纸」保存或放弃当前拆分结果。')
+    }
+    const next = readCad(file, previous && previous.fileId === file?.id ? previous.version + 1 : 1)
+    cadDrawings.set(key, next)
+  }
+
+  function cadHost(assistant?: Assistant) {
+    if (!assistant || !sessionExtensions.value.some(item => item.id === cadExtensionId && item.enabled)
+      || organizationResourceIssues(cadExtensionId).length) return 'unavailable'
+    if (assistant.scope === 'organization') return 'remote'
+    const owner = assistant.userId
+    if (!sessionExtensionDirectoryFor(owner).some(item => item.id === cadExtensionId && item.entryEnabled)) return 'unavailable'
+    return owner === currentUser.value.id ? 'local' : 'remote'
+  }
+
+  function setSessionExtensionEnabled(id: string, enabled: boolean) {
+    if (!sessionExtensionDirectoryFor().some(item => item.id === id && item.available)) return false
+    const user = currentUser.value
+    user.extensionEntrySettings = { ...user.extensionEntrySettings, [id]: enabled }
+    return true
+  }
+
   function extensionEntryEnabled(id: string, memberId = currentUser.value.id) {
     if (capabilitySuspended(id)) return false
     const entry = id === mcpDirectoryExtension.id ? mcpDirectoryExtension : capabilityExtensions.value.find(item => item.id === id)
@@ -1021,7 +1070,7 @@ export const usePlatformStore = defineStore('platform', () => {
       return { kind: 'instance' as const, ownerId: 'org', direct: [],
         item: { ...instance, grants, defaultAccess: undefined, status: state.directoryResourceStates?.[id] } }
     }
-    const extension = capabilityExtensions.value.find(item => item.id === id)
+    const extension = extensions.value.find(item => item.id === id)
     if (extension) return { item: { ...extension, grants: state.organizationExtensionGrants[extension.id], defaultAccess: undefined }, ownerId: 'org', kind: 'extension' as const, direct: [] }
   }
 
@@ -1060,6 +1109,7 @@ export const usePlatformStore = defineStore('platform', () => {
     if (target.kind === 'extension' && !sourceBundleFor(id)) return false
     if ((target.kind === 'connector' && target.ownerId) || (target.kind === 'knowledge' && target.item.scope !== 'organization')) return false
     if (target.kind === 'connector' && target.item.type === 'MCP' && hasAdminPermission(actor, 'mcp')) return true
+    if (target.kind === 'extension' && target.item.type === '会话扩展') return hasAdminPermission(actor, 'session-extension')
     return hasAdminPermission(actor, target.kind)
   }
 
@@ -1115,7 +1165,7 @@ export const usePlatformStore = defineStore('platform', () => {
 
   function setImportedResourceEnabled(id: string, enabled: boolean) {
     if (currentUser.value.role !== 'admin' || currentUser.value.status === 'disabled') return false
-    const item = installedExtensions.value.find(extension => extension.id === id)
+    const item = extensions.value.find(extension => extension.id === id && sourceBundleFor(id))
     if (!item || (enabled && organizationResourceIssues(id, 'enable').length)) return false
     const previous = item.enabled === false ? '已停用' : '已启用'
     if (enabled === (item.enabled !== false)) return true
@@ -1391,27 +1441,12 @@ export const usePlatformStore = defineStore('platform', () => {
       ? JSON.stringify([grants, editors, roles, members, target.item.defaultAccess]) : ''
   }
 
-  function revokeAllResourceGrants(id: string, expected: string, source: ResourceAssignmentSource = 'admin') {
-    const target = managedResource(id)
-    if (!target || !expected || currentUser.value.role !== 'admin' || !canDistributeResource(id)
-      || (source === 'admin-mcp' ? !canManageMcpServiceGrants(id) : source !== 'admin' || needsAuthorizationUpgrade(id))
-      || expected !== resourceGrantSnapshot(id)) return false
-    const ids = resourceGrantIds(id)
-    const editors = resourceEditorIds(id)
-    if (editors.length) writeEditors(id, { expectedMemberIds: editors, memberIds: [] })
-    for (const role of state.organizationRoleAssignments) {
-      if (role.capabilityIds.some(key => ids.has(key))) role.capabilityIds = role.capabilityIds.filter(key => !ids.has(key))
-    }
-    if (target.kind !== 'tool' && target.item.defaultAccess) target.item.defaultAccess = false
-    return commitResourceAssignments(id, [], '撤回全部授权')
-  }
-
   function resourceRemovalIssue(id: string) {
     const target = managedResource(id)
     if (!target || currentUser.value.role !== 'admin' || !canDistributeResource(id)) return '当前资源不存在或无权删除。'
     if (!resourceGrantSnapshot(id)) return ''
     const count = bundleAuthorizedMemberIds(id).length
-    return `「${target.item.name}」${count ? '已授权 ' + count + ' 人' : '仍有授权记录'}，请先撤回全部授权再删除。停用会保留授权。`
+    return `「${target.item.name}」${count ? '已授权 ' + count + ' 人' : '仍有授权记录'}，请先逐人或批量撤回授权并保存。没有授权记录后才能删除。`
   }
 
   function setDirectoryResourceState(id: string, status?: '停用' | '已删除') {
@@ -1431,7 +1466,7 @@ export const usePlatformStore = defineStore('platform', () => {
     ...state.resources.filter(item => item.type === '工具' && item.status === '停用'),
     ...state.organizationConnections.filter(item => item.type !== '模型' && item.status === '已停用'),
     ...state.workbenches.filter(item => item.status !== 'active'),
-    ...capabilityExtensions.value.filter(item => !item.enabled),
+    ...extensions.value.filter(item => !item.enabled),
   ].map(item => item.id)))
   function capabilitySuspended(id: string) {
     return suspendedCapabilities.value.has(id)
@@ -1474,7 +1509,7 @@ export const usePlatformStore = defineStore('platform', () => {
     const data = capabilityDataSummary(id)
     const deletedIds = new Set([id])
     const type = target.kind === 'tool' ? '工具' : target.kind === 'connector' ? '连接器'
-      : target.kind === 'extension' ? '能力扩展' : '工作台'
+      : target.kind === 'extension' ? target.item.type : '工作台'
     const directory = agentDirectories.value.find(item => item.extensionId === id)
     const source = sourceBundleFor(id)
     if (source) {
@@ -1505,6 +1540,7 @@ export const usePlatformStore = defineStore('platform', () => {
         (state.clearedExtensionData ??= []).push(id)
       }
       state.disabledPresetExtensionIds = state.disabledPresetExtensionIds?.filter(key => key !== id)
+      if (type === '会话扩展') for (const user of state.users) delete user.extensionEntrySettings?.[id]
       state.organizationExtensions = state.organizationExtensions.filter(item => item.id !== id)
       state.organizationExtensionGrants[id] = []
     }
@@ -1893,7 +1929,7 @@ export const usePlatformStore = defineStore('platform', () => {
       if (!related && group.capabilityIds.includes(id)) group.capabilityIds = group.capabilityIds.filter(value => value !== id)
     }
     const replacesExtensionDefaults = target.kind === 'extension' && target.item.grants === undefined
-    if (JSON.stringify(previous) !== JSON.stringify(next) || replacesExtensionDefaults || action === '撤回全部授权') {
+    if (JSON.stringify(previous) !== JSON.stringify(next) || replacesExtensionDefaults) {
       const subjectKey = (grant: ResourceGrant) => JSON.stringify([grant.subject, grant.id, grant.permission, memberGrantPolicy(grant), grant.sourceGroupIds])
       const previousKeys = new Set(previous.map(subjectKey))
       const nextKeys = new Set(next.map(subjectKey))
@@ -3631,6 +3667,10 @@ export const usePlatformStore = defineStore('platform', () => {
     const pendingMessage = newMessage('user', content, { references: directoryReferences(conversation, references),
       ...(attachments.length ? { attachments: attachments.map(file => ({ ...file })) } : {}),
       model: automationReply ? undefined : runtime.model, execution: { state: 'pending', permission } })
+    const cadSessionKey = cadKey(id)
+    const initialDrawing = cadDrawings.get(cadSessionKey)
+    // Freeze the selected entities for this request. Validate the host and source file again at execution.
+    const cadSnapshot = initialDrawing && { ...initialDrawing, selection: [...initialDrawing.selection] }
     const execution = new AbortController()
     if (options.review === 'accept') pendingMessage.runningChildren = 2
     pendingConversations.set(id, execution)
@@ -3640,6 +3680,7 @@ export const usePlatformStore = defineStore('platform', () => {
       conversation.title = (content || attachments[0]?.name || '新建会话').replace(/\s+/g, ' ').slice(0, 24)
     }
     conversation.updatedAt = nowIso()
+    let openedCad = false
     try {
       await new Promise<void>((resolve, reject) => {
         const timeout = setTimeout(resolve, options.review === 'accept' ? 4500 : 550)
@@ -3671,8 +3712,20 @@ export const usePlatformStore = defineStore('platform', () => {
         const { text: result, ...details } = automationReply()
         conversation.messages.push(newMessage('assistant', result, details))
       } else {
-        const officeDocument = conversation.etDrawing ? draftEtDrawingReply(content, conversation.etDrawing)
-          : draftOfficeDocument(content, [...allowedFiles, ...attachments])
+        const host = cadHost(latest.assistant)
+        const useWorkbenchDrawing = conversation.etDrawing && !initialDrawing && !/\.dxf|CAD 图纸/i.test(content)
+        const cad = useWorkbenchDrawing ? undefined : cadReply({
+          prompt: content, host, current: host === 'local' ? cadSnapshot : undefined,
+          files: directory.files, references: userMessage.references,
+          canWrite: permission !== 'read-only' && canSaveConversationArtifact(conversation),
+          open: drawing => {
+            if (initialDrawing !== cadDrawings.get(cadSessionKey)) return
+            if (drawing !== cadSnapshot) cadDrawings.set(cadSessionKey, drawing)
+            openedCad = true
+          },
+        })
+        const officeDocument = cad ?? (conversation.etDrawing ? draftEtDrawingReply(content, conversation.etDrawing)
+          : draftOfficeDocument(content, [...allowedFiles, ...attachments]))
         const reply = officeDocument ?? draftReply(content, configuration.assistantName ?? latest.assistant.name,
           [...allowedFiles, ...attachments].map(file => file.name), resourceNames)
         conversation.messages.push(newMessage('assistant', reply.text, { artifactName: reply.artifactName, model,
@@ -3694,6 +3747,7 @@ export const usePlatformStore = defineStore('platform', () => {
       delete userMessage.runningChildren
       pendingConversations.delete(id)
     }
+    return openedCad
   }
 
   function directoryReferences(conversation: Conversation, references: string[]) {
@@ -3712,6 +3766,24 @@ export const usePlatformStore = defineStore('platform', () => {
     const name = options?.name.trim() ?? message.artifactName ?? '助理产物.md'
     const content = options?.content ?? message.artifactContent ?? message.text
     const folderId = options ? options.folderId : directory.folderId
+    return writeOutputFile(directory, id, name, content, folderId, !!options)
+  }
+
+  function saveCadOutput(chatId: string | undefined, draftDirectory?: WorkspaceDirectory, draftPermission?: ConversationPermission) {
+    const chat = personalConversations.value.find(item => item.id === chatId)
+    if (chatId ? !chat || !canSaveConversationArtifact(chat) : !draftDirectory || draftPermission === 'read-only') return
+    const directory = resolveConversationDirectory(chat ? chat.directory : draftDirectory)
+    const drawing = cadDrawings.get(cadKey(chatId))
+    if (!directory?.canWrite || !drawing?.output || !currentCad(drawing, directory.files)
+      || !activeSessionExtensions.value.some(item => item.id === cadExtensionId)) return
+    const output = drawing.output
+    const id = writeOutputFile(directory, makeId('cad'), output.name.trim(), output.content, directory.folderId, true)
+    if (id) output.savedId = id
+    return id
+  }
+
+  function writeOutputFile(directory: ResolvedWorkspaceDirectory, id: string, name: string, content: string,
+    folderId: string | undefined, checkName: boolean) {
     const size = new Blob([content]).size
     if (!validWorkspaceEntryName(name) || !content.trim()
       || (folderId !== directory.folderId && !directory.folders.some(folder => folder.id === folderId))
@@ -3726,7 +3798,7 @@ export const usePlatformStore = defineStore('platform', () => {
     if (existing && !directory.files.some(file => file.id === id)) return
     if (myFiles.value.reduce((total, file) => total + (file.id === id ? 0 : file.size), size) > 2 * 1024 * 1024) return
 
-    if (options && workspaceDirectoryHasName(name, folderId, { kind: 'file', id })) return
+    if (checkName && workspaceDirectoryHasName(name, folderId, { kind: 'file', id })) return
 
     const values = { name, folderId, content, size, updatedAt: nowIso() }
     if (existing) Object.assign(existing, values)
@@ -3883,6 +3955,22 @@ export const usePlatformStore = defineStore('platform', () => {
   // Resume work interrupted by reloading the local prototype.
   state.tasks.filter(task => task.status === '进行中').forEach(runTask)
 
+  // A change to the organization grant can affect parked tabs of another demo account.
+  watch(() => state.users.filter(user => user.extensionEntrySettings).map(user => ({
+    id: user.id, allowed: new Set(sessionExtensionDirectoryFor(user.id).filter(item => item.entryEnabled).map(item => item.id)),
+  })), members => {
+    for (const { id, allowed } of members) {
+      for (const [key, value] of demoStorage) {
+        if (!key.startsWith('ai-worker-conversation-sidebar:' + id + ':') || !value.includes('extension:')) continue
+        const layout = readSidebarLayout(JSON.parse(value))
+        if (layout) demoStorage.set(key, JSON.stringify(filterSidebarExtensions(layout, allowed)))
+      }
+      if (!allowed.has(cadExtensionId)) {
+        for (const key of cadDrawings.keys()) if (JSON.parse(key)[0] === id) cadDrawings.delete(key)
+      }
+    }
+  })
+
   return {
     purgeDeletedMemberData,
     assignmentMatches, memberInGrantScope, effectiveAssignmentMembers, runtimeBinding, extensionAvailableForMember, canUseKnowledgeEngine,
@@ -3893,9 +3981,11 @@ export const usePlatformStore = defineStore('platform', () => {
     resolveConnectorId, connectorIsDiscoverable, saveMyConnectorCredential, setAssetDiscoverable, canonicalBindingId, assistantResourceIds,
     assistantBindingExtension, extensionEntryEnabled,
     ...toRefs(state), currentUser, myAssistants, sharedAssistants, editableAssistants, organizationAssistants, memberGroupGrants, capabilityMemberIds, catalogResources, capabilityExtensions,
+    cadDrawings, cadKey, cadHost, openCadDrawing, saveCadOutput,
+    sessionExtensions, sessionExtensionDirectoryFor, activeSessionExtensions, setSessionExtensionEnabled,
     installedExtensions, slotOptions, organizationResourceIssues, optionalDeploymentIssues, memberDeploymentIssues, setImportedResourceEnabled, commitPluginChanges,
     bundleAuthorizedMemberIds, sourcePluginsFor, sourceBundleFor, bundleAuthorization, needsAuthorizationUpgrade, upgradeBundleAuthorization,
-    agentResourceSuspended, resourceGrantSnapshot, revokeAllResourceGrants, resourceRemovalIssue, deleteOrganizationModel, setDirectoryResourceState,
+    agentResourceSuspended, resourceGrantSnapshot, resourceRemovalIssue, deleteOrganizationModel, setDirectoryResourceState,
     capabilitySuspended, capabilityRemovalIssue, capabilityDataSummary, removeCapabilityInstance, extensionInstances, extensionDirectoryItems,
     agentDirectories, canManageAssets, hasAdminPermission, canManageMcpServiceGrants, canDistributeResource, canDistributeEditors, canShareInPortal, canManagePackageAsset, canEditResourceConfiguration, resourceEditorIds,
     canDebugOrganizationAssistant, startOrganizationAssistantDebug, readOrganizationAssistantDebug, sendOrganizationAssistantDebug, endOrganizationAssistantDebug,

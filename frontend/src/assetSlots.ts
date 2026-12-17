@@ -13,7 +13,7 @@ export function bindingOptions(state: Directory, type: AssetSlot['type'], usable
       case '本体': return [...assistantExtensionInstances.values()].filter(item => item.extensionId === (type === '工作流' ? 'workflow' : 'ontology')
         && !state.clearedExtensionData?.includes(item.extensionId) && !state.directoryResourceStates?.[item.id])
       case '工作台': return state.workbenches.filter(item => item.status === 'active')
-      case '能力扩展': return [...capabilityExtensionCatalog, ...state.organizationExtensions.filter(item => item.enabled)]
+      case '能力扩展': return [...capabilityExtensionCatalog, ...state.organizationExtensions.filter(item => item.type === '能力扩展' && item.enabled)]
       case '连接器':
       case 'MCP': return state.organizationConnections.filter(item => item.status === '正常' && item.type !== '模型'
         && (type === 'MCP' ? item.type === 'MCP' : item.type !== 'MCP'))

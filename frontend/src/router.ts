@@ -50,6 +50,7 @@ export function makeRouter(pinia: Pinia) {
       { path: '/work/resources', name: 'asset-resources', component: () => import('@/views/ResourcesView.vue') },
       { path: '/work/resources/workbenches', name: 'asset-workbenches', component: () => import('@/views/AssetDirectoryView.vue'), props: { directory: 'workbench' } },
       { path: '/work/resources/connectors', name: 'asset-connectors', component: () => import('@/views/AssetDirectoryView.vue'), props: { directory: 'connector' } },
+      { path: '/work/resources/session-extensions', name: 'asset-session-extensions', component: () => import('@/views/AssetSessionExtensionsView.vue') },
       { path: '/work/resources/extensions', name: 'asset-extensions', component: () => import('@/views/AssetExtensionsView.vue') },
       { path: '/work/resources/detail/workbench/:id', redirect: to => {
         const id = String(to.params.id)
@@ -70,6 +71,7 @@ export function makeRouter(pinia: Pinia) {
       { path: '/employees/:id/autonomous-tasks', name: 'employee-autonomous-tasks', component: () => import('@/views/EmployeeAutonomousTasksView.vue') },
       { path: '/employees/:id', name: 'employee-contact', component: () => import('@/views/EmployeesView.vue') },
       { path: '/admin/plugins/:id?', name: 'admin-plugins', component: () => import('@/views/AdminPluginsView.vue') },
+      { path: '/admin/session-extensions', name: 'admin-session-extensions', component: () => import('@/views/AdminCapabilityExtensionsView.vue'), props: { session: true } },
       { path: '/admin/extensions', name: 'admin-extensions', component: () => import('@/views/AdminCapabilityExtensionsView.vue') },
       { path: '/admin/mcp', name: 'admin-mcp', component: () => import('@/views/AdminMcpView.vue') },
       { path: '/admin/agent-directory/:directoryId/:id?', name: 'admin-agent-directory', component: () => import('@/views/AdminAgentDirectoryView.vue') },

@@ -13,6 +13,7 @@ import { toolCatalogSamplePrefix } from './toolCatalogSample'
 import { addPluginPackageSamples } from './pluginPackageSamples'
 import { addBusinessAssetImportSamples } from './businessAssetImportSamples'
 import { seedSkillPackage } from '@/assetDetailContent'
+import { addCadSample } from './sessionExtensionSample'
 import { initialPluginDirectory } from '@/pluginDirectory'
 
 const date = (day: number, time = '09:30:00') => `2026-11-${String(day).padStart(2, '0')}T${time}+08:00`
@@ -289,6 +290,7 @@ export function makeSampleState(): PlatformState {
   addResourcePermissionSamples(state)
   addConversationHistorySamples(state)
   addPluginPackageSamples(state)
+  addCadSample(state)
   addBusinessAssetImportSamples(state)
   for (const resource of state.resources) {
     if (resource.type === '技能') seedSkillPackage(resource)
