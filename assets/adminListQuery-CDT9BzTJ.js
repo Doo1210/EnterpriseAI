@@ -1,0 +1,1 @@
+import{g as s,n as i,L as d}from"./index-Cmwg8zzt.js";function c(){const e=i(),u=d();function n(r,o=""){return s({get:()=>typeof e.query[r]=="string"?String(e.query[r]):o,set:t=>{u.replace({query:{...e.query,[r]:t&&t!==o?t:void 0,page:void 0}})}})}return{field:n}}export{c as u};
