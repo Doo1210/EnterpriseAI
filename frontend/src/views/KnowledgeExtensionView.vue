@@ -21,7 +21,7 @@ const search = computed({
 })
 const visible = computed(() => {
   if (!extension.value) return []
-  return platform.extensionDirectoryItems(extension.value.id, search.value, discover.value)
+  return platform.extensionDirectoryItems(extension.value.id, search.value, discover.value, platform.currentUser.id)
 })
 </script>
 

@@ -63,12 +63,12 @@ async function updateEntry(item: { id: string; name: string }, enabled: boolean)
     <template #default="{ paging }">
       <div v-if="myExtensions.length" :ref="paging.bind" class="page-body asset-grid list-scroll">
         <AssistantCard v-for="item in paging.slice(myExtensions)" :key="item.id" compact :name="item.name" :description="item.description"
-          kind="能力扩展"
+          kind="能力扩展" :status="item.suspended ? '已停用' : undefined"
           :grant="item.id === mcpDirectoryExtension.id ? undefined : organizationUseGrant"
           :current-version="management.portalCardVersion(item)"
           :detail="item.entryEnabled ? capabilityExtensionLocation(item.id, route.query) : undefined">
           <template #switch>
-            <PortalEntrySwitch :enabled="item.entryEnabled" :label="`${item.name}入口`" @change="updateEntry(item, $event)" />
+            <PortalEntrySwitch :disabled="item.suspended" :enabled="item.entryEnabled" :label="`${item.name}入口`" @change="updateEntry(item, $event)" />
           </template>
         </AssistantCard>
       </div>

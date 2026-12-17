@@ -306,6 +306,8 @@ try {
   await sharedCard.locator('.assistant-more').click()
   assert.equal(await form.count(), 0)
   await page.getByRole('menuitem', { name: '停用', exact: true }).click()
+  await page.getByRole('button', { name: '确认停用', exact: true }).click()
+  await sharedCard.getByText('已停用', { exact: true }).waitFor()
   await visit(portal + '&tab=shared')
   await sharedCard.locator('.assistant-card-link').click()
   await inspectShared()

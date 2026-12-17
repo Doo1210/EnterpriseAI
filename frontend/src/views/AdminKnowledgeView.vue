@@ -9,6 +9,7 @@ import { Plus, Search } from 'lucide-vue-next'
 import KnowledgeLibraryEditor from '@/components/KnowledgeLibraryEditor.vue'
 import DeleteByNameDialog, { type DeleteTarget } from '@/components/DeleteByNameDialog.vue'
 import AssistantCardAction from '@/components/AssistantCardAction.vue'
+import AdminCapabilityMenu from '@/components/AdminCapabilityMenu.vue'
 import AssistantCard from '@/components/AssistantCard.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import ResourcePermissionDialog from '@/components/ResourcePermissionDialog.vue'
@@ -110,7 +111,7 @@ const paging = useListPaging({
             <AssistantCardAction v-if="canConfigure" kind="configure" text="配置知识库" label="配置知识库" secondary :name="item.name" @click="openEditor(item)" />
           </template>
           <template v-if="organization.isAdmin" #more>
-            <el-dropdown-item @click="deletingLibrary = { id: item.id, name: item.name }">删除</el-dropdown-item>
+            <AdminCapabilityMenu :id="item.id" :name="item.name" :manage="() => openPermissions(item.id)" @verify-name="deletingLibrary = $event" />
           </template>
         </AssistantCard>
       </div>
@@ -119,6 +120,6 @@ const paging = useListPaging({
     </div>
   </section>
   <KnowledgeLibraryEditor v-model="editorOpen" :resource-id="editingId" via="admin" @saved="id => router.push(detailLocation(id))" />
-  <DeleteByNameDialog v-model="deletingLibrary" kind="知识库" :remove="(id, name) => platform.deleteKnowledgeLibrary(id, 'admin', name)" />
+  <DeleteByNameDialog v-model="deletingLibrary" kind="知识库" enterprise :remove="(id, name) => platform.deleteKnowledgeLibrary(id, 'admin', name)" />
   <ResourcePermissionDialog v-if="permissionId" v-model:open="permissionOpen" :resource-id="permissionId" via="admin" />
 </template>

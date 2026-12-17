@@ -94,6 +94,7 @@ const visibleSections = computed<readonly ConfigurationSection[]>(() => {
   const extensions = organization ? platform.installedExtensions : platform.capabilityExtensions
   const resources = portalResourceMenu(extensions, id => {
     if (!organization) return access.canOpenExtension(id, bindingMemberId.value)
+    if (platform.capabilitySuspended(id)) return false
     if (id === mcpDirectoryExtension.id) return admin.canVisitAdmin('admin-mcp')
     return id === 'knowledge' ? admin.canVisitAdmin('admin-knowledge') : admin.canVisitAdmin('admin-agent-directory', id)
   })
@@ -166,7 +167,7 @@ const references = computed(() => {
   const sections = new Set(visibleSections.value.map(item => item.id))
   const connections = new Map(platform.portalConnectorsFor(memberId).map(item => [item.id, item]))
   return shownDraft.value.resourceIds.flatMap(id => {
-    if (!organizationConfiguration.value && platform.capabilitySuspended(id)) return []
+    if (platform.capabilitySuspended(id)) return []
     const type = knownTypes.value[id] ?? resourceType(id)
     if (type === '技能') return []
     const instance = platform.extensionInstances.get(id)
@@ -207,6 +208,7 @@ function capabilityCards(target: 'tools' | 'connectors'): CapabilityCard[] {
     : (resourceMember.value ? access.connectorDirectoryFor(bindingMemberId.value, false) : access.connectorDirectory)
       .filter(item => item.type !== 'MCP')
   for (const item of catalog) {
+    if (platform.capabilitySuspended(item.id)) continue
     const current = bound.get(item.id)
     if (!current && (!assistant.value || resourcesById.value.get(item.id)?.status !== '可用')) continue
     const presentation = item.type === '工具' ? { ...toolPresentation(item), identifier: toolIdentifier(item) } : {}
@@ -297,6 +299,7 @@ const pickerOptions = computed<AssistantOption[]>(() => {
     reason: organizationConfiguration.value ? platform.organizationBindingIssue(item.id) : platform.runtimeBinding(item.id).reason,
   }))
   return resources.value.flatMap(item => {
+    if (platform.capabilitySuspended(item.id)) return []
     if (section.value === 'skills' ? item.type !== '技能' : section.value === 'knowledge' ? item.type !== '知识' : item.connectorType !== 'MCP') return []
     const ownerId = resourceOwner(item)
     return [{ id: item.id, name: item.name, description: item.description, owned: ownerId === bindingMemberId.value, source: resourceSource(ownerId),

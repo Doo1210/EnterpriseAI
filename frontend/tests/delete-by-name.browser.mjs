@@ -34,6 +34,15 @@ try {
       assert(await button.isDisabled())
       assert.equal(await dialog.locator('.target-name').textContent(), name)
     }
+    if (screenshot.startsWith('organization-')) {
+      await action(name, '删除')
+      const blocker = page.locator('.el-message-box')
+      await blocker.getByText(/请先撤回全部授权/).waitFor()
+      await blocker.getByRole('button', { name: '管理授权' }).click()
+      await page.locator('.grant-manager').getByRole('button', { name: '撤回全部授权', exact: true }).click()
+      await blocker.getByRole('button', { name: '确认撤回全部授权' }).click()
+      await page.locator('.grant-manager').waitFor({ state: 'hidden' })
+    }
     await open()
     await capture('-empty')
     for (const wrong of [name.slice(0, -1), ' ' + name, name + ' ', name.toLowerCase()]) {

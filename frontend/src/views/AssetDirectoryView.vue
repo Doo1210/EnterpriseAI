@@ -59,19 +59,19 @@ function showImportedMcp() {
       <div v-if="isWorkbench && visibleWorkbenches.length" :ref="paging.bind" class="page-body asset-grid list-scroll">
         <AssistantCard v-for="item in paging.slice(visibleWorkbenches)" :key="item.id" compact :name="item.name" :description="item.description"
           :detail="item.canOpen && item.entryEnabled ? { name: 'workbench', params: { id: item.id } } : undefined"
-          kind="工作台" :status="item.canOpen ? undefined : '审核中'"
-          :current-version="management.portalCardVersion(item)" :grant="item.canOpen ? organizationUseGrant : undefined">
-          <template v-if="item.canOpen" #switch>
-            <PortalEntrySwitch :enabled="item.entryEnabled" :label="`${item.name}入口`" @change="platform.setWorkbenchEntryEnabled(item.id, $event)" />
+          kind="工作台" :status="item.suspended ? '已停用' : item.canOpen ? undefined : '审核中'"
+          :current-version="management.portalCardVersion(item)" :grant="item.canOpen || item.suspended ? organizationUseGrant : undefined">
+          <template v-if="item.canOpen || item.suspended" #switch>
+            <PortalEntrySwitch :disabled="item.suspended" :enabled="item.entryEnabled" :label="`${item.name}入口`" @change="platform.setWorkbenchEntryEnabled(item.id, $event)" />
           </template>
         </AssistantCard>
       </div>
       <div v-else-if="!isWorkbench && visibleConnectors.length" :ref="paging.bind" class="page-body asset-grid list-scroll">
         <AssistantCard v-for="item in paging.slice(visibleConnectors)" :key="item.id" :compact="!mcpOnly"
           :name="item.name" :description="item.description"
-          :detail="mcpOnly ? assetDetailLocation({ kind: 'connector', id: item.id }, route.query) : undefined"
+          :detail="mcpOnly && !item.suspended ? assetDetailLocation({ kind: 'connector', id: item.id }, route.query) : undefined"
           :kind="mcpOnly ? 'MCP' : '连接器'"
-          :status="item.unavailableReason ? resourceCardStatus(access.connectorConnections(item.id)[0]?.status) : undefined"
+          :status="item.suspended ? '已停用' : item.unavailableReason ? resourceCardStatus(access.connectorConnections(item.id)[0]?.status) : undefined"
           :current-version="mcpOnly ? undefined : management.portalCardVersion(item)"
           :metadata="mcpOnly ? `${item.tools.length} 个工具` : undefined"
           :grant="item.grant" :authorized-count="portalAuthorizedCount(item.authorizedCount)"

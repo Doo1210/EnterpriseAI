@@ -48,6 +48,33 @@ const skillImpact = computed(() => isSkill.value && props.open && canManageShari
   ? platform.skillGrantImpact(props.resourceId, draft.value) : [])
 const lastChange = computed(() => platform.organizationChanges.find(item => item.targetId === props.resourceId && /权限|授权/.test(item.action)))
 
+const allGrants = computed(() => props.open && via.value === 'admin' && platform.currentUser.role === 'admin' && canManageSharing.value
+  ? platform.resourceGrantSnapshot(props.resourceId) : '')
+
+async function revokeAll() {
+  const id = props.resourceId
+  const snapshot = allGrants.value
+  const name = target.value?.item.name
+  if (dirty.value || !snapshot) return
+  if (revision.value !== JSON.stringify(savedGrants.value)) {
+    ElMessage.warning('授权已更新，请重新打开核对。')
+    return
+  }
+  const count = platform.bundleAuthorizedMemberIds(id).length
+  try {
+    await ElMessageBox.confirm(`「${name}」当前已授权 ${count} 人。将撤回该资源的全部授权，包括搜索范围外的成员、停用账号和历史授权。资源会保留。`,
+      '撤回全部授权', { type: 'warning', confirmButtonText: '确认撤回全部授权', cancelButtonText: '取消', confirmButtonClass: 'el-button--danger' })
+  } catch { return }
+  if (!props.open || props.resourceId !== id || dirty.value || target.value?.item.name !== name
+    || !platform.revokeAllResourceGrants(id, snapshot, props.via)) {
+    ElMessage.warning('资源或授权已变化，请重新打开核对。')
+    return
+  }
+  ElMessage.success('已撤回全部授权，资源已保留。')
+  emit('saved')
+  emit('update:open', false)
+}
+
 const canSave = computed(() => canManageSharing.value && !readOnlyModel.value && dirty.value)
 const dismissedMembers = computed(() => {
   const item = target.value
@@ -186,6 +213,7 @@ async function save() {
       <el-empty v-if="!canManageSharing" :description="upgradeRequired ? '请先升级授权版本，再管理授权范围' : '当前账号已无权管理此资源授权'" :image-size="66" />
       <div v-else class="grant-overview">
         <AdminResourceGrantSummary v-if="showGrantSummary" :resource-id="resourceId" />
+        <el-button v-if="allGrants" link type="danger" @click="revokeAll">撤回全部授权</el-button>
         <p>{{ personalModel ? '个人接入模型仅接入人可用。' : '使用范围按接入的业务模块管理。' }}</p>
       </div>
     </template>
@@ -194,7 +222,8 @@ async function save() {
       <p v-if="extensionUsesDefaults && dirty" class="grant-note">保存后按当前授权开放，原有默认或临时开通规则结束。</p>
     </template>
     <template #details>
-      <div v-if="showGrantSummary || workbenchGroupImpact.length || skillImpact.length" class="grant-details">
+      <div v-if="allGrants || showGrantSummary || workbenchGroupImpact.length || skillImpact.length" class="grant-details">
+        <el-button v-if="allGrants" link type="danger" :disabled="dirty" @click="revokeAll">撤回全部授权</el-button>
         <details v-if="showGrantSummary">
           <summary>查看授权来源</summary>
           <AdminResourceGrantSummary :resource-id="resourceId" />
@@ -221,7 +250,7 @@ async function save() {
 .grant-overview { overflow: auto; }
 .grant-note { margin: 0 0 8px; font-size: 13px; color: var(--muted); }
 .grant-note.warning { color: #976012; }
-.grant-details { display: flex; gap: 10px; flex: none; max-height: min(22dvh, 165px); overflow: auto; font-size: 12px; color: var(--muted); align-items: start; }
+.grant-details { display: flex; flex-wrap: wrap; gap: 10px; flex: none; max-height: min(22dvh, 165px); overflow: auto; font-size: 12px; color: var(--muted); align-items: start; }
 .grant-details details { flex: 1; }
 .grant-details summary { line-height: 32px; cursor: pointer; }
 .grant-details ul { list-style: none; line-height: 1.8; margin: 0 0 8px; padding: 0; }

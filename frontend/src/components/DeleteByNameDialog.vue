@@ -7,6 +7,7 @@ import WorkspaceDialog from './WorkspaceDialog.vue'
 export interface DeleteTarget { id: string; name: string; loginName?: string }
 
 const props = defineProps<{
+  enterprise?: boolean
   kind: '助理' | '共享空间' | '知识库' | '用户'
   remove: (id: string, confirmedName: string) => boolean
 }>()
@@ -39,6 +40,8 @@ function confirm() {
       <p class="impact">
         <TriangleAlert :size="17" aria-hidden="true" />
         <span v-if="kind === '用户'">删除后，该用户将无法登录，所有访问权限失效。其个人资源、云盘文件、自动化任务和历史记录将一并删除，无法恢复。其他成员将无法继续使用该用户共享的原件。</span>
+        <span v-else-if="enterprise && kind === '助理'">助理将从目录移除，历史会话仍可查阅。</span>
+        <span v-else-if="enterprise && kind === '知识库'">库内资料将一并删除，已有引用将无法继续使用该知识库。</span>
         <span v-else-if="kind === '助理'">删除后，所有成员都将无法继续使用此助理，关联授权将失效。历史会话仍可查阅。</span>
         <span v-else-if="kind === '知识库'">库内资料将一并删除，所有成员的授权将失效，引用此知识库的助理将无法继续使用它。</span>
         <span v-else>空间中的文件和文件夹将一并删除，所有成员将失去访问权限。</span>

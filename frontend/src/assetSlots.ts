@@ -4,14 +4,14 @@ import { boundSlotValue, isReference, type AssetBinding, type AssetSlot, type Sl
 import type { PlatformState } from './stores/platform'
 import type { PackageDeployment } from './stores/organizationAdminData'
 
-type Directory = Pick<PlatformState, 'resources' | 'organizationConnections' | 'workbenches' | 'organizationExtensions' | 'clearedExtensionData'>
+type Directory = Pick<PlatformState, 'resources' | 'organizationConnections' | 'workbenches' | 'organizationExtensions' | 'clearedExtensionData' | 'directoryResourceStates'>
 export function bindingOptions(state: Directory, type: AssetSlot['type'], usable: (id: string) => boolean) {
   const options = (): { id: string; name: string }[] => {
     switch (type) {
       case '现场参数': return []
       case '工作流':
       case '本体': return [...assistantExtensionInstances.values()].filter(item => item.extensionId === (type === '工作流' ? 'workflow' : 'ontology')
-        && !state.clearedExtensionData?.includes(item.extensionId))
+        && !state.clearedExtensionData?.includes(item.extensionId) && !state.directoryResourceStates?.[item.id])
       case '工作台': return state.workbenches.filter(item => item.status === 'active')
       case '能力扩展': return [...capabilityExtensionCatalog, ...state.organizationExtensions.filter(item => item.enabled)]
       case '连接器':

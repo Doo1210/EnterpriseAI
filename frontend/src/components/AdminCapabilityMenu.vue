@@ -3,20 +3,27 @@ import { computed, h, ref } from 'vue'
 import { ElCheckbox, ElMessage, ElMessageBox } from 'element-plus'
 import { usePlatformStore } from '@/stores/platform'
 import { useResourceManagementStore } from '@/stores/resourceManagement'
+import type { DeleteTarget } from './DeleteByNameDialog.vue'
 
-const props = defineProps<{ id: string; name: string }>()
+const props = defineProps<{ id: string; name: string; application?: boolean; manage: () => void }>()
+const emit = defineEmits<{ verifyName: [target: DeleteTarget] }>()
 const platform = usePlatformStore()
 const management = useResourceManagementStore()
-const suspended = computed(() => platform.capabilitySuspended(props.id))
+const suspended = computed(() => props.application ? platform.capabilitySuspended(props.id) : platform.agentResourceSuspended(props.id))
 
 async function toggle() {
   const { id, name } = props
   const enable = suspended.value
   if (!enable) {
     const count = platform.bundleAuthorizedMemberIds(id).length
-    const impact = count ? `${count} 位已授权成员将无法在工作门户中看到或使用该功能。` : '工作门户将不再展示或提供该功能。'
+    const impact = count ? `已授权的 ${count} 位成员将无法继续使用该资源。` : '停用期间，成员无法使用该资源。'
+    const target = platform.sharingTarget(id)
+    const portal = props.application || target?.kind === 'connector'
+      ? '资源库卡片将标记为「已停用」。' + (target?.kind === 'extension' || target?.kind === 'workbench'
+        ? '个人入口将关闭，成员无法调整。' : '助理配置中将隐藏该资源。')
+      : ''
     try {
-      await ElMessageBox.confirm(impact + '管理后台会保留该应用、授权和数据。重新启用后，原授权继续生效。', `确认停用「${name}」？`, {
+      await ElMessageBox.confirm(impact + portal + '保留授权、配置和数据，重新启用后按有效授权和个人设置恢复使用。', `确认停用「${name}」？`, {
         type: 'warning', confirmButtonText: '确认停用', cancelButtonText: '取消',
       })
     } catch { return }
@@ -30,15 +37,41 @@ async function toggle() {
 }
 
 async function confirmDeletion() {
-  const { id, name } = props
-  const issue = platform.capabilityRemovalIssue(id)
+  const { id, name, manage, application } = props
+  const issue = application ? platform.capabilityRemovalIssue(id) : platform.resourceRemovalIssue(id)
   if (issue) {
-    await ElMessageBox.alert(issue, '无法删除', { type: 'warning', confirmButtonText: '知道了' }).catch(() => {})
+    const upgrade = application && platform.needsAuthorizationUpgrade(id)
+    if (upgrade || !platform.canDistributeResource(id)) {
+      const message = issue + (upgrade ? '请先升级授权版本，再管理授权范围。' : '')
+      await ElMessageBox.alert(message, '无法删除', { type: 'warning', confirmButtonText: '知道了' }).catch(() => {})
+      return
+    }
+    try {
+      await ElMessageBox.confirm(issue, '无法删除', { type: 'warning', confirmButtonText: '管理授权', cancelButtonText: '取消' })
+      manage()
+    } catch { /* 取消后保留资源和授权。 */ }
+    return
+  }
+  const target = platform.sharingTarget(id)
+  if (target?.kind === 'assistant' || target?.kind === 'knowledge') {
+    emit('verifyName', { id, name })
+    return
+  }
+  if (!application) {
+    const impact = target?.kind === 'connector' ? '对应的连接器实例和接入配置将一并删除，来源插件会保留。'
+      : target?.kind === 'model' ? '模型将从目录移除，已选用该模型的会话需要重新选模。历史消息会保留。'
+        : '资源将从目录移除，已有引用将无法继续使用。'
+    try {
+      await ElMessageBox.confirm(impact, `确认删除「${name}」？`, {
+        type: 'warning', confirmButtonText: '确认删除', cancelButtonText: '取消', confirmButtonClass: 'el-button--danger',
+      })
+    } catch { return }
+    if (management.remove(id)) ElMessage.success(`已删除「${name}」`)
+    else ElMessage.warning(platform.resourceRemovalIssue(id) || '删除未生效，请核对资源状态和管理权限。')
     return
   }
   const source = platform.sourceBundleFor(id)
   const directory = platform.agentDirectories.find(item => item.extensionId === id)
-  const target = platform.sharingTarget(id)
   const data = platform.capabilityDataSummary(id)
   const deleteData = ref(false)
   const notice = '将删除该应用实例及其配置，再次添加后需重新授权。'

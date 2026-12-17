@@ -84,7 +84,7 @@ export function adminConnectionLocation(connection: Pick<AdminConnection, 'type'
 }
 
 export function resourceLifecycle(item: Pick<AdminCapability, 'type' | 'enabled' | 'version' | 'availableVersions'>) {
-  if (item.type === '组织助理' || isContentResource(item.type)) return undefined
+  if (item.type === '组织助理' || isContentResource(item.type)) return item.enabled ? undefined : '已停用'
   if (!item.availableVersions.length) return '待发布'
   if (item.enabled) return '已启用'
   return item.version ? '已停用' : '待启用'

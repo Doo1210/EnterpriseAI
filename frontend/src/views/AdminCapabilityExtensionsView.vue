@@ -82,7 +82,7 @@ const paging = useListPaging({
           :bundle="item.bundle" :authorized-count="platform.bundleAuthorizedMemberIds(item.id).length"
           :unavailable-reason="platform.organizationResourceIssues(item.id).join('；') || undefined">
           <template v-if="organization.isAdmin" #more>
-            <AdminCapabilityMenu :id="item.id" :name="item.name" />
+            <AdminCapabilityMenu application :id="item.id" :name="item.name" :manage="() => openPermissions(item.id)" />
           </template>
           <template #actions>
             <AdminCapabilityCardActions :id="item.id" :name="item.name" :bundle="item.bundle"

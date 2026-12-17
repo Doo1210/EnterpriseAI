@@ -27,7 +27,7 @@ function slotIssues(deployment: PackageDeployment | undefined, resourceIds: stri
   return issues
 }
 
-export function capabilityNodes(state: Pick<PlatformState, 'assistants' | 'employees' | 'workbenches' | 'resources'> & Partial<Pick<PlatformState, 'organizationConnections' | 'organizationExtensions' | 'disabledPresetExtensionIds'>>): CapabilityNode[] {
+export function capabilityNodes(state: Pick<PlatformState, 'assistants' | 'employees' | 'workbenches' | 'resources'> & Partial<Pick<PlatformState, 'organizationConnections' | 'organizationExtensions' | 'disabledPresetExtensionIds' | 'directoryResourceStates' | 'clearedExtensionData'>>): CapabilityNode[] {
   return [
     ...state.assistants.filter(item => item.scope === 'organization').map(assistant => {
       const configuration = activeConfiguration(assistant)
@@ -41,9 +41,13 @@ export function capabilityNodes(state: Pick<PlatformState, 'assistants' | 'emplo
           dependencies.push('knowledge')
         }
       }
-      return { ...configuration, configurationIssues, enabled: true,
-        dependencies: dependencies.map(id => assistantExtensionInstances.get(id)?.extensionId ?? id) }
+      return { ...configuration, configurationIssues, enabled: !assistant.suspended,
+        dependencies: dependencies }
     }),
+    ...[...assistantExtensionInstances.values()].filter(item => !state.clearedExtensionData?.includes(item.extensionId)
+      && state.directoryResourceStates?.[item.id] !== '已删除').map(item => ({
+      ...item, enabled: state.directoryResourceStates?.[item.id] !== '停用', dependencies: [item.extensionId], versionSnapshots: undefined,
+    })),
     ...state.employees.map(item => ({ ...activeConfiguration(item), enabled: item.status === 'published', dependencies: activeConfiguration(item).resourceIds })),
     ...state.workbenches.map(item => ({ ...item, versionSnapshots: undefined, enabled: item.status === 'active', dependencies: item.dependencyIds ?? [] })),
     ...(state.organizationConnections ?? []).filter(item => item.type !== '模型').map(item => ({ ...item, versionSnapshots: undefined, connectionId: item.id, enabled: item.status === '正常', dependencies: [] as string[] })),
@@ -52,7 +56,7 @@ export function capabilityNodes(state: Pick<PlatformState, 'assistants' | 'emplo
       const dependencies = [...((versioned && item.versionSnapshots?.[activeCapabilityVersion(item) ?? '']?.resourceIds) || item.dependencyIds || [])]
       const configurationIssues = slotIssues(item.deployment, dependencies)
       return { ...item, versionSnapshots: versioned ? item.versionSnapshots : undefined, configurationIssues,
-        enabled: item.status === '可用', dependencies: dependencies.map(id => assistantExtensionInstances.get(id)?.extensionId ?? id) }
+        enabled: item.status === '可用', dependencies: dependencies }
     }),
     ...[...capabilityExtensionCatalog, ...(state.organizationExtensions ?? [])].map(item => ({
       ...item, enabled: 'enabled' in item ? item.enabled : !state.disabledPresetExtensionIds?.includes(item.id), dependencies: [] as string[], versionSnapshots: undefined,

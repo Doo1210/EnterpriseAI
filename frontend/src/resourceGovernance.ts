@@ -8,7 +8,7 @@ export const managedPermissionLabels: Record<ManagedResourcePermission, string> 
   edit: '可编辑',
 }
 
-type GrantResourceKind = 'assistant' | 'skill' | 'knowledge' | 'connector' | 'model' | 'tool' | 'extension' | 'workbench'
+type GrantResourceKind = 'assistant' | 'skill' | 'knowledge' | 'connector' | 'model' | 'tool' | 'extension' | 'workbench' | 'instance'
 
 export function managedGrantLevels(kind?: GrantResourceKind): readonly ManagedResourcePermission[] {
   if (kind === 'knowledge') return ['use', 'edit']

@@ -127,7 +127,11 @@ export const useResourceManagementStore = defineStore('resource-management', () 
 
   function toggle(id: string, enabled: boolean) {
     const target = platform.sharingTarget(id)
-    if (!allowed() || !target || target.kind === 'assistant' || target.kind === 'skill' || target.kind === 'knowledge') return false
+    if (!allowed() || !target) return false
+    if (target.kind === 'assistant' || target.kind === 'skill' || target.kind === 'knowledge') {
+      return target.item.scope === 'organization' && admin.setCapabilityEnabled(id, enabled)
+    }
+    if (target.kind === 'instance') return platform.setDirectoryResourceState(id, enabled ? undefined : '停用')
     if (enabled && target.kind !== 'connector' && platform.organizationResourceIssues(id, 'enable').length) return false
     if (target.kind === 'workbench') return admin.setCapabilityEnabled(id, enabled)
     if (target.kind === 'connector') return admin.setConnectionEnabled(id, enabled)
@@ -155,13 +159,8 @@ export const useResourceManagementStore = defineStore('resource-management', () 
     if (confirmedName !== undefined) return false
     if (target.kind === 'skill') return platform.deleteSkill(id, 'admin')
     if (target.kind === 'connector') return !platform.removeCapabilityInstance(id)
-    platform.resources = platform.resources.filter(item => item.id !== id)
-    for (const group of platform.organizationGroups) group.capabilityIds = group.capabilityIds.filter(value => value !== id)
-    for (const plugin of platform.organizationPlugins) plugin.capabilityIds = plugin.capabilityIds.filter(value => value !== id)
-    for (const member of platform.users) platform.organizationDirectGrants[member.id] =
-      (platform.organizationDirectGrants[member.id] ?? []).filter(value => value !== id)
-    log(target.item, '删除资源', target.item.name, '已删除')
-    return true
+    if (target.kind === 'instance') return platform.setDirectoryResourceState(id, '已删除')
+    return platform.deleteOrganizationModel(id)
   }
 
   function createTool(fields: Pick<Resource, 'name' | 'description' | 'risk'>, id?: string) {

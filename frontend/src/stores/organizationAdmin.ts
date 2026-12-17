@@ -91,7 +91,7 @@ function currentVersion(target: Target) {
 
 function isEnabled(target: Target) {
   switch (target.kind) {
-    case 'assistant': return true
+    case 'assistant': return !target.item.suspended
     case 'employee': return target.item.status === 'published'
     case 'workbench': return target.item.status === 'active'
     case 'resource': return target.item.status === '可用'
@@ -769,8 +769,22 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
   function setCapabilityEnabled(id: string, enabled: boolean) {
     const target = findTarget(id)
     if (!isAdmin.value || !target) return false
-    if (target.kind === 'assistant' || (target.kind === 'resource' && isContentResource(target.item.type))) return false
     if (enabled && platform.organizationResourceIssues(id, 'enable').length) return false
+    if (target.kind === 'assistant' || (target.kind === 'resource' && isContentResource(target.item.type))) {
+      if (!platform.canDistributeResource(id)) return false
+      if (platform.agentResourceSuspended(id) === !enabled) return true
+      if (target.kind === 'assistant') target.item.suspended = !enabled
+      else if (enabled) {
+        target.item.status = target.item.statusBeforeSuspension ?? '可用'
+        delete target.item.statusBeforeSuspension
+      } else {
+        target.item.statusBeforeSuspension = target.item.status
+        target.item.status = '停用'
+      }
+      record(enabled ? '启用资源' : '停用资源', { id, name: target.item.name, type: 'capability' },
+        enabled ? '已停用' : '已启用', enabled ? '已启用' : '已停用')
+      return true
+    }
     if (isEnabled(target) === enabled) return true
     if (enabled && !readyToEnable(target)) return false
     if (enabled && target.kind !== 'workbench' && !currentVersion(target)) target.item.activeVersion = versionsOf(target).at(-1)

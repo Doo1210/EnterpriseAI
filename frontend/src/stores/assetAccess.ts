@@ -108,10 +108,10 @@ export const useAssetAccessStore = defineStore('asset-access', () => {
 
   function connectorDirectoryFor(memberId: string, mcpOnly: boolean) {
     if (mcpOnly && !canOpenExtension(mcpDirectoryExtension.id, memberId)) return []
-    const items = memberId === platform.currentUser.id ? connectors.value : platform.portalConnectorsFor(memberId)
+    const items = memberId === platform.currentUser.id ? platform.portalConnectors : platform.portalConnectorsFor(memberId)
     return items.flatMap(item => {
       if (mcpOnly ? item.type !== 'MCP' : item.personal) return []
-      if (!item.personal && platform.capabilitySuspended(item.id)) return []
+      const suspended = !item.personal && platform.capabilitySuspended(item.id)
       const rights = platform.connectorAccess(item.id, memberId)
       if (!rights.hasUsePermission) return []
       const owned = item.personal && item.ownerId === memberId
@@ -122,7 +122,7 @@ export const useAssetAccessStore = defineStore('asset-access', () => {
       const grant = owned ? undefined : item.personal
         ? { authorizationLabel: rights.sources[0]!, permissions: grantSummaryLabels('connector', rights) }
         : organizationUseGrant
-      return [{ ...item, ...summary, owned, grant, categoryLabel: connectorLabels[item.type],
+      return [{ ...item, ...summary, suspended, owned, grant, categoryLabel: connectorLabels[item.type],
         authorizedCount: owned ? personalMcpRecipientCount(item.id, item.ownerId) : undefined,
         unavailableReason: mcpOnly ? rights.reason : rights.reason.replace(/MCP/gi, '企业服务'), tools: registeredTools(item.id) }]
     })
@@ -142,9 +142,12 @@ export const useAssetAccessStore = defineStore('asset-access', () => {
     if (canonical.id === mcpDirectoryExtension.id) {
       return platform.users.some(member => member.id === memberId && member.status !== 'disabled')
     }
-    return platform.extensionAvailableForMember(canonical.id, memberId)
-      && (platform.matchingAssignments(canonical.id, memberId).length > 0
-        || (usesDemoActivation(canonical) && demoExtensionsByMember.get(memberId)?.has(canonical.id) === true))
+    return platform.extensionAvailableForMember(canonical.id, memberId) && hasExtensionGrant(canonical, memberId)
+  }
+
+  function hasExtensionGrant(asset: AssetReference, memberId: string) {
+    return platform.matchingAssignments(asset.id, memberId).length > 0
+      || (usesDemoActivation(asset) && demoExtensionsByMember.get(memberId)?.has(asset.id) === true)
   }
 
   const extensionEntryEnabled = platform.extensionEntryEnabled
@@ -154,8 +157,11 @@ export const useAssetAccessStore = defineStore('asset-access', () => {
   }
 
   function extensionDirectoryFor(memberId: string) {
-    return portalExtensions.value.filter(item => hasAccess(item, memberId))
-      .map(item => ({ ...item, entryEnabled: extensionEntryEnabled(item.id, memberId) }))
+    return portalExtensions.value.flatMap(item => {
+      const suspended = platform.capabilitySuspended(item.id)
+      if (suspended ? !hasExtensionGrant(item, memberId) : !hasAccess(item, memberId)) return []
+      return [{ ...item, suspended, entryEnabled: extensionEntryEnabled(item.id, memberId) }]
+    })
   }
 
   const mcpDirectory = computed(() => connectorDirectoryFor(platform.currentUser.id, true))

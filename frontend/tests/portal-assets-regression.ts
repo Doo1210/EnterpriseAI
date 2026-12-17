@@ -559,12 +559,14 @@ const libraryId = admin.saveKnowledgeLibrary(knowledgeDraft)!
 assert(libraryId)
 assert.deepEqual(platform.resourceAssignments(libraryId), [])
 assert(!platform.runtimeBinding(libraryId).canUse)
-assert(!admin.setCapabilityEnabled(libraryId, false) && !governance.toggle(libraryId, false))
+assert(admin.setCapabilityEnabled(libraryId, false))
 const updatedDocuments = [{ title: '新版须知', text: '按交付编号复核。' }]
 assert(admin.saveKnowledgeLibrary({ ...knowledgeDraft, documents: updatedDocuments }, libraryId))
+assert.equal(platform.resources.find(item => item.id === libraryId)?.status, '停用')
+assert(governance.toggle(libraryId, true))
 assert.equal(platform.resources.find(item => item.id === libraryId)?.status, '可用')
 const emptyLibraryId = admin.saveKnowledgeLibrary({ ...knowledgeDraft, name: '空知识库校验', documents: [] })!
-assert(emptyLibraryId && !governance.toggle(emptyLibraryId, true))
+assert(emptyLibraryId && governance.toggle(emptyLibraryId, false) && governance.toggle(emptyLibraryId, true))
 const emptyLibraryGrant = [{ subject: 'member' as const, id: 'lin', permission: 'edit' as const }]
 assert(platform.saveResourceAssignments(emptyLibraryId, emptyLibraryGrant, 'admin'))
 assert(platform.resourceAccess(emptyLibraryId).canEdit && !platform.runtimeBinding(emptyLibraryId).canUse)

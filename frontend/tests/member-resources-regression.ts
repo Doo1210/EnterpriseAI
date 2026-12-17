@@ -63,8 +63,9 @@ for (const { id, name } of members) {
     ...portal.能力扩展.map(item => [item.id, access.extensionEntryEnabled(item.id)] as const),
     ...portal.工作台.map(item => [item.id, platform.workbenchEntryEnabled(item.id)] as const),
   ])
-  assert.deepEqual(ids(portal.MCP), ids(access.connectors.filter(item => item.type === 'MCP' && access.hasConnectorAccess(item.id))))
-  assert.deepEqual(ids(portal.连接器), ids(access.connectors.filter(item => !item.personal && access.hasConnectorAccess(item.id))))
+  const granted = platform.portalConnectors.filter(item => platform.connectorAccess(item.id).hasUsePermission)
+  assert.deepEqual(ids(portal.MCP), ids(granted.filter(item => item.type === 'MCP')))
+  assert.deepEqual(ids(portal.连接器), ids(granted.filter(item => !item.personal)))
   const menu = portalLabels()
   assert(access.libraryMenu.every(item => !('count' in item)), name + ' · 门户导航仅显示名称')
   platform.setCurrentUser('lin')
@@ -184,7 +185,7 @@ const tool = platform.resources.find(resource => resource.id === 'tool-sheet')!
 const toolStatus = tool.status
 assert(ids(entries('zhou', '工具')).includes(tool.id))
 tool.status = '停用'
-assert(!ids(entries('zhou', '工具')).includes(tool.id))
+assert.equal(entries('zhou', '工具').find(item => item.id === tool.id)?.status, '已停用')
 assert(platform.bundleAuthorizedMemberIds(tool.id).includes('zhou'))
 tool.status = '未连接'
 assert(entries('zhou', '工具').find(item => item.id === tool.id)?.reason)

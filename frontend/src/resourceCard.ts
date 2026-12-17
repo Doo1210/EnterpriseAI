@@ -43,11 +43,13 @@ export function resourceBindingState(item: Assistant | Resource) {
   const pending = (item.deployment?.slots ?? [])
     .filter(slot => !boundSlotValue(slot, { resourceIds }))
     .map(slot => slot.name + (slot.type === '现场参数' ? '未填写' : '未绑定'))
-  const current = pending.length ? '待配置' : undefined
+  const suspended = assistant ? item.suspended : item.status === '停用'
+  const current = suspended ? '已停用' : pending.length ? '待配置' : undefined
   return { current, pending }
 }
 
 export function libraryCardStatus(resource: Resource) {
+  if (resource.status === '停用') return '已停用'
   if (resource.type === '知识') return hasKnowledgeContent(resource) ? undefined : '暂无资料'
   if (resource.type === '技能') return resourceBindingState(resource).current
   // 依赖未就绪也会投影为「未连接」，这时只显示实际原因。

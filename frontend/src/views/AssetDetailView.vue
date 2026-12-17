@@ -40,7 +40,7 @@ const localKind = computed(() => kind.value === 'ontology' || kind.value === 'wo
 const directoryEntry = computed(() => {
   const category = localKind.value
   if (!category || !access.canOpenExtension(category)) return
-  return platform.extensionDirectoryItems(category, '', discover.value).find(item => item.id === id.value)
+  return platform.extensionDirectoryItems(category, '', discover.value, platform.currentUser.id).find(item => item.id === id.value)
 })
 const resource = computed(() => {
   if (memberSkillDetail.value) return organization.skillForResourceMember(id.value, route.params.memberId)
@@ -112,7 +112,7 @@ const references = computed(() => {
 
 const resourceNotice = computed(() => {
   const item = resource.value
-  if (!item || memberSkillDetail.value || (item.type === '知识' && !hasKnowledgeContent(item) && platform.canUseKnowledgeEngine())) return ''
+  if (!item || memberSkillDetail.value || (item.type === '知识' && item.status !== '停用' && !hasKnowledgeContent(item) && platform.canUseKnowledgeEngine())) return ''
   if (adminSkillDetail.value) return resourceUnavailableReason(item) || platform.organizationResourceIssues(item.id).join('；')
   return resourceUnavailableReason(item)
 })
@@ -220,7 +220,7 @@ function togglePersonalConnection() {
     :admin="adminSkillDetail" :member="memberSkillDetail" :notice="resourceNotice" />
   <AssetDetailPage v-else :key="viewKey" :title="title" :parent="parent" :directory="directory" :description="description"
     :sections="sections" :facts="facts" :references="references" :can-edit="canEdit" :discover="discover" :directory-entry="!!directoryEntry"
-    :unavailable="asset || directoryEntry ? undefined : '当前资产不可查看'"
+    :unavailable="resource?.type === '知识' && resource.status === '停用' ? '知识库已停用' : asset || directoryEntry ? undefined : '当前资产不可查看'"
     :notice="connector ? platform.connectorAccess(id).reason : resourceNotice"
     :rejected-note="discover && request?.status === 'rejected' ? request.note : undefined">
     <template v-if="canApply || launch || canEdit || canBindCredential || canConfigureOrganizationConnector || personalMcp" #actions>

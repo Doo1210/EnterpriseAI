@@ -5,7 +5,7 @@ import ModelCatalogCard from '@/components/ModelCatalogCard.vue'
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
-  ElDescriptions, ElDescriptionsItem, ElDialog, ElDrawer, ElMessage, ElMessageBox,
+  ElDescriptions, ElDescriptionsItem, ElDialog, ElDrawer, ElMessage,
 } from 'element-plus'
 import { Plus, Search } from 'lucide-vue-next'
 import AdminAssistantConversation from '@/components/AdminAssistantConversation.vue'
@@ -313,25 +313,6 @@ function saveEditor() {
   ElMessage.success('已保存')
 }
 
-function toggle(row: Pick<Row, 'id' | 'name'>, enabled: boolean) {
-  if (!management.toggle(row.id, enabled)) ElMessage.error(platform.organizationResourceIssues(row.id, 'enable').join('；') || `无法${enabled ? '启用' : '停用'}「${row.name}」，请检查依赖。`)
-  else ElMessage.success(enabled ? '已启用' : '已停用')
-}
-
-async function remove(row: Row) {
-  try {
-    await ElMessageBox.confirm(`确认删除「${row.name}」？关联授权将同时移除。`,
-      '删除资源', { type: 'warning', confirmButtonText: '删除', cancelButtonText: '取消' })
-  } catch { return }
-  if (management.remove(row.id)) {
-    if (summaryId.value === row.id) {
-      summaryId.value = undefined
-      clearDetail()
-    }
-    ElMessage.success('已删除')
-  }
-}
-
 const dependentResources = computed(() => platform.resources.filter(item => item.scope === 'organization'))
 function discoveryOpen(id: string) {
   return isAssetDiscoverable(platform.resources.find(item => item.id === id) ?? { id })
@@ -360,7 +341,7 @@ function discoveryOpen(id: string) {
           <template v-if="mode === 'assistants'">
             <AssistantCard v-for="row in visible" :key="row.id" :name="row.name" :description="row.description"
               kind="助理" :assistant-icon-id="row.icon" :status="row.bindingStatus" :detail="assistantConfiguration(row)" :authorized-count="platform.assistantAuthorizedMemberCount(row.id)"
-              :unavailable-reason="row.pending">
+              :unavailable-reason="row.bindingStatus === '已停用' ? undefined : row.pending">
               <template #actions>
                 <AssistantCardAction v-if="platform.canDistributeResource(row.id)" kind="grant" text="管理授权" :name="row.name" @click="openPermissions(row)" />
                 <AssistantCardAction kind="configure" :name="row.name" text="配置"
@@ -368,7 +349,7 @@ function discoveryOpen(id: string) {
                 <AdminAssistantConversation :assistant-id="row.id" :name="row.name" icon-only />
               </template>
               <template v-if="canOperate" #more>
-                <el-dropdown-item @click="deletingAssistant = { id: row.id, name: row.name }">删除</el-dropdown-item>
+                <AdminCapabilityMenu :id="row.id" :name="row.name" :manage="() => openPermissions(row)" @verify-name="deletingAssistant = $event" />
               </template>
             </AssistantCard>
           </template>
@@ -376,7 +357,7 @@ function discoveryOpen(id: string) {
             <AssistantCard v-for="row in visible" :key="row.id" :name="row.name"
               :description="row.description || '暂无用途说明'" :status="row.bindingStatus" kind="技能" :detail="skillDetail(row)"
               :authorized-count="platform.capabilityMemberIds(row.id, row.allowedUserIds).length"
-              :unavailable-reason="row.pending || row.unavailableReason">
+              :unavailable-reason="row.bindingStatus === '已停用' ? undefined : row.pending || row.unavailableReason">
               <template #actions>
                 <AssistantCardAction v-if="platform.canDistributeResource(row.id)" kind="grant" text="管理授权"
                   :name="row.name" @click="openPermissions(row)" />
@@ -387,7 +368,7 @@ function discoveryOpen(id: string) {
                 <el-dropdown-item v-if="resourceApplicationsEnabled" @click="platform.setAssetDiscoverable(row.id, !discoveryOpen(row.id))">
                   {{ discoveryOpen(row.id) ? '停止开放申请' : '开放申请' }}
                 </el-dropdown-item>
-                <el-dropdown-item :divided="resourceApplicationsEnabled" class="resource-card-danger" @click="remove(row)">删除</el-dropdown-item>
+                <AdminCapabilityMenu :id="row.id" :name="row.name" :manage="() => openPermissions(row)" />
               </template>
             </AssistantCard>
           </template>
@@ -407,9 +388,7 @@ function discoveryOpen(id: string) {
                   :secondary="platform.canDistributeResource(row.id)" @click="openEditor('model', row)" />
               </template>
               <template v-if="canOperate" #more>
-                <el-dropdown-item @click="toggle(row, !row.enabled)">
-                  {{ row.enabled ? '停用' : '启用' }}
-                </el-dropdown-item>
+                <AdminCapabilityMenu :id="row.id" :name="row.name" :manage="() => openPermissions(row)" />
               </template>
             </ModelCatalogCard>
           </template>
@@ -422,7 +401,7 @@ function discoveryOpen(id: string) {
                     :status="adminCardStatus(row.status, row.authorization?.pendingMemberIds.length)"
                     :authorized-count="platform.bundleAuthorizedMemberIds(row.id).length">
                     <template v-if="canOperate" #more>
-                      <AdminCapabilityMenu :id="row.id" :name="row.name" />
+                      <AdminCapabilityMenu application :id="row.id" :name="row.name" :manage="() => openPermissions(row)" />
                     </template>
                     <template #actions>
                       <AdminCapabilityCardActions :id="row.id" :name="row.name" :bundle="row.bundle"
@@ -441,7 +420,7 @@ function discoveryOpen(id: string) {
               :unavailable-reason="row.connection?.status === '异常' ? row.connection.lastError : undefined"
               :authorized-count="platform.bundleAuthorizedMemberIds(row.id).length">
               <template v-if="canOperate" #more>
-                <AdminCapabilityMenu :id="row.id" :name="row.name" />
+                <AdminCapabilityMenu application :id="row.id" :name="row.name" :manage="() => openPermissions(row)" />
               </template>
               <template #actions>
                 <AdminCapabilityCardActions :id="row.id" :name="row.name" :bundle="row.bundle"
@@ -455,7 +434,7 @@ function discoveryOpen(id: string) {
       </div>
     </div>
 
-    <DeleteByNameDialog v-model="deletingAssistant" kind="助理" :remove="management.remove" />
+    <DeleteByNameDialog v-model="deletingAssistant" kind="助理" enterprise :remove="management.remove" />
     <ResourcePermissionDialog :open="permissionOpen" :resource-id="permissionId" via="admin"
       @update:open="value => { permissionOpen = value; if (!value) clearDetail() }" />
     <ElDrawer :model-value="!!summary" :title="summary?.name ?? '配置摘要'" size="min(520px, 100vw)"
@@ -530,11 +509,6 @@ function discoveryOpen(id: string) {
 .admin-tool-heading { display: flex; align-items: baseline; gap: 8px; margin: 0 0 8px; font-size: 15px; font-weight: 650; }
 .admin-tool-heading span { color: var(--text-secondary); font-size: 12px; font-weight: 400; }
 .resource-editor-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
-:global(.el-dropdown-menu__item.resource-card-danger) { color: var(--el-color-danger-dark-2); }
-:global(.el-dropdown-menu__item.resource-card-danger:is(:hover, :focus)) {
-  color: var(--el-color-danger-dark-2);
-  background-color: var(--el-color-danger-light-9);
-}
 .resource-editor-actions { margin: 12px 0; }
 .resource-form-error { color: var(--el-color-danger); }
 </style>

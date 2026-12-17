@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { ElSwitch } from 'element-plus'
 
-defineProps<{ enabled: boolean; label: string }>()
+defineProps<{ enabled: boolean; label: string; disabled?: boolean }>()
 const emit = defineEmits<{ change: [enabled: boolean] }>()
 </script>
 
 <template>
-  <ElSwitch class="portal-entry-toggle" :model-value="enabled" :aria-label="label"
+  <ElSwitch class="portal-entry-toggle" :model-value="enabled" :disabled="disabled" :aria-label="label"
     :width="35" @change="emit('change', $event === true)" />
 </template>
 

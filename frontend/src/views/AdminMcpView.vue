@@ -9,6 +9,7 @@ import { mcpTransportLabels } from '@/mcpConnection'
 import { Plus, Search } from 'lucide-vue-next'
 import AdminConnectorDialog from '@/components/AdminConnectorDialog.vue'
 import McpImportDialog from '@/components/McpImportDialog.vue'
+import AdminCapabilityMenu from '@/components/AdminCapabilityMenu.vue'
 import AssistantCard from '@/components/AssistantCard.vue'
 import AssistantCardAction from '@/components/AssistantCardAction.vue'
 import PageHeader from '@/components/PageHeader.vue'
@@ -128,6 +129,9 @@ const paging = useListPaging({
           kind="MCP" :status="adminCardStatus(item.status)"
           :unavailable-reason="item.reason"
           :metadata="`${item.tools.length} 个工具`" :authorized-count="platform.capabilityMemberIds(item.id).length">
+          <template v-if="admin.isAdmin" #more>
+            <AdminCapabilityMenu :id="item.id" :name="item.name" :manage="() => openPermissions(item.id)" />
+          </template>
           <template #actions>
             <AssistantCardAction v-if="platform.canManageMcpServiceGrants(item.id)" kind="grant" text="管理授权"
               :name="item.name" @click="openPermissions(item.id)" />

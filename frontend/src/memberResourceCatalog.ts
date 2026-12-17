@@ -144,7 +144,7 @@ export function useMemberResourceCatalog(pinia?: Pinia) {
       return directory(platform.workbenchDirectoryFor(memberId), item => {
         const entry = platform.workbenchEntryEnabled(item.id, memberId) ? '已开启' : '已关闭'
         return { id: item.id, name: item.name, description: item.description, ...capabilityInfo(item.id),
-          currentVersion: management.portalCardVersion(item), metadata: `个人入口${entry}`, status: item.canOpen ? undefined : '审核中' }
+          currentVersion: management.portalCardVersion(item), metadata: `个人入口${entry}`, status: item.suspended ? '已停用' : item.canOpen ? undefined : '审核中' }
       })
     }
     if (type === 'MCP' || type === '连接器') {
@@ -178,7 +178,7 @@ export function useMemberResourceCatalog(pinia?: Pinia) {
     }
     if (extensionId && !access.canOpenExtension(extensionId, memberId)) return emptyDirectory
     if (extensionId === 'ontology' || extensionId === 'workflow') {
-      const items = platform.extensionDirectoryItems(extensionId, '')
+      const items = platform.extensionDirectoryItems(extensionId, '', false, memberId)
       const card = (item: typeof items[number]) => ({
         id: item.id, name: item.name, description: item.description, metadata: item.summary,
         grant: organizationUseGrant, sourceLabel: sourcesFor(extensionId),
@@ -186,7 +186,7 @@ export function useMemberResourceCatalog(pinia?: Pinia) {
       })
       return {
         ...directory(items, card),
-        entries: (search = '') => (search ? platform.extensionDirectoryItems(extensionId, search) : items).map(card),
+        entries: (search = '') => (search ? platform.extensionDirectoryItems(extensionId, search, false, memberId) : items).map(card),
       }
     }
     const extensions = access.extensionDirectoryFor(memberId).filter(item => !extensionId || item.id === extensionId)
@@ -194,7 +194,7 @@ export function useMemberResourceCatalog(pinia?: Pinia) {
       const builtin = item.id === mcpDirectoryExtension.id
       const entry = item.entryEnabled ? '已开启' : '已关闭'
       return { id: item.id, name: item.name, description: item.description, metadata: `个人入口${entry}`,
-        currentVersion: management.portalCardVersion(item),
+        currentVersion: management.portalCardVersion(item), status: item.suspended ? '已停用' : undefined,
         ...(builtin ? { sourceLabel: '平台默认' } : capabilityInfo(item.id)) }
     })
   }

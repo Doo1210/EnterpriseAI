@@ -150,6 +150,8 @@ for (const wrong of ['', item.name, latest.toLowerCase(), latest.replace('  ', '
 }
 assert(restored.deleteKnowledgeLibrary(library, 'portal', latest))
 assert(!restored.deleteKnowledgeLibrary(library, 'portal', latest))
+assert(!management.remove(enterprise, enterpriseName))
+assert(restored.saveResourceAssignments(enterprise, [], 'admin'))
 assert(management.remove(enterprise, enterpriseName))
 for (const id of [library, enterprise]) {
   assert.equal(restored.runtimeBinding(id, 'zhou').status, '已删除')
