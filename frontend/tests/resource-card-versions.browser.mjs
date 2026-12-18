@@ -63,7 +63,7 @@ try {
     assert.equal(await cards.locator('.assistant-card-link, a.card-field, button.card-field').count(), 0, type)
     const fields = ['.assistant-title', '.assistant-card-description']
     if (type === '工具') fields.push('.tool-identifier')
-    if (!actions && type !== '工具') fields.push('.assistant-card-identity small')
+    if (!actions && type !== '工具') fields.push('.assistant-card-identity small:first-of-type')
     if (!actions) fields.push('.assistant-card-footer')
     for (const field of fields) {
       await card.locator(field).click()
@@ -115,7 +115,8 @@ try {
     }
     await visit('/admin/members/lin/resources')
     for (const type of [...Object.keys(assets), ...Object.keys(directories)]) {
-      await page.locator('.member-resource-nav').getByRole('button', { name: type, exact: true }).click()
+      const category = type === '能力扩展' || type === '工作台' ? '扩展' : type
+      await page.locator('.member-resource-nav').getByRole('button', { name: category, exact: true }).click()
       const details = page.locator('#member-resource-catalog .resource-card-footer-details')
       await details.first().waitFor()
       assert(await details.evaluateAll(rows => rows.every(row => row.scrollWidth <= row.clientWidth + 1)), type)

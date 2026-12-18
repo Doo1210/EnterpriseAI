@@ -42,7 +42,9 @@ const choose = async action => {
 const checkMenu = async () => {
   await card.waitFor()
   const labels = await page.locator('#main-sidebar .side-link').allTextContents()
-  assert.deepEqual(labels.slice(labels.indexOf('能力扩展'), labels.indexOf('能力扩展') + 3), ['能力扩展', '会话扩展', '工作台'])
+  assert.deepEqual(labels.slice(labels.indexOf('工具'), labels.indexOf('工具') + 3), ['工具', '连接器', '扩展'])
+  assert(!labels.some(label => ['能力扩展', '会话扩展', '工作台'].includes(label)))
+  assert(await page.getByRole('radio', { name: '会话扩展' }).isChecked())
 }
 const send = async text => {
   if (text) await page.locator('form.composer textarea').fill(text)
@@ -145,7 +147,8 @@ try {
   assert(await cad.evaluate(el => el.scrollWidth <= el.clientWidth + 1))
   await page.setViewportSize({ width: 1440, height: 900 })
   await visit('/admin/members/lin/resources')
-  await btn('会话扩展', page.locator('.member-resource-nav')).click()
+  await btn('扩展', page.locator('.member-resource-nav')).click()
+  await page.locator('.page-segment').filter({ hasText: '会话扩展' }).click()
   await card.waitFor()
   await capture('member')
   await visit(portal)

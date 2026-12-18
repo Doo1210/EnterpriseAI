@@ -198,7 +198,7 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
   overflow: auto;
   background: var(--canvas);
 }
-.shell-main:has(> .page-with-control-inset) { scrollbar-gutter: stable; }
+.shell-main:has(> .page-with-control-inset:not(.list-page)) { scrollbar-gutter: stable; }
 .page { width: 100%; }
 .page-surface {
   width: 100%; min-width: 0; min-height: 100%; overflow: clip;
@@ -220,7 +220,21 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
 .list-column, .list-split, .list-table-slot { flex: 1 1 0; min-height: 0; min-width: 0; }
 .list-split { grid-template-rows: minmax(0, 1fr); }
 .list-split > .list-column { align-self: stretch; }
-.list-scroll { flex: 0 1 auto; min-height: 0; min-width: 0; overflow: auto; overscroll-behavior-y: contain; align-content: start; }
+.list-scroll {
+  flex: 0 1 auto; min-height: 0; min-width: 0; overflow: auto; overscroll-behavior-y: contain; align-content: start;
+  /* 筛选或翻页时，滚动条显隐不改变卡片和表格的可用宽度。 */
+  scrollbar-gutter: stable;
+}
+/* 卡片与工具栏共用右边线。直接放在页面下的列表自带边距，嵌套列表由父容器留边。 */
+.list-page > .list-scroll { --card-list-inset: var(--page-control-inline); }
+.list-page .list-scroll:is(
+  .asset-grid, .assistant-grid, .workspace-card-grid, .capability-grid,
+  .admin-resource-grid, .admin-tool-groups, .plugin-directory:not(.as-list)
+) {
+  --card-scroll-gap: clamp(0px, var(--page-control-inline) - var(--list-gutter, 0px), 8px);
+  padding-inline-end: var(--card-scroll-gap);
+  margin-inline-end: calc(var(--card-list-inset, 0px) - var(--list-gutter, 0px) - var(--card-scroll-gap));
+}
 .list-scroll .list-head, .list-scroll > table > thead { position: sticky; top: 0; z-index: 2; }
 .list-page > .list-pager, .records-panel > .list-pager { margin-inline: var(--page-control-inline); }
 .page-body.list-column:has(.list-pager) { padding-bottom: 0; }

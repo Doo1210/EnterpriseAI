@@ -1,4 +1,5 @@
 import { organizationUseGrant } from '@/resourceCard'
+import { extensionCategories, type ExtensionCategory } from '@/extensionCatalog'
 import { resourceLibraryMenu } from '@/resourceNavigation'
 import { grantSummaryLabels } from '@/resourceGovernance'
 import { computed, reactive } from 'vue'
@@ -164,6 +165,28 @@ export const useAssetAccessStore = defineStore('asset-access', () => {
     })
   }
 
+  // The portal and user inspection share membership, ordering and effective entry states.
+  function extensionCatalogFor(memberId: string, categories: readonly ExtensionCategory[] = extensionCategories) {
+    return categories.flatMap((category): {
+      category: ExtensionCategory; id: string; name: string; description: string
+      entryEnabled: boolean; disabled: boolean; status?: string; pending?: boolean
+    }[] => {
+      switch (category.kind) {
+        case '能力扩展': return extensionDirectoryFor(memberId).map(item => ({
+          ...item, category, disabled: item.suspended, status: item.suspended ? '已停用' : undefined,
+        }))
+        case '会话扩展': return platform.sessionExtensionDirectoryFor(memberId).map(item => ({
+          ...item, category, disabled: !item.available,
+          status: item.suspended ? '已停用' : !item.available ? '暂不可用' : undefined,
+        }))
+        case '工作台': return platform.workbenchDirectoryFor(memberId).map(item => ({
+          ...item, category, disabled: !item.canOpen, entryEnabled: platform.workbenchEntryEnabled(item.id, memberId),
+          pending: !item.canOpen && !item.suspended, status: item.suspended ? '已停用' : item.canOpen ? undefined : '审核中',
+        }))
+      }
+    })
+  }
+
   const mcpDirectory = computed(() => connectorDirectoryFor(platform.currentUser.id, true))
   const connectorDirectory = computed(() => connectorDirectoryFor(platform.currentUser.id, false))
   const extensionDirectory = computed(() => extensionDirectoryFor(platform.currentUser.id))
@@ -304,7 +327,7 @@ export const useAssetAccessStore = defineStore('asset-access', () => {
   }
 
   return { canonicalAsset, isMcpAsset, connectors, usesDemoActivation, discoveryEntries, reviewQueue, latestRequest,
-    libraryMenu, mcpDirectory, connectorDirectory, extensionDirectory,
+    libraryMenu, extensionCatalogFor, mcpDirectory, connectorDirectory, extensionDirectory,
     portalExtensions, connectorDirectoryFor, personalMcpRecipientCount, extensionDirectoryFor, hasAccess, extensionEntryEnabled, canOpenExtension, setExtensionEntryEnabled, affectedAssistantCount,
     hasConnectorAccess, connectorConnections, connectorTools, canRequest, canActivateDemo, activateDemo, submitRequest, reviewRequest }
 })

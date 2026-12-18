@@ -92,8 +92,9 @@ try {
     assert.equal(await count.innerText(), before)
     await checkPortal(true)
     await visit('/admin/members/lin/resources')
-    await button(page.locator('.member-resource-nav'), type).click()
-    await page.getByLabel('搜索' + type, { exact: true }).fill(name)
+    const category = hasSwitch ? '扩展' : type
+    await button(page.locator('.member-resource-nav'), category).click()
+    await page.getByLabel('搜索' + category, { exact: true }).fill(name)
     await card.locator(status).waitFor()
     await visit(adminUrl)
     await choose('启用')

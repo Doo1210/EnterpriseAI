@@ -81,7 +81,7 @@ try {
   console.log('PASS — transient admin group and detail dialog reset')
 
   await page.goto(base + '#/work/resources/workbenches')
-  const entry = page.locator('.portal-entry-toggle').first()
+  const entry = page.locator('article[data-resource-kind="工作台"] .portal-entry-toggle').first()
   await entry.waitFor()
   assert(await entry.locator('input').isChecked())
   await entry.click()
@@ -92,7 +92,7 @@ try {
   await page.reload()
   await page.getByLabel('搜索技能').waitFor()
   assert.equal(await page.getByLabel('搜索技能').inputValue(), '')
-  await link('工作台').click()
+  await link('扩展').click()
   assert(await entry.locator('input').isChecked())
   await page.goto(base + '#/work/assistants')
   const report = page.locator('.assistant-card[aria-label="报告助理"]')

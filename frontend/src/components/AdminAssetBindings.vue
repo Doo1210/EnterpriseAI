@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { pluginTypeLabel } from '@/extensionCatalog'
 import { computed } from 'vue'
 import { useBusinessAssetImportsStore } from '@/stores/businessAssetImports'
 import type { AssetSlot, SlotValues } from '@/businessAssetPackage'
@@ -21,20 +22,20 @@ function update(id: string, value: string) {
   <div class="bindings">
     <div v-for="row in rows" :key="row.id" class="binding-row">
       <div>
-        <strong>{{ row.name }}</strong><span>{{ row.type }}</span>
+        <strong>{{ row.name }}</strong><span>{{ pluginTypeLabel(row.type) }}</span>
         <small v-if="row.owners">{{ row.owners.join('、') }}</small>
       </div>
       <div>
         <el-input v-if="row.type === '现场参数'" :model-value="Object.hasOwn(values, row.id) ? values[row.id] : ''" :aria-label="row.name" clearable
           maxlength="200" placeholder="填写非敏感参数" @update:model-value="update(row.id, $event)" />
         <el-select v-else :model-value="row.value || undefined" filterable clearable :aria-label="row.name"
-          :placeholder="'选择' + row.type" no-data-text="暂无可用资源" @update:model-value="update(row.id, $event)">
+          :placeholder="'选择' + pluginTypeLabel(row.type)" no-data-text="暂无可用资源" @update:model-value="update(row.id, $event)">
           <el-option v-for="item in row.options" :key="item.id" :value="item.id" :label="item.name" />
           <el-option v-if="row.stale" :value="row.value" label="原绑定已失效" disabled />
         </el-select>
         <small v-if="row.stale" class="warning">请重新选择或清空原绑定。</small>
         <small v-else-if="!row.options.length && row.type !== '现场参数'" class="warning">
-          暂无可用{{ row.type }}，可稍后配置。
+          暂无可用{{ pluginTypeLabel(row.type) }}，可稍后配置。
           <RouterLink v-if="['工具','连接器','工作台','工作流','本体','能力扩展'].includes(row.type)"
             :to="{ name: 'admin-plugins' }">查看插件</RouterLink>
         </small>

@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { useRouter } from 'vue-router'
+import type { CatalogTool } from '@/toolCatalog'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import AssistantCardAction from '@/components/AssistantCardAction.vue'
 import { useOrganizationAdminStore } from '@/stores/organizationAdmin'
@@ -8,18 +10,35 @@ import { usePlatformStore } from '@/stores/platform'
 
 const props = defineProps<{
   id: string; name: string; bundle?: AdminPlugin; pendingMemberIds?: string[]
+  extension?: CatalogTool['extension']; hideSource?: boolean
 }>()
 const emit = defineEmits<{ authorize: [] }>()
+const router = useRouter()
 const platform = usePlatformStore()
 const admin = useOrganizationAdminStore()
 const pending = computed(() => Boolean(props.pendingMemberIds?.length))
-const showPrimary = computed(() => platform.canDistributeResource(props.id)
+const showPrimary = computed(() => platform.canDistributeResource(props.extension?.id ?? props.id)
   && (!pending.value || props.bundle?.capabilityIds.length === 1))
 const primaryLabel = computed(() => pending.value ? '升级授权版本' : '管理授权')
 
 async function primaryAction() {
-  const { bundle, pendingMemberIds, id, name } = props
+  const { bundle, pendingMemberIds, id, name, extension } = props
   if (!showPrimary.value) return
+  if (extension) {
+    const actor = platform.currentUser.id
+    const info = `「${name}」由「${extension.name}」提供，随扩展统一授权和升级，不能单独授权或升级。`
+    try {
+      await ElMessageBox.confirm(info, '工具随扩展授权', {
+        type: 'info', confirmButtonText: '前往扩展授权', cancelButtonText: '取消', autofocus: false,
+      })
+    } catch { return }
+    if (actor !== platform.currentUser.id || !platform.canDistributeResource(extension.id)
+      || !admin.managedExtensionCategories.some(item => item.kind === extension.category.kind)) return
+    await router.push({ name: 'admin-extensions', query: {
+      tab: extension.category.value, q: extension.name, authorization: extension.id,
+    } })
+    return
+  }
   if (!pending.value) {
     emit('authorize')
     return
@@ -46,7 +65,7 @@ async function primaryAction() {
 
 <template>
   <AssistantCardAction v-if="showPrimary" :kind="pending ? 'upgrade' : 'grant'" :text="primaryLabel" :label="primaryLabel" :name="name" @click="primaryAction" />
-  <AssistantCardAction v-if="admin.canVisitAdmin('admin-plugins')" kind="bundle"
+  <AssistantCardAction v-if="!hideSource && admin.canVisitAdmin('admin-plugins')" kind="bundle"
     :name="name" :to="bundle ? { name: 'admin-plugins', params: { id: bundle.id } } : undefined"
     :disabled-reason="bundle ? undefined : '此实例未关联来源插件'" />
 </template>

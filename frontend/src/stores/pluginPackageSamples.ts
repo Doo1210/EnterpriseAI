@@ -20,6 +20,10 @@ type PluginPackageSample = Pick<AdminPlugin, 'id' | 'name' | 'description' | 'ca
 
 const samples: PluginPackageSample[] = [
   {
+    id: 'plugin-process-parameters', name: '工艺参数校核插件', deliveryType: 'Bundle', source: '企业自研（演示）',
+    description: '核对工艺参数的单位与取值范围。', capabilityIds: ['tool-process-parameters'],
+  },
+  {
     id: 'plugin-sample-coding', name: 'AI Coding 工作台插件', deliveryType: 'Plugin', source: '平台预置',
     description: '提供代码文件浏览、编辑和改动审阅的工作台入口。',
     capabilityIds: ['workbench-coding'],

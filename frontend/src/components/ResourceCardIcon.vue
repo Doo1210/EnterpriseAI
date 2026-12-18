@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { pluginTypeLabel } from '@/extensionCatalog'
 import { Blocks, Bot, Box, Cpu, LibraryBig, Link2, ListChecks, PanelsTopLeft, Server, Waypoints, Wrench, type LucideIcon } from 'lucide-vue-next'
 import type { ResourceCardKind } from '@/resourceCard'
 import { assistantIconOption } from '@/assistantIcons'
@@ -11,7 +12,7 @@ const icons: Record<ResourceCardKind, LucideIcon> = {
 </script>
 
 <template>
-  <span class="resource-card-icon" :title="kind" role="img" :aria-label="kind">
+  <span class="resource-card-icon" :title="pluginTypeLabel(kind)" role="img" :aria-label="pluginTypeLabel(kind)">
     <component :is="kind === '助理' && assistantIconId ? assistantIconOption(assistantIconId).icon : icons[kind]"
       :size="23" :stroke-width="1.8" aria-hidden="true" />
   </span>
@@ -30,7 +31,7 @@ const icons: Record<ResourceCardKind, LucideIcon> = {
 .resource-card-icon[aria-label="工作台"] { border-radius: 9px; }
 .resource-card-icon :deep(rect),
 .resource-card-icon[aria-label="工具"] :deep(svg),
-.resource-card-icon[aria-label="能力扩展"] :deep(svg) {
+.resource-card-icon[aria-label="资源扩展"] :deep(svg) {
   fill: color-mix(in srgb, currentColor 13%, transparent);
 }
 .resource-card-icon[aria-label="MCP"] :deep(circle) { fill: var(--surface); }

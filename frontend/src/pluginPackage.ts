@@ -1,3 +1,4 @@
+import { pluginTypeKey } from '@/extensionCatalog'
 import { pluginPackageFeatureTypes, type PluginDeliveryType } from '@/stores/organizationAdminData'
 
 export interface PackagePluginDependency {
@@ -118,9 +119,9 @@ function readBundle(parsed: unknown): PluginPackage {
   if (dependencies.some(item => item.id === id)) throw new Error('插件不能依赖自身。')
   const features = list(pack.features, '包内功能').map((entry): PluginPackageFeature => {
     const item = object(entry, ['id', 'name', 'description', 'type', 'requires', 'optional', 'directoryName'], '包内功能')
-    const type = pluginPackageFeatureTypes.find(type => type === item.type)
-    if (!type) throw new Error('包内功能须为工作台、工具、连接器、能力扩展或会话扩展。')
-    if (item.directoryName !== undefined && type !== '能力扩展') throw new Error('仅能力扩展可以声明 Agent 资源目录。')
+    const type = pluginPackageFeatureTypes.find(type => type === pluginTypeKey(item.type))
+    if (!type) throw new Error('包内功能须为工作台、工具、连接器、资源扩展或会话扩展。')
+    if (item.directoryName !== undefined && type !== '能力扩展') throw new Error('仅资源扩展可以声明 Agent 资源目录。')
     const references = (value: unknown) => unique(list(value, '功能依赖').map(ref => string(ref, '功能依赖标识', 180, referencePattern)), '功能依赖')
     const requires = references(item.requires)
     const optional = references(item.optional)

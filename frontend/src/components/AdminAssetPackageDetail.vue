@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { pluginTypeLabel } from '@/extensionCatalog'
 import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ArrowUpRight, ChevronDown, ChevronRight, CircleAlert, CircleCheck, FileJson, History, ListFilter, X } from 'lucide-vue-next'
@@ -129,7 +130,7 @@ const originalGroups = computed(() => {
           <h2>导入时的外部绑定</h2>
           <dl class="bindings">
             <div v-for="entry in receipt.bindings" :key="entry.id">
-              <dt>{{ entry.name }}<small>{{ entry.type }} · {{ entry.owners.join('、') }}</small></dt>
+              <dt>{{ entry.name }}<small>{{ pluginTypeLabel(entry.type) }} · {{ entry.owners.join('、') }}</small></dt>
               <dd :class="{ unbound: !entry.target }">{{ entry.target || (entry.type === '现场参数' ? '当时未填写' : '当时未绑定') }}</dd>
             </div>
             <div v-for="entry in receipt.connectors" :key="entry.id">

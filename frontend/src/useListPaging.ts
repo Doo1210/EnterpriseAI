@@ -88,7 +88,11 @@ export function useListPaging(options: ListOptions) {
     viewport.value = el
     if (el) {
       el.addEventListener('scroll', trackScroll, { passive: true })
-      void nextTick(restore)
+      void nextTick(() => {
+        // 挂载后按实际预留宽度对齐卡片，叠加式滚动条不占布局宽度。
+        el.style.setProperty('--list-gutter', `${el.offsetWidth - el.clientWidth}px`)
+        restore()
+      })
     }
   }
   onBeforeUnmount(remember)

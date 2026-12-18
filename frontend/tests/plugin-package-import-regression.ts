@@ -26,6 +26,7 @@ const example = readPluginPackage(JSON.stringify({ ...sample, plugins: undefined
   { id: 'delivery-workbench', type: '工作台', name: '交付检查工作台', description: '查看交付检查记录。', requires: ['delivery-check'], optional: ['delivery-extension'] },
   { id: 'delivery-extension', type: '能力扩展', name: '交付资料扩展', description: '管理交付资料。' },
 ] }))
+assert.deepEqual(readPluginPackage(JSON.stringify(example).replace('能力扩展', '资源扩展')), example)
 const [connectorFeature, toolFeature, workbenchFeature, extensionFeature] = example.features
 const provider = { ...example, id: 'test-runtime', name: '交付项目 API 插件', features: [connectorFeature!] }
 const connector = pluginFeatureId(provider.id, connectorFeature!.id)

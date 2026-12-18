@@ -3,6 +3,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { demoStorage } from '@/demoStorage'
 import { assetScenarios, readBusinessAssetPackage } from '@/businessAssetPackage'
 import { pluginDirectoryExample, readPluginPackage } from '@/pluginPackage'
+import { useMemberResourceCatalog } from '@/memberResourceCatalog'
 import { useOrganizationAdminStore } from '@/stores/organizationAdmin'
 import { usePlatformStore } from '@/stores/platform'
 import { useBusinessAssetImportsStore } from '@/stores/businessAssetImports'
@@ -45,6 +46,24 @@ const transfer = (targetId: string, sourceId = source): RoleTransfer => ({
 })
 const delegate = members(receiver)[0]!
 assert(!admin.hasManagementPermission(delegate, 'roles'))
+const inspection = useMemberResourceCatalog()
+const original = store.currentUser.id
+const cases = [['extension', '资源扩展'], ['session-extension', '会话扩展'], ['workbench', '工作台']] as const
+for (const [permission, label] of cases) {
+  assert(save(receiver, [permission]))
+  store.setCurrentUser(delegate.id)
+  assert.equal(admin.adminHome, '/admin/extensions')
+  assert.deepEqual(admin.managedExtensionCategories.map(item => item.label), [label])
+  assert(!admin.canInspectResource('扩展'))
+  store.setCurrentUser(original)
+  assert(save(receiver, ['members', permission]))
+  store.setCurrentUser(delegate.id)
+  const section = inspection.sectionsFor(original).find(item => item.label === '扩展')!
+  const rows = inspection.directoryFor(original, section).entries()
+  assert(rows.length && rows.every(item => item.categoryLabel === label))
+  for (const row of rows) assert(store.canDistributeResource(row.id) || !store.sourceBundleFor(row.id))
+  store.setCurrentUser(original)
+}
 assert(save(receiver, ['roles']))
 store.setCurrentUser(delegate.id)
 assert(admin.canManageRoles && admin.canOpenAdmin && admin.canVisitAdmin('admin-roles'))

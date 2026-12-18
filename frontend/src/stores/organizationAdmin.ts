@@ -9,6 +9,7 @@ import { useAdminUsageStore, filterUsage } from './adminUsage'
 import { isAdminRunRoute } from '@/adminRunRoutes'
 import { computed } from 'vue'
 import { defineStore } from 'pinia'
+import { extensionCategories, pluginTypeLabel } from '@/extensionCatalog'
 import { configuredMenus, managementRoleFor as resolveManagementRole, menuDifference, permissionsForRole, resourceMenus,
   roleMenuGroups, type ManagementPermission, type OrganizationRole, type RoleTransfer } from './organizationRoles'
 import { makeId, nowIso, usePlatformStore, type Assistant, type Employee, type Resource, type User, type Workbench } from './platform'
@@ -1293,6 +1294,8 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
     record('调整部门负责人', { id: department.id, name: department.name, type: 'department' }, before, departmentSummary(department))
   }
 
+  const managedExtensionCategories = computed(() => extensionCategories.filter(category =>
+    hasManagementPermission(platform.currentUser, category.permission)))
   const adminHome = computed(() => {
     if (canManageUsers.value) return '/admin/members'
     if (canManageRoles.value) return '/admin/roles'
@@ -1306,6 +1309,7 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
     return '/work/chat'
   })
   function canVisitAdmin(name: string, directoryId?: string): boolean {
+    if (name === 'admin-extensions') return managedExtensionCategories.value.length > 0
     if (name === 'admin-agent-directory') return accessibleDirectories.value.some(item => item.id !== 'knowledge' && item.extensionId === directoryId)
     if (name === 'admin-knowledge') return hasManagementPermission(platform.currentUser, 'knowledge')
     if (name === 'admin-business-assets') return platform.canManageAssets
@@ -1325,7 +1329,8 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
   }
 
   function canInspectResource(type: string) {
-    const menu = resourceMenus.find(item => item.name === type)
+    if (type === '扩展') return canManageUsers.value && managedExtensionCategories.value.length > 0
+    const menu = resourceMenus.find(item => item.name === pluginTypeLabel(type))
     return !!menu && canManageUsers.value && hasManagementPermission(platform.currentUser, menu.id)
   }
 
@@ -1490,7 +1495,7 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
   }
 
   return {
-    adminHome, canVisitAdmin, organizationAssistantReferences, resourceMemberFor, assistantForResourceMember, skillForResourceMember, canViewRuns, canManagePlatform, canViewCapabilities, visibleChanges, capabilityIssues,
+    adminHome, managedExtensionCategories, canVisitAdmin, organizationAssistantReferences, resourceMemberFor, assistantForResourceMember, skillForResourceMember, canViewRuns, canManagePlatform, canViewCapabilities, visibleChanges, capabilityIssues,
     plugins, affectedByPlugin, affectedByPluginIds, affectedByCapability, affectedByConnection, savePlugin, setPluginEnabled, checkPlugin, setPluginVersion, saveWorkbenchConfiguration, workbenchConfigurationIssues,
     capabilities, connections, changes, myEmployeeMaintenance,
     canConfigureCapability, canPublishCapability, employeeResponsibles, prepareCapabilityEdit, setCapabilityPublishers, publishCapability,

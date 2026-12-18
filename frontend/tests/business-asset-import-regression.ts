@@ -22,6 +22,9 @@ const platform = usePlatformStore()
 const sampleReceipts = platform.businessAssetImports
 assert.equal(sampleReceipts.length, 6)
 assert.equal(new Set(sampleReceipts.map(item => item.packageId)).size, sampleReceipts.length)
+const slotExample = assetScenarios.find(item => item.name === '交付检查资产包')!.manifest
+assert.deepEqual(readBusinessAssetPackage(slotExample.replace('知识库', '资源扩展')),
+  readBusinessAssetPackage(slotExample.replace('知识库', '能力扩展')))
 const trialPackages = new Set(assetScenarios.map(item => readBusinessAssetPackage(item.manifest).id))
 for (const sample of sampleReceipts) {
   assert(!trialPackages.has(sample.packageId))

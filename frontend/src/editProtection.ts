@@ -22,6 +22,7 @@ export function knowledgeContents(documents: KnowledgeDocument[]) {
 export function assistantContents(draft: AssistantDraft, instructions: string) {
   return JSON.stringify([
     instructions.trim(), [...draft.resourceIds].sort(), [...(draft.disabledSkillIds ?? [])].sort(),
+    [...(draft.disabledExtensionToolIds ?? [])].sort(),
     Object.entries(draft.assetBindings ?? {}).sort(([a], [b]) => a.localeCompare(b)),
   ])
 }

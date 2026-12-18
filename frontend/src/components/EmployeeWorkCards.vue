@@ -42,7 +42,7 @@ function formatDate(value: string) {
       </RouterLink>
     </header>
 
-    <ul v-if="displayedTasks.length || scenarioTasks?.length" class="work-card-list">
+    <ul v-if="displayedTasks.length || scenarioTasks?.length" class="work-card-list list-scroll">
       <li v-for="task in scenarioTasks" :key="task.id" class="work-card" :class="task.status === 'completed' ? 'done' : task.status === 'running' ? 'running' : 'waiting'">
         <div class="work-card-heading"><h3>{{ task.title }}</h3><span class="work-card-status">{{ scenarioStatusLabels[task.status] }}</span></div>
         <p class="work-card-detail">{{ scenarioNextStep(task) }}</p>
@@ -95,8 +95,8 @@ function formatDate(value: string) {
 }
 .view-all:hover, .work-card-link:hover { text-decoration: underline; }
 .work-card-list {
-  display: flex; flex: 1 1 auto; flex-direction: column; gap: 8px; min-height: 0;
-  overflow-y: auto; overscroll-behavior-y: contain; margin: 0; padding: 10px 11px; list-style: none;
+  display: flex; flex: 1 1 auto; flex-direction: column; gap: 8px;
+  margin: 0; padding: 10px 11px; list-style: none;
 }
 .work-card { flex: 0 0 auto; padding: 9px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
 .work-card.waiting { border-color: #efdfbb; }

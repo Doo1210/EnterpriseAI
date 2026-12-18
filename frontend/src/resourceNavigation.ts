@@ -57,9 +57,7 @@ export function portalResourceMenu(extensions: readonly { id: string; name: stri
 export function resourceLibraryMenu(...args: Parameters<typeof portalResourceMenu>) {
   return [
     ...portalResourceMenu(...args),
-    { type: '能力扩展', id: undefined, label: '能力扩展', icon: resourceIcons.能力扩展 } as const,
-    { type: '会话扩展', label: '会话扩展', icon: resourceIcons.会话扩展 } as const,
-    { type: '工作台', label: '工作台', icon: resourceIcons.工作台 } as const,
+    { type: '扩展', label: '扩展', icon: resourceIcons.能力扩展 } as const,
   ]
 }
 
@@ -113,6 +111,7 @@ export function assetDetailLocation(asset: { kind: AssetDetailKind; id: string; 
   if (asset.kind === 'resource' && (asset.type === '模型' || asset.type === '工具')) return resourceInfoLocation(asset.type, asset.id, query)
   const tab = asset.kind === 'resource' && asset.type
     ? assetCatalogTab(asset.type, query)
+    : asset.kind === 'extension' && query.tab === 'resource' ? 'resource'
     : asset.kind === 'connector' && query.type === 'MCP' ? assetCatalogTab('MCP', query) : isAssetDiscovery(query) ? 'discover' : ''
   return {
     name: 'asset-detail', params: { kind: asset.kind, id: asset.id },
@@ -129,7 +128,7 @@ export function assetDetailListLocation(kind: AssetDetailKind, query: LocationQu
   const listQuery = { tab: isAssetDiscovery(query) ? 'discover' : undefined, q: typeof query.q === 'string' ? query.q : undefined }
   switch (kind) {
     case 'connector': return query.type === 'MCP' ? resourceLibraryLocation(query, 'MCP') : { name: 'asset-connectors', query: listQuery }
-    case 'extension': return { name: 'asset-extensions', query: listQuery }
+    case 'extension': return { name: 'asset-extensions', query: { ...listQuery, tab: query.tab === 'resource' ? 'resource' : listQuery.tab } }
     case 'ontology':
     case 'workflow': return { name: 'asset-knowledge-extension', params: { id: kind }, query: listQuery }
     default: return resourceLibraryLocation(query, resourceTypeFromQuery(query))

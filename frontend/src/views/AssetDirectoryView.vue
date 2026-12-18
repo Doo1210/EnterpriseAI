@@ -1,27 +1,25 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useResourceManagementStore } from '@/stores/resourceManagement'
-import { organizationUseGrant, portalAuthorizedCount, resourceCardStatus } from '@/resourceCard'
+import { portalAuthorizedCount, resourceCardStatus } from '@/resourceCard'
 import { useRoute, useRouter } from 'vue-router'
 import { Plus } from 'lucide-vue-next'
 import AssistantCard from '@/components/AssistantCard.vue'
 import AssistantCardAction from '@/components/AssistantCardAction.vue'
 import ResourcePermissionDialog from '@/components/ResourcePermissionDialog.vue'
 import AssetCatalog from '@/components/AssetCatalog.vue'
-import PortalEntrySwitch from '@/components/PortalEntrySwitch.vue'
 import McpImportDialog from '@/components/McpImportDialog.vue'
 import { assetCatalogTab, assetDetailLocation, isAssetDiscovery, resourceLibraryLocation } from '@/resourceNavigation'
 import { useAssetAccessStore } from '@/stores/assetAccess'
 import { usePlatformStore } from '@/stores/platform'
 
-const props = defineProps<{ directory: 'workbench' | 'connector'; mcpOnly?: boolean }>()
+const props = defineProps<{ mcpOnly?: boolean }>()
 const platform = usePlatformStore()
 const access = useAssetAccessStore()
 const management = useResourceManagementStore()
 const route = useRoute()
 const router = useRouter()
-const isWorkbench = computed(() => props.directory === 'workbench')
-const title = computed(() => isWorkbench.value ? '工作台' : props.mcpOnly ? 'MCP' : '连接器')
+const title = computed(() => props.mcpOnly ? 'MCP' : '连接器')
 const mcpTab = computed(() => props.mcpOnly ? assetCatalogTab('MCP', route.query) : '')
 const importingMcp = ref(false)
 const permissionId = ref('')
@@ -32,8 +30,6 @@ const search = computed({
   set: (value: string) => { void router.replace({ query: { ...route.query, q: value || undefined } }) },
 })
 const matches = (name: string, description: string) => `${name} ${description}`.toLowerCase().includes(search.value.trim().toLowerCase())
-const visibleWorkbenches = computed(() => platform.workbenchDirectoryItems.filter(item => matches(item.name, item.description))
-  .map(item => ({ ...item, entryEnabled: platform.workbenchEntryEnabled(item.id) })))
 const visibleConnectors = computed(() => (props.mcpOnly ? access.mcpDirectory : access.connectorDirectory)
   .filter(item => matches(item.name, item.description)
     && (mcpTab.value !== 'mine' || item.owned) && (mcpTab.value !== 'shared' || !item.owned)))
@@ -51,22 +47,12 @@ function showImportedMcp() {
 </script>
 
 <template>
-  <AssetCatalog v-model:search="search" :type="title" :discover="discover" :search-label="`搜索${title}`" :count="isWorkbench ? visibleWorkbenches.length : visibleConnectors.length">
+  <AssetCatalog v-model:search="search" :type="title" :discover="discover" :search-label="`搜索${title}`" :count="visibleConnectors.length">
     <template v-if="mcpOnly" #actions>
       <el-button type="primary" :icon="Plus" @click="importingMcp = true">导入 MCP 服务</el-button>
     </template>
     <template #default="{ paging }">
-      <div v-if="isWorkbench && visibleWorkbenches.length" :ref="paging.bind" class="page-body asset-grid list-scroll">
-        <AssistantCard v-for="item in paging.slice(visibleWorkbenches)" :key="item.id" compact :name="item.name" :description="item.description"
-          :detail="item.canOpen && item.entryEnabled ? { name: 'workbench', params: { id: item.id } } : undefined"
-          kind="工作台" :status="item.suspended ? '已停用' : item.canOpen ? undefined : '审核中'"
-          :current-version="management.portalCardVersion(item)" :grant="item.canOpen || item.suspended ? organizationUseGrant : undefined">
-          <template v-if="item.canOpen || item.suspended" #switch>
-            <PortalEntrySwitch :disabled="item.suspended" :enabled="item.entryEnabled" :label="`${item.name}入口`" @change="platform.setWorkbenchEntryEnabled(item.id, $event)" />
-          </template>
-        </AssistantCard>
-      </div>
-      <div v-else-if="!isWorkbench && visibleConnectors.length" :ref="paging.bind" class="page-body asset-grid list-scroll">
+      <div v-if="visibleConnectors.length" :ref="paging.bind" class="page-body asset-grid list-scroll">
         <AssistantCard v-for="item in paging.slice(visibleConnectors)" :key="item.id" :compact="!mcpOnly"
           :name="item.name" :description="item.description"
           :detail="mcpOnly && !item.suspended ? assetDetailLocation({ kind: 'connector', id: item.id }, route.query) : undefined"

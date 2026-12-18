@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { knowledgeDocumentsFor } from '@/assetDetailContent'
-import { toolCategories, toolPresentation } from '@/toolPresentation'
+import { memberTools } from '@/toolCatalog'
+import { useAssetAccessStore } from '@/stores/assetAccess'
 import AssetCatalog from '@/components/AssetCatalog.vue'
 import AssistantCard from '@/components/AssistantCard.vue'
 import AssistantCardAction from '@/components/AssistantCardAction.vue'
@@ -31,6 +32,7 @@ import { resourceApplicationsEnabled } from '@/assetAccess'
 const route = useRoute()
 const router = useRouter()
 const platform = usePlatformStore()
+const access = useAssetAccessStore()
 const copySkill = useCopySkill()
 const typeFilter = computed(() => resourceTypeFromQuery(route.query))
 const tab = computed(() => assetCatalogTab(typeFilter.value, route.query))
@@ -71,6 +73,10 @@ const permissionResourceId = ref('')
 const addedModels = ref(new Set<string>())
 const visible = computed(() => {
   const term = search.value.trim().toLowerCase()
+  if (typeFilter.value === '工具') {
+    return memberTools(platform.catalogResources, access.extensionCatalogFor(platform.currentUser.id))
+      .filter(tool => matchesResourceSearch(tool, term))
+  }
   const matches = platform.catalogResources.filter(resource => {
     if (resource.type !== typeFilter.value) return false
     if (!matchesResourceSearch(resource, term)) return false
@@ -78,9 +84,7 @@ const visible = computed(() => {
     return (resource.scope !== 'organization' && platform.resourceAccess(resource.id).isOwner) === (tab.value === 'mine')
   })
   if (typeFilter.value === '模型') return matches.sort((a, b) => Number(addedModels.value.has(b.id)) - Number(addedModels.value.has(a.id)))
-  if (typeFilter.value !== '工具') return matches
-  const buckets = matches.map(item => ({ item, category: toolPresentation(item).category }))
-  return toolCategories.flatMap(category => buckets.filter(row => row.category === category).map(row => row.item))
+  return matches
 })
 function personalGrantCount(resource: Resource, ownerId: string | undefined) {
   const members = platform.capabilityMemberIds(resource.id, resource.allowedUserIds)
@@ -240,7 +244,7 @@ async function removeSkill(resource: Resource, owned: boolean) {
 </script>
 
 <template>
-  <AssetDirectoryView v-if="typeFilter === 'MCP'" directory="connector" mcp-only />
+  <AssetDirectoryView v-if="typeFilter === 'MCP'" mcp-only />
   <AssetCatalog v-else v-model:search="search" :type="typeFilter" :discover="discover"
     :include-applications="includeApplications" :search-label="searchLabel" :count="visible.length">
     <template #actions>

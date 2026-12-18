@@ -111,6 +111,8 @@ assert(platform.savePersonalAssistant({
 assert.deepEqual(toggledAssistant.disabledSkillIds, [toggledSkill.id])
 assert.equal(toggledAssistant.instructions, structuredPrompt)
 assert.deepEqual(platform.conversationRuntime(enabledChat)!.configuration!.resourceIds, [toggledSkill.id, toolId])
+// 历史快照保留工具引用，本轮按已保存开关独立计算。
+assert.deepEqual(platform.conversationRuntime(enabledChat)!.bindings.map(item => item.id), [toggledSkill.id])
 const disabledChat = platform.createConversation(toggledAssistant.id)!
 assert.deepEqual(platform.conversationRuntime(disabledChat)!.configuration!.resourceIds, [])
 assert(platform.resourceAccess(toolId).canUse, 'Disabling a tool preserves the member’s asset access')
@@ -121,6 +123,16 @@ assert.deepEqual(secondAssistant.resourceIds, [toggledSkill.id])
 assert.deepEqual(toggledAssistant.disabledSkillIds, [toggledSkill.id])
 assert(platform.savePersonalAssistant({ ...toggledAssistant, resourceIds: [toggledSkill.id, toolId] }, toggledAssistant.id))
 assert.deepEqual(toggledAssistant.disabledSkillIds, [])
+
+const running = platform.sendConversationMessage(enabledChat, '使用这一轮的工具设置')
+assert(platform.savePersonalAssistant({ ...toggledAssistant, resourceIds: [toggledSkill.id] }, toggledAssistant.id))
+await running
+const existingChat = platform.personalConversations.find(chat => chat.id === enabledChat)!
+assert(existingChat.messages.at(-2)?.execution?.resourceIds?.includes(toolId))
+await platform.sendConversationMessage(enabledChat, '下一轮使用新的开关')
+assert.deepEqual(existingChat.messages.at(-2)?.execution?.resourceIds, [toggledSkill.id])
+assert.equal(existingChat.assistantConfiguration!.instructions, '资源启停验收-v1')
+assert(platform.savePersonalAssistant({ ...toggledAssistant, resourceIds: [toggledSkill.id, toolId] }, toggledAssistant.id))
 
 const creatorToolId = 'creator-authorized-tool'
 const directLin: ResourceGrant = { subject: 'member', id: 'lin', permission: 'use' }

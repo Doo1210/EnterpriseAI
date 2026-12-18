@@ -22,7 +22,7 @@ const categoryIcons = {
   定时任务: CalendarClock,
   移动端: Smartphone,
   助理协作: UsersRound,
-  其他工具: Wrench,
+  通用工具: Wrench,
 }
 export type ToolCategory = keyof typeof categoryIcons
 export const toolCategories = Object.keys(categoryIcons) as ToolCategory[]
@@ -54,7 +54,7 @@ function legacyToolCategory(id: string): ToolCategory {
   if (/network|browser|web/.test(id)) return '网页与浏览器'
   if (/sheet|table|ledger|column/.test(id) || legacyDataTool.test(id)) return '表格与数据'
   if (/file|document/.test(id)) return '文件与文档'
-  return '其他工具'
+  return '通用工具'
 }
 
 const toolIcons: Record<string, LucideIcon> = {
@@ -69,7 +69,10 @@ const toolIcons: Record<string, LucideIcon> = {
   write_task_checklist: ListTodo, map_task_dependencies: Network, extract_action_items: ListChecks,
   ask_user_question: CircleHelp, request_user_review: UserRoundCheck, present_deliverables: Send,
   generate_image_draft: ImagePlus, transcribe_recording: Mic, extract_image_text: ScanText,
-  search_knowledge: TextSearch, read_knowledge_excerpt: BookMarked, find_related_documents: FileSearch,
+  list_knowledge_bases: BookMarked, search_knowledge: TextSearch, read_knowledge_document: FileSearch, knowledge_qa: MessageCircle,
+  import_document: FileText, import_webpage: Globe, import_text: FilePenLine, cad_open: FolderOpen,
+  cad_read_entities: CircuitBoard, cad_get_selection: SquareMousePointer, cad_split: Columns3, cad_export: Send,
+  ao_read_steps: ClipboardList, ao_insert_step: ListTodo, ao_fill_card: FilePenLine, check_process_parameters: FileCheck2,
   search_assistant_memory: Brain, read_assistant_memory: BookOpen, list_scheduled_tasks: CalendarDays,
   create_scheduled_reminder: CalendarPlus, preview_schedule: Clock, mobile_read_view: MonitorSmartphone,
   mobile_handoff: Handshake, mobile_screenshot: SquareMousePointer, delegate_review: MessageSquareText,

@@ -46,8 +46,61 @@ try {
     assert.equal((await main.locator('.page-controls').first().boundingBox()).y, y)
   }
 
+  // Compare the same cards with and without a vertical scrollbar at a fixed viewport width.
+  const overflows = () => list.evaluate(el => el.scrollHeight > el.clientHeight)
+  const cardBoxes = () => list.locator('article, .workspace-card').evaluateAll(items => items.map(item => {
+    const { x, y, width, height } = item.getBoundingClientRect()
+    return { name: item.getAttribute('aria-label'), x, y, width, height }
+  }))
+  async function checkCardEdge(path) {
+    const count = main.locator('.asset-catalog-count, .admin-list-count, .assistant-count, .member-resource-count').first()
+    const bounds = await count.boundingBox()
+    const edge = Math.max(...(await cardBoxes()).map(card => card.x + card.width))
+    const track = await list.evaluate(el => el.getBoundingClientRect().left + el.clientWidth)
+    const offset = bounds.x + bounds.width - edge
+    const gap = track - edge
+    console.log(path, 'count offset', offset, 'card-to-track gap', gap)
+    assert(Math.abs(offset) <= 1, path + ' count should line up with the last column')
+    assert(gap >= -1 && gap <= 9, path + ' card-to-track gap')
+  }
+  for (const path of ['/work/resources/extensions', '/admin/extensions']) {
+    await visit(path)
+    assert(await overflows(), path)
+    await checkCardEdge(path)
+    const before = await cardBoxes()
+    if (path.startsWith('/work/')) {
+      await main.locator('.page-segment').filter({ hasText: '工作台' }).click()
+    } else {
+      await main.getByRole('textbox', { name: '搜索扩展' }).fill(before[0].name)
+    }
+    await settle()
+    assert(!await overflows(), path)
+    const after = await cardBoxes()
+    assert(after.length > 0)
+    assert.deepEqual(after, before.slice(0, after.length), path)
+    if (path.startsWith('/work/')) await checkCardEdge(path)
+    console.log('PASS', path, after.length, 'cards retain their sizes and positions')
+  }
+
+  for (const path of ['/work/resources?type=工具', '/work/assistants', '/work/workspace?scope=shared', '/work/resources?type=技能',
+    '/admin/models', '/admin/tools', '/admin/plugins?scope=all', '/admin/business-assets']) {
+    await page.setViewportSize({ width: 1366, height: 360 })
+    await visit(path)
+    const before = await cardBoxes()
+    assert(before.length && await overflows(), path)
+    if (!path.includes('workspace') && !path.includes('plugins') && !path.includes('business-assets')) await checkCardEdge(path)
+    if (path === '/work/resources?type=工具') await capture('portal-tools')
+    await page.setViewportSize({ width: 1366, height: 3000 })
+    await settle()
+    assert(!await overflows(), path)
+    assert.deepEqual(await cardBoxes(), before, path)
+    console.log('PASS', path, before.length, 'cards stable across scrollbar changes')
+  }
+  await page.setViewportSize({ width: 1366, height: 768 })
+
   for (const path of ['/work/resources?type=技能','/admin/skills','/admin/knowledge','/admin/models','/admin/tools','/admin/connectors']) {
     await visit(path)
+    await checkCardEdge(path)
     assert.equal(await cards.count(), 24, path)
     assert.equal(await size.inputValue(), '24', path)
     assert.deepEqual(await size.locator('option').evaluateAll(items => items.map(el => el.value)), ['24','36','48','60'])
@@ -97,6 +150,7 @@ try {
   await visit('/admin/members/lin/resources?page=2', '.member-resource-nav')
   await main.locator('.member-resource-nav').getByRole('button', { name:'技能', exact:true }).click()
   await pager.waitFor()
+  await checkCardEdge('member skills')
   assert.equal(await number(), 1)
   await next.click()
   await settle()
@@ -233,6 +287,7 @@ try {
     await page.setViewportSize({ width, height:740 })
     for (const path of ['/admin/plugins?scope=all','/admin/plugins?scope=all&view=list','/admin/members','/work/resources?type=技能']) {
       await visit(path)
+      if (path.includes('技能')) await checkCardEdge(path)
       await checkLayout()
       const start = await number()
       const direction = await next.isDisabled() ? -1 : 1

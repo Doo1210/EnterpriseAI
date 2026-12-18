@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { pluginTypeLabel } from '@/extensionCatalog'
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
@@ -65,7 +66,6 @@ const asset = computed<DiscoverableAsset | undefined>(() => {
 })
 const title = computed(() => directoryEntry.value?.name ?? asset.value?.name ?? '资产详情')
 const directory = computed(() => localKind.value === 'ontology' ? '本体' : localKind.value === 'workflow' ? '工作流' : kind.value === 'connector' && route.query.type === 'MCP' ? 'MCP' : asset.value?.type)
-const directoryNames = { connector: '连接器', extension: '能力扩展' } as const
 const parent = computed(() => {
   if (resourceMember.value) return memberResourceBreadcrumbs(resourceMember.value, 'skill', route.query)
   if (adminSkillDetail.value && organization.isAdmin) {
@@ -76,8 +76,8 @@ const parent = computed(() => {
     return { label: '技能', to: assetDetailListLocation('resource', { ...route.query, type: '技能' }) }
   }
   if (adminSkillDetail.value) return { label: '技能', to: { name: 'admin-skills', query: { q: route.query.q, page: route.query.page } } }
-  const label = directory.value ?? (kind.value === 'connector' || kind.value === 'extension'
-    ? directoryNames[kind.value] : resourceTypeFromQuery(route.query))
+  const label = kind.value === 'extension' ? '扩展'
+    : directory.value ?? (kind.value === 'connector' ? '连接器' : resourceTypeFromQuery(route.query))
   const type = route.query.type === 'MCP' ? 'MCP' : asset.value?.type ?? route.query.type
   return { label, to: assetDetailListLocation(kind.value, { ...route.query, type }) }
 })
@@ -118,9 +118,9 @@ const resourceNotice = computed(() => {
 })
 
 const facts = computed(() => {
-  if (directoryEntry.value) return [{ label: '类型', value: directory.value ?? '能力扩展' }, { label: '来源', value: discover.value ? '目录模板' : '平台内置' }]
+  if (directoryEntry.value) return [{ label: '类型', value: directory.value ?? '资源扩展' }, { label: '来源', value: discover.value ? '目录模板' : '平台内置' }]
   if (!asset.value) return []
-  const type = { label: '类型', value: asset.value.type }
+  const type = { label: '类型', value: pluginTypeLabel(asset.value.type) }
   if (discover.value) {
     if (asset.value.kind === 'extension') return [type, { label: '开通状态', value: launch.value ? '可用' : canApply.value ? '可申请' : '由管理员分配' }]
     const status = launch.value || access.hasAccess(asset.value, member.value.id) ? '已获得'

@@ -14,6 +14,8 @@ import AssistantResourceCards, { type ReferenceCard, type ReferenceKind } from '
 import AssistantResourceRow from '@/components/AssistantResourceRow.vue'
 import AssistantCapabilitySettings, { type CapabilityCard } from '@/components/AssistantCapabilitySettings.vue'
 import { toolIdentifier, toolPresentation } from '@/toolPresentation'
+import { extensionTools, toolSection } from '@/toolCatalog'
+import { organizationExtensions } from '@/extensionCatalog'
 import AssistantResourcePicker, { type AssistantOption } from '@/components/AssistantResourcePicker.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import { useAssetAccessStore } from '@/stores/assetAccess'
@@ -100,6 +102,7 @@ const visibleSections = computed<readonly ConfigurationSection[]>(() => {
   })
   const sections = resources.flatMap((item): ConfigurationSection[] => {
     if (item.type === '模型') return []
+    if (memberDetail.value && item.type === '工具' && !admin.canInspectResource('工具')) return []
     if (organization && (!canConfigureCapability(item.type) || (item.type === '技能' && !admin.canVisitAdmin('admin-skills')))) return []
     return [item.type === '能力扩展'
       ? { id: `extension:${item.id}`, extensionId: item.id, label: item.label, icon: item.icon }
@@ -198,6 +201,14 @@ function capabilityBindings(id: string) {
   const values = draft.value.assetBindings
   return values ? bindingSlots.value.filter(slot => capabilitySlot(slot) && slotValue(values, slot.id) === id) : []
 }
+// 共享助理展示运行侧已保存的设置，接收人的个人入口不决定原助理的开关。
+const extensionCatalog = computed(() => {
+  const owner = shownAssistant.value
+  if (!owner) return []
+  const entries = owner.scope === 'organization' ? organizationExtensions(platform)
+    : access.extensionCatalogFor(owner.userId)
+  return extensionTools(entries.filter(item => !item.disabled))
+})
 // 开关沿用目录顺序。原有引用失效后仍可查看原因并关闭。
 function capabilityCards(target: 'tools' | 'connectors'): CapabilityCard[] {
   const bound = new Map(references.value.filter(item => item.target === target).map(item => [item.id, item]))
@@ -211,13 +222,22 @@ function capabilityCards(target: 'tools' | 'connectors'): CapabilityCard[] {
     if (platform.capabilitySuspended(item.id)) continue
     const current = bound.get(item.id)
     if (!current && (!assistant.value || resourcesById.value.get(item.id)?.status !== '可用')) continue
-    const presentation = item.type === '工具' ? { ...toolPresentation(item), identifier: toolIdentifier(item) } : {}
+    const presentation = item.type === '工具' ? { icon: toolPresentation(item).icon, identifier: toolIdentifier(item), group: toolSection(item) } : {}
     const bindings = current && capabilityBindings(item.id).map(slot => slot.name)
     cards.push({ id: item.id, name: item.name, description: item.description, bound: !!current, reason: current?.reason, bindings, ...presentation })
     bound.delete(item.id)
   }
   for (const item of bound.values()) {
-    cards.push({ ...item, category: target === 'tools' ? '其他工具' : undefined })
+    const tool = platform.resources.find(resource => resource.id === item.id && resource.type === '工具')
+    cards.push({ ...item, group: target === 'tools' ? tool ? toolSection(tool)
+      : { key: 'missing', title: '失效引用', order: Infinity, source: 'missing' } : undefined })
+  }
+  if (target === 'tools') {
+    const disabled = new Set(shownDraft.value.disabledExtensionToolIds)
+    for (const tool of extensionCatalog.value) {
+      cards.push({ id: tool.id, name: tool.name, description: tool.description, group: toolSection(tool),
+        identifier: toolIdentifier(tool), icon: toolPresentation(tool).icon, bound: !disabled.has(tool.id) })
+    }
   }
   return cards
 }
@@ -232,8 +252,11 @@ const sectionDescription = computed(() => {
   if (section.value === 'bindings') return bindingsSection.description
   if (capabilities.value) {
     const count = capabilities.value.filter(item => item.bound).length
+    if (section.value === 'tools') {
+      const hint = assistant.value ? '保存后从下一轮生效。工具开关仅影响本助理，不改变扩展和资源权限。' : '沿用原助理已保存的设置。'
+      return `已开启 ${count} 项，共 ${capabilities.value.length} 项。${hint}`
+    }
     return `已开启 ${count} 项` + (assistant.value ? `，共 ${capabilities.value.length} 项` : '')
-      + (section.value === 'tools' ? '。工具按助理创建人的权限调用。' : '')
   }
   return `已添加 ${section.value === 'skills' ? installedSkills.value.length : bindingRows.value.length} 项`
 })
@@ -350,10 +373,11 @@ function storeDraft(key: string) {
   if (draftStored.value) recoverableContents.value = assistantContents(draft.value, draft.value.instructions)
 }
 
-function copyDraft(item?: Pick<Assistant, 'name' | 'description' | 'icon' | 'instructions' | 'resourceIds' | 'disabledSkillIds' | 'modelId' | 'deployment'> & Pick<AssistantDraft, 'assetBindings'>): AssistantDraft {
+function copyDraft(item?: Pick<Assistant, 'name' | 'description' | 'icon' | 'instructions' | 'resourceIds' | 'disabledSkillIds' | 'disabledExtensionToolIds' | 'modelId' | 'deployment'> & Pick<AssistantDraft, 'assetBindings'>): AssistantDraft {
   return { name: item?.name ?? '', description: item?.description ?? '', icon: item?.icon, instructions: item?.instructions ?? '',
     resourceIds: platform.assistantResourceIds(item?.resourceIds ?? [], item?.modelId),
     disabledSkillIds: [...new Set(item?.disabledSkillIds ?? [])],
+    disabledExtensionToolIds: [...new Set(item?.disabledExtensionToolIds ?? [])].sort(),
     assetBindings: item?.assetBindings || (item?.deployment?.slots?.length ? initialValues(item.deployment.slots, item.resourceIds) : undefined),
     allowedUserIds: [] }
 }
@@ -411,6 +435,13 @@ function updateBindings(values: SlotValues) {
 }
 function toggleCapability(id: string, active: boolean) {
   if (!assistant.value) return
+  if (section.value === 'tools' && extensionCatalog.value.some(tool => tool.id === id)) {
+    const disabled = new Set(draft.value.disabledExtensionToolIds)
+    if (active) disabled.delete(id)
+    else disabled.add(id)
+    draft.value.disabledExtensionToolIds = [...disabled].sort()
+    return
+  }
   if (!active) {
     const values = draft.value.assetBindings
     if (values) for (const slot of capabilityBindings(id)) values[slot.id] = ''
@@ -492,7 +523,7 @@ function save() {
           <div class="heading-actions">
             <h2>{{ activeSection?.label }}</h2>
             <el-input v-if="capabilities?.length" v-model="capabilityQuery" class="capability-search" clearable :prefix-icon="Search"
-              :aria-label="'搜索' + noun" :placeholder="section === 'tools' ? '搜索工具名称或标识' : '搜索名称或用途'"
+              :aria-label="'搜索' + noun" :placeholder="section === 'tools' ? '搜索名称、标识或用途' : '搜索名称或用途'"
               @keydown.enter.prevent />
             <el-button v-if="assistant && supportsPicker" aria-haspopup="dialog" @click="pickerOpen = true">
               <Plus :size="15" />添加{{ noun }}

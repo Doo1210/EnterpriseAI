@@ -54,9 +54,7 @@ const adminNavigation = [
   { id: 'capabilities', name: '能力应用', items: [
     { name: resourceModules['admin-tools'], path: '/admin/tools', icon: resourceIcons.工具, route: 'admin-tools' },
     { name: '连接器', path: '/admin/connectors', icon: resourceIcons.连接器, route: 'admin-connectors' },
-    { name: '能力扩展', path: '/admin/extensions', icon: resourceIcons.能力扩展, route: 'admin-extensions' },
-    { name: '会话扩展', path: '/admin/session-extensions', icon: resourceIcons.会话扩展, route: 'admin-session-extensions' },
-    { name: adminCatalogs['admin-workbenches'].title, path: '/admin/workbenches', icon: resourceIcons.工作台, route: 'admin-workbenches' },
+    { name: '扩展', path: '/admin/extensions', icon: resourceIcons.能力扩展, route: 'admin-extensions' },
   ] },
   { id: 'organization', name: '组织与用户', items: [
     { name: '用户管理', path: '/admin/members', icon: UsersRound, route: 'admin-members' },
@@ -74,6 +72,7 @@ const lastUse = ref(lastPortalPage.work)
 const lastAdmin = ref<string>(adminHome.value)
 const isAdmin = computed(() => route.path.startsWith('/admin'))
 const activeAdminPath = computed(() => {
+  if (route.name === 'admin-workbenches') return '/admin/extensions'
   if (route.name !== 'admin-skill-detail' && route.name !== 'admin-assistant-configuration') return route.path
   const owner = organization.resourceMemberFor(route.query.memberResourceOwner)
   if (!owner || typeof route.params.id !== 'string') return route.path
@@ -115,18 +114,15 @@ function isExtensionDetail(id: string) {
 }
 const resourceNavigationItems = computed(() => {
   const menu = assetAccess.libraryMenu
-  const inExtension = menu.some(item => item.type === '能力扩展' && item.id && isExtensionDetail(item.id))
+  const inExtension = menu.some(item => item.type === '能力扩展' && isExtensionDetail(item.id))
   return menu.map(item => {
-    if (item.type === '能力扩展' && item.id) {
+    if (item.type === '能力扩展') {
       return { ...item, key: 'extension:' + item.id, to: capabilityExtensionLocation(item.id),
         active: isExtensionDetail(item.id) || (route.name === 'asset-knowledge-extension' && route.params.id === item.id) }
     }
-    if (item.type === '会话扩展') {
-      return { ...item, key: item.type, to: { name: 'asset-session-extensions' }, active: route.name === 'asset-session-extensions' }
-    }
-    if (item.type === '能力扩展' || item.type === '工作台' || item.type === '连接器') {
-      const name = item.type === '能力扩展' ? 'asset-extensions' : item.type === '工作台' ? 'asset-workbenches' : 'asset-connectors'
-      const kind = item.type === '能力扩展' ? 'extension' : item.type === '工作台' ? 'workbench' : 'connector'
+    if (item.type === '扩展' || item.type === '连接器') {
+      const name = item.type === '扩展' ? 'asset-extensions' : 'asset-connectors'
+      const kind = item.type === '扩展' ? 'extension' : 'connector'
       return { ...item, key: item.type, to: { name }, active: route.name === name
         || (assetDetailKind.value === kind && !inExtension && !mcpDetail.value) }
     }
@@ -259,7 +255,7 @@ async function switchAccount(id: string) {
         </nav>
         <nav v-else-if="portalTab === 'resources'" class="sidebar-nav" aria-label="资源库">
           <template v-for="item in resourceNavigationItems" :key="item.key">
-            <hr v-if="item.key === '工具' || item.key === '能力扩展'" class="asset-nav-divider" />
+            <hr v-if="item.key === '工具' || item.key === '扩展'" class="asset-nav-divider" />
             <RouterLink :to="item.to" custom v-slot="{ href, navigate }">
               <a :href="href" class="side-link" :class="{ active: item.active }"
                 :aria-current="item.active ? (assetDetailKind ? 'location' : 'page') : undefined"

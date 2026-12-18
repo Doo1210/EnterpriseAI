@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { pluginTypeKey, pluginTypeLabel } from '@/extensionCatalog'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -29,7 +30,11 @@ const router = useRouter()
 const { field } = useAdminListQuery()
 const query = field('q')
 const statusFilter = field('status')
-const featureFilter = field('feature')
+const featureQuery = field('feature')
+const featureFilter = computed({
+  get: () => String(pluginTypeKey(featureQuery.value)),
+  set: (value: string) => { featureQuery.value = value },
+})
 const scope = field('scope', 'groups')
 const display = field('view', 'cards')
 const directory = ref<InstanceType<typeof AdminPluginDirectory>>()
@@ -101,7 +106,7 @@ const features = computed(() => [
   ...[...platform.installedExtensions, ...platform.sessionExtensions].map(item => ({
     id: item.id, name: item.name, description: item.description, type: item.type,
     directoryName: 'directoryName' in item ? item.directoryName : undefined,
-    detail: { name: item.type === '会话扩展' ? 'admin-session-extensions' : 'admin-extensions', query: { q: item.name } }, needsSetup: false,
+    detail: { name: 'admin-extensions', query: { q: item.name, tab: item.type === '会话扩展' ? 'session' : 'resource' } }, needsSetup: false,
   })),
 ])
 const featureById = computed(() => new Map(features.value.map(item => [item.id, item])))
@@ -134,7 +139,9 @@ const selectedFeatures = computed(() => {
   if (!bundle) return []
   return includedFeatures(bundle).map(item => {
     const registered = management.sourcePluginsFor(item.id).some(source => source.id === bundle.id) ? item.registered : undefined
-    return { ...item, registered, actionLocation: registered?.detail }
+    const detail = registered?.detail
+    const allowed = detail?.name !== 'admin-extensions' || admin.managedExtensionCategories.some(category => category.kind === item.type)
+    return { ...item, registered, actionLocation: allowed ? detail : undefined }
   })
 })
 
@@ -227,7 +234,7 @@ const sampleActions = computed(() => [
   { label: importTarget.value ? '模拟升级' : '单个插件', icon: FlaskConical, load: loadDemoManifest },
   ...(rootImport.value ? [
     { label: '插件包', icon: Package, load: loadDeliveryDemo },
-    { label: '能力扩展', icon: resourceIcons.能力扩展, load: () => {
+    { label: '资源扩展', icon: resourceIcons.能力扩展, load: () => {
       previewManifest(pluginDirectoryExample, '业务规则引擎.demo.json')
       usingDemo.value = true
     } },
@@ -661,7 +668,7 @@ async function confirmMaintenance() {
         </el-select>
         <el-select v-model="featureFilter" class="filter-field admin-list-select" placeholder="应用类型"
           aria-label="应用类型筛选" clearable :value-on-clear="''">
-          <el-option v-for="type in pluginPackageFeatureTypes" :key="type" :label="type" :value="type" />
+          <el-option v-for="type in pluginPackageFeatureTypes" :key="type" :label="pluginTypeLabel(type)" :value="type" />
         </el-select>
         <el-select v-if="!activeProject" v-model="scope" class="filter-field admin-list-select" aria-label="浏览范围"
           :clearable="scope !== 'groups'" :value-on-clear="''">
@@ -687,7 +694,7 @@ async function confirmMaintenance() {
           <p class="bundle-detail-name">{{ selected.name }}</p>
           <div class="bundle-detail-meta">
             <span class="bundle-detail-version">{{ selected.pendingInstallation ? '待安装 ' : '' }}v{{ selected.version }}</span>
-            <span v-if="selectedBundle.type" class="bundle-detail-type">{{ selectedBundle.type }}</span>
+            <span v-if="selectedBundle.type" class="bundle-detail-type">{{ pluginTypeLabel(selectedBundle.type) }}</span>
           </div>
         </div>
         <code class="bundle-identifier">{{ selected.id }}</code>
@@ -718,7 +725,7 @@ async function confirmMaintenance() {
               </span>
               <div class="plugin-entry-info">
                 <strong>{{ item.name }}</strong>
-                <span class="muted">{{ item.type }} · {{ item.entryId }}</span>
+                <span class="muted">{{ pluginTypeLabel(item.type) }} · {{ item.entryId }}</span>
               </div>
               <div class="plugin-entry-actions">
                 <span class="plugin-entry-status" :class="{ 'needs-setup': item.registered?.needsSetup }">
@@ -873,7 +880,7 @@ async function confirmMaintenance() {
           <h3 class="plugin-import-heading">{{ upgrading || alreadyInstalled ? '关联能力应用实例' : '安装后登记的能力应用实例' }}</h3>
           <ul v-if="importFeatures.length" class="plugin-spaced-list">
             <li v-for="item in importFeatures" :key="item.id">
-              {{ item.type }} · {{ item.name }}<span v-if="upgrading" class="muted"> · {{ item.retained ? '更新已有能力' : '新增' }}</span>
+              {{ pluginTypeLabel(item.type) }} · {{ item.name }}<span v-if="upgrading" class="muted"> · {{ item.retained ? '更新已有能力' : '新增' }}</span>
             </li>
           </ul>
           <p v-else class="muted plugin-empty">清单未声明可登记的能力</p>

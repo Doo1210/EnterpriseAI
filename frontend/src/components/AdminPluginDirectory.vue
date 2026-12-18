@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { pluginTypeLabel } from '@/extensionCatalog'
 import { useListPaging } from '@/useListPaging'
 import ListPagination from '@/components/ListPagination.vue'
 import { computed, ref } from 'vue'
@@ -213,7 +214,7 @@ defineExpose({ create: () => edit(), listSummary })
             </RouterLink>
             <RouterLink v-if="owner && !flat" class="group-path" :title="owner.path" :to="groupLink(owner.id)">{{ owner.path }}</RouterLink>
           </td>
-          <td><span v-if="type" class="type-tag">{{ type }}</span><span v-else class="muted">—</span></td>
+          <td><span v-if="type" class="type-tag">{{ pluginTypeLabel(type) }}</span><span v-else class="muted">—</span></td>
           <td class="row-version" :title="'v' + item.version">v{{ item.version }}</td>
           <td>
             <RouterLink v-if="state === '异常'" :to="pluginLink(item.id)" class="plugin-state" :data-state="state"
@@ -271,7 +272,7 @@ defineExpose({ create: () => edit(), listSummary })
             <el-dropdown-item v-if="admin.canManagePlatform" :icon="MoveRight" @click="move(item)">移动</el-dropdown-item>
           </template>
           <template #metadata>
-            <span v-if="type" class="type-tag">{{ type }}</span>
+            <span v-if="type" class="type-tag">{{ pluginTypeLabel(type) }}</span>
             <RouterLink v-if="searchAcrossGroups" class="group-path" :to="groupLink(locations.get(item.id) ?? '')">{{ groupLabel(locations.get(item.id) ?? '') }}</RouterLink>
             <RouterLink :to="pluginLink(item.id)" class="plugin-state" :data-state="state"
               :aria-label="state === '异常' ? '查看异常原因：' + item.name : state">{{ state }}</RouterLink>

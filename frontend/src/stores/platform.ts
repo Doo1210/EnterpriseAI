@@ -88,6 +88,7 @@ export interface Assistant extends OrganizationCapabilityFields {
   dismissedMemberIds?: string[]
   grantActors?: Record<string, string>
   disabledSkillIds?: string[]
+  disabledExtensionToolIds?: string[]
   icon?: string
   modelSelection?: 'default' | 'specified'
   modelId?: string
@@ -111,6 +112,7 @@ export interface AssistantDraft {
   capabilitySlotsSynced?: boolean
   icon?: string
   disabledSkillIds?: string[]
+  disabledExtensionToolIds?: string[]
   name: string
   description: string
   instructions: string
@@ -228,6 +230,7 @@ export interface Resource extends OrganizationCapabilityFields {
   skillImportedFromZip?: boolean
   skillFiles?: SkillFile[]
   skillMetadata?: Record<string, unknown>
+  builtInTool?: boolean
   toolIdentifier?: string
   toolCategory?: import('@/toolPresentation').ToolCategory
   businessApiOperation?: BusinessApiOperation
@@ -945,7 +948,7 @@ export const usePlatformStore = defineStore('platform', () => {
   const state = reactive(loadState())
   const workbenchShortcuts = reactive(new Map<string, string[]>())
   const etDrawingLaunch = shallowRef<{ id: string; userId: string; context: EtDrawingContext }>()
-  const pendingConversations = new Map<string, AbortController>()
+  const pendingConversations = new Map<string, { controller: AbortController; resourceIds: string[] }>()
   // Temporary files belong only to the debug session, never to a member's workspace.
   const debugSessionsByDirectory = reactive(new Map<string, OrganizationAssistantDebugSession>())
   const pendingThreads = new Set<string>()
@@ -2059,12 +2062,12 @@ export const usePlatformStore = defineStore('platform', () => {
     if (instance) {
       const { type, extensionId } = instance
       if (!activeMemberIds.value.has(memberId) || !matchingAssignments(extensionId, memberId).length || !matchingAssignments(canonicalId, memberId).length) {
-        return { id: canonicalId, type, status: '未授权', reason: '当前成员未获得该资源或对应能力扩展的使用权。', canUse: false }
+        return { id: canonicalId, type, status: '未授权', reason: '当前成员未获得该资源或对应资源扩展的使用权。', canUse: false }
       }
       if (agentResourceSuspended(canonicalId)) return { id: canonicalId, type, name: instance.name, status: '停用', reason: '资源已停用。', canUse: false }
       const available = extensionAvailableForMember(extensionId, memberId)
       return { id: canonicalId, type, name: instance.name, status: available ? '可用' : '未连接', canUse: available,
-        reason: available ? '' : '对应能力扩展当前不可用。' }
+        reason: available ? '' : '对应资源扩展当前不可用。' }
     }
     const connection = state.organizationConnections.find(item => item.id === canonicalId && item.type !== '模型')
       ?? state.personalMcpConnections.find(item => item.id === canonicalId)
@@ -2156,7 +2159,7 @@ export const usePlatformStore = defineStore('platform', () => {
     const disabledSkillIds = (source.disabledSkillIds ?? []).map(canonicalBindingId).filter(resourceId => available.get(resourceId)?.type === '技能')
     const configuration = savePersonalAssistant({
       name: source.name.slice(0, 55) + '（副本）', description: source.description, icon: source.icon, instructions: source.instructions,
-      resourceIds, disabledSkillIds, allowedUserIds: [],
+      resourceIds, disabledSkillIds, disabledExtensionToolIds: source.disabledExtensionToolIds, allowedUserIds: [],
     })
     if (!configuration) return
     return { configuration, omittedBindings: bindings.length - resourceIds.length + (source.disabledSkillIds?.length ?? 0) - disabledSkillIds.length }
@@ -2694,7 +2697,7 @@ export const usePlatformStore = defineStore('platform', () => {
     }
 
     for (const chat of state.conversations) {
-      if (chat.userId === id) pendingConversations.get(chat.id)?.abort()
+      if (chat.userId === id) pendingConversations.get(chat.id)?.controller.abort()
     }
     for (const task of state.tasks) {
       if (task.userId !== id) continue
@@ -3113,6 +3116,10 @@ export const usePlatformStore = defineStore('platform', () => {
     const available = isOrganization ? organizationAssistantResources.value : assistantBindableResources.value
     const allowedResources = available.filter(resource => resource.status === '可用')
     const previousIds = existing?.resourceIds.map(canonicalBindingId) ?? []
+    const previousToolIds = existing?.disabledExtensionToolIds ?? []
+    const disabledExtensionToolIds = [...new Set(draft.disabledExtensionToolIds ?? previousToolIds)].sort()
+    if (isOrganization && !hasAdminPermission(currentUser.value, 'tool')
+      && JSON.stringify(disabledExtensionToolIds) !== JSON.stringify([...previousToolIds].sort())) return
     const previousDisabledSkills = existing?.disabledSkillIds ?? []
     const disabledSkillIds = [...new Set(draft.disabledSkillIds ?? previousDisabledSkills)].filter(id => !resourceIds.includes(id))
     const invalidDisabledSkill = disabledSkillIds.some(id => {
@@ -3135,7 +3142,7 @@ export const usePlatformStore = defineStore('platform', () => {
 
     const values = {
       userId: existing?.userId ?? userId, scope: existing?.scope ?? scope, name, description: draft.description.trim(), instructions: draft.instructions.trim(),
-      resourceIds, allowedUserIds,
+      resourceIds, allowedUserIds, disabledExtensionToolIds,
       ...(draft.disabledSkillIds || existing?.disabledSkillIds ? { disabledSkillIds } : {}),
       ...(draft.icon !== undefined ? { icon: draft.icon } : {}),
     }
@@ -3180,7 +3187,7 @@ export const usePlatformStore = defineStore('platform', () => {
 
   function assistantConfigurationRevision(assistant: Assistant) {
     return JSON.stringify([assistantOwner(assistant), assistant.name, assistant.description, assistant.instructions,
-      assistant.resourceIds, assistant.disabledSkillIds, assistant.modelSelection, assistant.modelId, assistant.icon, ...(assistant.deployment?.slots?.length ? [assistant.deployment.slots] : [])])
+      assistant.resourceIds, assistant.disabledSkillIds, assistant.disabledExtensionToolIds, assistant.modelSelection, assistant.modelId, assistant.icon, ...(assistant.deployment?.slots?.length ? [assistant.deployment.slots] : [])])
   }
 
   function createPersonalAssistant(draft: AssistantDraft, creationId: string): Assistant | undefined {
@@ -3404,6 +3411,19 @@ export const usePlatformStore = defineStore('platform', () => {
       ? ['原助理的运行接入或插件未就绪。'] : []
   }
 
+  // 保留首次发送的业务引用。只有工具和非 MCP 连接器跟随助理最新保存的开关。
+  function requestResourceIds(configuration: AssistantRuntimeConfiguration, assistant?: Assistant) {
+    if (!assistant) return configuration.resourceIds
+    const switches = new Set([
+      ...state.resources.filter(item => item.type === '工具').map(item => item.id),
+      ...state.organizationConnections.filter(item => item.type !== '模型' && item.type !== 'MCP').map(item => item.id),
+    ])
+    const enabled = new Set(assistantResourceIds(assistant.resourceIds, assistant.modelId).filter(id => switches.has(id)))
+    const ids = new Set(configuration.resourceIds.filter(id => !switches.has(id) || enabled.has(id)))
+    for (const id of enabled) ids.add(id)
+    return [...ids]
+  }
+
   function startOrganizationAssistantDebug(assistantId: string) {
     if (!canDebugOrganizationAssistant(assistantId)) return
     const assistant = state.assistants.find(item => item.id === assistantId)
@@ -3427,7 +3447,7 @@ export const usePlatformStore = defineStore('platform', () => {
     const { model, reason: modelIssue } = modelId ? modelSelectionForMember(session.userId, modelId, desired) : defaultSelection
     const runIssues = assistantRunIssues(assistant, session.userId)
     const blockers = [...new Set([...runIssues, modelIssue].filter(Boolean))]
-    const warnings = configuration.resourceIds
+    const warnings = requestResourceIds(configuration, assistant)
       .map(id => runtimeBinding(id, session.userId, configuration, assistant))
       .filter(binding => !binding.canUse)
       .map(binding => `${binding.name ?? binding.type ?? '资源'}：${binding.reason}`)
@@ -3493,13 +3513,15 @@ export const usePlatformStore = defineStore('platform', () => {
     const configuration = conversation.assistantConfiguration?.snapshotVersion === 1 ? conversation.assistantConfiguration
       : assistant ? runtimeConfiguration(assistant, conversation.assistantConfiguration, conversation.messages.length > 0,
         conversation.messages.find(message => message.model)?.model?.id) : conversation.assistantConfiguration
-    const bindings = configuration?.resourceIds.map(resourceId => runtimeBinding(resourceId, memberId, configuration, assistant ?? null)) ?? []
+    // 请求开始时固定本轮开关，执行前仍按最新授权和凭据校验每一项。
+    const requestIds = pendingConversations.get(id)?.resourceIds ?? (configuration ? requestResourceIds(configuration, assistant) : [])
+    const bindings = requestIds.map(resourceId => runtimeBinding(resourceId, memberId, configuration, assistant ?? null))
     const model = configuration ? modelSelectionForMember(memberId, override ?? conversation.modelId, desired)
       : { model: undefined, reason: '无法恢复会话配置，请新建会话。' }
     const snapshotNotice = !configuration ? '' : configuration.source === 'legacy-recovery'
       ? '历史记录缺少完整的首次配置；继续时保留已记录内容，其余按兼容配置固定，技能在首次使用时固定。'
       : configuration.snapshotVersion === 1 && conversation.assistantConfiguration
-        ? '本会话沿用首次发送时的工作指令和资源绑定，已使用的技能内容保持不变。' : ''
+        ? '本会话保留首次发送时的工作指令、业务引用和已使用的技能内容。工具和非 MCP 连接器按本轮开始时的助理设置调用。' : ''
     const skillContentChanged = Object.values(configuration?.skills ?? {}).some(snapshot => {
       const skill = state.resources.find(item => item.id === snapshot.id && item.type === '技能')
       return !!skill && JSON.stringify([snapshot.instructions, snapshot.dependencyIds, snapshot.skillSlug, snapshot.skillFiles, snapshot.skillMetadata])
@@ -3640,7 +3662,7 @@ export const usePlatformStore = defineStore('platform', () => {
 
   function stopConversationReply(id: string) {
     const conversation = personalConversations.value.find(item => item.id === id)
-    if (conversation) pendingConversations.get(id)?.abort()
+    if (conversation) pendingConversations.get(id)?.controller.abort()
   }
 
   async function sendConversationMessage(
@@ -3667,13 +3689,15 @@ export const usePlatformStore = defineStore('platform', () => {
     const pendingMessage = newMessage('user', content, { references: directoryReferences(conversation, references),
       ...(attachments.length ? { attachments: attachments.map(file => ({ ...file })) } : {}),
       model: automationReply ? undefined : runtime.model, execution: { state: 'pending', permission } })
+    // 本轮沿用发送时的助理设置，实际执行时另行复核扩展和目录权限。
+    const disabledExtensionToolIds = [...(runtime.assistant.disabledExtensionToolIds ?? [])]
     const cadSessionKey = cadKey(id)
     const initialDrawing = cadDrawings.get(cadSessionKey)
     // Freeze the selected entities for this request. Validate the host and source file again at execution.
     const cadSnapshot = initialDrawing && { ...initialDrawing, selection: [...initialDrawing.selection] }
     const execution = new AbortController()
     if (options.review === 'accept') pendingMessage.runningChildren = 2
-    pendingConversations.set(id, execution)
+    pendingConversations.set(id, { controller: execution, resourceIds: runtime.bindings.map(binding => binding.id) })
     conversation.messages.push(pendingMessage)
     const userMessage = conversation.messages[conversation.messages.length - 1]!
     if (conversation.messages.length === 1 && conversation.title === '新建会话') {
@@ -3715,7 +3739,7 @@ export const usePlatformStore = defineStore('platform', () => {
         const host = cadHost(latest.assistant)
         const useWorkbenchDrawing = conversation.etDrawing && !initialDrawing && !/\.dxf|CAD 图纸/i.test(content)
         const cad = useWorkbenchDrawing ? undefined : cadReply({
-          prompt: content, host, current: host === 'local' ? cadSnapshot : undefined,
+          prompt: content, host, disabledExtensionToolIds, current: host === 'local' ? cadSnapshot : undefined,
           files: directory.files, references: userMessage.references,
           canWrite: permission !== 'read-only' && canSaveConversationArtifact(conversation),
           open: drawing => {

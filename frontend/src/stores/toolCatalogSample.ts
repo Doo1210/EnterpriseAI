@@ -13,6 +13,8 @@ const examples: Partial<Record<ToolCategory, readonly ToolExample[]>> = {
     ['compare_document_text', '文档修订对照', '逐段比对两个文档版本，标记新增、删除和修改的位置。'],
   ],
   表格与数据: [
+    ['find_duplicate_rows', '重复行检查', '按选定列查找重复记录，返回对应行号。'],
+    ['compare_table_headers', '表头比对', '比对两张表的列名、缺失字段和顺序差异。'],
     ['preview_csv', 'CSV 数据预览', '查看列名、示例行和字段类型，判断数据能否用于后续分析。'],
     ['summarize_pivot', '分组交叉汇总', '按选定行列维度统计数量、金额和平均值。'],
     ['inspect_json', 'JSON 结构检查', '核对必填字段、数据类型和嵌套结构，定位格式错误。'],
@@ -43,11 +45,6 @@ const examples: Partial<Record<ToolCategory, readonly ToolExample[]>> = {
     ['transcribe_recording', '录音转写', '将用户提交的录音转成带时间点的文字稿。'],
     ['extract_image_text', '图片文字识别', '提取扫描件或业务截图中的文字，保留原图位置。'],
   ],
-  知识检索: [
-    ['search_knowledge', '知识库检索', '在获授权的知识库中检索条款、操作指引和案例。'],
-    ['read_knowledge_excerpt', '读取知识库引文', '按引用编号读取原文片段，供核对答案依据。'],
-    ['find_related_documents', '查找相关知识文档', '根据当前条款和主题查找同一知识库中的相关文档。'],
-  ],
   记忆管理: [
     ['search_assistant_memory', '检索助理记忆', '在当前助理允许的范围内查找已保存的偏好和事项。'],
     ['read_assistant_memory', '查阅记忆条目', '查看指定记忆的内容、来源和保存时间。'],
@@ -69,7 +66,8 @@ const examples: Partial<Record<ToolCategory, readonly ToolExample[]>> = {
     ['delegate_review', '委派专项复核', '将指定材料交给获准的助理复核并归集结果。'],
     ['collect_review_results', '汇总协作结果', '汇总各助理反馈、引用及仍需人工确认的分歧。'],
   ],
-  其他工具: [
+  通用工具: [
+    ['convert_timezone', '时区换算', '将给定日期和时间转换到目标时区。'],
     ['current_time', '查询当前时间', '按指定时区返回日期、时间和时区偏移。'],
     ['normalize_business_identifier', '业务标识规范化', '统一录入的编号、分隔符和大小写格式。'],
     ['mask_text_fields', '文本敏感字段遮盖', '遮盖文本中指定的姓名、联系方式等字段。'],
@@ -78,8 +76,34 @@ const examples: Partial<Record<ToolCategory, readonly ToolExample[]>> = {
 
 export function makeToolCatalogSamples(): Resource[] {
   return Object.entries(examples).flatMap(([category, tools]) => tools.map(([toolIdentifier, name, description, options]) => ({
-    id: `${toolCatalogSamplePrefix}${toolIdentifier}`, toolIdentifier, toolCategory: category as ToolCategory,
+    id: `${toolCatalogSamplePrefix}${toolIdentifier}`, toolIdentifier, builtInTool: true, toolCategory: category as ToolCategory,
     name, description, type: '工具', scope: 'organization', ownerId: 'org', allowedUserIds: [], grants: [],
     risk: '常规', status: '可用', ...options,
   })))
+}
+
+// 扩展清单只描述调用项，版本、授权和安装状态取自所属实例。
+type ExtensionOperation = [identifier: string, name: string, description: string, risk?: Resource['risk']]
+export const extensionOperations: Record<string, ExtensionOperation[]> = {
+  knowledge: [
+    ['list_knowledge_bases', '列出知识库', '列出当前成员可使用的知识库及资料数量。'],
+    ['search_knowledge', '检索知识库', '在已引用的知识库中查找匹配的条款和资料片段。'],
+    ['read_knowledge_document', '读取知识库文档', '按文档标识读取正文、版本说明和来源。'],
+    ['knowledge_qa', '知识库问答', '依据知识库中可访问的资料回答问题并标注出处。'],
+    ['import_document', '文档入库', '把选定的文档添加到有编辑权的知识库。', '高敏'],
+    ['import_webpage', '网页入库', '采集指定网页的正文，保存原始链接并加入目标知识库。', '高敏'],
+    ['import_text', '文本入库', '将确认过的文本和标题写入目标知识库。', '高敏'],
+  ],
+  'cad-drawing': [
+    ['cad_open', '打开图纸', '在会话侧栏打开工作目录中可访问的 DXF 文件。'],
+    ['cad_read_entities', '读取图元', '读取图纸中的图元类型、图层和几何信息。'],
+    ['cad_get_selection', '获取选区', '取得当前图纸中框选的图元及其编号。'],
+    ['cad_split', '拆分图纸', '按选区或图元编号从原图中拆出子图。'],
+    ['cad_export', '导出图纸', '将整图或拆分结果导出为 DXF 文件。', '高敏'],
+  ],
+  'workbench-ao': [
+    ['ao_read_steps', '读取工序', '查看当前工艺卡的工序顺序、工艺要求和参数。'],
+    ['ao_insert_step', '插入工序', '在指定工序前后增加工序并重新编排顺序。', '高敏'],
+    ['ao_fill_card', '回填工艺卡', '将核对后的工序和参数写入工作台当前绑定的工艺卡。', '高敏'],
+  ],
 }

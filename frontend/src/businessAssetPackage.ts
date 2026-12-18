@@ -1,3 +1,4 @@
+import { pluginTypeKey } from '@/extensionCatalog'
 import purchase from '../examples/purchase-review.json'
 import { modelIdentifierIssue, validModelCapabilities, type ModelCapability } from '@/modelConfiguration'
 import type { SkillFile } from '@/skillPackage'
@@ -250,7 +251,7 @@ export function readBusinessAssetPackage(json: string): BusinessAssetPackage {
     const slots = list(input, '资源绑定').flatMap((value): AssetSlot[] => {
       const slot = record(value, ['id', 'name', 'type'], '资源绑定')
       if (slot.type === '对话模型') return [] // Historical packages no longer select the conversation model.
-      const type = slotTypes.find(type => type === slot.type)
+      const type = slotTypes.find(type => type === pluginTypeKey(slot.type))
       if (!type) throw new Error(`「${owner}」包含不支持的绑定类型。`)
       const id = identifier(slot.id, '绑定标识')
       const name = field(slot.name, '绑定名称')

@@ -87,10 +87,10 @@ try {
     await visit('agent-directory/' + id)
     await page.waitForURL('**/#/admin/members')
   }
-  await visit('extensions')
+  await visit('extensions?tab=resource')
   await page.locator('.assistant-card[aria-label="知识引擎"]').waitFor()
   assert.equal(await page.locator('.assistant-card').count(), 1)
-  await visit('plugins?status=待安装&feature=能力扩展')
+  await visit('plugins?status=待安装&feature=资源扩展')
   for (const name of ['本体引擎插件', '工作流插件']) {
     await page.locator(`.assistant-card[aria-label="${name}"] .plugin-state[data-state="待安装"]`).waitFor()
   }
@@ -132,8 +132,8 @@ try {
   const importer = control('dialog', '导入插件')
   if (await importer.locator('.plugin-sample-menu').isVisible()) {
     await click('原型载入示例', importer)
-    await control('menuitem', '能力扩展').click()
-  } else await click('能力扩展', importer)
+    await control('menuitem', '资源扩展').click()
+  } else await click('资源扩展', importer)
   await click('导入并安装', importer)
   await click('查看插件详情', importer)
   await control('link', '规则库').waitFor()

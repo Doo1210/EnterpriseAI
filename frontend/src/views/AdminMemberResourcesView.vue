@@ -3,6 +3,7 @@ import { useListPaging } from '@/useListPaging'
 import ListPagination from '@/components/ListPagination.vue'
 import { computed, ref, useTemplateRef, watch } from 'vue'
 import { useRoute } from 'vue-router'
+import { extensionTabs } from '@/extensionCatalog'
 import { adminCardStatus } from '@/adminCatalogs'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { ChevronLeft, ChevronRight, Search } from 'lucide-vue-next'
@@ -15,7 +16,7 @@ import ModelAccessForm from '@/components/ModelAccessForm.vue'
 import ModelCatalogCard from '@/components/ModelCatalogCard.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import ResourcePermissionDialog from '@/components/ResourcePermissionDialog.vue'
-import ToolCatalogCard from '@/components/ToolCatalogCard.vue'
+import ToolCatalogGroups from '@/components/ToolCatalogGroups.vue'
 import ResourceMenuLabel from '@/components/ResourceMenuLabel.vue'
 import { useMemberResourceCatalog, type MemberResourceSection, type ResourceSummary } from '@/memberResourceCatalog'
 import { matchesResourceSearch, memberManagementBreadcrumb } from '@/resourceNavigation'
@@ -47,6 +48,8 @@ const selected = computed(() => sections.value.find(item => sectionKey(item) ===
 const section = computed(() => selected.value?.type ?? '助理')
 const sectionLabel = computed(() => selected.value?.label ?? '助理')
 const scope = ref<Scope>('all')
+const extensionTab = ref('')
+const tabs = computed(() => extensionTabs(organization.managedExtensionCategories))
 const search = ref('')
 const permissionId = ref('')
 const viewedModelId = ref('')
@@ -63,6 +66,7 @@ function selectSection(type: string, nextScope: Scope = 'all', nextSearch = '') 
   const match = sections.value.find(item => sectionKey(item) === type) ?? sections.value[0]
   selectedKey.value = match ? sectionKey(match) : ''
   scope.value = nextScope
+  extensionTab.value = ''
   search.value = nextSearch
   permissionId.value = ''
   viewedModelId.value = ''
@@ -182,12 +186,14 @@ const visible = computed(() => {
   const term = search.value.trim().toLowerCase()
   if (selected.value?.id === 'ontology' || selected.value?.id === 'workflow') return entries.value
   return entries.value.filter(item => {
+    if (extensionTab.value && extensionTab.value !== item.extensionCategory?.value) return false
     const matchesFilter = !hasScope.value || scope.value === 'all' || item.owned === (scope.value === 'owned')
     if (!matchesFilter) return false
     if (section.value === '助理') return [item.name, item.description].some(value => value.toLocaleLowerCase().includes(term))
     return matchesResourceSearch(item.model ?? item.tool ?? item, term)
   })
 })
+const toolSources = computed(() => new Map(visible.value.map(item => [item.id, item.sourceLabel])))
 const emptyDescription = computed(() => {
   if (search.value.trim()) return '没有符合搜索条件的资源'
   return '当前范围暂无' + sectionLabel.value
@@ -195,7 +201,7 @@ const emptyDescription = computed(() => {
 
 const paging = useListPaging({
   directory: () => 'member-resources:' + route.params.id, total: () => visible.value.length,
-  filters: () => [selectedKey.value, scope.value, search.value],
+  filters: () => [selectedKey.value, scope.value, extensionTab.value, search.value],
 })
 </script>
 
@@ -223,12 +229,15 @@ const paging = useListPaging({
     <section v-if="member && selected" id="member-resource-catalog" class="page-body list-column member-resource-catalog" :aria-label="sectionLabel">
       <div class="page-toolbar page-tab-toolbar member-resource-toolbar">
         <FilterTabs v-if="hasScope" v-model="scope" :options="scopes" label="资源归属" />
+        <FilterTabs v-else-if="section === '扩展'" v-model="extensionTab" :options="tabs" label="扩展类型" />
         <el-input v-model="search" class="filter-field admin-list-search" :prefix-icon="Search"
           :aria-label="'搜索' + sectionLabel" :placeholder="'搜索' + sectionLabel" clearable />
         <span class="muted member-resource-count" role="status">{{ visible.length }} 项</span>
       </div>
       <div v-if="visible.length" :key="selectedKey" :ref="paging.bind" class="admin-resource-grid list-scroll member-resource-grid">
-        <template v-for="item in paging.slice(visible)" :key="item.id">
+        <ToolCatalogGroups v-if="section === '工具'" :tools="paging.slice(visible).flatMap(item => item.tool ?? [])"
+          :source-labels="toolSources" />
+        <template v-for="item in section === '工具' ? [] : paging.slice(visible)" :key="item.id">
           <AssistantCard v-if="section === '助理'" :name="item.name" :description="item.description"
             kind="助理" :assistant-icon-id="item.assistantIconId" :detail="resourceDetail(item)" :unavailable-reason="item.reason"
             :source-label="item.sourceLabel" :status="item.reason ? undefined : '可用'" :authorized-count="item.authorizedCount" :grant="item.grant">
@@ -249,10 +258,8 @@ const paging = useListPaging({
             :identifier="item.model.modelIdentifier" :source-label="item.sourceLabel"
             :status="adminCardStatus(item.status)" :unavailable-reason="item.reason"
             @open="viewedModelId = item.id" />
-          <ToolCatalogCard v-else-if="item.tool" :tool="item.tool" :unavailable-reason="item.reason"
-            :current-version="item.currentVersion" :grant="item.grant" :source-label="item.sourceLabel" />
           <AssistantCard v-else :compact="section !== '技能' && section !== 'MCP'" :name="item.name"
-            :description="item.description || '暂无用途说明'" :kind="section" :icon-component="selected?.id ? selected.icon : undefined"
+            :description="item.description || '暂无用途说明'" :kind="section === '扩展' ? item.extensionCategory?.kind : section" :icon-component="selected?.id ? selected.icon : undefined"
             :status="adminCardStatus(item.status)"
             :detail="resourceDetail(item)"
             :metadata="item.metadata" :current-version="item.currentVersion" :source-label="item.sourceLabel"
@@ -332,6 +339,7 @@ const paging = useListPaging({
 .member-resource-catalog { container-type: inline-size; }
 .member-resource-toolbar { margin-bottom: 12px; padding-inline: 0; }
 .member-resource-toolbar .admin-list-search { flex: 0 1 280px; min-width: 0; }
+.member-resource-toolbar:has([aria-label="扩展类型"]) .admin-list-search { flex-basis: min(280px, 100% - 68px); }
 .member-resource-count { margin-inline-start: auto; font-size: 13px; white-space: nowrap; }
 .member-resource-grid { grid-auto-rows: max-content; }
 @container (max-width: 640px) {

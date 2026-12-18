@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { pluginTypeLabel } from '@/extensionCatalog'
 import { computed } from 'vue'
 import { CircleAlert, Info } from 'lucide-vue-next'
 import type { usePluginPackageImportsStore } from '@/stores/pluginPackageImports'
@@ -43,7 +44,7 @@ const placement = computed(() => {
             <th scope="row">
               {{ row.pack.name }}
               <small v-if="row.current" class="location">{{ row.currentGroup ? '所属插件包 · ' + row.currentGroup : '独立插件 · 未分组' }}</small>
-              <small v-else>{{ row.pack.features[0]?.type }}</small>
+              <small v-else>{{ pluginTypeLabel(row.pack.features[0]?.type ?? '') }}</small>
             </th>
             <td>
               {{ row.current ? 'v' + row.current.version : '—' }}

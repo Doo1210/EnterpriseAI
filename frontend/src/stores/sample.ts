@@ -9,6 +9,7 @@ import { addConversationHistorySamples } from './conversationHistorySample'
 import { addOrganizationUserSamples, organizationUserSamplePrefix } from './organizationUserSample'
 import { addResourcePermissionSamples } from './resourcePermissionSample'
 import { addResourceCatalogSamples } from './resourceCatalogSample'
+import { extensionToolId } from '@/toolCatalog'
 import { toolCatalogSamplePrefix } from './toolCatalogSample'
 import { addPluginPackageSamples } from './pluginPackageSamples'
 import { addBusinessAssetImportSamples } from './businessAssetImportSamples'
@@ -62,6 +63,7 @@ export function makeSampleTenderAssistant(): Assistant {
 export function makeSampleEtDesignAssistant(): Assistant {
   return {
     id: ET_DESIGN_ASSISTANT_ID, userId: 'org', creatorId: 'lin', scope: 'organization', allowedUserIds: ['lin', 'zhou'],
+    disabledExtensionToolIds: [extensionToolId('cad-drawing', 'cad_export')],
     name: 'ET 设计助理', icon: 'spark-bot', description: '围绕当前图纸或框选区域核对版次、标注和交付规范，关联变更记录，整理出图前检查清单。',
     instructions: `你是设计人员的图纸助手。先说明正在查看的图号、版次和范围。用户圈选了局部区域时，先回答该区域的问题。
 
@@ -122,11 +124,25 @@ export function makeSampleState(): PlatformState {
     { id: 'model-deepseek', name: 'DeepSeek-V4.1-Flash-1017', type: '模型', description: '组织提供的通用对话与分析模型配置。', scope: 'organization', ownerId: 'org', allowedUserIds: [...memberIds], status: '可用' },
     { id: 'skill-summary', name: '文档总结', type: '技能', description: '提取关键结论、待办事项和需要补充的信息。', scope: 'organization', ownerId: 'org', allowedUserIds: [...memberIds], status: '可用' },
     { id: 'mcp-files', name: '企业文档服务', type: 'MCP', description: '检索授权范围内的企业文档与制度。', scope: 'organization', ownerId: 'org', allowedUserIds: ['lin', 'song'], status: '可用' },
+    {
+      id: 'knowledge-process', name: '厂内工艺规范', type: '知识', scope: 'organization', ownerId: 'org',
+      description: '工序编排、参数复核和工艺卡填写要求。', status: '可用', allowedUserIds: ['lin', 'zhou'],
+      grants: [{ subject: 'member', id: 'lin', permission: 'edit' }, { subject: 'member', id: 'zhou', permission: 'use' }],
+      knowledgeDocuments: [
+        { title: '工序编排规范', text: '按定位基准、粗加工、精加工、检验的顺序编排。关键工序需记录检验依据。' },
+        { title: '工艺卡填写要求', text: '回填前核对图号与版次。参数须标注单位，变更须附上依据。' },
+      ],
+    },
+    {
+      id: 'tool-process-parameters', name: '工艺参数校核', toolIdentifier: 'check_process_parameters',
+      type: '工具', description: '核对工艺卡中的参数单位、取值范围和缺失项。', scope: 'organization',
+      ownerId: 'org', status: '可用', risk: '常规', allowedUserIds: ['lin', 'zhou'],
+    },
     { id: 'knowledge-design', name: '设计交付规范', type: '知识', description: '图纸命名、评审、归档与交付检查清单。', scope: 'organization', ownerId: 'org', allowedUserIds: ['lin', 'zhou'], status: '可用' },
-    { id: 'tool-file-read', name: '工作目录读取', toolIdentifier: 'read_workspace', type: '工具', description: '读取当前会话已授权工作目录中的资料。', scope: 'organization', ownerId: 'org', allowedUserIds: [], defaultAccess: true, risk: '常规', status: '可用' },
-    { id: 'tool-external-network', name: '联网访问', type: '工具', description: '在组织允许的范围内访问外部信息。', scope: 'organization', ownerId: 'org', allowedUserIds: [], defaultAccess: false, risk: '高敏', status: '可用' },
-    { id: 'tool-file-write', name: '工作目录写入', type: '工具', description: '向有写入权限的当前工作目录保存产物。', scope: 'organization', ownerId: 'org', allowedUserIds: [], defaultAccess: false, risk: '高敏', status: '可用' },
-    { id: 'tool-sheet', name: '表格分析', toolIdentifier: 'analyze_sheet', type: '工具', description: '读取表格并汇总指标、异常与变化。', scope: 'organization', ownerId: 'org', allowedUserIds: [...memberIds], status: '可用' },
+    { id: 'tool-file-read', builtInTool: true, name: '工作目录读取', toolIdentifier: 'read_workspace', type: '工具', description: '读取当前会话已授权工作目录中的资料。', scope: 'organization', ownerId: 'org', allowedUserIds: [], defaultAccess: true, risk: '常规', status: '可用' },
+    { id: 'tool-external-network', builtInTool: true, name: '联网访问', type: '工具', description: '在组织允许的范围内访问外部信息。', scope: 'organization', ownerId: 'org', allowedUserIds: [], defaultAccess: false, risk: '高敏', status: '可用' },
+    { id: 'tool-file-write', builtInTool: true, name: '工作目录写入', type: '工具', description: '向有写入权限的当前工作目录保存产物。', scope: 'organization', ownerId: 'org', allowedUserIds: [], defaultAccess: false, risk: '高敏', status: '可用' },
+    { id: 'tool-sheet', builtInTool: true, name: '表格分析', toolIdentifier: 'analyze_sheet', type: '工具', description: '读取表格并汇总指标、异常与变化。', scope: 'organization', ownerId: 'org', allowedUserIds: [...memberIds], status: '可用' },
     { id: 'skill-weekly', name: '周报撰写', type: '技能', description: '按进展、风险和下周计划组织周报。', scope: 'personal', ownerId: 'lin', allowedUserIds: [], status: '可用' },
     { id: 'knowledge-writing', name: '业务邮件范例', type: '知识', description: '周可欣共享的邮件措辞和服务沟通示例。', scope: 'shared', ownerId: 'zhou', allowedUserIds: ['lin'], status: '可用' },
     { id: 'mcp-local', name: '个人资料连接', type: 'MCP', description: '待完善的个人文档连接配置。', scope: 'personal', ownerId: 'lin', allowedUserIds: [], status: '未连接' },
@@ -265,6 +281,19 @@ export function makeSampleState(): PlatformState {
           'connection-demo-plm-engineering', 'connection-demo-qms-quality',
         ],
       },
+      {
+        id: 'assistant-process', userId: 'lin', scope: 'personal', allowedUserIds: ['zhou'],
+        name: '工艺编制助理', icon: 'owl', description: '查阅厂内工艺规范，核对图纸和参数，编排工序。',
+        instructions: '引用厂内规范的具体条款核对工艺参数，确认后回填工艺卡。只查阅资料，不执行入库。',
+        resourceIds: ['knowledge-process', 'tool-process-parameters'],
+        disabledExtensionToolIds: ['import_document', 'import_text', 'import_webpage'].map(id => extensionToolId('knowledge', id)),
+      },
+      {
+        id: 'assistant-library', userId: 'lin', scope: 'personal', allowedUserIds: [],
+        name: '资料维护助理', icon: 'smiling-bot', description: '维护厂内工艺规范，整理并收录文档、网页和文本。',
+        instructions: '先检索现有规范并比对版次，核对来源、标题和内容，确认后将资料加入目标库。',
+        resourceIds: ['knowledge-process'],
+      },
       ...makeSampleSharedAssistants(),
       makeSampleTenderAssistant(),
       makeSampleEtDesignAssistant(),
@@ -333,6 +362,6 @@ function addRoleSamples(state: PlatformState) {
       before: organizationRoleLabels.member, after: members.map(member => member.name).join('、'), relatedIds: members.map(member => member.id) })
     if (!enabled) state.organizationChanges.unshift({ ...target, id: id + '-disabled', at, action: '停用角色', before: '已启用', after: '已停用' })
     if (version === 2) state.organizationChanges.unshift({ ...target, id: id + '-updated', at: '2026-12-13T14:20:00+08:00',
-      action: '调整菜单权限', before: '', after: '能力扩展、工作台' })
+      action: '调整菜单权限', before: '', after: '资源扩展、工作台' })
   }
 }

@@ -1,6 +1,8 @@
 import { markRaw } from 'vue'
 import { getBounds, parseDrawing, sampleDxf, type DrawingEntity } from '@/components/etDrawing'
-import { cadSampleName } from '@/stores/sessionExtensionSample'
+import { cadExtensionId, cadSampleName } from '@/stores/sessionExtensionSample'
+import { extensionToolId } from '@/toolCatalog'
+import { extensionOperations } from '@/stores/toolCatalogSample'
 import type { DirectoryFile } from '@/workspaceDirectory'
 
 export interface CadDrawing {
@@ -50,6 +52,7 @@ export function splitCad(drawing: CadDrawing, entities: DrawingEntity[]) {
 interface CadRequest {
   prompt: string
   host: 'local' | 'remote' | 'unavailable'
+  disabledExtensionToolIds?: string[]
   current?: CadDrawing
   files: DirectoryFile[]
   references: string[]
@@ -57,7 +60,7 @@ interface CadRequest {
   open: (drawing: CadDrawing) => void
 }
 
-export function cadReply({ prompt, host, current, files, references, canWrite, open }: CadRequest) {
+export function cadReply({ prompt, host, current, files, references, canWrite, open, disabledExtensionToolIds }: CadRequest) {
   const drawings = files.filter(file => /\.dxf$/i.test(file.name))
   const mentioned = drawings.filter(file => prompt.toLowerCase().includes(file.name.toLowerCase()))
   const referenced = drawings.filter(file => references.includes(file.id))
@@ -80,21 +83,28 @@ export function cadReply({ prompt, host, current, files, references, canWrite, o
   if (host === 'remote' && !explicit.length) return { text: '请提供当前工作目录中的 DXF 文件名或用 @ 引用文件。此助理无法直接读取你的侧栏。' }
   const file = explicit[0] ?? (wantsSample ? drawings.find(file => file.name === cadSampleName)
     : !current && drawings.length === 1 ? drawings[0] : undefined)
+  const ids = prompt.match(/图元(?:编号)?\s*([\d、,， ]+)/)?.[1]?.trim().split(/[、,， ]+/).map(Number)
+  const whole = /整图|全图|全部/.test(prompt)
+  const loadFile = (file || wantsSample) && (!current || current.fileId !== file?.id || !currentCad(current, files))
+  const required = new Set(['cad_read_entities'])
+  if (wantsOpen || loadFile) required.add('cad_open')
+  if (wantsSelection || (!ids && !whole && !loadFile && current?.selection.length)) required.add('cad_get_selection')
+  if (/拆分|拆图/.test(prompt) || (wantsExport && !whole)) required.add('cad_split')
+  if (wantsExport) required.add('cad_export')
+  const blocked = extensionOperations[cadExtensionId].find(([key]) =>
+    required.has(key) && disabledExtensionToolIds?.includes(extensionToolId(cadExtensionId, key)))
+  if (blocked) return { text: `当前助理已关闭「${blocked[1]}」，无法执行此操作。` }
   let drawing = current
-  if (file || wantsSample) {
-    if (!current || current.fileId !== file?.id || !currentCad(current, files)) {
-      try { drawing = readCad(file, current && current.fileId === file?.id ? current.version + 1 : 1) }
-      catch (error) { return { text: (error as Error).message } }
-    }
+  if (loadFile) {
+    try { drawing = readCad(file, current && current.fileId === file?.id ? current.version + 1 : 1) }
+    catch (error) { return { text: (error as Error).message } }
   }
   if (!drawing || !currentCad(drawing, files)) return { text: '请先在「CAD 图纸」中打开图纸，或用 @ 引用当前工作目录中的 DXF 文件。' }
   if (drawing !== current && current?.output && !current.output.savedId) {
     return { text: '当前图纸有未保存的拆分结果，请先在右侧栏保存或放弃，再打开其他图纸。' }
   }
   if (host === 'local' && (drawing !== current || wantsOpen)) open(drawing)
-  const ids = prompt.match(/图元(?:编号)?\s*([\d、,， ]+)/)?.[1]?.trim().split(/[、,， ]+/).map(Number)
   const entities = drawing.geometry.entities
-  const whole = /整图|全图|全部/.test(prompt)
   const selected = ids ? entities.filter((_, i) => ids.includes(i + 1)) : whole ? [] : drawing.selection
   if (ids?.some(id => !entities[id - 1])) return { text: `图元编号超出范围，请使用 1 至 ${entities.length} 的编号。` }
   if (wantsSelection && !selected.length) return { text: '当前图纸还没有选区，请先拖动框选要处理的图元。' }

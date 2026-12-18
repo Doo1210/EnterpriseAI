@@ -1,3 +1,4 @@
+import type { ExtensionCategory } from '@/extensionCatalog'
 import type { LucideIcon } from 'lucide-vue-next'
 import type { Pinia } from 'pinia'
 import { capabilityExtensionDirectories, mcpDirectoryExtension } from '@/assetAccess'
@@ -14,10 +15,10 @@ import { useOrganizationAdminStore } from '@/stores/organizationAdmin'
 import { capabilityConnectionId } from '@/stores/organizationAdminData'
 import { usePlatformStore, type Resource } from '@/stores/platform'
 import { useResourceManagementStore } from '@/stores/resourceManagement'
-import { toolCategories, toolPresentation } from '@/toolPresentation'
+import { memberTools, type CatalogTool } from '@/toolCatalog'
 
 export interface MemberResourceSection {
-  type: ResourceCardKind
+  type: ResourceCardKind | '扩展'
   label: string
   icon: LucideIcon
   id?: string
@@ -34,9 +35,10 @@ export interface ResourceSummary extends ResourceCardInfo {
   status?: string
   model?: Pick<Resource, 'id' | 'name' | 'description' | 'modelIdentifier' | 'modelCategory' | 'modelCapabilities'>
     & { config: ReadonlyModelConfig }
-  tool?: Resource
+  tool?: CatalogTool
   skillSlug?: string
   categoryLabel?: string
+  extensionCategory?: ExtensionCategory
   facts?: { label: string; value: string }[]
   sections?: AssetDetailSection[]
 }
@@ -92,15 +94,21 @@ export function useMemberResourceCatalog(pinia?: Pinia) {
       })
     }
 
-    if (type === '模型' || type === '技能' || type === '工具' || type === '知识') {
+    if (type === '工具') {
+      if (inactive) return emptyDirectory
+      const tools = memberTools(platform.catalogResourcesFor(memberId, type), access.extensionCatalogFor(memberId))
+      return directory(tools, tool => ({
+        id: tool.id, name: tool.name, description: tool.description, tool, grant: organizationUseGrant,
+        status: libraryCardStatus(tool), reason: resourceUnavailableReason(tool), sourceLabel: sourcesFor(tool.extension?.id ?? tool.id),
+        currentVersion: management.portalCardVersion(tool.extension ?? tool),
+      }))
+    }
+    if (type === '模型' || type === '技能' || type === '知识') {
       if (type === '知识' && !access.canOpenExtension('knowledge', memberId)) return emptyDirectory
       // A disabled account cannot sign in, but its own assistants, skills and models remain manageable.
       const resources = inactive ? platform.resources.filter(item => item.type === type && item.scope !== 'organization'
         && item.ownerId === memberId && (type === '技能' || (type === '模型' && isPortalModel(item))))
         : platform.catalogResourcesFor(memberId, type)
-      if (type === '工具') {
-        resources.sort((a, b) => toolCategories.indexOf(toolPresentation(a).category) - toolCategories.indexOf(toolPresentation(b).category))
-      }
       return directory(resources, item => {
         const rights = platform.resourceAccess(item.id, memberId)
         const owned = item.scope !== 'organization' && (inactive ? item.ownerId === memberId : rights.isOwner)
@@ -124,7 +132,6 @@ export function useMemberResourceCatalog(pinia?: Pinia) {
           return { ...row, model, grant: owned ? undefined : organizationUseGrant,
             status: item.status === '可用' && reason && !inactive ? '额度不足' : item.status }
         }
-        if (item.type === '工具') return { ...row, tool: item, grant: organizationUseGrant, currentVersion: management.portalCardVersion(item) }
         return { ...row, metadata: `${knowledgeDocumentsFor(item).length} 份资料`,
           grant: owned ? undefined : { authorizationLabel: `${owner} 授权`, permissions: grantSummaryLabels('knowledge', rights).slice(-1) },
           facts: [{ label: '类型', value: '知识' }, { label: '文档数', value: `${knowledgeDocumentsFor(item).length} 份` }],
@@ -140,19 +147,14 @@ export function useMemberResourceCatalog(pinia?: Pinia) {
       }
     }
 
-    if (type === '会话扩展') {
-      return directory(platform.sessionExtensionDirectoryFor(memberId), item => ({
-        id: item.id, name: item.name, description: item.description, ...capabilityInfo(item.id),
+    if (type === '扩展') {
+      return directory(access.extensionCatalogFor(memberId, organization.managedExtensionCategories), item => ({
+        id: item.id, name: item.name, description: item.description,
+        categoryLabel: item.category.label, extensionCategory: item.category,
         currentVersion: management.portalCardVersion(item), metadata: item.entryEnabled ? '个人入口已开启' : '个人入口已关闭',
-        status: item.suspended ? '已停用' : !item.available ? '暂不可用' : undefined,
+        status: item.status,
+        ...(item.id === mcpDirectoryExtension.id ? { sourceLabel: '平台默认' } : capabilityInfo(item.id)),
       }))
-    }
-    if (type === '工作台') {
-      return directory(platform.workbenchDirectoryFor(memberId), item => {
-        const entry = platform.workbenchEntryEnabled(item.id, memberId) ? '已开启' : '已关闭'
-        return { id: item.id, name: item.name, description: item.description, ...capabilityInfo(item.id),
-          currentVersion: management.portalCardVersion(item), metadata: `个人入口${entry}`, status: item.suspended ? '已停用' : item.canOpen ? undefined : '审核中' }
-      })
     }
     if (type === 'MCP' || type === '连接器') {
       return directory(access.connectorDirectoryFor(memberId, type === 'MCP'), item => {

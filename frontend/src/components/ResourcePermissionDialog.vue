@@ -8,11 +8,12 @@ import {
   type MemberEdits, type MemberValue,
 } from '@/grantMembers'
 import { usePlatformStore, type ResourceAssignmentSource } from '@/stores/platform'
+import AdminCapabilityCardActions from './AdminCapabilityCardActions.vue'
 import AdminGroupAccessImpact from './AdminGroupAccessImpact.vue'
 import AdminResourceGrantSummary from './AdminResourceGrantSummary.vue'
 import MemberPermissionDialog from './MemberPermissionDialog.vue'
 
-const props = defineProps<{ resourceId: string; open: boolean; via: ResourceAssignmentSource }>()
+const props = defineProps<{ resourceId: string; open: boolean; via: ResourceAssignmentSource; allowUpgrade?: boolean }>()
 const emit = defineEmits<{ 'update:open': [value: boolean]; saved: [] }>()
 const platform = usePlatformStore()
 const via = computed(() => props.via === 'admin-mcp' ? 'admin' : props.via)
@@ -38,6 +39,12 @@ const canDistributeEditors = computed(() => platform.canDistributeEditors(props.
 const canDistribute = computed(() => props.via === 'admin-mcp' ? platform.canManageMcpServiceGrants(props.resourceId)
   : props.via === 'admin' ? platform.canDistributeResource(props.resourceId) : platform.canShareInPortal(props.resourceId))
 const upgradeRequired = computed(() => props.via === 'admin' && platform.needsAuthorizationUpgrade(props.resourceId))
+// 扩展工具跳转至所属扩展时，先只读展示名单，升级确认后才开放编辑。
+const upgrade = computed(() => {
+  if (!props.open || !props.allowUpgrade || !upgradeRequired.value || !canDistribute.value) return
+  const bundle = platform.sourceBundleFor(props.resourceId)
+  if (bundle) return { bundle, ...platform.bundleAuthorization(props.resourceId, bundle) }
+})
 const canManageSharing = computed(() => !upgradeRequired.value && canDistribute.value)
 const canShareWithEveryone = computed(() => !!target.value
   && via.value === 'admin' && ['model', 'workbench', 'connector', 'extension'].includes(target.value.kind)
@@ -189,7 +196,7 @@ async function save() {
     :show-quota="showQuota" :allow-restore="target?.kind !== 'model'"
     :editor-keys="['detail', 'type', 'tab', 'authorization', 'memberResourceId']"
     @update:open="emit('update:open', $event)" @restore="restoreDismissed" @save="save">
-    <template #readonly>
+    <template v-if="!upgrade" #readonly>
       <el-empty v-if="!canManageSharing" :description="upgradeRequired ? '请先升级授权版本，再管理授权范围' : '当前账号已无权管理此资源授权'" :image-size="66" />
       <div v-else class="grant-overview">
         <AdminResourceGrantSummary v-if="via === 'admin'" :resource-id="resourceId" />
@@ -197,7 +204,12 @@ async function save() {
       </div>
     </template>
     <template #notes>
-      <p v-if="assignmentBlockers.length" class="grant-note warning">{{ assignmentBlockers.join('；') }} 已有授权仍可撤回。</p>
+      <div v-if="upgrade && target" class="grant-upgrade">
+        <span>当前授权版本为 v{{ upgrade.authorizedVersion }}。升级至 v{{ upgrade.bundle.version }} 后可修改授权名单。</span>
+        <AdminCapabilityCardActions :id="resourceId" :name="target.item.name" :bundle="upgrade.bundle"
+          :pending-member-ids="upgrade.pendingMemberIds" hide-source />
+      </div>
+      <p v-else-if="assignmentBlockers.length" class="grant-note warning">{{ assignmentBlockers.join('；') }} 已有授权仍可撤回。</p>
       <p v-if="extensionUsesDefaults && dirty" class="grant-note">保存后按当前授权开放，原有默认或临时开通规则结束。</p>
     </template>
     <template #details>
@@ -221,6 +233,12 @@ async function save() {
 
 <style scoped>
 .grant-overview { overflow: auto; }
+.grant-upgrade {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 12px; padding: 10px 12px;
+  border-radius: 8px; background: var(--soft); font-size: 13px; line-height: 1.6;
+}
+.grant-upgrade > span { flex: 1 1 260px; }
+.grant-upgrade :deep(.assistant-card-action) { flex: none; }
 .grant-note { margin: 0 0 8px; font-size: 13px; color: var(--muted); }
 .grant-note.warning { color: #976012; }
 .grant-details { display: flex; flex-wrap: wrap; gap: 10px; flex: none; max-height: min(22dvh, 165px); overflow: auto; font-size: 12px; color: var(--muted); align-items: start; }

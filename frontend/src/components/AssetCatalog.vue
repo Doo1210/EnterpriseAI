@@ -47,7 +47,7 @@ const pageEntries = computed(() => paging.slice(discoveryEntries.value, showAsse
     <PageHeader :title="title">
       <template v-if="$slots.actions && !discover" #actions><slot name="actions" /></template>
       <div class="page-toolbar page-tab-toolbar">
-        <AssetLibraryTabs :type="type" />
+        <slot name="tabs"><AssetLibraryTabs :type="type" /></slot>
         <div class="page-toolbar-filters asset-catalog-filters">
           <slot name="filters" />
           <el-input :id="searchId" v-model="search" :aria-label="searchLabel" class="filter-field asset-catalog-search" clearable>
