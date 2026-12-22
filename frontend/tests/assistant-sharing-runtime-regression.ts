@@ -111,8 +111,21 @@ assert(platform.savePersonalAssistant({
 assert.deepEqual(toggledAssistant.disabledSkillIds, [toggledSkill.id])
 assert.equal(toggledAssistant.instructions, structuredPrompt)
 assert.deepEqual(platform.conversationRuntime(enabledChat)!.configuration!.resourceIds, [toggledSkill.id, toolId])
-// 历史快照保留工具引用，本轮按已保存开关独立计算。
-assert.deepEqual(platform.conversationRuntime(enabledChat)!.bindings.map(item => item.id), [toggledSkill.id])
+// 历史快照保留初始配置，实际调用按技能、工具、MCP 和连接器的最新开关计算。
+assert.deepEqual(platform.conversationRuntime(enabledChat)!.bindings, [])
+const liveMcpIds = ['工作笔记 MCP', '企业文档 MCP', 'QMS 质量管理'].map(name => {
+  const item = platform.assistantBindableResources.find(resource => resource.name === name && resource.status === '可用')
+  assert(item, name)
+  return item.id
+})
+assert(platform.savePersonalAssistant({ ...toggledAssistant, resourceIds: liveMcpIds }, toggledAssistant.id))
+const runningWithMcp = platform.sendConversationMessage(enabledChat, '本轮开启两个服务和一个连接器')
+assert(platform.savePersonalAssistant({ ...toggledAssistant, resourceIds: [] }, toggledAssistant.id))
+await runningWithMcp
+const mcpRound = platform.personalConversations.find(item => item.id === enabledChat)!.messages.at(-2)!.execution!
+assert.deepEqual(mcpRound.resourceIds, liveMcpIds)
+assert.deepEqual(mcpRound.skillMarkers, {})
+assert.deepEqual(platform.conversationRuntime(enabledChat)!.bindings, [])
 const disabledChat = platform.createConversation(toggledAssistant.id)!
 assert.deepEqual(platform.conversationRuntime(disabledChat)!.configuration!.resourceIds, [])
 assert(platform.resourceAccess(toolId).canUse, 'Disabling a tool preserves the member’s asset access')
@@ -123,6 +136,7 @@ assert.deepEqual(secondAssistant.resourceIds, [toggledSkill.id])
 assert.deepEqual(toggledAssistant.disabledSkillIds, [toggledSkill.id])
 assert(platform.savePersonalAssistant({ ...toggledAssistant, resourceIds: [toggledSkill.id, toolId] }, toggledAssistant.id))
 assert.deepEqual(toggledAssistant.disabledSkillIds, [])
+assert.deepEqual(platform.conversationRuntime(enabledChat)!.bindings.map(item => item.id), [toggledSkill.id, toolId])
 
 const running = platform.sendConversationMessage(enabledChat, '使用这一轮的工具设置')
 assert(platform.savePersonalAssistant({ ...toggledAssistant, resourceIds: [toggledSkill.id] }, toggledAssistant.id))

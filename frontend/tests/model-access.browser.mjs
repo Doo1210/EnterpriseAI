@@ -1,6 +1,7 @@
 // Build first. Use the Playwright settings documented for demo-reset.browser.mjs.
 import assert from 'node:assert/strict'
 import { preview } from 'vite'
+import { switchDemoAccount } from './demoAccount.mjs'
 import { checkGrantDialog } from './grantDialog.mjs'
 
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright')
@@ -19,11 +20,7 @@ try {
     await page.locator(path.includes('/members/') ? '.member-resource-nav' : '.model-card').first().waitFor()
   }
   const press = name => page.getByRole('button', { name, exact: true }).click()
-  const switchUser = async name => {
-    await page.locator('.account-button').click()
-    await page.locator('.account-menu-user strong').getByText(name, { exact: true }).click()
-    await page.locator('.account-button[title="' + name + '"]').waitFor()
-  }
+  const switchUser = name => switchDemoAccount(page, name)
   const card = name => page.locator('.model-card').filter({ hasText: name })
   const form = page.locator('.modelDialog')
   const category = form.getByRole('radiogroup', { name: '模型分类' })
@@ -398,6 +395,7 @@ try {
   await visit('/admin/members/lin/resources')
   await page.locator('.member-resource-nav [aria-label="模型"]').click()
   assert.equal(await sharedCard.locator('.resource-card-owner').innerText(), '企业组织 授权')
+  assert.doesNotMatch(await sharedCard.locator('.resource-card-footer-details').innerText(), /直接分配|全员授权|平台默认/)
   await sharedCard.locator('.assistant-card-link').click()
   await inspectShared(false)
   await closeInspection()
@@ -407,7 +405,7 @@ try {
     const personalCard = card('接入测试个人' + label)
     assert.equal(await personalCard.locator('.resource-card-access').count(), 0)
     assert.match(await personalCard.locator('.model-card-tags').innerText(), new RegExp(label))
-    assert.equal(await personalCard.locator('.resource-card-source').innerText(), '自有')
+    assert.equal(await personalCard.locator('.resource-card-owned').innerText(), '自有')
     await personalCard.locator('.assistant-card-link').click()
     await inspectReadOnly(undefined, false)
     assert.equal(await form.getByLabel('模型供应商', { exact: true }).inputValue(), 'bailian')

@@ -1,7 +1,7 @@
 import type { ResourceGovernanceFields } from '@/resourceGovernance'
 import type { ModelProtocol, ModelProvider } from '@/modelConfiguration'
 import type { AssetBinding, BusinessApiOperation } from '@/businessAssetPackage'
-import type { McpConfiguration } from '@/mcpConnection'
+import type { McpCheck, McpConfiguration, McpImportMode } from '@/mcpConnection'
 import type { BundlePluginEntry, PackagePluginDependency, PluginPackage } from '@/pluginPackage'
 import { capabilityExtensionCatalog } from '@/assetAccess'
 import type { PlatformState } from './platform'
@@ -80,19 +80,21 @@ export interface AdminConnection extends ResourceGovernanceFields {
   discoverable?: boolean
   id: string
   name: string
+  description?: string
   type: '模型' | 'MCP' | '业务 API' | '业务系统' | '企业消息'
   endpoint: string
   mcpConfig?: McpConfiguration
+  mcpImportMode?: McpImportMode
   modelProvider?: ModelProvider
   modelProtocol?: ModelProtocol
   status: '正常' | '待检测' | '异常' | '已停用'
   statusBeforeSuspension?: '正常' | '待检测' | '异常'
   lastCheckedAt?: string
-  credentialMode?: 'environment' | 'organization' | 'member' | 'none'
+  credentialMode?: 'environment' | 'organization' | 'member' | 'none' | 'oauth'
   credentialRef?: string
   memberCredentialRefs?: Record<string, string>
   lastError?: string
-  checks?: { at: string; status: '正常' | '异常'; message: string }[]
+  checks?: McpCheck[]
 }
 
 export type PluginDeliveryType = 'Plugin' | 'Bundle'

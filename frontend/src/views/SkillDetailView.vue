@@ -81,7 +81,7 @@ watch(() => route.query.edit, value => {
         :instructions="original ? draft?.instructions ?? skill.skillInstructions ?? '' : ''"
         @update:instructions="updateDraft('instructions', $event)">
         <template #usage>
-          <p>在「我的助理」中打开要配置的助理，进入「技能」，点击「添加技能」并选择「{{ skill.name }}」。保存配置后，助理即可按需使用这项技能。</p>
+          <p>在「我的助理」中打开要配置的助理，进入「技能」，点击「添加技能」。勾选「{{ skill.name }}」并添加，再点击「保存并生效」。助理从下一轮对话开始即可按需使用这项技能。</p>
         </template>
       </SkillDetail>
     </div>

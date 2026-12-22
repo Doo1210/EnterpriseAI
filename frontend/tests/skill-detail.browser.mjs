@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import { strToU8, zipSync } from 'fflate'
 import { preview } from 'vite'
+import { switchDemoAccount } from './demoAccount.mjs'
 
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright')
 const browser = await chromium.launch({ executablePath: process.env.BROWSER_EXECUTABLE_PATH })
@@ -61,11 +62,7 @@ try {
     assert.equal(await reader.locator('.skill-file-tree, .skill-file-select, .skill-metadata').count(), 0)
     assert.equal(await reader.getByRole('radio').count(), 0)
   }
-  const switchUser = async name => {
-    await page.locator('.account-button').click()
-    await page.locator('.account-menu-user strong').getByText(name, { exact: true }).click()
-    await page.locator('.account-button[title="' + name + '"]').waitFor()
-  }
+  const switchUser = name => switchDemoAccount(page, name)
   const capture = async name => {
     if (process.env.QA_DIR) await page.screenshot({ path: process.env.QA_DIR + '/skill-' + name + '.png', animations: 'disabled' })
   }
@@ -117,7 +114,7 @@ try {
     else {
       assert.match(await footer.innerText(), /企业组织 授权/)
       assert.match(await footer.innerText(), /可使用/)
-      assert(await footer.locator('.resource-card-source').innerText())
+      assert.doesNotMatch(await footer.innerText(), /直接分配|全员授权|平台默认|默认全员|(?:部门|分组|角色)\s*·/)
     }
     await capture('member-card-' + name)
     await card(name).hover()

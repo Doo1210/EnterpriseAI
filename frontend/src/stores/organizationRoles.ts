@@ -37,7 +37,7 @@ export const managementPermissions = [
   ...resourceMenus.map(({ id, name }) => ({ id, name, description: ['assistant', 'model', 'skill', 'mcp', 'knowledge'].includes(id)
     ? '配置企业' + name + '并管理适用授权。' : '查阅' + name + '目录并管理适用授权。' })),
   { id: 'platform', name: '插件管理', description: '导入、安装与维护插件。' },
-  { id: 'assets', name: '资产包管理', description: '导入业务资产包并查看导入记录。' },
+  { id: 'assets', name: '资源包管理', description: '导入业务资产包并查看导入记录。' },
 ] as const
 
 // 旧角色的目录与运行权限仍可读取，新角色按实际菜单选择。
@@ -58,7 +58,7 @@ export function roleMenuGroups(directories: RoleMenu[]): RoleMenuGroup[] {
     { name: 'Agent 资源', menus: [...resourceMenus.slice(0, 4), ...directories] },
     { name: '能力应用', menus: resourceMenus.slice(5) },
     { name: '组织与用户', menus: [...organizationMenus] },
-    { name: '平台管理', menus: managementPermissions.filter(item => item.id === 'platform' || item.id === 'assets') },
+    { name: '资产管理', menus: managementPermissions.filter(item => item.id === 'platform' || item.id === 'assets') },
   ]
 }
 

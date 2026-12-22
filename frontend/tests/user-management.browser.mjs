@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate'
 import { preview } from 'vite'
+import { switchDemoAccount } from './demoAccount.mjs'
 
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright')
 const browser = await chromium.launch({ executablePath: process.env.BROWSER_EXECUTABLE_PATH })
@@ -25,11 +26,7 @@ const shot = async name => {
   await page.waitForTimeout(350)
   await page.screenshot({ path: process.env.QA_DIR + '/' + name + '.png' })
 }
-const switchAccount = async name => {
-  await button(page.url().includes('#/admin/') ? '切换管理账号' : '切换演示账号').click()
-  await page.locator('.account-menu-user strong').getByText(name, { exact: true }).click()
-  await page.locator('.account-button[title="' + name + '"]').waitFor()
-}
+const switchAccount = name => switchDemoAccount(page, name)
 const resourceLink = role('link', '查看资源：周可欣')
 const dept = name => page.locator('.department-node').getByText(name, { exact: true })
 const add = dialog('新增用户')

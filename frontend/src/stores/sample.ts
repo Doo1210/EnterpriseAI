@@ -9,7 +9,6 @@ import { addConversationHistorySamples } from './conversationHistorySample'
 import { addOrganizationUserSamples, organizationUserSamplePrefix } from './organizationUserSample'
 import { addResourcePermissionSamples } from './resourcePermissionSample'
 import { addResourceCatalogSamples } from './resourceCatalogSample'
-import { extensionToolId } from '@/toolCatalog'
 import { toolCatalogSamplePrefix } from './toolCatalogSample'
 import { addPluginPackageSamples } from './pluginPackageSamples'
 import { addBusinessAssetImportSamples } from './businessAssetImportSamples'
@@ -63,7 +62,6 @@ export function makeSampleTenderAssistant(): Assistant {
 export function makeSampleEtDesignAssistant(): Assistant {
   return {
     id: ET_DESIGN_ASSISTANT_ID, userId: 'org', creatorId: 'lin', scope: 'organization', allowedUserIds: ['lin', 'zhou'],
-    disabledExtensionToolIds: [extensionToolId('cad-drawing', 'cad_export')],
     name: 'ET 设计助理', icon: 'spark-bot', description: '围绕当前图纸或框选区域核对版次、标注和交付规范，关联变更记录，整理出图前检查清单。',
     instructions: `你是设计人员的图纸助手。先说明正在查看的图号、版次和范围。用户圈选了局部区域时，先回答该区域的问题。
 
@@ -286,7 +284,6 @@ export function makeSampleState(): PlatformState {
         name: '工艺编制助理', icon: 'owl', description: '查阅厂内工艺规范，核对图纸和参数，编排工序。',
         instructions: '引用厂内规范的具体条款核对工艺参数，确认后回填工艺卡。只查阅资料，不执行入库。',
         resourceIds: ['knowledge-process', 'tool-process-parameters'],
-        disabledExtensionToolIds: ['import_document', 'import_text', 'import_webpage'].map(id => extensionToolId('knowledge', id)),
       },
       {
         id: 'assistant-library', userId: 'lin', scope: 'personal', allowedUserIds: [],
@@ -321,6 +318,7 @@ export function makeSampleState(): PlatformState {
   addPluginPackageSamples(state)
   addCadSample(state)
   addBusinessAssetImportSamples(state)
+  for (const assistant of state.assistants) assistant.disabledCapabilityIds = []
   for (const resource of state.resources) {
     if (resource.type === '技能') seedSkillPackage(resource)
     if (resource.type !== '模型') continue
@@ -357,7 +355,7 @@ function addRoleSamples(state: PlatformState) {
     const target = { targetId: id, target: name, targetType: 'role' as const, actor: '林知远' }
     state.organizationChanges.unshift({ ...target, id: id + '-created', at: '2026-12-10T09:30:00+08:00',
       action: '新建角色', before: '无', after: id === 'role-resource' ? '助理、模型、技能、MCP、知识、工具、连接器'
-        : id === 'role-hr' ? '用户管理、用户分组' : id === 'role-maintenance' ? '插件管理、资产包管理' : '知识' })
+        : id === 'role-hr' ? '用户管理、用户分组' : id === 'role-maintenance' ? '插件管理、资源包管理' : '知识' })
     if (members.length) state.organizationChanges.unshift({ ...target, id: id + '-assigned', at, action: '分配角色',
       before: organizationRoleLabels.member, after: members.map(member => member.name).join('、'), relatedIds: members.map(member => member.id) })
     if (!enabled) state.organizationChanges.unshift({ ...target, id: id + '-disabled', at, action: '停用角色', before: '已启用', after: '已停用' })

@@ -10,7 +10,7 @@ export interface ResourceCardGrant {
 }
 
 export interface ResourceCardInfo {
-  sourceLabel?: string
+  owned?: boolean
   grant?: ResourceCardGrant
   authorizedCount?: number
   metadata?: string

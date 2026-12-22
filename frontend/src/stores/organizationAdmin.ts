@@ -1,7 +1,9 @@
 import { passwordIssue, passwordResetIssue } from '@/memberAccount'
 import type { GroupDecision } from '@/groupGrants'
 import { memberGrantPolicy, type ResourceGrant } from '@/resourceGovernance'
-import { connectionTargetIssue, mcpImportConnectionState, mcpImportCredential, uniqueMcpName, type McpImportDraft } from '@/mcpConnection'
+import { connectionTargetIssue, hasMcpGrant, mcpCheckState, mcpConnectionChanged, mcpImportConnectionState, mcpImportCredential, mcpImportIssue,
+  simulateMcpConnectionTest, storedMcpTest, type McpCheck,
+  sameMcpConfig, savedMcpConfig, uniqueMcpName, type McpEditDraft, type McpImportDraft } from '@/mcpConnection'
 import { validModelProtocol, validModelProvider } from '@/modelConfiguration'
 import { adminCatalogs, adminRunsVisible, adminScenarioRunsVisible } from '@/adminCatalogs'
 import { capabilityNodes, dependencyIssues, pluginIssues, pluginRequirementIssues } from '@/adminDependencies'
@@ -76,7 +78,7 @@ type MemberProfileDraft = Pick<User, 'name' | 'loginName' | 'mobile' | 'email' |
 type MemberEditDraft = MemberProfileDraft & { roleId: string; departmentId?: string; groupIds?: string[] }
 type NewMemberDraft = MemberEditDraft & { departmentId: string }
 type DepartmentDraft = Omit<OrganizationDepartment, 'id'>
-type ConnectionDraft = Pick<AdminConnection, 'name' | 'type' | 'endpoint' | 'modelProvider' | 'modelProtocol' | 'mcpConfig'>
+type ConnectionDraft = Pick<AdminConnection, 'name' | 'description' | 'type' | 'endpoint' | 'modelProvider' | 'modelProtocol' | 'mcpConfig'>
   & { credentialMode?: AdminConnection['credentialMode']; credentialValue?: string; credentialMemberId?: string }
 
 
@@ -903,29 +905,31 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
   }
 
   function saveConnectionRecord(draft: ConnectionDraft, id?: string,
-    initial?: Pick<AdminConnection, 'status' | 'checks' | 'lastCheckedAt' | 'lastError'>) {
+    initial?: Pick<AdminConnection, 'status' | 'checks' | 'lastCheckedAt' | 'lastError' | 'mcpImportMode'>) {
     const name = draft.name.trim()
     const current = connections.value.find(connection => connection.id === id)
-    const mcpConfig = draft.type === 'MCP' ? draft.mcpConfig ?? current?.mcpConfig : undefined
+    const description = draft.type === 'MCP' ? draft.description?.trim() ?? current?.description : undefined
+    const mcpConfig = draft.type === 'MCP' ? (draft.mcpConfig ? savedMcpConfig(draft.mcpConfig, makeId) : current?.mcpConfig) : undefined
     const endpoint = mcpConfig?.transport === 'stdio' ? '' : draft.endpoint.trim()
     if (!canConfigureConnection(draft.type) || (!isAdmin.value && (current ? current.type !== draft.type : draft.type !== '模型'))
       || !name || connectionTargetIssue(endpoint, mcpConfig) || (id && !current)
       || !['模型', 'MCP', '业务 API', '业务系统', '企业消息'].includes(draft.type)
       || connections.value.some(connection => connection.id !== id && connection.name.toLocaleLowerCase() === name.toLocaleLowerCase())) return false
-    const mode = mcpConfig?.transport === 'stdio' ? 'none' : draft.credentialMode ?? current?.credentialMode ?? 'environment'
-    if (!['environment', 'organization', 'member', 'none'].includes(mode)) return false
+    const currentMode = current?.credentialMode ?? (draft.type === 'MCP' ? 'none' : 'environment')
+    const mode = mcpConfig?.transport === 'stdio' ? 'none' : draft.credentialMode ?? currentMode
+    if (mode === 'oauth' ? draft.type !== 'MCP' : !['environment', 'organization', 'member', 'none'].includes(mode)) return false
     if (mode === 'member' && draft.credentialValue && !platform.users.some(member => member.id === draft.credentialMemberId && member.status !== 'disabled')) return false
     const modelProvider = draft.type === '模型' ? draft.modelProvider ?? current?.modelProvider : undefined
     const modelProtocol = draft.type === '模型' ? draft.modelProtocol ?? current?.modelProtocol : undefined
     if ((modelProvider && !validModelProvider(modelProvider)) || (modelProtocol && !validModelProtocol(modelProtocol))) return false
     if (current) {
       if (current.type !== draft.type && (current.deployment || targets.value.some(({ item }) => capabilityConnectionId(item) === current.id))) return false
-      const previous = `${current.name} · ${current.type} · ${current.endpoint} · 凭据方式 ${current.credentialMode ?? 'environment'}`
+      const previous = `${current.name} · ${current.type} · ${current.endpoint} · 凭据方式 ${currentMode}`
       const connectionChanged = current.type !== draft.type || current.endpoint !== endpoint
-        || JSON.stringify(current.mcpConfig) !== JSON.stringify(mcpConfig)
+        || !sameMcpConfig(current.mcpConfig, mcpConfig)
         || (current.modelProvider ?? 'openai-compatible') !== (modelProvider ?? 'openai-compatible')
         || (current.modelProtocol ?? 'openai-chat') !== (modelProtocol ?? 'openai-chat')
-      const credentialChanged = (current.credentialMode ?? 'environment') !== mode || !!draft.credentialValue?.trim()
+      const credentialChanged = currentMode !== mode || !!draft.credentialValue?.trim()
       if (current.type !== draft.type || current.endpoint !== endpoint) delete current.businessApiOperations
       if (connectionChanged || credentialChanged) {
         delete current.statusBeforeSuspension
@@ -939,15 +943,19 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
           if (model.status !== '停用') model.status = '未连接'
         }
       }
-      Object.assign(current, { name, type: draft.type, endpoint, modelProvider, modelProtocol, mcpConfig })
+      if (draft.type === 'MCP' && current.endpoint !== endpoint) {
+        delete current.credentialRef
+        delete current.memberCredentialRefs
+      }
+      Object.assign(current, { name, description, type: draft.type, endpoint, modelProvider, modelProtocol, mcpConfig })
       applyCredential(current, draft, mode)
       record('更新连接', { id: current.id, name, type: 'connection' }, previous, `${name} · ${draft.type} · ${endpoint} · 凭据方式 ${mode}${credentialChanged ? ' · 凭据配置已更新' : ''}`)
       return current
     }
-    const connection: AdminConnection = { id: makeId('connection'), name, type: draft.type, endpoint, status: '待检测', modelProvider, modelProtocol, mcpConfig, ...initial }
+    const connection: AdminConnection = { id: makeId('connection'), name, description, type: draft.type, endpoint, status: '待检测', modelProvider, modelProtocol, mcpConfig, ...initial }
     applyCredential(connection, draft, mode)
     platform.organizationConnections.push(connection)
-    record('新增连接', { id: connection.id, name, type: 'connection' }, '无', [draft.type, endpoint || mcpConfig?.transport].filter(Boolean).join(' · '))
+    record('新增连接', { id: connection.id, name, type: 'connection' }, '无', [draft.type, mcpConfig?.transport === 'stdio' ? '本地命令' : endpoint].filter(Boolean).join(' · '))
     return connection
   }
 
@@ -956,7 +964,36 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
     const initial = mcpImportConnectionState(draft, enabled, tested)
     if (!initial) return false
     const name = uniqueMcpName(draft.name, connections.value.map(item => item.name))
-    return saveConnectionRecord({ ...draft, type: 'MCP', name, credentialValue: mcpImportCredential(draft) }, undefined, initial)
+    const saved = saveConnectionRecord({ ...draft, type: 'MCP', name, credentialValue: mcpImportCredential(draft) }, undefined, initial)
+    if (saved && hasMcpGrant(draft)) saved.credentialRef = makeId('demo-organization-oauth')
+    return saved
+  }
+
+  function updateMcpConnection(id: string, draft: McpEditDraft, tested = false) {
+    const current = connections.value.find(item => item.id === id && item.type === 'MCP')
+    if (!current || !canConfigureConnection('MCP') || mcpImportIssue(draft, current)
+      || (draft.credentialValue?.trim() && !mcpImportCredential(draft))) return false
+    const changed = mcpConnectionChanged(current, draft) || draft.oauthGranted
+    const check = changed || tested || current.lastError ? simulateMcpConnectionTest(draft, current) : undefined
+    if (current.status === '正常' && check?.status === '异常') return false
+    const grant = hasMcpGrant(draft, current)
+    const saved = saveConnectionRecord({ ...draft, type: 'MCP' }, id)
+    if (!saved) return false
+    if (draft.credentialMode === 'oauth') {
+      if (!grant) delete saved.credentialRef
+      else if (draft.oauthGranted) saved.credentialRef = makeId('demo-organization-oauth')
+    }
+    if (check) recordMcpCheck(saved, check)
+    return true
+  }
+
+  function recordMcpCheck(connection: AdminConnection, check: McpCheck) {
+    const previous = connection.status
+    delete connection.statusBeforeSuspension
+    Object.assign(connection, mcpCheckState(check, previous === '已停用'))
+    connection.checks ??= []
+    connection.checks.unshift(check)
+    record('检测连接', { id: connection.id, name: connection.name, type: 'connection' }, previous, check.message)
   }
 
   function applyCredential(connection: AdminConnection, draft: ConnectionDraft, mode: NonNullable<AdminConnection['credentialMode']>) {
@@ -974,7 +1011,11 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
     const connection = connections.value.find(item => item.id === id)
     if (!connection || !canConfigureConnection(connection.type) || (connection.status === '已停用' && !connection.mcpConfig)
       || connectionTargetIssue(connection.endpoint, connection.mcpConfig)) return false
-    if (connection.deployment && platform.organizationResourceIssues(id, 'connect').length) return false
+    if (connection.deployment && platform.organizationResourceIssues(id, connection.type === 'MCP' ? 'enable' : 'connect').length) return false
+    if (connection.type === 'MCP' && !simulateFailure) {
+      recordMcpCheck(connection, storedMcpTest(connection, true))
+      return true
+    }
     const previous = connection.status
     const missing = connection.credentialMode === 'organization' && !connection.credentialRef
     connection.lastCheckedAt = nowIso()
@@ -1501,7 +1542,7 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
     canConfigureCapability, canPublishCapability, employeeResponsibles, prepareCapabilityEdit, setCapabilityPublishers, publishCapability,
     setEmployeeConfigurators, createOrganizationResource, saveKnowledgeLibrary,
     setCapabilityMembers, setCapabilityDiscoverable, setCapabilityPersonnel, setCapabilityPair, setMembersCapabilities, setCapabilityEnabled, setCapabilityVersion, setCapabilityMaintainer,
-    setCapabilityConnection, saveConnection, saveConnectionRecord, importMcpConnection, testConnection, setConnectionEnabled, createMember, updateMember,
+    setCapabilityConnection, saveConnection, saveConnectionRecord, importMcpConnection, updateMcpConnection, testConnection, setConnectionEnabled, createMember, updateMember,
     departments, departmentPath, visibleDepartments, visibleMembers, isAdmin, canOpenAdmin, canManageMember, canEditMemberRole, canAssignCapability, canEditCapabilityMembers, managementRoleFor, hasManagementPermission,
     saveDepartment, departmentNameConflict, departmentDeletionIssue, deleteDepartment, setMemberEnabled, canDeleteMember, deleteMember, resetMemberPassword,
     canManageUsers, canManageRoles, canManageGroups, canInspectResource, canImportUsers, previewOrganizationImport, importOrganization,

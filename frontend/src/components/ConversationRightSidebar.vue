@@ -309,7 +309,12 @@ function dropSession(id: SidebarPaneId) {
   sideDrop.value = undefined
   if (target && !target.archived && target.id !== props.conversation?.id) openTab(`session:${target.id}`, id, true)
 }
-defineExpose({ dropSession, openTab, openFile, openArtifact, focusTab })
+const webLink = ref<{ url: string }>()
+function openWeb(url: string) {
+  webLink.value = { url }
+  openTab('browser', focused.value, true)
+}
+defineExpose({ dropSession, openTab, openFile, openArtifact, focusTab, openWeb })
 </script>
 
 <template>
@@ -374,7 +379,7 @@ defineExpose({ dropSession, openTab, openFile, openArtifact, focusTab })
       :style="{ gridArea: body.id + '-body' }" @focusin="focusPane(body.id)" @pointerdown="focusPane(body.id)">
       <slot v-if="body.tab.startsWith('session:')" name="session" :id="body.tab.slice(8)" :visible="body.active && layout.open" />
       <slot v-else-if="body.tab === 'extension:' + cadExtensionId" name="cad" />
-      <ConversationSidebarPane v-else :tab="body.tab" :active-file-id="activeFileId" :conversation="conversation" :directory="directory" :tasks="tasks" :can-save="canSave" :can-reference="canReference"
+      <ConversationSidebarPane v-else :tab="body.tab" :web-link="webLink" :active-file-id="activeFileId" :conversation="conversation" :directory="directory" :tasks="tasks" :can-save="canSave" :can-reference="canReference"
         @open-tab="(tab, replaceGuide) => openTab(tab, body.id, replaceGuide)" @reference="emit('reference', $event)" @edit-artifact="emit('editArtifact', $event)" />
     </div>
     <template v-if="ui.dragging && ui.dragging !== conversation?.id">

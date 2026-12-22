@@ -1,6 +1,7 @@
 // Run after npm run build with the same Playwright environment as demo-reset.browser.mjs.
 import assert from 'node:assert/strict'
 import { preview } from 'vite'
+import { switchDemoAccount } from './demoAccount.mjs'
 
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright')
 const browser = await chromium.launch({ executablePath: process.env.BROWSER_EXECUTABLE_PATH })
@@ -61,9 +62,7 @@ try {
     assert.deepEqual(await dialogSize(), before)
   }
   const openAs = async user => {
-    await button('切换演示账号').click()
-    await page.locator('.account-menu-user strong').getByText(user, { exact: true }).click()
-    await page.locator('.account-button[title="' + user + '"]').waitFor()
+    await switchDemoAccount(page, user)
     await link('工作空间').click()
     await link('共享空间').click()
     await page.locator('.workspace-card').first().waitFor()

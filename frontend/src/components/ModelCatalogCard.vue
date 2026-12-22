@@ -23,7 +23,7 @@ const props = defineProps<{
   unavailableReason?: string
   authorizedCount?: number
   grant?: ResourceCardGrant
-  sourceLabel?: string
+  owned?: boolean
   description?: string
 }>()
 const emit = defineEmits<{ remove: []; open: []; setDefault: [] }>()
@@ -38,7 +38,7 @@ const tags = computed(() => {
 <template>
   <AssistantCard class="model-card" :name="name" kind="模型" :detail="detail" :opens-dialog="!!detail || opensDialog"
     :grant="management === 'authorized' ? organizationUseGrant : grant" :description="description"
-    :unavailable-reason="unavailableReason" :source-label="sourceLabel"
+    :unavailable-reason="unavailableReason" :owned="owned"
     :status="status" :authorized-count="authorizedCount" @open="emit('open')">
     <template #subtitle>
       <div class="model-card-subtitle">

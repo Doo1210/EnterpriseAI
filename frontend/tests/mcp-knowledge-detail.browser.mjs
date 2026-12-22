@@ -1,6 +1,7 @@
 // Run after npm run build with an isolated browser, as in skill-detail.browser.mjs.
 import assert from 'node:assert/strict'
 import { preview } from 'vite'
+import { switchDemoAccount } from './demoAccount.mjs'
 
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright')
 const browser = await chromium.launch({ executablePath: process.env.BROWSER_EXECUTABLE_PATH })
@@ -24,11 +25,7 @@ try {
   const capture = async name => {
     if (process.env.QA_DIR) await page.screenshot({ path: process.env.QA_DIR + '/' + name + '.png', animations: 'disabled' })
   }
-  const switchUser = async name => {
-    await page.locator('.account-button').click()
-    await page.locator('.account-menu-user strong').getByText(name, { exact: true }).click()
-    await page.locator('.account-button[title="' + name + '"]').waitFor()
-  }
+  const switchUser = name => switchDemoAccount(page, name)
   const open = async (name, link = card(name).locator('.assistant-card-link')) => {
     await link.click()
     await detail.getByRole('heading', { level: 1, name, exact: true }).waitFor()
@@ -54,19 +51,21 @@ try {
       await page.keyboard.press('Escape')
       await page.locator('.grant-manager').waitFor({ state: 'hidden' })
       await item.hover()
-      await open(name, item.getByRole('link', { name: '查看 MCP：' + name }))
+      await button('查看 MCP：' + name).click()
+      await toolsDialog.waitFor()
+      return
     } else await open(name)
     assert.equal(await detail.locator('.page-toolbar-controls').count(), 0)
     assert.equal(await detail.locator('.asset-detail-message').count(), 0)
     const labels = await rail.locator('.detail-facts dt').allTextContents()
     assert.doesNotMatch(labels.join(' '), /归属|授权|用户使用状态|用户权限/)
-    if (section === '知识') assert.deepEqual(labels, ['类型', '文档数'])
-    else assert(labels.includes('连接状态') && labels.includes('凭据'))
+    assert.deepEqual(labels, ['类型', '文档数'])
     assert.equal(await rail.locator('a[href*="/work/"]').count(), 0)
     assert.doesNotMatch(await detail.innerText(), /credentialRef|memberCredentialRefs|Bearer |demo-personal-credential/)
   }
   const checkBack = async (name, scope) => {
-    await back('周可欣的资源')
+    if (await toolsDialog.isVisible()) await closeMcp()
+    else await back('周可欣的资源')
     await card(name).waitFor()
     assert.equal(await search.inputValue(), name)
     assert(await page.getByRole('radio', { name: scope }).isChecked())
@@ -74,22 +73,30 @@ try {
   const mcp = '项目日历 MCP'
   const library = '设计交付规范'
   const mcpId = 'connection-demo-mcp-project-calendar'
+  const toolsDialog = page.locator('.mcp-dialog')
+  const closeMcp = async () => {
+    await toolsDialog.getByRole('button', { name: '关闭', exact: true }).click()
+    await toolsDialog.waitFor({ state: 'hidden' })
+  }
   const mcpIdentity = async () => {
-    const description = await main.locator('.ops-description').innerText()
-    const identity = (await rail.locator('.detail-facts dl > div').allTextContents()).slice(0, 3)
-    return { description, identity }
+    await toolsDialog.locator('.mcp-tools li').first().waitFor()
+    assert.equal(await detail.count(), 0)
+    assert.doesNotMatch(await toolsDialog.innerText(), /接入地址|服务地址|使用说明|最近检测|配置引用|关联助理|连接状态|凭据|接入配置|支持范围|https?:/)
+    return toolsDialog.locator('.mcp-tools li').allTextContents()
   }
   const checkMcp = async key => {
     const result = await mcpIdentity()
-    const tabs = main.getByRole('navigation', { name: 'MCP 服务能力' })
-    for (const title of await tabs.getByRole('button').allTextContents()) {
-      await tabs.getByRole('button', { name: title, exact: true }).click()
-      result[title] = await main.locator('.mcp-capability').innerText()
-      if (title === '工具列表') await capture(key + '-tools')
-    }
-    assert.match(result['工具列表'], /list_milestones/)
-    assert.match(result['接入地址'], /project-calendar/)
+    assert.equal(result.length, 3)
+    assert.match(result[0], /list_milestones.*按时间段列出项目里程碑/)
+    assert.doesNotMatch(result.join(' '), /参数|项目编号|起止日期/)
+    await capture(key + '-tools')
     return result
+  }
+  const editMcp = async name => {
+    await card(name).hover()
+    await button('编辑 MCP 服务：' + name).click()
+    await toolsDialog.getByLabel('服务名称').waitFor()
+    assert.equal(await detail.count(), 0)
   }
   const checkLibrary = async key => {
     await capture(key + '-knowledge')
@@ -108,18 +115,20 @@ try {
     return result
   }
   await visit('/work/resources?type=MCP')
-  await open(mcp)
+  await card(mcp).locator('.assistant-card-link').click()
   const tools = await checkMcp('portal')
+  await closeMcp()
   await visit('/admin/mcp')
+  await page.getByLabel('搜索 MCP', { exact: true }).waitFor()
   await search.fill('项目日历')
-  await card(mcp).hover()
-  await card(mcp).getByRole('link', { name: '配置 MCP：' + mcp }).click()
-  await button('配置 MCP 服务').waitFor()
+  await card(mcp).locator('.assistant-card-link').click()
   assert.deepEqual(await checkMcp('admin'), tools)
-  await button('配置 MCP 服务').click()
-  await page.getByRole('dialog').getByLabel('目标地址').waitFor()
+  await closeMcp()
+  await editMcp(mcp)
+  await toolsDialog.getByLabel('服务地址').waitFor()
+  assert.equal(await toolsDialog.locator('.page-segments, .mcp-tools').count(), 0)
+  assert.doesNotMatch(await toolsDialog.innerText(), /接入配置|工具列表/)
   await button('取消').click()
-  await back('MCP')
   await card(mcp).waitFor()
   assert.equal(await search.inputValue(), '项目日历')
   await member('MCP', mcp, '已获授权')
@@ -150,9 +159,7 @@ try {
   console.log('PASS — document search, reading, usage, configuration, grants and read-only review')
 
   await member('MCP', '工作笔记 MCP', '自有')
-  assert.match(await main.innerText(), /notes.example.com/)
-  await button('工具列表').click()
-  assert.match(await main.innerText(), /search_notes/)
+  assert.match((await mcpIdentity()).join(' '), /search_notes/)
   await checkBack('工作笔记 MCP', '自有')
   const notes = card('工作笔记 MCP')
   const manageNotes = async () => {
@@ -194,9 +201,11 @@ try {
     ['member', memberMcp, memberKnowledge],
   ]) {
     await visit(mcpPath)
-    await button('工具列表').click()
+    assert.deepEqual(await checkMcp(area), tools)
+    assert(await toolsDialog.evaluate(el => el.scrollWidth <= el.clientWidth))
     await capture(area + '-mcp-narrow')
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+    await closeMcp()
     await visit(knowledgePath)
     await main.locator('.knowledge-documents button').first().click()
     await main.getByText('材料表核对', { exact: true }).waitFor()
@@ -208,11 +217,18 @@ try {
   await page.setViewportSize({ width: 1440, height: 900 })
   await visit('/work/resources/detail/connector/connection-mcp-files?type=MCP')
   const files = await mcpIdentity()
+  assert.equal(files.length, 2)
+  assert.match(files[0], /list_files.*列出工作目录中可访问的文件/)
+  assert.match(files[1], /read_file.*读取单个文件内容/)
+  assert.doesNotMatch(files.join(' '), /参数|目录路径|相对路径/)
+  await capture('enterprise-file-tools')
+  await closeMcp()
   await visit('/admin/mcp?inspect=connection-mcp-files')
   assert.deepEqual(await mcpIdentity(), files)
-  await rail.locator('a[href*="/admin/assistants/assistant-org-documents/"]').getByText(/文档整理助理/).waitFor()
+  await closeMcp()
   await visit('/admin/members/lin/resources/mcp/connection-mcp-files')
   assert.deepEqual(await mcpIdentity(), files)
+  await closeMcp()
   await visit('/admin/knowledge/knowledge-design')
   await rail.getByRole('link', { name: /ET 设计助理/ }).waitFor()
   assert.doesNotMatch(await rail.innerText(), /交付准备助理/)
@@ -228,7 +244,7 @@ try {
     const source = page.url()
     await link.click()
     if (path === '/admin/mcp') {
-      await page.getByRole('dialog').getByLabel('目标地址').waitFor()
+      await page.getByRole('dialog').getByLabel('服务地址').waitFor()
       await button('取消').click()
     } else await back(name)
     await link.waitFor()
@@ -238,15 +254,19 @@ try {
 
   const endpoint = 'https://project-calendar.example.com/updated'
   await switchUser('陈亦航')
-  await visit('/admin/mcp?inspect=' + mcpId)
-  await button('配置 MCP 服务').click()
-  await page.getByRole('dialog').getByLabel('目标地址').fill(endpoint)
+  await visit('/admin/mcp')
+  await page.getByLabel('搜索 MCP', { exact: true }).waitFor()
+  await editMcp(mcp)
+  await toolsDialog.getByLabel('服务地址').fill(endpoint)
   await button('保存').click()
-  for (const path of ['', '/work/resources/detail/connector/' + mcpId + '?type=MCP', memberMcp]) {
-    if (path.startsWith('/work/')) await switchUser('林知远')
-    if (path) await visit(path)
-    await button('接入地址').click()
-    await main.getByText(endpoint, { exact: true }).waitFor()
+  await editMcp(mcp)
+  assert.equal(await toolsDialog.getByLabel('服务地址').inputValue(), endpoint)
+  await button('取消').click()
+  await switchUser('林知远')
+  for (const path of ['/work/resources/detail/connector/' + mcpId + '?type=MCP', memberMcp]) {
+    await visit(path)
+    assert.deepEqual(await mcpIdentity(), tools)
+    await closeMcp()
   }
   const revised = '资料保存后，交付前须核对签审记录。'
   await switchUser('陈亦航')
@@ -259,7 +279,7 @@ try {
     if (path) await visit(path)
     await main.getByText(revised, { exact: true }).first().waitFor()
   }
-  console.log('PASS — saved MCP address and knowledge document reflected in all three views')
+  console.log('PASS — MCP settings limited to editors, knowledge document reflected in all three views')
 
   // 与前面的越权直链使用同一服务。获得使用权后仍不能读取归属人的连接设置。
   await visit('/work/resources?type=MCP')
@@ -271,12 +291,10 @@ try {
   await button('保存权限').click()
   await page.locator('.grant-manager').waitFor({ state: 'hidden' })
   const sharedNotes = async () => {
-    await main.locator('dt').filter({ hasText: 'search_notes' }).waitFor()
-    assert.deepEqual(await main.locator('.ops-tabs button').allTextContents(), ['工具列表', '使用说明'])
-    const tools = await main.innerText()
-    await button('使用说明').click()
-    assert.doesNotMatch(await detail.innerText(), /notes\.example\.com|最近检测|目标地址|凭据配置/)
-    return [tools, await main.innerText()]
+    const tools = await mcpIdentity()
+    assert.match(tools.join(' '), /search_notes/)
+    await closeMcp()
+    return tools
   }
   await visit('/admin/members/zhou/resources/mcp/personal-mcp-demo-notes-lin')
   const reviewed = await sharedNotes()
@@ -300,7 +318,8 @@ try {
     assert.equal(await detail.count(), 0)
   }
   await visit('/admin/mcp?inspect=' + mcpId)
-  await button('工具列表').waitFor()
+  assert.deepEqual(await mcpIdentity(), tools)
+  await closeMcp()
   await visit('/admin/knowledge/knowledge-design')
   await button('文档').waitFor()
   assert.deepEqual(errors, [])

@@ -148,18 +148,25 @@ export function makeRouter(pinia: Pinia) {
       if (query.tab === 'discover') delete query.tab
       return { path: to.path, query, replace: true }
     }
+    // 旧资源 ID 和连接实例 ID 都定位到有权查看的 MCP 目录弹窗。
+    if (to.name === 'asset-detail' && (to.params.kind === 'resource' || to.params.kind === 'connector')) {
+      const id = store.resolveConnectorId(String(to.params.id))
+      if (to.query.type === 'MCP' || store.personalMcpConnections.some(item => item.id === id)
+        || store.organizationConnections.some(item => item.id === id && item.type === 'MCP')
+        || store.resources.some(item => item.id === to.params.id && item.type === 'MCP')) {
+        return { name: 'asset-resources', query: { type: 'MCP', tab: to.query.tab, q: to.query.q, inspect: id }, replace: true }
+      }
+    }
     let extensionId: string | undefined
     if (to.name === 'asset-detail' && to.params.kind === 'resource' && typeof to.params.id === 'string') {
       const id = to.params.id
       const type = store.resources.find(resource => resource.id === id)?.type ?? to.query.type
       if (type === '模型' || type === '工具') return { ...resourceInfoLocation(type, id, to.query), replace: true }
       if (type === '知识') extensionId = 'knowledge'
-      if (type === 'MCP') extensionId = mcpDirectoryExtension.id
     }
     if (to.name === 'asset-detail' && (to.params.kind === 'ontology' || to.params.kind === 'workflow')) extensionId = to.params.kind
     if (to.name === 'asset-resources' && to.query.type === '知识') extensionId = 'knowledge'
-    if ((to.name === 'asset-resources' || (to.name === 'asset-detail' && to.params.kind === 'connector'))
-      && to.query.type === 'MCP') extensionId = mcpDirectoryExtension.id
+    if (to.name === 'asset-resources' && to.query.type === 'MCP') extensionId = mcpDirectoryExtension.id
     if (to.name === 'asset-knowledge-extension') extensionId = String(to.params.id)
     if (extensionId && !useAssetAccessStore(pinia).canOpenExtension(extensionId)) {
       return { name: 'asset-extensions', query: resourceApplicationsEnabled ? { tab: 'discover' } : {}, replace: true }
@@ -189,6 +196,10 @@ export function makeRouter(pinia: Pinia) {
         : to.name === 'admin-member-assistant-detail'
           ? organization.assistantForResourceMember(to.params.id, member.id)
           : organization.skillForResourceMember(to.params.id, member.id)
+      if (to.name === 'admin-member-asset-detail' && to.params.kind === 'mcp' && resource) {
+        return { name: 'admin-member-resources', params: { id: member.id },
+          query: { ...to.query, memberResourceType: 'mcp', inspect: to.params.id }, replace: true }
+      }
       if (resource) return true
       return { name: 'admin-member-resources', params: { id: member.id }, query: to.query, replace: true }
     }
@@ -235,7 +246,7 @@ export function makeRouter(pinia: Pinia) {
         const { ownership: _ownership, ...query } = to.query
         return { path: to.path, query, hash: to.hash, replace: true }
       }
-      // 普通技能旧链接与目录卡片共用详情，授权和资产包管理仍在原入口办理。
+      // 普通技能旧链接与目录卡片共用详情，授权和资源包管理仍在原入口办理。
       if (to.name === 'admin-skills' && target?.kind === 'skill'
         && !['authorization', 'sharing', 'members'].includes(String(to.query.tab))
         && !(admin && packageSource(to.query.returnTo, store.businessAssetImports, 'skills', id))) {

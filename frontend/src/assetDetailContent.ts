@@ -1,10 +1,9 @@
 import { assetUsageGuidance, capabilityExtensionDirectories, type AssetType, type DiscoverableAsset } from '@/assetAccess'
 import { mcpOperations, type ConnectorTool } from '@/connectorTools'
-import { mcpTransportLabels } from '@/mcpConnection'
 import type { AdminConnection } from '@/stores/organizationAdminData'
 import type { Resource } from '@/stores/platform'
 
-export const connectionModes = { member: '成员本人身份', organization: '组织共享身份', none: '无需凭据', environment: '环境配置' } as const
+export const connectionModes = { member: '成员本人身份', organization: '组织共享身份', none: '无需凭据', environment: '环境配置', oauth: 'OAuth' } as const
 
 export interface AssetDetailFact {
   label: string
@@ -46,22 +45,9 @@ export function connectorToolSection(tools: ConnectorTool[]): AssetDetailSection
   }
 }
 
-// 只传入当前查看范围可查阅的连接。成员共享的个人服务只展示工具和使用说明。
-export function connectorDetailSections({ category, connection, memberId, personal, tools }: {
-  category?: string; connection?: AdminConnection; memberId?: string; personal?: boolean; tools?: ConnectorTool[]
+export function connectorDetailSections({ category, connection, memberId, tools }: {
+  category?: string; connection?: AdminConnection; memberId?: string; tools?: ConnectorTool[]
 }): AssetDetailSection[] {
-  if (personal) {
-    const toolList = connectorToolSection(tools ?? [])
-    if (!connection) return [toolList,
-      { title: '使用说明', description: '可在个人助理中引用此服务。连接配置和凭据由服务归属人维护。' }]
-    const { endpoint, mcpConfig, checks, lastCheckedAt } = connection
-    const probe = lastCheckedAt ? checks?.[0] : undefined
-    return [{ title: '连接配置', entries: [
-      { title: '连接方式', text: mcpTransportLabels[mcpConfig?.transport ?? 'http'] },
-      mcpConfig?.transport === 'stdio' ? { title: '启动程序', text: mcpConfig.command } : { title: '服务地址', text: endpoint },
-      ...(probe ? [{ title: '最近检测', text: probe.message }] : []),
-    ] }, toolList]
-  }
   const sections: AssetDetailSection[] = [
     { title: '支持范围', entries: [{ title: '接入类型', text: category ?? '按组织接入配置确定' }] },
   ]
@@ -77,9 +63,7 @@ export function connectorDetailSections({ category, connection, memberId, person
       }
       sections.push({ title: '相关连接', columns: ['连接名称', '状态', '调用身份'],
         rows: [[name, state, connectionModes[connection.credentialMode ?? 'environment']]] })
-      if (connection.mcpConfig?.transport === 'stdio') {
-        if (!memberId) sections.push({ title: '启动程序', description: connection.mcpConfig.command })
-      } else if (connection.endpoint) sections.push({ title: '接入地址', description: connection.endpoint })
+      if (connection.endpoint) sections.push({ title: '接入地址', description: connection.endpoint })
     } else sections.push({ title: '相关连接', description: '当前没有可查看的连接。' })
   }
   sections.push({ title: '开通与使用', steps: ['由管理员配置连接、完成检测并开放具体实例的使用权。', '需要成员身份时，通过「绑定本人凭据」补齐本人身份。', '在助理配置中绑定已就绪的实例；具体业务操作仍受原系统权限约束。'] })
@@ -364,13 +348,6 @@ const toolContracts: Record<string, ToolContract> = {
   },
 }
 
-const mcpResources: Record<string, string[][]> = {
-  'mcp-files': [['工作目录', '目录名称、相对路径和文件类型'], ['文档内容', '已绑定工作目录内可读取的文件']],
-  'demo-mcp-project-search': [['项目目录', '项目资料分类及版本'], ['文档摘要', '文档标题、摘要和来源位置']],
-  'demo-mcp-document-versions': [['文档版本', '版本编号、更新日期及状态'], ['变更记录', '变更说明、审核状态及来源']],
-  'demo-mine-assigned-mcp-collaboration': [['团队计划', '团队、计划日期和负责人'], ['里程碑', '目标时间、完成状态和关联项目']],
-}
-
 const skillInstructions: Record<string, AssetDetailSection[]> = {
   'skill-weekly': [
     { title: '本周进展', steps: ['收集本周计划、工作记录和交付结果，按项目归并。', '对照上周承诺，分别列出已完成、进行中和延期的事项。'] },
@@ -506,11 +483,7 @@ export function ownedResourceSections(asset: DiscoverableAsset & Pick<Resource, 
         { title: '异常处理', columns: ['情况', '处理方式'], rows: contract.errors },
       ] : [{ title: '调用与复核', steps: ['从助理配置选择该工具。', '核对输入格式、业务范围和所需字段。', '检查返回结果和异常信息，保留原始数据。'] }]
     }
-    case 'MCP': return [
-      ...(mcpOperations[asset.id] ? [{ title: '工具目录', columns: ['工具', '用途', '参数'], rows: mcpOperations[asset.id] }] : []),
-      ...(mcpResources[asset.id] ? [{ title: '可读资源', columns: ['资源', '内容范围'], rows: mcpResources[asset.id] }] : []),
-      { title: '连接与使用', steps: ['选择可用的 MCP 连接。', '根据已登记的工具说明提供参数。', '核对返回数据是否处于当前账号的业务范围。'] },
-    ]
+    case 'MCP': return []
     case '知识': {
       const documents = knowledgeDocumentsFor(asset)
       return [

@@ -119,6 +119,7 @@ try {
       await page.locator('.member-resource-nav').getByRole('button', { name: category, exact: true }).click()
       const details = page.locator('#member-resource-catalog .resource-card-footer-details')
       await details.first().waitFor()
+      assert.doesNotMatch((await details.allTextContents()).join('\n'), /直接分配|全员授权|平台默认|默认全员|(?:部门|分组|角色)\s*·/, type)
       assert(await details.evaluateAll(rows => rows.every(row => row.scrollWidth <= row.clientWidth + 1)), type)
       if (type === 'MCP' || type === '知识') {
         assert(await details.locator('.resource-card-metadata').evaluateAll(labels => labels.every(label =>
@@ -138,17 +139,31 @@ try {
         await checkStaticCard(type)
       }
     }
+    await visit('/admin/members/song/resources')
+    await page.locator('.member-resource-nav').getByRole('button', { name: '模型', exact: true }).click()
+    const models = page.locator('#member-resource-catalog .model-card')
+    await models.first().waitFor()
+    const totalModels = await models.count()
+    const ownedModels = await models.locator('.resource-card-owned').count()
+    assert(ownedModels > 0 && ownedModels < totalModels)
+    assert.doesNotMatch((await models.allInnerTexts()).join('\n'), /直接分配|部门 · |市场与客户中心/)
+    if (process.env.QA_DIR) await page.screenshot({ path: `${process.env.QA_DIR}/member-song-models-${width}.png`, animations: 'disabled' })
+    await page.getByRole('radio', { name: '自有' }).check()
+    assert.equal(await models.count(), ownedModels)
+    await page.getByRole('radio', { name: '已获授权' }).check()
+    assert.equal(await models.count(), totalModels - ownedModels)
+    assert.equal(await models.getByText('可使用', { exact: true }).count(), totalModels - ownedModels)
+    console.log('PASS', width, 'px 宋予安的模型按自有和已获授权筛选，保留有效权限')
+
     await visit('/admin/members/sample-user-design-1/resources')
     await page.locator('.member-resource-nav').getByRole('button', { name: '技能', exact: true }).click()
     await page.getByLabel('搜索技能').fill('交付材料核查')
     const shared = page.getByRole('article', { name: '交付材料核查（授权演示）', exact: true })
-    const sources = await shared.locator('.resource-card-source').innerText()
-    assert.match(sources, /部门 · /)
-    assert.match(sources, /分组 · 设计评审组/)
+    assert.doesNotMatch(await shared.innerText(), /部门 · |分组 · |设计评审组/)
     assert.equal(await shared.locator('.resource-card-permissions').innerText(), '可使用/复制')
     assert(await shared.evaluate(el => el.scrollWidth <= el.clientWidth + 1))
     if (process.env.QA_DIR) await page.screenshot({ path: `${process.env.QA_DIR}/member-sources-${width}.png`, animations: 'disabled' })
-    console.log('PASS', width, 'px 同一技能卡片展示部门和分组两项授权来源及有效权限')
+    console.log('PASS', width, 'px 各类卡片不显示授权途径，同一技能仅显示合并后的有效权限')
     console.log('PASS', width, 'px', Object.values(portal).flat().length, '张卡片版本一致，门户工具、连接器和用户资源四类应用卡片点击无跳转、弹窗或侧边栏')
 
     for (const [type, path] of Object.entries(assets)) {

@@ -163,10 +163,15 @@ assert(!store.saveResourceAssignments(personalService, [{ subject: 'everyone', i
 assert(store.saveResourceAssignments(personalService, [recipient], 'admin-mcp'))
 assert(store.connectorAccess(personalService, 'song').hasUsePermission)
 assert(!store.connectorAccess(personalService).hasUsePermission)
-assert(!store.setPersonalMcpEnabled(personalService, false))
+assert(!admin.setConnectionEnabled(personalService, false))
 store.setCurrentUser('zhou')
 assert.deepEqual(store.resourceAssignments(personalService), [recipient])
-assert(store.setPersonalMcpEnabled(personalService, false))
+assert(!store.updatePersonalMcp(personalService, { name: '工作笔记 MCP', endpoint: 'https://notes.example.com/mcp',
+  mcpConfig: { transport: 'http' }, credentialMode: 'organization' }))
+assert(store.runtimeBinding(personalService, 'song').canUse)
+// 原服务本身异常时仍可撤回已有使用权。
+store.myMcpConnections.find(item => item.id === personalService)!.status = '异常'
+assert(!store.runtimeBinding(personalService, 'song').canUse)
 store.setCurrentUser(person.id)
 assert(!store.saveResourceAssignments(personalService, [recipient, { ...recipient, id: 'lin' }], 'admin-mcp'))
 assert(store.saveResourceAssignments(personalService, [], 'admin-mcp'))

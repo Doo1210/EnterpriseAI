@@ -13,6 +13,7 @@ import ConversationSidebarTerminal from './ConversationSidebarTerminal.vue'
 
 const props = defineProps<{
   tab: SidebarTab
+  webLink?: { url: string }
   activeFileId?: string
   conversation?: Conversation
   directory?: ResolvedWorkspaceDirectory
@@ -90,7 +91,7 @@ function downloadFile() {
     </div>
 
     <ConversationSidebarTerminal v-else-if="tab === 'terminal'" :directory="directory" />
-    <ConversationSidebarBrowser v-else-if="tab === 'browser'" />
+    <ConversationSidebarBrowser v-else-if="tab === 'browser'" :web-link="webLink" />
     <section v-else-if="tab === 'tasks'" class="sidebar-list">
       <h3>关联自动化</h3>
       <RouterLink v-for="task in tasks" :key="task.id" :to="{ name: 'personal-automation-detail', params: { id: task.id } }">

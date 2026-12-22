@@ -68,7 +68,7 @@ export function packageOrigin(router: Router, from: unknown, receipts: BusinessA
   const source = packageSource(from, receipts, group, id)
   if (!source) return
   return [
-    { label: '资产包管理', to: packageListLocation(router.resolve(source.path).query) },
+    { label: '资源包管理', to: packageListLocation(router.resolve(source.path).query) },
     { label: source.receipt.name, to: source.path },
   ]
 }

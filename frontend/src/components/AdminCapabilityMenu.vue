@@ -29,7 +29,8 @@ async function toggle() {
     } catch { return }
   }
   if (!management.toggle(id, enable)) {
-    const reason = enable && platform.organizationResourceIssues(id, 'enable').join('；')
+    const mcpError = platform.organizationConnections.find(item => item.type === 'MCP' && item.id === id)?.lastError
+    const reason = enable && (mcpError || platform.organizationResourceIssues(id, 'enable').join('；'))
     ElMessage.warning(reason || (enable ? '无法启用，请检查插件及所需依赖是否可用。' : '无法停用，请检查操作权限。'))
     return
   }

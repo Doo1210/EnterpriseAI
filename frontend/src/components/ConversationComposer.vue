@@ -15,6 +15,7 @@ const props = defineProps<{
   temporary?: boolean
   automationMode?: boolean
   pending?: boolean
+  busyAction?: string
   blocked?: boolean
   permission: ConversationPermission
   selection?: ReturnType<ReturnType<typeof usePlatformStore>['modelSelectionStatus']>
@@ -47,7 +48,8 @@ const commandMenuId = useId()
 const permissionIcons = { 'read-only': ShieldCheck, 'directory-write': Shield, 'full-access': ShieldAlert }
 const attachmentPicker = ref<HTMLInputElement>()
 const reading = ref(0)
-const canSend = computed(() => !props.pending && !props.blocked && !reading.value
+const canSend = computed(() => (!props.pending || (props.busyAction && !attachedIds.value.length && !attachments.value.length))
+  && !props.blocked && !reading.value
   && (!!draft.value.trim() || (!props.automationMode && attachments.value.length > 0)))
 const modelPicker = ref<InstanceType<typeof ComposerModelSelect>>()
 const permissionButton = ref<HTMLButtonElement>()
@@ -321,7 +323,8 @@ function handleEnter(event: KeyboardEvent) {
           :disabled="pending || (blocked && !temporary)" />
         <button v-if="pending" type="button" class="send-button" aria-label="停止处理"
           @click="emit('stop')"><Square :size="15" aria-hidden="true" /></button>
-        <button v-else type="submit" class="send-button" aria-label="发送消息" :aria-busy="!!reading"
+        <button v-if="!pending || (busyAction && draft.trim())" type="submit" class="send-button"
+          :aria-label="busyAction || '发送消息'" :title="busyAction" :aria-busy="!!reading"
           :disabled="!canSend">
           <ArrowUp :size="18" aria-hidden="true" />
         </button>

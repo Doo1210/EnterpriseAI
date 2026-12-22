@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { preview } from 'vite'
+import { switchDemoAccount } from './demoAccount.mjs'
 
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright')
 const browser = await chromium.launch({ executablePath: process.env.BROWSER_EXECUTABLE_PATH })
@@ -37,11 +38,7 @@ async function checkResourceTransfer(action) {
   assert.doesNotMatch(await dialog.innerText(), /叶子涵|陈亦航|产品与交付中心|产品研发部/)
   assert(await control('button', '确认移交并' + action, dialog).isDisabled())
 }
-async function switchAccount(name) {
-  await page.locator('.account-button').click()
-  await page.locator('.account-menu-user strong').getByText(name, { exact: true }).click()
-  await page.locator('.account-button[title="' + name + '"]').waitFor()
-}
+const switchAccount = name => switchDemoAccount(page, name)
 async function saveAssigned() {
   await click('保存角色')
   await control('dialog', '确认调整菜单权限').waitFor()
@@ -81,8 +78,17 @@ try {
   await click('关闭', roleDialog)
   await openDetail('系统管理员')
   await roleDialog.locator('[aria-label="知识，已授权"]').waitFor()
+  await control('region', '资产管理', roleDialog).getByLabel('资源包管理，已授权').waitFor()
   assert.doesNotMatch(await roleDialog.innerText(), /本体|工作流/)
   await click('关闭', roleDialog)
+  const assetGroup = control('group', '资产管理')
+  await control('link', '插件管理', assetGroup).waitFor()
+  await control('link', '资源包管理', assetGroup).click()
+  await page.waitForURL('**/#/admin/business-assets')
+  await control('heading', '资源包管理').waitFor()
+  await page.locator('.package-card .assistant-card-link').first().click()
+  await control('link', '资源包管理', control('navigation', '目录路径')).click()
+  await control('heading', '资源包管理').waitFor()
   for (const id of ['ontology', 'workflow']) {
     await visit('agent-directory/' + id)
     await page.waitForURL('**/#/admin/members')

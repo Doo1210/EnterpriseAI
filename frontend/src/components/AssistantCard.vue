@@ -57,7 +57,7 @@ const emit = defineEmits<{ open: [] }>()
         </slot>
       </div>
     </div>
-    <ResourceCardFooter class="assistant-card-footer" :metadata="hasVersion ? undefined : metadata" :source-label="sourceLabel"
+    <ResourceCardFooter class="assistant-card-footer" :metadata="hasVersion ? undefined : metadata" :owned="owned"
       :bundle="hasVersion ? bundle : undefined" :current-version="hasVersion ? currentVersion : undefined"
       :grant="grant" :authorized-count="authorizedCount">
       <template v-if="$slots.actions" #actions><slot name="actions" /></template>

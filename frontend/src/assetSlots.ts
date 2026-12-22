@@ -41,8 +41,12 @@ export function initialValues(slots: AssetBinding[] = [], resourceIds: string[] 
   return Object.fromEntries(slots.map(slot => [slot.id, boundSlotValue(slot, { resourceIds }) ?? ''])) as SlotValues
 }
 
+export function isAssistantSwitch(type?: string): type is '技能' | '工具' | '连接器' | 'MCP' {
+  return type === '技能' || type === '工具' || type === '连接器' || type === 'MCP'
+}
+
 export function capabilitySlot(slot: AssetSlot) {
-  return slot.type === '工具' || slot.type === '连接器'
+  return isAssistantSwitch(slot.type)
 }
 
 // 助理的资源绑定和开关共用同一份草稿。多个插槽可指向同一实例。
@@ -69,7 +73,7 @@ export function editBindings(deployment: PackageDeployment, original: string[], 
     // 资源分区取消引用时清空绑定，保留插槽供后续补齐。
     if (previous && isReference(slot.type) && !current.includes(previous) && next === previous) next = undefined
     if (next && next !== previous) validateSlot(slot, next, options)
-    // 开关已同步的草稿允许把替换掉的工具或连接器另行开启。
+    // 开关已同步的草稿允许把替换掉的能力另行开启。
     if (previous && next !== previous && isReference(slot.type) && !(capabilitySlotsSynced && capabilitySlot(slot))) ids.delete(previous)
     slots.push({ ...slot, value: next || undefined })
   }

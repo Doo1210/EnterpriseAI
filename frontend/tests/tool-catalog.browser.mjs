@@ -1,10 +1,11 @@
 // Run after npm run build with the same Playwright settings as member-assistant.browser.mjs.
 import assert from 'node:assert/strict'
 import { preview } from 'vite'
+import { switchDemoAccount } from './demoAccount.mjs'
 
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright')
 const browser = await chromium.launch({ executablePath: process.env.BROWSER_EXECUTABLE_PATH })
-const server = await preview({ preview: { host: '127.0.0.1', port: 0, open: false } })
+const server = await preview({ build: { outDir: process.env.DEMO_DIST || 'dist' }, preview: { host: '127.0.0.1', port: 0, open: false } })
 const page = await browser.newPage({ viewport: { width: 1340, height: 850 } })
 page.setDefaultTimeout(8000)
 const errors = []
@@ -144,11 +145,15 @@ try {
   console.log('PASS admin sources, paging, group search, extension management, portal and member inspection')
 
   await visit(config)
-  await count('知识引擎', '4/7')
+  await count('知识引擎', '7/7')
   await count('CAD 图纸', '5/5')
   await noTabs()
   for (const name of ['列出知识库', '检索知识库', '读取知识库文档', '知识库问答']) assert(await active(name))
-  for (const name of ['文档入库', '网页入库', '文本入库']) assert(!await active(name))
+  for (const name of ['文档入库', '网页入库', '文本入库']) {
+    assert(await active(name))
+    await toggle(name)
+  }
+  await count('知识引擎', '4/7')
   await group('知识引擎的工具').evaluate(el => el.scrollIntoView({ block: 'start' }))
   await capture('tool-settings')
   await search.fill('导出图纸')
@@ -168,11 +173,11 @@ try {
   await count('CAD 图纸', '4/5')
   await card('导出图纸').getByText('已关闭').waitFor()
   await visit(org)
-  await count('CAD 图纸', '4/5')
+  await count('CAD 图纸', '5/5')
   await toggle('导出图纸')
   await save()
   await visit('/work/assistants/assistant-org-et-design/configuration?section=tools')
-  await count('CAD 图纸', '5/5')
+  await count('CAD 图纸', '4/5')
   assert.equal(await page.locator('.capability-card .el-switch').count(), 0)
   await visit('/work/resources/extensions?tab=session')
   assert(!await active('CAD 图纸'))
@@ -214,9 +219,7 @@ try {
   await switchStatus('启用')
   await visit(config)
   await count('CAD 图纸', '4/5')
-  await page.locator('.account-button').click()
-  await page.locator('.account-menu-user strong').getByText('周可欣', { exact: true }).click()
-  await page.locator('.account-button[title="周可欣"]').waitFor()
+  await switchDemoAccount(page, '周可欣')
   await visit(config)
   await count('知识引擎', '4/7')
   await count('CAD 图纸', '4/5')

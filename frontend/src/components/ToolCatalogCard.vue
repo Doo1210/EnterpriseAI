@@ -20,7 +20,7 @@ const identifier = computed(() => toolIdentifier(props.tool))
     :description="tool.description || '暂无用途说明'" :unavailable-reason="unavailableReason || resourceUnavailableReason(tool)"
     :status="status || (tool.status === '停用' ? '已停用' : undefined)"
     :bundle="bundle" :current-version="displayedVersion" :metadata="metadata" :grant="grant"
-    :authorized-count="authorizedCount" :source-label="sourceLabel">
+    :authorized-count="authorizedCount">
     <template #subtitle>
       <ResourceCardField class="tool-identifier" identifier :text="identifier" />
     </template>

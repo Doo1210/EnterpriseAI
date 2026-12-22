@@ -37,7 +37,7 @@ defineProps<{
       <div class="asset-detail-layout">
         <div class="asset-detail-main">
           <KnowledgeDetail v-if="directory === '知识'" :can-edit="canEdit" :description="description" :sections="sections" :discover="discover" />
-          <OperationalDetail v-else :category="directory" :description="description" :sections="sections" :discover="discover" />
+          <OperationalDetail v-else :category="directory" :description="description" :sections="sections" />
         </div>
         <aside class="asset-detail-rail" aria-label="资产信息与配置引用">
           <DetailFacts title="资产信息" :facts="facts" />

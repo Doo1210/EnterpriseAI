@@ -17,13 +17,13 @@ function save() {
   }
   credential.value = ''
   open.value = false
-  ElMessage.success(connection.value?.personal ? '本人凭据已保存，请重新测试连接。' : '已绑定本人凭据（演示），可继续配置助理')
+  ElMessage.success(connection.value?.personal ? '本人凭据已保存，请重新测试连接。' : '已绑定本人凭据，可继续配置助理。')
 }
 </script>
 
 <template>
   <AssetDialog v-model="open" type="连接器" title="绑定本人凭据" :description="connection?.name" :close-on-click-modal="false">
-    <p class="muted">仅绑定 {{ platform.currentUser.name }} 的身份。保存后不回显；原型仅保存演示凭据引用。</p>
+    <p class="muted">仅绑定 {{ platform.currentUser.name }} 的身份。凭据保存后不再显示。</p>
     <el-form label-position="top" @submit.prevent="save">
       <el-form-item label="本人凭据" required><el-input v-model="credential" aria-label="本人凭据" type="password" autocomplete="off" placeholder="输入本人身份凭据" /></el-form-item>
     </el-form>

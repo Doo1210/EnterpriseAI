@@ -86,7 +86,7 @@ for (const { id, name } of members) {
       assert.deepEqual(ids(actual.filter(item => item.owned === false)), ids(expected).filter(key => !mine.includes(key)), context + ' · 共享')
     }
     for (const item of actual) {
-      if (item.owned) assert.equal(item.sourceLabel, '自有', context)
+      assert(!('sourceLabel' in item), context + ' · 不展示授权途径')
       for (const fact of item.facts ?? []) assert.doesNotMatch(fact.label, /归属|授权|用户权限|用户使用状态/, context)
       if (['工具', '连接器', '扩展'].includes(label)) {
         const bundle = platform.sourceBundleFor(item.tool?.extension?.id ?? item.id)
@@ -129,8 +129,9 @@ console.log(`Checked ${pluginCards} member plugin versions, including ${pendingP
 
 const sharedSkill = entries('sample-user-design-1', '技能').filter(item => item.id === 'sample-skill-delivery-permissions')
 assert.equal(sharedSkill.length, 1)
-assert.match(sharedSkill[0]!.sourceLabel!, /部门 · /)
-assert.match(sharedSkill[0]!.sourceLabel!, /分组 · 设计评审组/)
+const skillSources = platform.capabilityGrantSources(sharedSkill[0]!.id, 'sample-user-design-1')
+assert(skillSources.some(source => source.startsWith('部门 · ')))
+assert(skillSources.includes('分组 · 设计评审组'))
 assert.deepEqual(sharedSkill[0]!.grant?.permissions, ['可使用', '可复制'])
 
 const finance = 'sample-user-finance-2'
@@ -194,9 +195,9 @@ assert(ids(entries('zhou', '工具')).includes(tool.id))
 platform.organizationConnections.find(item => item.id === orgMcp)!.status = '异常'
 assert(entries('zhou', '连接器').find(item => item.id === orgMcp)?.reason)
 assert(entries('zhou', 'MCP').find(item => item.id === orgMcp)?.reason)
-assert(entries('zhou', 'MCP').find(item => item.id === orgMcp)?.facts?.some(fact => fact.label === '调用身份' && fact.value === '无需凭据'))
+assert(entries('zhou', 'MCP').find(item => item.id === orgMcp)?.mcpTools?.length)
 const personal = entries('zhou', 'MCP').find(item => item.id === mcp)!
-assert(personal.owned && personal.sections?.some(section => section.entries?.some(entry => entry.title === 'search_notes')))
+assert(personal.owned && personal.mcpTools?.some(([name]) => name === 'search_notes'))
 assert(!ids(entries('lin', 'MCP')).includes(mcp))
 assert(!ids(entries('zhou', '连接器')).includes(mcp))
 assert(entries('zhou', '知识').find(item => item.id === 'knowledge-design')?.sections?.some(section => section.entries?.length))
@@ -213,7 +214,8 @@ assert.deepEqual(platform.portalReferencesFor('lin', mcp, true), [])
 assert.equal(entries('zhou', 'MCP').find(item => item.id === mcp)?.authorizedCount, 1)
 assert.equal(entries('song', 'MCP').find(item => item.id === mcp)?.owned, false)
 const sharedMcp = catalog.detailFor('song', 'MCP', mcp)
-assert.deepEqual(sharedMcp?.sections?.map(section => section.title), ['工具列表', '使用说明'])
+assert.deepEqual(sharedMcp?.mcpTools, personal.mcpTools)
+assert(!sharedMcp?.sections && !sharedMcp?.facts)
 assert.doesNotMatch(JSON.stringify(sharedMcp), /notes\.example\.com|credentialRef|memberCredentialRefs/)
 assert(!catalog.detailFor('lin', 'MCP', mcp))
 assert(!ids(entries('lin', 'MCP')).includes(mcp))

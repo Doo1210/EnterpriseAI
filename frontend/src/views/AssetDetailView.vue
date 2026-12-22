@@ -10,7 +10,7 @@ import { useOrganizationAdminStore } from '@/stores/organizationAdmin'
 import { usePlatformStore } from '@/stores/platform'
 import SkillDetailView from './SkillDetailView.vue'
 import { packageOrigin } from '@/assetImportDetail'
-import { mcpDescription, useAssetAccessStore } from '@/stores/assetAccess'
+import { useAssetAccessStore } from '@/stores/assetAccess'
 import { isContentResource, resourceUnavailableReason } from '@/resourceAvailability'
 import AssetRequestDialog from '@/components/AssetRequestDialog.vue'
 import AssetDetailPage from '@/components/asset-details/AssetDetailPage.vue'
@@ -54,7 +54,6 @@ const resource = computed(() => {
 const resourceMember = computed(() => memberSkillDetail.value ? organization.resourceMemberFor(route.params.memberId) : undefined)
 const connector = computed(() => kind.value === 'connector' && !discover.value && access.hasConnectorAccess(id.value)
   ? access.connectors.find(item => item.id === id.value) : undefined)
-const personalMcp = computed(() => connector.value?.personal ? platform.myMcpConnections.find(item => item.id === connector.value?.id) : undefined)
 const extension = computed(() => kind.value === 'extension' && !discover.value && access.hasAccess({ id: id.value, kind: 'extension' }, member.value.id)
   ? platform.capabilityExtensions.find(item => item.id === id.value) : undefined)
 const importedExtension = computed(() => extension.value && 'deployment' in extension.value)
@@ -65,7 +64,7 @@ const asset = computed<DiscoverableAsset | undefined>(() => {
   return extension.value ?? listing.value?.asset
 })
 const title = computed(() => directoryEntry.value?.name ?? asset.value?.name ?? '资产详情')
-const directory = computed(() => localKind.value === 'ontology' ? '本体' : localKind.value === 'workflow' ? '工作流' : kind.value === 'connector' && route.query.type === 'MCP' ? 'MCP' : asset.value?.type)
+const directory = computed(() => localKind.value === 'ontology' ? '本体' : localKind.value === 'workflow' ? '工作流' : asset.value?.type)
 const parent = computed(() => {
   if (resourceMember.value) return memberResourceBreadcrumbs(resourceMember.value, 'skill', route.query)
   if (adminSkillDetail.value && organization.isAdmin) {
@@ -78,7 +77,7 @@ const parent = computed(() => {
   if (adminSkillDetail.value) return { label: '技能', to: { name: 'admin-skills', query: { q: route.query.q, page: route.query.page } } }
   const label = kind.value === 'extension' ? '扩展'
     : directory.value ?? (kind.value === 'connector' ? '连接器' : resourceTypeFromQuery(route.query))
-  const type = route.query.type === 'MCP' ? 'MCP' : asset.value?.type ?? route.query.type
+  const type = asset.value?.type ?? route.query.type
   return { label, to: assetDetailListLocation(kind.value, { ...route.query, type }) }
 })
 const request = computed(() => asset.value && access.latestRequest(asset.value))
@@ -87,19 +86,17 @@ const canApply = computed(() => !!listing.value?.listed && !!asset.value && (dem
 const canEdit = computed(() => !!resource.value && platform.resourceAccess(resource.value.id).canEdit)
 const credentialOpen = ref(false)
 const editorOpen = ref(false)
-const canBindCredential = computed(() => !!connector.value && (connections.value[0]?.credentialMode === 'member' || personalMcp.value?.credentialMode === 'organization'))
+const canBindCredential = computed(() => !!connector.value && connections.value[0]?.credentialMode === 'member')
 const canConfigureOrganizationConnector = computed(() => !!connector.value?.connectionId && !connector.value.personal && organization.isAdmin)
 const launch = computed(() => {
   if (kind.value === 'extension' && !importedExtension.value && access.canOpenExtension(id.value)) return capabilityExtensionLocation(id.value)
 })
-const description = computed(() => directory.value === 'MCP' && connector.value
-  ? mcpDescription(connector.value) : directoryEntry.value?.description ?? asset.value?.description)
+const description = computed(() => directoryEntry.value?.description ?? asset.value?.description)
 
 const connections = computed(() => connector.value ? access.connectorConnections(connector.value.id) : [])
 
 const references = computed(() => {
   if (discover.value) return []
-  // 共享个人 MCP 可核对本人助理的引用，无需读取归属人的接入配置。
   const target = connector.value ?? resource.value
   if (!target) return []
   return platform.portalReferencesFor(member.value.id, target.id, !!connector.value).map(item => ({
@@ -138,7 +135,6 @@ const facts = computed(() => {
       adminSkillDetail.value ? { label: '归属', value: owner }
         : { label: '来源', value: item.scope === 'organization' ? '组织分配' : rights.isOwner ? '个人创建' : `${owner}共享` },
       { label: '我的权限', value: [rights.hasUsePermission ? '使用' : '', editable ? '编辑' : ''].filter(Boolean).join('、') || '查阅目录' },
-      ...(item.connectionId && item.type === 'MCP' ? [{ label: '接入方式', value: item.scope === 'organization' ? '组织连接' : '已配置连接' }] : []),
       ...(item.type === '知识' ? [{ label: '文档数', value: `${sections.value.find(section => section.title === '知识文档')?.entries?.length ?? 0} 份` }] : []),
     ]
   }
@@ -164,7 +160,7 @@ const sections = computed<AssetDetailSection[]>(() => {
   if (item.kind === 'resource') return discover.value ? publicResourceSections(item) : ownedResourceSections(item)
   if (item.kind === 'connector') return connectorDetailSections({
     category: access.connectors.find(entry => entry.id === item.id)?.type,
-    personal: connector.value?.personal, connection: connections.value[0], memberId: member.value.id,
+    connection: connections.value[0], memberId: member.value.id,
     tools: discover.value ? undefined : access.connectorTools(item.id),
   })
   if (importedExtension.value) return []
@@ -199,20 +195,6 @@ function apply() {
   }
   applyOpen.value = true
 }
-
-function testPersonalConnection() {
-  const check = platform.testPersonalMcp(id.value)
-  if (check?.status === '正常') ElMessage.success(check.message)
-  else ElMessage.warning(check?.message ?? '无法测试当前服务。')
-}
-
-function togglePersonalConnection() {
-  const item = personalMcp.value
-  if (!item) return
-  const enabled = item.status === '已停用'
-  if (platform.setPersonalMcpEnabled(item.id, enabled)) ElMessage.success(enabled ? '已启用' : '已停用')
-  else ElMessage.warning(item.lastError ?? '无法更新服务状态。')
-}
 </script>
 
 <template>
@@ -223,17 +205,13 @@ function togglePersonalConnection() {
     :unavailable="resource?.type === '知识' && resource.status === '停用' ? '知识库已停用' : asset || directoryEntry ? undefined : '当前资产不可查看'"
     :notice="connector ? platform.connectorAccess(id).reason : resourceNotice"
     :rejected-note="discover && request?.status === 'rejected' ? request.note : undefined">
-    <template v-if="canApply || launch || canEdit || canBindCredential || canConfigureOrganizationConnector || personalMcp" #actions>
+    <template v-if="canApply || launch || canEdit || canBindCredential || canConfigureOrganizationConnector" #actions>
       <el-button v-if="canApply" type="primary" @click="apply">{{ request?.status === 'rejected' ? '重新申请' : '申请使用' }}</el-button>
       <RouterLink v-if="launch" :to="launch" class="el-button el-button--primary">打开目录</RouterLink>
       <el-button v-if="canBindCredential" type="primary" @click="credentialOpen = true">{{ platform.connectorAccess(id).hasCredential ? '更新本人凭据' : '绑定本人凭据' }}</el-button>
       <el-button v-if="canEdit && resource?.type === '知识'" type="primary" @click="editorOpen = true">配置知识库</el-button>
       <el-button v-else-if="canEdit" type="primary" @click="editorOpen = true">{{ `编辑${directory}` }}</el-button>
       <RouterLink v-if="connector && canConfigureOrganizationConnector" :to="{ name: 'admin-connectors', params: { id: connector.connectionId } }" class="el-button">前往后台配置</RouterLink>
-      <template v-if="personalMcp">
-        <el-button @click="testPersonalConnection">测试连接</el-button>
-        <el-button @click="togglePersonalConnection">{{ personalMcp.status === '已停用' ? '启用' : '停用' }}</el-button>
-      </template>
     </template>
 
     <AssetRequestDialog v-model="applyOpen" :asset="asset" />

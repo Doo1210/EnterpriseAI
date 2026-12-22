@@ -60,7 +60,7 @@ const originalGroups = computed(() => {
 </script>
 
 <template>
-  <PageHeader class="asset-heading" :title="receipt.name" :parent="{ label: '资产包管理', to: packageListLocation(route.query) }">
+  <PageHeader class="asset-heading" :title="receipt.name" :parent="{ label: '资源包管理', to: packageListLocation(route.query) }">
     <template #actions><span class="version">v{{ receipt.version }}</span></template>
     <p v-if="manifest?.description">{{ manifest.description }}</p>
   </PageHeader>

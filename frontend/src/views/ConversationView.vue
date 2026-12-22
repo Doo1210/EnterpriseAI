@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useConversationUi, conversationActivity } from '@/stores/conversationUi'
+import { usePersonalSettings } from '@/stores/personalSettings'
 import { demoStorage } from '@/demoStorage'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -22,11 +23,14 @@ import CadSessionPanel from '@/components/CadSessionPanel.vue'
 import { cadExtensionId } from '@/stores/sessionExtensionSample'
 import { filterSidebarExtensions, readSidebarLayout, resetSidebarFiles, sidebarGuide, type SidebarLayout } from '@/components/conversationSidebarLayout'
 import { downloadAttachment, type ConversationAttachment } from '@/conversationAttachments'
-import { conversationPermissions, defaultConversationPermission, type ConversationPermission } from '@/conversationPermission'
+import { conversationPermissions, type ConversationPermission } from '@/conversationPermission'
 
 const props = withDefaults(defineProps<{ embeddedId?: string; visible?: boolean }>(), { visible: true })
 const ui = useConversationUi()
 const platform = usePlatformStore()
+const settings = usePersonalSettings()
+const prefs = computed(() => settings.current)
+const emit = defineEmits<{ openWeb: [url: string] }>()
 const automations = usePersonalAutomationsStore()
 const route = useRoute()
 const router = useRouter()
@@ -34,7 +38,7 @@ const selectedAssistant = ref('')
 const assistantScopes = [{ value: 'mine', label: '我的' }, { value: 'shared', label: '共享' }] as const
 const assistantScope = ref<(typeof assistantScopes)[number]['value']>('mine')
 const draftModelId = ref('')
-const draftPermission = ref<ConversationPermission>(defaultConversationPermission)
+const draftPermission = ref<ConversationPermission>()
 const attachments = ref<ConversationAttachment[]>([])
 const selectedDirectory = ref<WorkspaceDirectory | undefined>({})
 const draft = ref('')
@@ -56,9 +60,12 @@ const sidebarWidth = computed(() => sidebarLayout.value.width ? sidebarLayout.va
 const requestedConversation = computed(() => props.embeddedId ?? (typeof route.params.id === 'string' ? route.params.id : ''))
 const conversation = computed(() => platform.personalConversations.find((item) => item.id === requestedConversation.value))
 const pendingId = computed(() => conversation.value && conversationActivity(conversation.value).running ? conversation.value.id : '')
+const followUps = computed(() => ui.followUps.get(pendingId.value))
+const busyAction = computed(() => followUps.value ? (prefs.value.busy === 'queue' ? '排队发送' : '插话发送') : undefined)
 const requestedSource = computed(() => !requestedConversation.value && typeof route.query.from === 'string' ? route.query.from : '')
 const recoverySource = computed(() => platform.personalConversations.find(item => item.id === requestedSource.value))
-const permission = computed(() => platform.effectiveConversationPermission(conversation.value?.permission ?? draftPermission.value))
+const permission = computed(() => platform.effectiveConversationPermission(conversation.value
+  ? conversation.value.permission : draftPermission.value ?? prefs.value.permission))
 const canSaveArtifact = computed(() => !!conversation.value && platform.canSaveConversationArtifact(conversation.value))
 const rounds = computed(() => {
   const result: { id: string; request?: Message; replies: Message[] }[] = []
@@ -71,6 +78,25 @@ const rounds = computed(() => {
   }
   return result
 })
+const expandedTurns = ref(new Map<string, boolean>())
+watch([requestedConversation, () => prefs.value.steps, () => prefs.value.collapse, () => rounds.value.length],
+  () => expandedTurns.value.clear())
+function isExpanded(id: string) {
+  return expandedTurns.value.get(id) ?? (prefs.value.steps === 'verbose'
+    || (prefs.value.collapse === 'next-input' && id === rounds.value.at(-1)?.id))
+}
+function toggleTurn(id: string, event: Event) {
+  expandedTurns.value.set(id, (event.currentTarget as HTMLDetailsElement).open)
+}
+function openWebLink(event: MouseEvent) {
+  if (prefs.value.links !== 'sidebar' || event.defaultPrevented || event.button !== 0 || event.metaKey
+    || event.ctrlKey || event.shiftKey || event.altKey || !(event.target instanceof Element)) return
+  const link = event.target.closest<HTMLAnchorElement>('a[href]')
+  if (!link || !['http:', 'https:'].includes(link.protocol)) return
+  event.preventDefault()
+  if (props.embeddedId) emit('openWeb', link.href)
+  else rightSidebar.value?.openWeb(link.href)
+}
 const composerModelId = computed({
   get: () => conversation.value ? conversation.value.modelId ?? '' : draftModelId.value,
   set: (id: string) => {
@@ -271,7 +297,7 @@ watch(draftKey, (key, previous) => {
   attachedIds.value = saved?.references ?? []
   attachments.value = saved?.attachments ?? []
   draftModelId.value = saved?.model ?? ''
-  draftPermission.value = saved?.permission ?? defaultConversationPermission
+  draftPermission.value = saved?.permission
   artifactOpen.value = false
   artifactId.value = ''
   composer.value?.closeReferences()
@@ -438,7 +464,15 @@ function replyToAutomation(id: string, text: string, previousRequest?: string) {
 
 async function send() {
   const text = draft.value.trim()
-  if ((!text && (!attachments.value.length || automationMode.value)) || pendingId.value || conversation.value?.archived) return
+  if ((!text && (!attachments.value.length || automationMode.value)) || conversation.value?.archived) return
+  if (pendingId.value) {
+    const current = conversation.value?.messages.at(-1)
+    if (!text || !followUps.value || current?.execution?.state !== 'pending' || attachedIds.value.length || attachments.value.length) return
+    if (prefs.value.busy === 'queue') followUps.value.push(text)
+    else current.text += '\n\n' + text
+    draft.value = ''
+    return
+  }
   const directory = activeDirectory.value
   if (bindingIssue.value || !directory) {
     ElMessage.warning(bindingIssue.value)
@@ -475,6 +509,8 @@ async function send() {
   draft.value = ''
   attachedIds.value = []
   attachments.value = []
+  let unsent = text
+  let queuedTurn = false
   try {
     if (!conversation.value) {
       const drawing = platform.cadDrawings.get(platform.cadKey())
@@ -486,23 +522,36 @@ async function send() {
       demoStorage.delete(sidebarStorageKey('new'))
       await router.replace('/work/chat/' + id)
     }
-    const openedCad = await platform.sendConversationMessage(id, message, references,
+    if (!scheduling) ui.followUps.set(id, [])
+    let openedCad = await platform.sendConversationMessage(id, message, references,
       scheduling ? () => replyToAutomation(id, text, previousRequest) : undefined, { attachments: sentAttachments })
+    // Start a separate turn for each queued message, rechecking the live session and permissions.
+    const queue = ui.followUps.get(id)
+    while (queue?.length && owner === platform.currentUser.id) {
+      queuedTurn = true
+      unsent = queue.shift()!
+      const task = isAutomationRequest(unsent) ? () => replyToAutomation(id, unsent, undefined) : undefined
+      const opened = await platform.sendConversationMessage(id, unsent, [], task)
+      openedCad ||= opened
+    }
     if (openedCad && requestedConversation.value === id && owner === platform.currentUser.id && enabledExtensions.value.has(cadExtensionId)) {
       rightSidebar.value?.openTab(`extension:${cadExtensionId}`, undefined, true)
     }
   } catch (error) {
+    const retry = [unsent, ...(ui.followUps.get(id) ?? [])].join('\n\n')
     if (requestedConversation.value === id && owner === platform.currentUser.id && composer.value && !draft.value) {
-      draft.value = text
-      attachedIds.value = references
-      attachments.value = sentAttachments
+      draft.value = retry
+      attachedIds.value = queuedTurn ? [] : references
+      attachments.value = queuedTurn ? [] : sentAttachments
     } else {
       const key = JSON.stringify([owner, id])
-      if (!ui.drafts.has(key)) ui.drafts.set(key, { text, references, attachments: sentAttachments })
+      if (!ui.drafts.has(key)) ui.drafts.set(key, { text: retry, references: queuedTurn ? [] : references, attachments: queuedTurn ? [] : sentAttachments })
     }
     if (owner !== platform.currentUser.id) return
     if (error instanceof DOMException && error.name === 'AbortError') ElMessage.info(error.message)
     else ElMessage.error(error instanceof Error ? error.message : '发送失败，请重试')
+  } finally {
+    ui.followUps.delete(id)
   }
 }
 
@@ -564,15 +613,25 @@ function adoptPlan(message: Message) {
           </div>
           <section v-for="round in rounds" :key="round.id" class="conversation-turn" :aria-label="round.request ? '一次对话' : '会话开场'">
             <template v-for="message in round.request ? [round.request, ...round.replies] : round.replies" :key="message.id">
-            <details v-if="message === round.replies[0] && round.request?.execution?.permission" class="turn-process">
+            <details v-if="message === round.replies[0] && round.request?.execution?.permission" class="turn-process"
+              :open="isExpanded(round.id)" @toggle="toggleTurn(round.id, $event)">
               <summary>{{ round.request.execution.plan ? '方案准备' : '本轮处理' }}</summary>
               <ul>
                 <li>会话权限 · {{ conversationPermissions[round.request.execution.permission] }}</li>
-                <li v-if="round.request.model">本轮模型 · {{ round.request.model.name }}</li>
-                <li v-if="Object.keys(round.request.execution.skillMarkers ?? {}).length">{{ Object.keys(round.request.execution.skillMarkers ?? {}).length }} 项技能</li>
+                <template v-if="prefs.steps !== 'compact'">
+                  <li v-if="round.request.model">本轮模型 · {{ round.request.model.name }}</li>
+                  <li v-if="Object.keys(round.request.execution.skillMarkers ?? {}).length">{{ Object.keys(round.request.execution.skillMarkers ?? {}).length }} 项技能</li>
+                </template>
+                <template v-if="prefs.steps === 'detailed' || prefs.steps === 'verbose'">
+                  <li>可用资源 · {{ round.request.execution.resourceIds?.length ?? 0 }} 项</li>
+                  <li>引用文件 · {{ (round.request.references?.length ?? 0) + (round.request.attachments?.length ?? 0) }} 份</li>
+                </template>
               </ul>
             </details>
-            <article :id="'message-' + message.id" class="message" :class="'is-' + message.role">
+            <article v-show="message.role === 'user' || !round.request?.execution?.permission || message === round.replies.at(-1)
+              || message.artifactName || message.interaction || message.automationTaskId || prefs.replies === 'all'
+              || prefs.steps === 'verbose' || isExpanded(round.id)"
+              :id="'message-' + message.id" class="message" :class="'is-' + message.role">
             <div class="message-body">
               <div v-if="message.references?.length" class="message-references">
                 <template v-for="(reference, index) in message.references" :key="index">
@@ -587,7 +646,7 @@ function adoptPlan(message: Message) {
                   :title="'下载 ' + item.name" @click="downloadAttachment(item)"><Paperclip :size="14" aria-hidden="true" />{{ item.name }}</button>
               </div>
               <p v-if="message.role === 'user' && message.text" class="message-text">{{ message.text }}</p>
-              <ConversationMarkdown v-else-if="message.role !== 'user'" class="assistant-response" :text="message.text" />
+              <ConversationMarkdown v-else-if="message.role !== 'user'" class="assistant-response" :text="message.text" @click="openWebLink" />
               <p v-if="message.execution?.state === 'blocked'" class="message-execution-warning" role="status">本轮未执行：{{ message.execution.reason }}</p>
               <details v-if="message.execution?.warnings?.length" class="message-execution-warning"><summary>本轮使用范围提示</summary><ul><li v-for="warning in message.execution.warnings" :key="warning">{{ warning }}</li></ul></details>
               <div v-if="message.artifactName" class="artifact-card">
@@ -613,6 +672,10 @@ function adoptPlan(message: Message) {
                 <Copy :size="15" aria-hidden="true" />
               </button>
               <span v-if="message.model" class="message-model" :title="message.model.name">{{ message.model.name }}</span>
+              <span v-if="message === round.replies.at(-1) && round.request?.estimatedTokens && prefs.usage === 'detailed'">
+                耗时 {{ Math.max(0, (Date.parse(message.createdAt) - Date.parse(round.request.createdAt)) / 1000).toFixed(1) }} 秒 ·
+                预估输入 {{ round.request.estimatedTokens }} Tokens
+              </span>
               <time :datetime="message.createdAt">{{ messageTime(message.createdAt) }}</time>
             </div>
             </article>
@@ -620,6 +683,7 @@ function adoptPlan(message: Message) {
           </section>
           <div v-if="pendingId === conversation.id" class="reply-status" role="status">
             <LoaderCircle :size="15" aria-hidden="true" />{{ activeAssistant?.name ?? '助理' }}正在处理
+            <span v-if="followUps?.length">{{ followUps.length }} 条消息排队中</span>
           </div>
         </section>
 
@@ -688,7 +752,7 @@ function adoptPlan(message: Message) {
             v-model:attachments="attachments" v-model:attached-ids="attachedIds" :session-id="requestedConversation"
             :directory="activeDirectory" :initial="!conversation" :automation-mode="automationMode"
             :context-label="contextLabel" :context-file-id="contextFile?.id" :permission="permission"
-            :pending="!!pendingId" :blocked="!!bindingIssue" @permission="choosePermission" @remove-context="removeContext"
+            :pending="!!pendingId" :busy-action="busyAction" :blocked="!!bindingIssue" @permission="choosePermission" @remove-context="removeContext"
             @send="send" @stop="platform.stopConversationReply(pendingId)">
             <div v-if="draftBindingIssues.length" class="binding-issue" role="status">
               <p v-for="issue in draftBindingIssues" :key="issue">{{ issue }}</p>
@@ -722,7 +786,7 @@ function adoptPlan(message: Message) {
           @ask="askAboutDrawing" />
       </template>
       <template #session="{ id, visible }">
-        <ConversationView :embedded-id="id" :visible="visible" />
+        <ConversationView :embedded-id="id" :visible="visible" @open-web="rightSidebar?.openWeb($event)" />
       </template>
     </ConversationRightSidebar>
     <ConversationArtifactDialog v-if="conversation" v-model="artifactOpen" :conversation-id="conversation.id" :message="artifact" :directory="activeDirectory" :can-save="canSaveArtifact" />
@@ -785,6 +849,7 @@ function adoptPlan(message: Message) {
 }
 .is-new-chat .welcome h1 { font-size: clamp(24px, 4.2cqi, 28px); line-height: 1.25; }
 
+.message-actions { max-width: 100%; flex-wrap: wrap; }
 .message-actions button { display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 6px; background: transparent; color: inherit; }
 .message-actions button:hover { background: var(--surface-hover); color: var(--text); }
 @media (hover: hover) {

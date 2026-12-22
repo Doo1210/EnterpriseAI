@@ -62,11 +62,17 @@ const skillImpact = computed(() => isSkill.value && props.open && canManageShari
   ? platform.skillGrantImpact(props.resourceId, draft.value, editorChange.value?.memberIds) : [])
 
 const canSave = computed(() => canManageSharing.value && !readOnlyModel.value && dirty.value)
+const allowRestore = computed(() => {
+  const item = target.value
+  if (item?.kind === 'connector') return item.item.type === 'MCP' && item.item.status === '正常' && !assignmentBlockers.value.length
+  return item?.kind !== 'model'
+})
 const dismissedMembers = computed(() => {
   const item = target.value
   if (item?.kind === 'assistant') return platform.users.filter(user => item.item.dismissedMemberIds?.includes(user.id))
   if (item?.kind === 'skill') return platform.users.filter(user => user.removedSkillIds?.includes(item.item.id))
   if (item?.kind === 'knowledge') return platform.users.filter(user => user.removedKnowledgeIds?.includes(item.item.id))
+  if (item?.kind === 'connector' && item.item.type === 'MCP') return platform.users.filter(user => user.removedMcpIds?.includes(item.item.id))
   return []
 })
 const owner = computed(() => {
@@ -136,7 +142,8 @@ function restoreDismissed(memberId: string) {
   if (dirty.value) return
   const restored = target.value?.kind === 'skill' ? platform.restoreDismissedSkill(props.resourceId, memberId, via.value)
     : target.value?.kind === 'knowledge' ? platform.restoreDismissedKnowledgeLibrary(props.resourceId, memberId, via.value)
-      : platform.restoreDismissedAssistant(props.resourceId, memberId, via.value)
+      : target.value?.kind === 'connector' ? platform.restoreDismissedMcp(props.resourceId, memberId, props.via)
+        : platform.restoreDismissedAssistant(props.resourceId, memberId, via.value)
   if (restored) ElMessage.success('已恢复该成员的授权')
   else ElMessage.warning('该成员当前没有可恢复的授权，请重新分配')
 }
@@ -193,7 +200,7 @@ async function save() {
     :directory="directory" :owner-id="owner?.id" :original-rows="originalRows" :levels="levels"
     :allow-everyone="canShareWithEveryone"
     :read-only="readOnlyModel || !canManageSharing" :block-add="!!assignmentBlockers.length"
-    :show-quota="showQuota" :allow-restore="target?.kind !== 'model'"
+    :show-quota="showQuota" :allow-restore="allowRestore"
     :editor-keys="['detail', 'type', 'tab', 'authorization', 'memberResourceId']"
     @update:open="emit('update:open', $event)" @restore="restoreDismissed" @save="save">
     <template v-if="!upgrade" #readonly>

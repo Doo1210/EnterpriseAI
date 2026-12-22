@@ -94,12 +94,13 @@ export function pluginIssues(id: string, plugins: AdminPlugin[], path = new Set<
 }
 
 export function connectionCredentialLabel(connection: AdminConnection, memberId?: string) {
+  if (connection.credentialMode === 'oauth') return 'OAuth'
   if (connection.credentialMode === 'none') return '无需凭据'
-  if (!connection.credentialMode || connection.credentialMode === 'environment') return '使用环境变量回退（演示）'
+  if (!connection.credentialMode || connection.credentialMode === 'environment') return '使用环境变量回退'
   if (connection.credentialMode === 'member') return memberId
-    ? connection.memberCredentialRefs?.[memberId] ? '已绑定本人凭据（演示）' : '本人凭据缺失，调用将失败'
-    : `${Object.keys(connection.memberCredentialRefs ?? {}).length} 位成员已绑定凭据（演示）`
-  return connection.credentialRef ? '已配置凭据（演示）' : '凭据缺失，调用将失败'
+    ? connection.memberCredentialRefs?.[memberId] ? '已绑定本人凭据' : '本人凭据缺失，调用将失败'
+    : `${Object.keys(connection.memberCredentialRefs ?? {}).length} 位成员已绑定凭据`
+  return connection.credentialRef ? '已配置凭据' : '凭据缺失，调用将失败'
 }
 
 export type DependencyMember = (id: string, memberId?: string) => string | undefined

@@ -1,6 +1,7 @@
 // Run from frontend after npm run build, using an isolated browser context.
 import assert from 'node:assert/strict'
 import { preview } from 'vite'
+import { switchDemoAccount } from './demoAccount.mjs'
 
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright')
 const browser = await chromium.launch({ executablePath: process.env.BROWSER_EXECUTABLE_PATH })
@@ -358,11 +359,7 @@ try {
   await scheduled.locator('[aria-label*="有关联自动化任务"]').waitFor()
   await page.locator('.new-chat').click()
   await input.fill('一条仅本人可见的草稿')
-  const switchUser = async name => {
-    await button('切换演示账号').click()
-    await page.locator('.account-menu-user strong').getByText(name, { exact: true }).click()
-    await page.locator('.account-button[title="' + name + '"]').waitFor()
-  }
+  const switchUser = name => switchDemoAccount(page, name)
   await switchUser('周可欣')
   assert.equal(await input.inputValue(), '')
   assert.equal(await active.count(), 0)

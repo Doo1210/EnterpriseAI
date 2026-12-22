@@ -1,15 +1,13 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
 import { ArrowRight, Boxes, Check, Plug } from 'lucide-vue-next'
 import type { AssetDetailSection } from '@/assetDetailContent'
 import DetailBlock from './DetailBlock.vue'
 
-const props = defineProps<{ category?: string; description?: string; sections: AssetDetailSection[]; discover: boolean }>()
-const tab = ref('')
+const props = defineProps<{ category?: string; description?: string; sections: AssetDetailSection[] }>()
 const tool = computed(() => props.category === '工具' || props.category === '可调用服务')
 const feature = computed(() => props.category === '工作台' || props.category === '能力扩展')
 const contractCode = computed(() => props.sections.find(section => !!section.code))
-const mcpSection = computed(() => props.sections.find(section => section.title === tab.value) ?? props.sections[0])
 const workflowFlow = computed(() => props.sections.find(section => ['流程步骤', '流程梗概'].includes(section.title)))
 const workflowSteps = computed(() => workflowFlow.value?.rows ?? workflowFlow.value?.steps?.map(step => [step]) ?? [])
 const workflowConditions = computed(() => props.sections.find(section => ['运行条件', '所需材料'].includes(section.title)))
@@ -26,17 +24,6 @@ const featureSet = computed(() => props.sections.find(section => ['可办理事�
       <DetailBlock v-for="section in sections.filter(item => item !== contractCode)" :key="section.title" :section="section" />
     </div>
     <DetailBlock v-if="contractCode" :section="contractCode" code-panel />
-  </div>
-
-  <div v-else-if="category === 'MCP'" class="ops-detail">
-    <p v-if="description" class="ops-description">{{ description }}</p>
-    <nav v-if="!discover && sections.length > 1" class="page-tabs ops-tabs" aria-label="MCP 服务能力">
-      <button v-for="section in sections" :key="section.title" type="button" class="page-tab" :aria-pressed="mcpSection?.title === section.title" @click="tab = section.title">{{ section.title }}</button>
-    </nav>
-    <DetailBlock v-if="!discover && mcpSection" :section="mcpSection" class="mcp-capability" />
-    <template v-else>
-      <DetailBlock v-for="section in sections" :key="section.title" :section="section" />
-    </template>
   </div>
 
   <div v-else-if="category === '本体'" class="ops-detail ontology-detail">
@@ -110,8 +97,6 @@ const featureSet = computed(() => props.sections.find(section => ['可办理事�
 .ops-detail, .ops-primary { display: grid; align-content: start; gap: 18px; min-width: 0; }
 .tool-contract { grid-template-columns: minmax(0, 1fr) minmax(190px, 0.5fr); align-items: start; }
 .ops-description, .connector-intro p { margin: 0; color: var(--text-secondary); font-size: 15px; line-height: 1.7; overflow-wrap: anywhere; }
-.ops-tabs { padding: 0; }
-.mcp-capability { padding: 14px; border: 1px solid var(--line); border-radius: var(--radius-surface); }
 .ops-section { display: grid; gap: 12px; min-width: 0; }
 .ops-section h2 { margin: 0; font-size: 16px; font-weight: 670; }
 .ontology-entities { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)); gap: 12px; }

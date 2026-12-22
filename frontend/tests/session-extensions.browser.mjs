@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { preview } from 'vite'
+import { switchDemoAccount } from './demoAccount.mjs'
 import { checkGrantDialog, stageBatchRevocation } from './grantDialog.mjs'
 
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright')
@@ -26,11 +27,7 @@ const portal = '/work/resources/session-extensions'
 const admin = '/admin/session-extensions'
 const cad = page.locator('.cad-session:visible')
 const entry = page.locator('.guide-tools:visible').getByText('CAD 图纸')
-const switchUser = async name => {
-  await page.locator('.account-button').click()
-  await page.locator('.account-menu-user strong').getByText(name, { exact: true }).click()
-  await page.locator('.account-button[title="' + name + '"]').waitFor()
-}
+const switchUser = name => switchDemoAccount(page, name)
 async function toggleEntry() {
   await card.locator('.portal-entry-toggle').click()
 }

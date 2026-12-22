@@ -20,7 +20,7 @@ const references = computed(() => {
   const user = member.value
   if (!user || !item.value) return []
   const bindingId = isExtension.value ? `${kind.value}:${item.value.id}` : item.value.id
-  return platform.portalReferencesFor(user.id, bindingId, kind.value === 'mcp').map(reference => ({
+  return platform.portalReferencesFor(user.id, bindingId, false).map(reference => ({
     ...reference,
     to: reference.target === 'assistant' ? { name: 'admin-member-assistant-detail',
       params: { memberId: user.id, id: reference.id }, query: { ...route.query, memberResourceType: 'assistant',

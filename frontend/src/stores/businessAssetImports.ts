@@ -193,7 +193,7 @@ export const useBusinessAssetImportsStore = defineStore('business-asset-imports'
         const upgrades = bundle ? platform.bundleAuthorization(item.id, bundle).pendingMemberIds.length : 0
         current = adminCardStatus(item.status, upgrades)
         if (item.type === 'MCP' && connectionTargetIssue(item.endpoint, item.mcpConfig)) {
-          pending.push(item.mcpConfig?.transport === 'stdio' ? '启动程序未填写' : item.endpoint ? '服务地址无效' : '服务地址未填写')
+          pending.push(item.mcpConfig?.transport === 'stdio' ? '启动命令未填写' : item.endpoint ? '服务地址无效' : '服务地址未填写')
         }
       } else if (item.type === '模型') {
         const id = capabilityConnectionId(item)

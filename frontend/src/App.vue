@@ -2,10 +2,12 @@
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
-  ArrowLeft, Calculator, Check, ChevronDown, ChevronLeft, ChevronRight, ClipboardList, Clock, CodeXml,
+  ArrowLeft, Calculator, ChevronDown, ChevronLeft, ChevronRight, ClipboardList, Clock, CodeXml,
   FileSearch, FolderArchive, FolderOpen, LibraryBig, ListChecks, Menu, Package, PanelsTopLeft, PenTool,
   Plus, Settings2, ShieldCheck, Ship, UsersRound, X, type LucideIcon,
 } from 'lucide-vue-next'
+import AccountMenu from '@/components/AccountMenu.vue'
+import DemoAccountDialog from '@/components/DemoAccountDialog.vue'
 import EmployeesSidebar from '@/components/EmployeesSidebar.vue'
 import EmployeeRecentContacts from '@/components/EmployeeRecentContacts.vue'
 import ConversationHistory from '@/components/ConversationHistory.vue'
@@ -27,6 +29,9 @@ const main = ref<HTMLElement>()
 const mobileViewport = window.matchMedia('(max-width: 700px)')
 const isMobile = ref(mobileViewport.matches)
 const mobileMenu = ref(false)
+const signedOut = ref(false)
+const accountPickerOpen = ref(false)
+const themes = reactive<Record<string, string>>({})
 const sidebarCollapsed = ref(false)
 const isCompact = computed(() => sidebarCollapsed.value && !isMobile.value)
 const workbenchCollapsed = reactive<Record<string, boolean>>({})
@@ -61,9 +66,9 @@ const adminNavigation = [
     { name: '角色与权限', path: '/admin/roles', icon: ShieldCheck, route: 'admin-roles' },
     { name: '用户分组', path: '/admin/groups', icon: UserGroupIcon, route: 'admin-groups' },
   ] },
-  { id: 'system', name: '平台管理', items: [
+  { id: 'system', name: '资产管理', items: [
     { name: '插件管理', path: '/admin/plugins', icon: Package, route: 'admin-plugins' },
-    { name: '资产包管理', path: '/admin/business-assets', icon: FolderArchive, route: 'admin-business-assets' },
+    { name: '资源包管理', path: '/admin/business-assets', icon: FolderArchive, route: 'admin-business-assets' },
     { name: '资产申请', path: '/admin/asset-requests', icon: ClipboardList, route: 'admin-asset-requests' },
   ] },
 ] as const
@@ -107,8 +112,7 @@ const adminGroups = computed(() => adminNavigation
 const portalHeaderTabs = portalTabs.filter(tab => tab.id !== 'employees')
 const activeResourceType = computed(() => resourceTypeFromQuery(route.query))
 const assetDetailKind = computed(() => route.name === 'asset-detail' ? route.params.kind : undefined)
-const mcpDetail = computed(() => assetDetailKind.value === 'connector' && route.query.type === 'MCP')
-const inResourceCatalog = computed(() => route.path === '/work/resources' || assetDetailKind.value === 'resource' || mcpDetail.value)
+const inResourceCatalog = computed(() => route.path === '/work/resources' || assetDetailKind.value === 'resource')
 function isExtensionDetail(id: string) {
   return assetDetailKind.value === id || (assetDetailKind.value === 'extension' && route.params.id === id)
 }
@@ -124,7 +128,7 @@ const resourceNavigationItems = computed(() => {
       const name = item.type === '扩展' ? 'asset-extensions' : 'asset-connectors'
       const kind = item.type === '扩展' ? 'extension' : 'connector'
       return { ...item, key: item.type, to: { name }, active: route.name === name
-        || (assetDetailKind.value === kind && !inExtension && !mcpDetail.value) }
+        || (assetDetailKind.value === kind && !inExtension) }
     }
     return { ...item, key: item.type, to: resourceLibraryLocation(inResourceCatalog.value ? route.query : {}, item.type),
       active: inResourceCatalog.value && activeResourceType.value === item.type }
@@ -181,20 +185,30 @@ watch(() => route.fullPath, async (path, previous) => {
   }
 }, { immediate: true })
 
-async function switchAccount(id: string) {
+async function changeDemoSession(id: string | null) {
   mobileMenu.value = false
-  if (id === store.currentUser.id) return
+  if (!signedOut.value && id === store.currentUser.id) return
   const home = portalTabs[0].home
   if (route.fullPath !== home && await router.replace(home)) return
   for (const tab of portalTabs) lastPortalPage[tab.id] = tab.home
-  store.setCurrentUser(id)
+  if (id !== null) {
+    store.setCurrentUser(id)
+    if (store.currentUser.id !== id) return
+  }
+  signedOut.value = id === null
   lastUse.value = lastPortalPage.work
   lastAdmin.value = adminHome.value
 }
 </script>
 
 <template>
-  <div class="app-shell" :class="{ 'admin-mode': isAdmin, 'without-sidebar': !showSidebar }" @keydown.esc="mobileMenu = false">
+  <main v-if="signedOut" class="signed-out">
+    <span class="brand-mark" aria-hidden="true"><span class="brand-glyph"></span></span>
+    <h1>已退出登录</h1>
+    <el-button type="primary" @click="accountPickerOpen = true">选择演示账号</el-button>
+  </main>
+  <div v-else class="app-shell" :data-theme="themes[store.currentUser.id]"
+    :class="{ 'admin-mode': isAdmin, 'without-sidebar': !showSidebar }" @keydown.esc="mobileMenu = false">
     <header class="shell-header">
       <button v-if="showSidebar" type="button" class="icon-button header-menu" :aria-label="mobileMenu ? '关闭菜单' : '打开菜单'" aria-controls="main-sidebar" :aria-expanded="mobileMenu" @click="mobileMenu = !mobileMenu">
         <component :is="mobileMenu ? X : Menu" :size="19" aria-hidden="true" />
@@ -218,22 +232,7 @@ async function switchAccount(id: string) {
       <div class="header-actions">
         <RouterLink v-if="isAdmin" class="mode-action" :to="lastUse" :aria-label="returnToPortalLabel" :title="returnToPortalLabel" @click="mobileMenu = false"><ArrowLeft :size="16" aria-hidden="true" /><span>{{ returnToPortalLabel }}</span></RouterLink>
         <RouterLink v-else-if="organization.canOpenAdmin" class="mode-action" :to="lastAdmin" :aria-label="enterAdminLabel" :title="enterAdminLabel" @click="mobileMenu = false"><Settings2 :size="16" aria-hidden="true" /><span>{{ enterAdminLabel }}</span></RouterLink>
-        <el-dropdown trigger="click" placement="bottom-end" class="account-dropdown" @command="switchAccount">
-          <button type="button" class="account-button" :aria-label="isAdmin ? '切换管理账号' : '切换演示账号'" :title="store.currentUser.name">
-            <span class="account-avatar">{{ store.currentUser.initials }}</span>
-            <ChevronDown :size="13" class="account-chevron" aria-hidden="true" />
-          </button>
-          <template #dropdown>
-            <el-dropdown-menu class="account-menu">
-              <div class="account-menu-title">{{ isAdmin ? '管理账号' : '演示账号' }}</div>
-              <el-dropdown-item v-for="user in store.users.filter(member => member.status !== 'disabled')" :key="user.id" :command="user.id">
-                <span class="account-avatar small">{{ user.initials }}</span>
-                <span class="account-menu-user"><strong>{{ user.name }}</strong><small>{{ user.title }}</small></span>
-                <Check v-if="user.id === store.currentUser.id" :size="16" class="account-check" />
-              </el-dropdown-item>
-            </el-dropdown-menu>
-          </template>
-        </el-dropdown>
+        <AccountMenu v-model:theme="themes[store.currentUser.id]" @switch="accountPickerOpen = true" @logout="changeDemoSession(null)" />
       </div>
     </header>
     <button v-if="showSidebar && mobileMenu" class="sidebar-scrim" type="button" aria-label="关闭侧栏" @click="mobileMenu = false"></button>
@@ -334,4 +333,5 @@ async function switchAccount(id: string) {
       <RouterView v-slot="{ Component }"><component :is="Component" :key="store.currentUser.id + (Object.hasOwn(resourceModules, String(route.name)) ? String(route.name) : '')" /></RouterView>
     </main>
   </div>
+  <DemoAccountDialog v-model="accountPickerOpen" :signed-out="signedOut" @select="changeDemoSession" />
 </template>

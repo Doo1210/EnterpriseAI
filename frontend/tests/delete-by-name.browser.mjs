@@ -1,6 +1,7 @@
 // Run after npm run build with the same Playwright environment as demo-reset.browser.mjs.
 import assert from 'node:assert/strict'
 import { preview } from 'vite'
+import { switchDemoAccount } from './demoAccount.mjs'
 import { stageBatchRevocation } from './grantDialog.mjs'
 
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright')
@@ -75,9 +76,7 @@ try {
 
   const libraryList = '/work/resources?type=知识'
   const switchMember = async name => {
-    await page.getByRole('button', { name: '切换演示账号' }).click()
-    await page.locator('.account-menu-user strong').getByText(name, { exact: true }).click()
-    await page.locator('.account-button[title="' + name + '"]').waitFor()
+    await switchDemoAccount(page, name)
     await visit(libraryList)
   }
   await visit(libraryList)

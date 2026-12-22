@@ -1,6 +1,7 @@
 // Run after npm run build with the Playwright environment used by demo-reset.browser.mjs.
 import assert from 'node:assert/strict'
 import { preview } from 'vite'
+import { switchDemoAccount } from './demoAccount.mjs'
 
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright')
 const browser = await chromium.launch({ executablePath: process.env.BROWSER_EXECUTABLE_PATH })
@@ -136,9 +137,7 @@ async function checkReviewFiles() {
   await field('工作内容').fill('@材料清单')
   await page.locator('form.composer .attach-list').getByText(sheet).click()
   await button('移除引用 ' + sheet).waitFor()
-  await click('切换演示账号')
-  await page.locator('.account-menu-user strong').getByText('周可欣', { exact: true }).click()
-  await page.locator('.account-button[title="周可欣"]').waitFor()
+  await switchDemoAccount(page, '周可欣')
   await go('workbenches/workbench-design')
   await click('从工作空间选择文件')
   await page.locator('.workspace-file-source').click()

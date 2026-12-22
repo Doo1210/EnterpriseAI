@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
 import { ArrowRight, ExternalLink, Globe } from 'lucide-vue-next'
 
+const props = defineProps<{ webLink?: { url: string } }>()
 const address = ref('')
 const pageUrl = ref('')
 const navigation = ref(0)
@@ -21,6 +22,11 @@ function openAddress() {
     error.value = '请输入以 http:// 或 https:// 开头的完整网址。'
   }
 }
+watch(() => props.webLink, link => {
+  if (!link) return
+  address.value = link.url
+  openAddress()
+}, { immediate: true })
 </script>
 
 <template>

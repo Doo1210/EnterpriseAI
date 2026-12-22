@@ -12,11 +12,11 @@
   --muted: #606060;
   --line: #e0e0df;
   --line-strong: #c7c5c5;
-  --accent: #2e5bff;
+  --accent: var(--theme-accent, #2e5bff);
   --accent-hover: #2549d9;
   --accent-active: #213eb7;
   --on-accent: #fcfcfd;
-  --soft: #edf1ff;
+  --soft: var(--theme-soft, #edf1ff);
   --surface: #fff;
   --surface-muted: #f7f6f6;
   --surface-hover: #eeeded;
@@ -54,6 +54,20 @@
   --el-font-family: var(--font-ui);
 }
 
+/* Match the active member's palette on dialogs rendered outside the shell too. */
+:root:has(.app-shell[data-theme="green"]) {
+  --theme-accent: #087b6a;
+  --accent-hover: #046655;
+  --accent-active: #055448;
+  --theme-soft: #e5f6f1;
+}
+:root:has(.app-shell[data-theme="purple"]) {
+  --theme-accent: #7051cb;
+  --accent-hover: #5f40b9;
+  --accent-active: #50349e;
+  --theme-soft: #f1edff;
+}
+
 *, *::before, *::after { box-sizing: border-box; }
 body { margin: 0; min-width: 320px; }
 a { color: inherit; text-decoration: none; }
@@ -61,8 +75,10 @@ button, input, select, textarea { font: inherit; }
 button { cursor: pointer; }
 button:disabled { cursor: not-allowed; }
 button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
-::selection { background: #dbe5ff; color: #243c93; }
+::selection { background: var(--el-color-primary-light-8); color: var(--accent-active); }
 
+.signed-out { display: grid; place-content: center; justify-items: center; gap: 18px; min-height: 100dvh; }
+.signed-out h1 { margin: 0; font-size: 20px; font-weight: 600; }
 .app-shell {
   --shell-header-height: 56px;
   --shell-body-height: calc(100dvh - var(--shell-header-height));
@@ -73,13 +89,13 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
 }
 .app-shell.without-sidebar { grid-template-columns: 0 0 minmax(0, 1fr); }
 .shell-header, .shell-sidebar { background: var(--canvas); }
-.shell-header, .account-menu {
+.shell-header {
   --font-ui: 'Instrument Sans Variable', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif;
   --text: #20273a;
   --muted: #697387;
   --line: #e4e8f0;
-  --accent: #315cde;
-  --soft: #eff3ff;
+  --accent: var(--theme-accent, #315cde);
+  --soft: var(--theme-soft, #eff3ff);
   --el-color-primary: var(--accent);
   --el-color-primary-light-9: var(--soft);
   --el-text-color-primary: var(--text);
@@ -87,21 +103,20 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
   --el-border-color-light: var(--line);
   font-family: var(--font-ui);
   color: var(--text);
-}
-.shell-header {
+  --header-inset: 18px;
   grid-area: 1 / 1 / 2 / -1;
   z-index: 21;
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 0 18px;
+  padding: 0 var(--header-inset);
 }
 .brand-link { display: inline-flex; align-items: center; flex: 0 0 auto; width: 170px; min-height: 36px; border-radius: 8px; }
 .brand-logo { position: relative; display: inline-flex; align-items: center; gap: 9px; }
 .brand-logo.has-badge { padding-right: 36px; }
 .brand-mark {
   display: grid; flex: none; place-items: center; width: 32px; height: 32px; border-radius: 9px;
-  background: linear-gradient(145deg, #4269ea, #253fc2);
+  background: linear-gradient(145deg, var(--theme-accent, #4269ea), var(--accent-active));
   box-shadow: inset 0 0 0 1px #ffffff24, 0 2px 5px #315cde26;
 }
 .brand-glyph {
@@ -110,7 +125,7 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
 }
 .brand-glyph::before, .brand-glyph::after { position: absolute; width: 10px; height: 10px; border-radius: 3px; content: ''; }
 .brand-glyph::before { inset: 0 auto auto 0; background: #fff; }
-.brand-glyph::after { inset: auto 0 0 auto; border: 1.5px solid #d5e0ff; background: #3658d8; }
+.brand-glyph::after { inset: auto 0 0 auto; border: 1.5px solid #ffffffca; background: var(--accent); }
 .brand-wordmark { color: #1d2740; font-size: 17px; font-weight: 720; line-height: 1; letter-spacing: -.025em; white-space: nowrap; }
 .brand-badge {
   position: absolute; top: -3px; right: 0; padding: 1px 5px; border: 1px solid #bed0ff; border-radius: 4px;
@@ -128,18 +143,7 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
 .header-actions { display: flex; align-items: center; flex: none; gap: 10px; margin-left: auto; }
 .mode-action { display: flex; align-items: center; gap: 6px; min-height: 34px; padding: 6px 9px; color: #515c75; border-radius: 7px; font-size: 13px; white-space: nowrap; }
 .mode-action:hover { color: var(--accent); background: var(--soft); }
-.account-button { display: flex; align-items: center; gap: 5px; padding: 3px; color: var(--text); border: 0; background: transparent; border-radius: 8px; }
-.account-button:hover { background: var(--soft); }
-.account-avatar { display: grid; flex: 0 0 auto; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: #e7ecfb; color: #3d55a5; font-size: 13px; font-weight: 650; }
-.account-avatar.small { width: 29px; height: 29px; }
-.account-chevron { flex-shrink: 0; color: var(--muted); }
-.account-menu { min-width: 196px; max-height: min(420px, calc(100dvh - 80px)); overflow-y: auto; padding: 7px !important; }
-.account-menu-title { padding: 5px 8px 8px; color: var(--muted); font-size: 12px; }
-.account-menu .el-dropdown-menu__item { border-radius: 7px; gap: 9px; padding: 7px 8px; }
-.account-menu-user { display: flex; flex: 1; flex-direction: column; min-width: 0; line-height: 1.5; }
-.account-menu-user strong { font-size: 13px; font-weight: 600; }
-.account-menu-user small { color: var(--muted); font-size: 11px; }
-.account-check { color: var(--accent); }
+.account-avatar { display: grid; flex: none; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--soft); color: var(--accent); font-size: 13px; font-weight: 650; }
 .shell-sidebar {
   --current-sidebar-width: var(--sidebar-width);
   grid-area: 2 / 1;
@@ -507,7 +511,7 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
 }
 
 @media (max-width: 920px) {
-  .shell-header { gap: 8px; padding-inline: 12px; }
+  .shell-header { gap: 8px; --header-inset: 12px; }
   .header-tabs { gap: 4px; }
   .header-tab { gap: 5px; padding-inline: 8px; font-size: 14px; }
 }
@@ -518,7 +522,7 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
 
 @media (max-width: 700px) {
   .shell-main { --page-control-inline: 8px; }
-  .shell-header { gap: 5px; padding-inline: 8px; }
+  .shell-header { gap: 5px; --header-inset: 8px; }
   .icon-button.header-menu { display: grid; flex: 0 0 30px; width: 30px; height: 34px; padding: 0; }
   .brand-mark { width: 28px; height: 28px; border-radius: 8px; }
   .brand-glyph { transform: scale(.87); }
@@ -530,7 +534,7 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
   .header-tab > svg { width: 14px; height: 14px; }
   .header-actions { gap: 3px; }
   .mode-action { padding-inline: 6px; }
-  .mode-action span, .account-chevron { display: none; }
+  .mode-action span { display: none; }
   .account-avatar { width: 28px; height: 28px; }
   .sidebar-divider { display: none; }
   .sidebar-scrim { display: block; position: fixed; inset: var(--shell-header-height) 0 0; z-index: 19; padding: 0; border: 0; background: #17234055; }

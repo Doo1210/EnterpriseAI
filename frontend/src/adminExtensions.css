@@ -65,13 +65,13 @@
 .admin-mode .shell-header {
   --font-ui: 'Host Grotesk Variable', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif;
   --text: #201f20;
-  --accent: #2e5bff;
-  --soft: #edf1ff;
+  --accent: inherit;
+  --soft: inherit;
 }
 .admin-mode .brand-mark { background: var(--accent); box-shadow: none; }
 .admin-mode .brand-glyph::after { background: var(--accent); }
 .admin-mode .brand-wordmark { color: var(--text); }
-.admin-mode .brand-badge { background: var(--soft); border-color: #dbe4ff; }
+.admin-mode .brand-badge { background: var(--soft); color: var(--accent-active); border-color: var(--el-color-primary-light-8); }
 .admin-navigation { display: grid; gap: 17px; }
 .admin-navigation .sidebar-label { margin: 0; }
 .is-compact .admin-navigation { gap: 12px; }

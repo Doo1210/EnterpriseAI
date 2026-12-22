@@ -81,14 +81,15 @@ async function toggleResource(item: { id: string; name: string }, enabled: boole
 
   const memberId = platform.currentUser.id
   const count = access.affectedAssistantCount(item.id)
-  const impact = count
-    ? `停用后，将从你的 ${count} 个助理及其草稿中移除相关配置。重新开启后需要手动添加。资源和授权不受影响。`
-    : '资源库和个人助理配置将隐藏对应菜单。'
-  const serviceHint = item.id === mcpDirectoryExtension.id ? '仍可在连接器中查看已获授权的服务。' : ''
+  const impact = item.id === mcpDirectoryExtension.id
+    ? '停用后，你的个人助理将无法调用 MCP 服务，仍可在连接器中查看已获授权的组织服务。重新开启后，可用服务默认开启，单独关闭的服务保持关闭。'
+    : count
+      ? `停用后，将从你的 ${count} 个助理及其草稿中移除相关配置。重新开启后需要手动添加。资源和授权不受影响。`
+      : '资源库和个人助理配置将隐藏对应菜单。'
   confirmingDisable.value = true
   try {
     await ElMessageBox.confirm(
-      impact + serviceHint,
+      impact,
       `停用「${item.name}」入口？`,
       { type: 'warning', confirmButtonText: '确认停用', confirmButtonType: 'danger', cancelButtonText: '取消', autofocus: false },
     )

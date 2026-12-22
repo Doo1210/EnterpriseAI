@@ -18,9 +18,10 @@ export interface ComposerDraft {
 // Only mounted views share this state. Nothing is written to browser storage.
 export const useConversationUi = defineStore('conversation-ui', () => {
   const drafts = reactive(new Map<string, ComposerDraft>())
+  const followUps = reactive(new Map<string, string[]>())
   const blank = ref<Conversation>()
   const dragging = ref('')
-  return { drafts, blank, dragging }
+  return { drafts, followUps, blank, dragging }
 })
 
 export function conversationActivity(chat: Conversation) {

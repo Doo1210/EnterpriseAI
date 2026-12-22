@@ -76,9 +76,9 @@ const tones = { 待确认: 'warning', 导入中: 'primary', 导入成功: 'succe
 </script>
 
 <template>
-  <section class="page-surface page-with-control-inset list-page packages" aria-label="资产包管理">
+  <section class="page-surface page-with-control-inset list-page packages" aria-label="资源包管理">
     <template v-if="!route.params.id">
-      <PageHeader title="资产包管理">
+      <PageHeader title="资源包管理">
         <template #actions><el-button type="primary" :icon="Upload" @click="dialog?.start()">导入资产</el-button></template>
         <div class="page-toolbar page-tab-toolbar admin-list-toolbar">
           <el-input v-model="keyword" class="filter-field admin-list-search" :prefix-icon="Search" aria-label="搜索资产包" placeholder="搜索包名称、标识或资源" clearable />
@@ -149,7 +149,7 @@ const tones = { 待确认: 'warning', 导入中: 'primary', 导入成功: 'succe
     </template>
     <AdminAssetPackageDetail v-else-if="receipt" :key="receipt.id" :receipt="receipt" />
     <template v-else>
-      <PageHeader title="未找到资产包" :parent="{ label: '资产包管理', to: listLocation }" />
+      <PageHeader title="未找到资产包" :parent="{ label: '资源包管理', to: listLocation }" />
       <el-empty description="当前组织没有该导入记录" />
     </template>
     <AdminAssetImportDialog ref="dialog" @started="showLatestImports" @detail="detail" />

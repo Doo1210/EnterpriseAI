@@ -5,7 +5,7 @@ import { organizationUseGrant } from '@/resourceCard'
 import { groupTools, toolSection, type CatalogTool } from '@/toolCatalog'
 import ToolCatalogCard from './ToolCatalogCard.vue'
 
-const props = defineProps<{ tools: CatalogTool[]; sourceLabels?: Map<string, string | undefined> }>()
+const props = defineProps<{ tools: CatalogTool[] }>()
 const management = useResourceManagementStore()
 const headingId = useId()
 const groups = computed(() => groupTools(props.tools, toolSection))
@@ -21,7 +21,7 @@ const groups = computed(() => groupTools(props.tools, toolSection))
       </h2>
       <div class="tool-catalog-grid">
         <ToolCatalogCard v-for="tool in group.items" :key="tool.id" :tool="tool"
-          :source-label="sourceLabels?.get(tool.id)" :current-version="management.portalCardVersion(tool.extension ?? tool)" :grant="organizationUseGrant" />
+          :current-version="management.portalCardVersion(tool.extension ?? tool)" :grant="organizationUseGrant" />
       </div>
     </section>
   </div>

@@ -82,7 +82,9 @@ const viewedAssistant = computed(() => memberDetail.value ? admin.assistantForRe
 const shownAssistant = computed(() => assistant.value ?? viewedAssistant.value)
 const importedAssistant = computed(() => organizationConfiguration.value && assistant.value?.deployment ? assistant.value : undefined)
 function canConfigureCapability(type: string) {
+  if (type === '技能') return admin.canVisitAdmin('admin-skills')
   if (type === '工具') return admin.canVisitAdmin('admin-tools')
+  if (type === 'MCP') return admin.canVisitAdmin('admin-mcp')
   if (type === '连接器') return admin.canVisitAdmin('admin-connectors')
   return true
 }
@@ -103,7 +105,7 @@ const visibleSections = computed<readonly ConfigurationSection[]>(() => {
   const sections = resources.flatMap((item): ConfigurationSection[] => {
     if (item.type === '模型') return []
     if (memberDetail.value && item.type === '工具' && !admin.canInspectResource('工具')) return []
-    if (organization && (!canConfigureCapability(item.type) || (item.type === '技能' && !admin.canVisitAdmin('admin-skills')))) return []
+    if (organization && !canConfigureCapability(item.type)) return []
     return [item.type === '能力扩展'
       ? { id: `extension:${item.id}`, extensionId: item.id, label: item.label, icon: item.icon }
       : { ...resourceSections[item.type], label: item.label, icon: item.icon }]
@@ -133,7 +135,11 @@ const draftStored = ref(false)
 const nameError = ref('')
 const promptLength = computed(() => assistantPromptLength(shownDraft.value.instructions))
 const promptError = computed(() => assistant.value && promptLength.value > assistantPromptLimit ? '人格不能超过 20,000 个字符。' : '')
-const dirty = computed(() => !!assistant.value && JSON.stringify(draft.value) !== savedDraft.value)
+// 关掉再打开同一项可能改变 ID 顺序，不应留下无变化的草稿。
+function draftSignature(value: AssistantDraft) {
+  return JSON.stringify({ ...value, resourceIds: [...value.resourceIds].sort() })
+}
+const dirty = computed(() => !!assistant.value && draftSignature(draft.value) !== savedDraft.value)
 const recoverableContents = ref('')
 const contentsAtRisk = computed(() => dirty.value && !draftStored.value
   && assistantContents(draft.value, draft.value.instructions) !== recoverableContents.value)
@@ -143,7 +149,7 @@ const configurationConflict = computed(() => !!assistant.value && platform.assis
 const resources = computed(() => organizationConfiguration.value ? platform.organizationAssistantResources : platform.assistantBindableResources)
 const resourcesById = computed(() => new Map((resourceMember.value ? platform.resources : resources.value).map(item => [item.id, item])))
 const knownTypes = ref<Record<string, Resource['type']>>({})
-const attachedIds = computed(() => new Set([...shownDraft.value.resourceIds, ...(shownDraft.value.disabledSkillIds ?? [])]))
+const attachedIds = computed(() => new Set(shownDraft.value.resourceIds))
 function resourceSource(ownerId?: string) {
   if (!ownerId) return ''
   if (ownerId === 'org') return organizationConfiguration.value ? '企业组织' : organizationUseGrant.authorizationLabel
@@ -154,17 +160,8 @@ function resourceSource(ownerId?: string) {
 function resourceOwner(resource: Resource) {
   return resource.scope === 'organization' ? 'org' : resource.ownerId
 }
-const installedSkills = computed(() => [...attachedIds.value].flatMap(id => {
-  const resource = resourcesById.value.get(id)
-  const type = resource?.type ?? knownTypes.value[id] ?? resourceType(id)
-  if (type !== '技能' && !shownDraft.value.disabledSkillIds?.includes(id)) return []
-  const reason = viewedAssistant.value && type === '技能'
-    ? platform.runtimeBinding(id, bindingMemberId.value, undefined, viewedAssistant.value).reason
-    : resourceUnavailableReason(resource)
-  return [{ id, resource, active: shownDraft.value.resourceIds.includes(id), reason, source: resource ? resourceSource(resourceOwner(resource)) : '' }]
-}))
 
-// MCP 只在 MCP 中引用。工具和非 MCP 连接器按当前助理分别开关。
+// 同一服务只在 MCP 分类开关，不在连接器中重复展示。
 const references = computed(() => {
   const memberId = bindingMemberId.value
   const sections = new Set(visibleSections.value.map(item => item.id))
@@ -172,12 +169,12 @@ const references = computed(() => {
   return shownDraft.value.resourceIds.flatMap(id => {
     if (platform.capabilitySuspended(id)) return []
     const type = knownTypes.value[id] ?? resourceType(id)
-    if (type === '技能') return []
     const instance = platform.extensionInstances.get(id)
     const connection = connections.get(id) ?? platform.personalMcpConnections.find(item => item.id === id)
     const resource = resourcesById.value.get(id)
     let target: Section | undefined
-    if (type === '工具') target = 'tools'
+    if (type === '技能') target = 'skills'
+    else if (type === '工具') target = 'tools'
     else if (type === '知识') target = 'knowledge'
     else if (instance) target = `extension:${instance.extensionId}`
     else if (type === 'MCP' || connection?.type === 'MCP') target = 'mcp'
@@ -209,6 +206,14 @@ const extensionCatalog = computed(() => {
     : access.extensionCatalogFor(owner.userId)
   return extensionTools(entries.filter(item => !item.disabled))
 })
+const defaultCapabilities = computed(() => {
+  const owner = shownAssistant.value
+  return new Set(owner ? platform.defaultCapabilityIds(owner) : [])
+})
+function capabilityEnabled(id: string, available: boolean) {
+  const disabled = shownDraft.value.disabledCapabilityIds
+  return attachedIds.value.has(id) || (available && disabled !== undefined && !disabled.includes(id))
+}
 // 开关沿用目录顺序。原有引用失效后仍可查看原因并关闭。
 function capabilityCards(target: 'tools' | 'connectors'): CapabilityCard[] {
   const bound = new Map(references.value.filter(item => item.target === target).map(item => [item.id, item]))
@@ -221,10 +226,11 @@ function capabilityCards(target: 'tools' | 'connectors'): CapabilityCard[] {
   for (const item of catalog) {
     if (platform.capabilitySuspended(item.id)) continue
     const current = bound.get(item.id)
-    if (!current && (!assistant.value || resourcesById.value.get(item.id)?.status !== '可用')) continue
+    const available = assistant.value ? resourcesById.value.get(item.id)?.status === '可用' : defaultCapabilities.value.has(item.id)
+    if (!current && !available) continue
     const presentation = item.type === '工具' ? { icon: toolPresentation(item).icon, identifier: toolIdentifier(item), group: toolSection(item) } : {}
     const bindings = current && capabilityBindings(item.id).map(slot => slot.name)
-    cards.push({ id: item.id, name: item.name, description: item.description, bound: !!current, reason: current?.reason, bindings, ...presentation })
+    cards.push({ id: item.id, name: item.name, description: item.description, bound: capabilityEnabled(item.id, available), reason: current?.reason, bindings, ...presentation })
     bound.delete(item.id)
   }
   for (const item of bound.values()) {
@@ -245,11 +251,15 @@ const capabilityQuery = ref('')
 const capabilities = computed(() => section.value === 'tools' || section.value === 'connectors'
   ? capabilityCards(section.value) : undefined)
 const noun = computed(() => section.value === 'knowledge' ? '知识库' : section.value === 'mcp' ? 'MCP 服务' : activeSection.value?.label ?? '')
-const supportsPicker = computed(() => ['skills', 'knowledge', 'mcp'].includes(section.value) || !!activeSection.value?.extensionId)
+const supportsPicker = computed(() => section.value === 'skills' || section.value === 'knowledge' || !!activeSection.value?.extensionId)
 const sectionDescription = computed(() => {
   if (section.value === 'instructions') return assistant.value ? '描述助理的角色、做事方式和回复风格。' : '查看已保存的人格。'
   if (section.value === 'information') return assistant.value ? '设置助理的展示资料。' : '查看助理的展示资料。'
   if (section.value === 'bindings') return bindingsSection.description
+  if (section.value === 'mcp') {
+    const count = referenceCards.value.filter(item => item.enabled).length
+    return `已开启 ${count} 项` + (assistant.value ? `，共 ${referenceCards.value.length} 项` : '')
+  }
   if (capabilities.value) {
     const count = capabilities.value.filter(item => item.bound).length
     if (section.value === 'tools') {
@@ -258,7 +268,7 @@ const sectionDescription = computed(() => {
     }
     return `已开启 ${count} 项` + (assistant.value ? `，共 ${capabilities.value.length} 项` : '')
   }
-  return `已添加 ${section.value === 'skills' ? installedSkills.value.length : bindingRows.value.length} 项`
+  return `已添加 ${bindingRows.value.length} 项`
 })
 const bindingRows = computed(() => references.value.filter(item => item.target === section.value))
 const referenceKind = computed<ReferenceKind | undefined>(() => {
@@ -267,7 +277,13 @@ const referenceKind = computed<ReferenceKind | undefined>(() => {
   if (section.value === 'knowledge') return '知识'
   if (capabilityExtensionDirectories.some(item => item.id === activeSection.value?.extensionId)) return '能力扩展'
 })
+function mcpTools(id: string) {
+  if (resourceMember.value) return memberCatalog.detailFor(resourceMember.value.id, 'MCP', id)?.mcpTools
+  if (resourcesById.value.get(id)?.connectorType !== 'MCP') return
+  return access.connectorTools(id, organizationConfiguration.value ? 'admin' : 'portal')
+}
 function referenceDetail(kind: ReferenceKind, id: string): RouteLocationRaw | undefined {
+  if (kind === 'MCP') return
   const memberId = resourceMember.value?.id
   if (kind === '能力扩展') {
     const instance = platform.extensionInstances.get(id)
@@ -288,29 +304,57 @@ function referenceDetail(kind: ReferenceKind, id: string): RouteLocationRaw | un
       return { name: 'admin-member-skill-detail', params: { memberId, id } }
     }
     if (!memberCatalog.detailFor(memberId, kind, id)) return
-    return { name: 'admin-member-asset-detail', params: { memberId, kind: kind === 'MCP' ? 'mcp' : 'knowledge', id } }
+    return { name: 'admin-member-asset-detail', params: { memberId, kind: 'knowledge', id } }
   }
   // 编辑和共享查看都沿用当前目录的权限，不凭已保存的引用开放详情。
   const resource = resourcesById.value.get(id)
-  if (!resource || (kind === 'MCP' ? resource.connectorType !== 'MCP' : resource.type !== kind)) return
+  if (resource?.type !== kind) return
   if (organizationConfiguration.value) {
-    if (kind === 'MCP') return { name: 'admin-mcp', query: { inspect: id } }
     return { name: kind === '技能' ? 'admin-skill-detail' : 'admin-knowledge', params: { id } }
   }
-  if (kind === 'MCP') return assetDetailLocation({ kind: 'connector', id }, { type: kind })
   return assetDetailLocation({ kind: 'resource', id, type: kind }, {})
 }
 const referenceCards = computed<ReferenceCard[]>(() => {
   const kind = referenceKind.value
   if (!kind) return []
-  if (kind === '技能') return installedSkills.value.map(item => ({
-    id: item.id, name: item.resource?.name ?? '失效的技能', description: item.resource?.description, source: item.source,
-    detail: referenceDetail(kind, item.id), status: item.active ? undefined : '已关闭',
-    reason: item.reason || (!item.active ? '原配置已关闭该技能，可移除后重新添加。' : ''),
-  }))
+  // MCP 按服务开关，编辑时展示完整目录。技能和知识等只列出已添加的引用。
+  if (kind === 'MCP') {
+    const cards = new Map<string, ReferenceCard>()
+    if (assistant.value) {
+      for (const item of resources.value) {
+        if (item.connectorType !== 'MCP' || platform.capabilitySuspended(item.id)) continue
+        const reason = resourceUnavailableReason(item)
+        cards.set(item.id, {
+          id: item.id, name: item.name, description: item.description, source: resourceSource(resourceOwner(item)),
+          mcpTools: mcpTools(item.id), enabled: capabilityEnabled(item.id, !reason), reason,
+          status: reason ? item.status : undefined,
+          bindings: capabilityBindings(item.id).map(slot => slot.name),
+        })
+      }
+    } else {
+      // 只读查看取原助理的开关，服务名称和工具清单仍按查看范围过滤。
+      for (const item of access.connectorDirectoryFor(bindingMemberId.value, true)) {
+        if (!defaultCapabilities.value.has(item.id) || item.suspended) continue
+        cards.set(item.id, {
+          id: item.id, name: item.name, description: item.description, source: resourceSource(item.ownerId),
+          mcpTools: mcpTools(item.id), enabled: capabilityEnabled(item.id, true), reason: item.unavailableReason,
+        })
+      }
+    }
+    // 保留失效的已开启项，允许关闭，不因一次授权变化清除原配置。
+    for (const item of bindingRows.value) {
+      if (cards.has(item.id)) continue
+      cards.set(item.id, {
+        id: item.id, name: item.name, description: item.description, source: item.source,
+        mcpTools: mcpTools(item.id), enabled: true, reason: item.reason, status: item.canUse ? undefined : item.status,
+      })
+    }
+    return [...cards.values()]
+  }
   return bindingRows.value.map(item => ({
     id: item.id, name: item.name, description: item.description, source: item.source,
     detail: referenceDetail(kind, item.id), status: item.canUse ? undefined : item.status, reason: item.reason,
+    bindings: kind === '技能' ? capabilityBindings(item.id).map(slot => slot.name) : undefined,
   }))
 })
 const pickerOpen = ref(false)
@@ -321,9 +365,9 @@ const pickerOptions = computed<AssistantOption[]>(() => {
     ...item, source: resourceSource('org'), owned: false, bound: attachedIds.value.has(item.id),
     reason: organizationConfiguration.value ? platform.organizationBindingIssue(item.id) : platform.runtimeBinding(item.id).reason,
   }))
+  const kind = referenceKind.value
   return resources.value.flatMap(item => {
-    if (platform.capabilitySuspended(item.id)) return []
-    if (section.value === 'skills' ? item.type !== '技能' : section.value === 'knowledge' ? item.type !== '知识' : item.connectorType !== 'MCP') return []
+    if (item.type !== kind || platform.capabilitySuspended(item.id)) return []
     const ownerId = resourceOwner(item)
     return [{ id: item.id, name: item.name, description: item.description, owned: ownerId === bindingMemberId.value, source: resourceSource(ownerId),
       bound: attachedIds.value.has(item.id), reason: resourceUnavailableReason(item) }]
@@ -373,10 +417,11 @@ function storeDraft(key: string) {
   if (draftStored.value) recoverableContents.value = assistantContents(draft.value, draft.value.instructions)
 }
 
-function copyDraft(item?: Pick<Assistant, 'name' | 'description' | 'icon' | 'instructions' | 'resourceIds' | 'disabledSkillIds' | 'disabledExtensionToolIds' | 'modelId' | 'deployment'> & Pick<AssistantDraft, 'assetBindings'>): AssistantDraft {
+function copyDraft(item?: Pick<Assistant, 'name' | 'description' | 'icon' | 'instructions' | 'resourceIds' | 'disabledSkillIds' | 'disabledCapabilityIds' | 'disabledExtensionToolIds' | 'modelId' | 'deployment'> & Pick<AssistantDraft, 'assetBindings'>): AssistantDraft {
   return { name: item?.name ?? '', description: item?.description ?? '', icon: item?.icon, instructions: item?.instructions ?? '',
     resourceIds: platform.assistantResourceIds(item?.resourceIds ?? [], item?.modelId),
     disabledSkillIds: [...new Set(item?.disabledSkillIds ?? [])],
+    disabledCapabilityIds: item?.disabledCapabilityIds && [...new Set(item.disabledCapabilityIds)].sort(),
     disabledExtensionToolIds: [...new Set(item?.disabledExtensionToolIds ?? [])].sort(),
     assetBindings: item?.assetBindings || (item?.deployment?.slots?.length ? initialValues(item.deployment.slots, item.resourceIds) : undefined),
     allowedUserIds: [] }
@@ -388,7 +433,7 @@ function resourceType(id: string) {
 
 function loadDraft(item?: Assistant, restore = true) {
   draft.value = copyDraft(item)
-  savedDraft.value = JSON.stringify(draft.value)
+  savedDraft.value = draftSignature(draft.value)
   savedRevision.value = item ? platform.assistantConfigurationRevision(item) : ''
   const stored = restore && draftKey.value ? readConfigurationDraft<AssistantDraft>(draftKey.value) : undefined
   draftStored.value = !!stored
@@ -419,18 +464,28 @@ async function reloadConfiguration() {
 const reviewingLatest = ref(false)
 function keepDraftOnLatest() {
   if (!assistant.value) return
-  savedDraft.value = JSON.stringify(copyDraft(assistant.value))
+  savedDraft.value = draftSignature(copyDraft(assistant.value))
   savedRevision.value = platform.assistantConfigurationRevision(assistant.value)
   if (draftKey.value) storeDraft(draftKey.value)
   reviewingLatest.value = false
 }
 function removeBinding(id: string) {
+  const values = draft.value.assetBindings
+  if (values) for (const slot of capabilityBindings(id)) values[slot.id] = ''
   draft.value.disabledSkillIds = draft.value.disabledSkillIds?.filter(current => current !== id) ?? []
   draft.value.resourceIds = draft.value.resourceIds.filter(current => current !== id)
 }
 function updateBindings(values: SlotValues) {
   if (!draft.value.assetBindings) return
-  draft.value.resourceIds = updateCapabilitySlots(bindingSlots.value, draft.value.resourceIds, draft.value.assetBindings, values)
+  const previous = draft.value.resourceIds
+  const next = updateCapabilitySlots(bindingSlots.value, previous, draft.value.assetBindings, values)
+  if (draft.value.disabledCapabilityIds) {
+    const disabled = new Set(draft.value.disabledCapabilityIds)
+    for (const id of previous) if (!next.includes(id) && defaultCapabilities.value.has(id)) disabled.add(id)
+    for (const id of next) disabled.delete(id)
+    draft.value.disabledCapabilityIds = [...disabled].sort()
+  }
+  draft.value.resourceIds = next
   draft.value.assetBindings = values
 }
 function toggleCapability(id: string, active: boolean) {
@@ -442,14 +497,21 @@ function toggleCapability(id: string, active: boolean) {
     draft.value.disabledExtensionToolIds = [...disabled].sort()
     return
   }
-  if (!active) {
-    const values = draft.value.assetBindings
-    if (values) for (const slot of capabilityBindings(id)) values[slot.id] = ''
-    return removeBinding(id)
+  if (draft.value.disabledCapabilityIds && (section.value === 'tools' || section.value === 'connectors' || section.value === 'mcp')) {
+    const disabled = new Set(draft.value.disabledCapabilityIds)
+    if (active && resourcesById.value.get(id)?.status !== '可用') return
+    if (active) disabled.delete(id)
+    else if (resourcesById.value.has(id)) disabled.add(id)
+    draft.value.disabledCapabilityIds = [...disabled].sort()
+    // 关闭再打开已绑定项时恢复原引用，普通开关只修改关闭清单。
+    if (active && !assistant.value.resourceIds.some(value => platform.canonicalBindingId(value) === id)) return
   }
+  if (!active) return removeBinding(id)
   const resource = resourcesById.value.get(id)
   if (resource?.status !== '可用' || attachedIds.value.has(id)) return
-  if (resource.type !== '工具' && (resource.type !== '连接器' || resource.connectorType === 'MCP')) return
+  const kind = resource.connectorType === 'MCP' ? 'MCP' : resource.type
+  if (kind !== '工具' && kind !== '连接器' && kind !== 'MCP') return
+  if (section.value !== resourceSections[kind].id) return
   knownTypes.value[id] = resource.type
   draft.value.resourceIds.push(id)
 }
@@ -457,6 +519,9 @@ function applyPickerSelection(ids: string[]) {
   if (!assistant.value || !pickerOpen.value || !ids.length) return
   const available = new Set(pickerOptions.value.filter(item => !item.bound && !item.reason).map(item => item.id))
   if (ids.some(id => !available.has(id))) return
+  if (section.value === 'skills') {
+    draft.value.disabledSkillIds = draft.value.disabledSkillIds?.filter(id => !ids.includes(id))
+  }
   draft.value.resourceIds.push(...ids)
   for (const id of ids) {
     const type = resourceType(id)
@@ -570,7 +635,7 @@ function save() {
         </section>
         <AssistantResourceCards v-else-if="referenceKind" :key="section" :kind="referenceKind" :label="noun"
           :icon="activeSection?.extensionId ? activeSection.icon : undefined"
-          :items="referenceCards" :read-only="!assistant" @remove="removeBinding" />
+          :items="referenceCards" :read-only="!assistant" @remove="removeBinding" @toggle="toggleCapability" />
         <AssistantCapabilitySettings v-else-if="capabilities && activeSection" :key="section" :items="capabilities"
           :query="capabilityQuery" :read-only="!assistant" :organization="organizationConfiguration"
           :icon="activeSection.icon" :label="activeSection.label" @toggle="toggleCapability" />

@@ -1,6 +1,7 @@
 // Run from frontend after npm run build. Use a fresh browser context, never a personal profile.
 import assert from 'node:assert/strict'
 import { preview } from 'vite'
+import { switchDemoAccount } from './demoAccount.mjs'
 
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright')
 const browser = await chromium.launch({ executablePath: process.env.BROWSER_EXECUTABLE_PATH })
@@ -17,11 +18,7 @@ try {
   page.on('pageerror', error => errors.push(error.message))
   const link = name => page.getByRole('link', { name, exact: true })
   const button = name => page.getByRole('button', { name, exact: true })
-  const switchAccount = async name => {
-    await button('切换演示账号').click()
-    await page.locator('.account-menu-user strong').getByText(name, { exact: true }).click()
-    await page.locator('.account-button[title="' + name + '"]').waitFor()
-  }
+  const switchAccount = name => switchDemoAccount(page, name)
   const daily = page.locator('[data-task-id="automation-daily-summary"]')
   const tasks = page.locator('[data-task-id]')
 

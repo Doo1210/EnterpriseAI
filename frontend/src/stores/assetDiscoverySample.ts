@@ -3,7 +3,7 @@ import type { AdminConnection } from './organizationAdminData'
 import type { Resource, Workbench, WorkbenchRecord } from './platform'
 import { makeMcpSamples } from './mcpCatalogSample'
 
-export const assetDiscoverySampleVersion = 12
+export const assetDiscoverySampleVersion = 13
 
 export const previousSampleModelNames: ReadonlyMap<string, readonly string[]> = new Map([
   ['model-deepseek', ['DeepSeek 工作模型']],
@@ -347,7 +347,7 @@ export function makeAssetDiscoverySamples(previousVersion = 0) {
   }))
   const gatewayConnections: AdminConnection[] = [
     { id: modelConnectionId, name: '资产演示模型网关', type: '模型', endpoint: 'https://asset-models.example.com/v1', status: '正常', lastCheckedAt: sampleDate },
-    { id: mcpConnectionId, name: '资产演示 MCP 网关', type: 'MCP', endpoint: 'https://asset-mcp.example.com/mcp', status: '正常', lastCheckedAt: sampleDate },
+    { id: mcpConnectionId, name: '业务资料 MCP 网关', type: 'MCP', endpoint: 'https://asset-mcp.example.com/mcp', status: '正常', lastCheckedAt: sampleDate },
     { id: serviceConnectionId, name: '工程服务网关（演示）', type: '业务 API', endpoint: 'https://engineering-services.example.com/api', status: '正常', lastCheckedAt: sampleDate },
   ]
   const connectorExamples = discoveryConnectorExamples.filter(example => example.sampleVersion > previousVersion)
@@ -366,7 +366,7 @@ export function makeAssetDiscoverySamples(previousVersion = 0) {
       id: `demo-connector-approval-${id}-${memberId}`, asset: { id, kind: 'connector', type: '连接器', name }, memberId,
       purpose: '用于部门日常工作。', submittedAt: '2026-11-30T09:15:00+08:00', status: 'approved', reviewedAt: sampleDate, reviewerId: 'lin',
     })))
-  const mcp = previousVersion < 12 ? makeMcpSamples() : { connections: [], personalMcpConnections: [] }
+  const mcp = makeMcpSamples(previousVersion)
   return { resources, workbenches, connections: [...connections, ...mcp.connections], personalMcpConnections: mcp.personalMcpConnections, approvals }
 }
 

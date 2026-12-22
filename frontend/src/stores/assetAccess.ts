@@ -3,23 +3,21 @@ import { extensionCategories, type ExtensionCategory } from '@/extensionCatalog'
 import { resourceLibraryMenu } from '@/resourceNavigation'
 import { grantSummaryLabels } from '@/resourceGovernance'
 import { computed, reactive } from 'vue'
+import { mcpImportLabel } from '@/mcpConnection'
 import { defineStore } from 'pinia'
 import { isAssetDiscoverable, isDemoWorkbench, mcpDirectoryExtension, resourceApplicationsEnabled, type AssetAccessRequest, type DiscoverableAsset } from '@/assetAccess'
 import { connectorOperations, mcpOperations, type ConnectorTool } from '@/connectorTools'
 import { assistantDraftKey, readConfigurationDraft, saveConfigurationDraft } from '@/resourceConfigurationDraft'
 import { makeId, nowIso, usePlatformStore, type AssistantDraft } from './platform'
 import { useOrganizationAdminStore } from './organizationAdmin'
-import { mcpExample } from './mcpCatalogSample'
+import { importedMcpTools, mcpExample } from './mcpCatalogSample'
 import { capabilityNodes, dependencyIssues } from '@/adminDependencies'
 
 const connectorLabels = { '业务系统': '业务系统', '业务 API': '业务接口', '企业消息': '企业消息', MCP: '企业服务' } as const
-const enterpriseServiceSummaries = new Map([
-  ['企业文档 MCP', { name: '企业文档服务', description: '查阅获授权的企业文档与制度资料。' }],
-  ['资产演示 MCP 网关', { name: '企业业务资料服务', description: '查询项目资料、采购台账、质检记录和内部制度。' }],
+const enterpriseServiceNames = new Map([
+  ['企业文档 MCP', '企业文档服务'],
+  ['业务资料 MCP 网关', '企业业务资料服务'],
 ])
-export function mcpDescription(item: { name: string; description: string; personal: boolean }) {
-  return item.personal ? item.description : enterpriseServiceSummaries.get(item.name)?.description ?? item.description
-}
 const withoutProtocol = (value: string) => value.replace(/[（(]\s*MCP\s*[）)]|MCP/gi, '').replace(/ {2,}/g, ' ').trim()
 
 type AssetReference = Pick<DiscoverableAsset, 'id' | 'kind'>
@@ -100,10 +98,38 @@ export const useAssetAccessStore = defineStore('asset-access', () => {
     return registeredTools(id)
   }
 
+  function mcpService(id: string) {
+    return platform.personalMcpConnections.find(item => item.id === id)
+      ?? platform.organizationConnections.find(item => item.id === id && item.type === 'MCP')
+  }
+
+  function mcpToolNotice(id: string) {
+    const service = mcpService(id)
+    const check = service?.lastCheckedAt && service.checks?.[0]
+    if (!check) return ''
+    if (check.issue === 'authorization') return '待授权'
+    if (check.issue === 'list') return '工具列表获取失败'
+    if (check.issue === 'connect') return '连接失败'
+    if (check.tools === 'stale') {
+      const previous = service?.checks?.find(item => item.status === '正常' && item.tools !== 'stale')
+      return '刷新失败，沿用上次清单' + (previous ? '（' + new Date(previous.at).toLocaleString('zh-CN') + '）' : '')
+    }
+    return ''
+  }
+
+  function mcpToolLabel(id: string, count: number) {
+    const notice = mcpToolNotice(id)
+    return notice && !count ? notice : `${count} 个工具` + (notice ? ' · 刷新失败' : '')
+  }
+
   function registeredTools(id: string): ConnectorTool[] {
+    const service = mcpService(id)
+    const check = service?.lastCheckedAt && service.checks?.[0]
+    if (check && (check.issue || check.tools === 'empty')) return []
     const tools = [...(mcpExample(id)?.tools ?? connectorOperations[id] ?? []), ...platform.resources.flatMap(resource =>
       resource.type === 'MCP' && platform.resolveConnectorId(resource.id) === id ? mcpOperations[resource.id] ?? [] : [],
     )]
+    if (!tools.length && check && check.status === '正常') return importedMcpTools
     return [...new Map(tools.map(tool => [tool[0], tool])).values()]
   }
 
@@ -116,14 +142,15 @@ export const useAssetAccessStore = defineStore('asset-access', () => {
       const rights = platform.connectorAccess(item.id, memberId)
       if (!rights.hasUsePermission) return []
       const owned = item.personal && item.ownerId === memberId
-      const summary = mcpOnly ? { name: item.name, description: mcpDescription(item) } : enterpriseServiceSummaries.get(item.name) ?? {
-        name: withoutProtocol(item.name) || '企业服务',
+      const summary = mcpOnly ? {} : {
+        name: enterpriseServiceNames.get(item.name) || withoutProtocol(item.name) || '企业服务',
         description: item.type === 'MCP' ? item.description.replace(/MCP/gi, '企业服务') : withoutProtocol(item.description),
       }
       const grant = owned ? undefined : item.personal
         ? { authorizationLabel: rights.sources[0]!, permissions: grantSummaryLabels('connector', rights) }
         : organizationUseGrant
       return [{ ...item, ...summary, suspended, owned, grant, categoryLabel: connectorLabels[item.type],
+        importLabel: mcpOnly && owned ? mcpImportLabel(mcpService(item.id)) : '',
         authorizedCount: owned ? personalMcpRecipientCount(item.id, item.ownerId) : undefined,
         unavailableReason: mcpOnly ? rights.reason : rights.reason.replace(/MCP/gi, '企业服务'), tools: registeredTools(item.id) }]
     })
@@ -329,5 +356,5 @@ export const useAssetAccessStore = defineStore('asset-access', () => {
   return { canonicalAsset, isMcpAsset, connectors, usesDemoActivation, discoveryEntries, reviewQueue, latestRequest,
     libraryMenu, extensionCatalogFor, mcpDirectory, connectorDirectory, extensionDirectory,
     portalExtensions, connectorDirectoryFor, personalMcpRecipientCount, extensionDirectoryFor, hasAccess, extensionEntryEnabled, canOpenExtension, setExtensionEntryEnabled, affectedAssistantCount,
-    hasConnectorAccess, connectorConnections, connectorTools, canRequest, canActivateDemo, activateDemo, submitRequest, reviewRequest }
+    hasConnectorAccess, connectorConnections, connectorTools, mcpToolLabel, mcpToolNotice, canRequest, canActivateDemo, activateDemo, submitRequest, reviewRequest }
 })
