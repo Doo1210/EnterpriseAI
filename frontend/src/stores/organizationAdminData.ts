@@ -1,4 +1,5 @@
 import type { ResourceGovernanceFields } from '@/resourceGovernance'
+import type { ConnectorProvider, MemberConnectorAccount } from '@/connectorAccount'
 import type { ModelProtocol, ModelProvider } from '@/modelConfiguration'
 import type { AssetBinding, BusinessApiOperation } from '@/businessAssetPackage'
 import type { McpCheck, McpConfiguration, McpImportMode } from '@/mcpConnection'
@@ -75,6 +76,8 @@ export function activeConfiguration<T extends ConfigurableCapability & { id: str
 }
 
 export interface AdminConnection extends ResourceGovernanceFields {
+  // 仅标记预置演示数据，后续导入和新建的实例照常进入目录。
+  connectorSample?: number | 'dependency'
   deployment?: PackageDeployment
   businessApiOperations?: BusinessApiOperation[]
   discoverable?: boolean
@@ -93,6 +96,8 @@ export interface AdminConnection extends ResourceGovernanceFields {
   credentialMode?: 'environment' | 'organization' | 'member' | 'none' | 'oauth'
   credentialRef?: string
   memberCredentialRefs?: Record<string, string>
+  accountProvider?: ConnectorProvider
+  memberAccounts?: Record<string, MemberConnectorAccount>
   lastError?: string
   checks?: McpCheck[]
 }

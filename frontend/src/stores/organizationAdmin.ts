@@ -943,9 +943,12 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
           if (model.status !== '停用') model.status = '未连接'
         }
       }
+      if (current.type !== draft.type || current.endpoint !== endpoint || currentMode !== mode) {
+        delete current.memberAccounts
+        delete current.memberCredentialRefs
+      }
       if (draft.type === 'MCP' && current.endpoint !== endpoint) {
         delete current.credentialRef
-        delete current.memberCredentialRefs
       }
       Object.assign(current, { name, description, type: draft.type, endpoint, modelProvider, modelProtocol, mcpConfig })
       applyCredential(current, draft, mode)
@@ -1302,6 +1305,7 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
     }
     for (const connection of [...platform.organizationConnections, ...platform.personalMcpConnections]) {
       delete connection.memberCredentialRefs?.[id]
+      if ('memberAccounts' in connection) delete connection.memberAccounts?.[id]
       removeGrants(connection.grants)
     }
     for (const grants of Object.values(platform.organizationExtensionGrants)) removeGrants(grants)

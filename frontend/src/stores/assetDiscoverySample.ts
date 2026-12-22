@@ -3,7 +3,7 @@ import type { AdminConnection } from './organizationAdminData'
 import type { Resource, Workbench, WorkbenchRecord } from './platform'
 import { makeMcpSamples } from './mcpCatalogSample'
 
-export const assetDiscoverySampleVersion = 13
+export const assetDiscoverySampleVersion = 14
 
 export const previousSampleModelNames: ReadonlyMap<string, readonly string[]> = new Map([
   ['model-deepseek', ['DeepSeek 工作模型']],
@@ -353,15 +353,20 @@ export function makeAssetDiscoverySamples(previousVersion = 0) {
   const connectorExamples = discoveryConnectorExamples.filter(example => example.sampleVersion > previousVersion)
   const connections: AdminConnection[] = [
     ...(previousVersion < 1 ? gatewayConnections : []),
-    ...connectorExamples.map(({ connectionId, connectionName, type, endpoint, members }): AdminConnection => ({
+    ...connectorExamples.map(({ connectionId, connectionName, type, endpoint, members, accountProvider, description }): AdminConnection => ({
       id: connectionId, name: connectionName, type, endpoint, status: '正常', lastCheckedAt: sampleDate,
+      ...(accountProvider ? { description } : {}),
       ...(members ? {
-        credentialMode: 'organization', credentialRef: `demo-credential-${connectionId}`,
+        ...(accountProvider ? { accountProvider, credentialMode: 'member' as const }
+          : { credentialMode: 'organization' as const, credentialRef: `demo-credential-${connectionId}` }),
+        ...(connectionId === 'connection-demo-tencent-docs' ? { memberAccounts: { lin: { enabled: true, problem: 'expired' as const } } } : {}),
+        ...(connectionId === 'connection-demo-linear' ? { memberAccounts: { lin: { enabled: true, problem: 'offline' as const } } } : {}),
         grants: members.map(id => ({ subject: 'member', id, permission: 'use' })),
       } : {}),
     })),
   ]
-  const approvals = connectorExamples.filter(example => example.preapproved).flatMap(({ id, name }) =>
+  // 仅旧版升级时补齐历史审批，新演示账号按预置授权展示连接器。
+  const approvals = connectorExamples.filter(example => previousVersion > 0 && example.preapproved).flatMap(({ id, name }) =>
     ['zhou', 'song'].map((memberId): AssetAccessRequest => ({
       id: `demo-connector-approval-${id}-${memberId}`, asset: { id, kind: 'connector', type: '连接器', name }, memberId,
       purpose: '用于部门日常工作。', submittedAt: '2026-11-30T09:15:00+08:00', status: 'approved', reviewedAt: sampleDate, reviewerId: 'lin',

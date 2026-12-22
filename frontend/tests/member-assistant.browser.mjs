@@ -44,7 +44,7 @@ try {
   const optionSource = name => picker.locator('.asset-picker-option')
     .filter({ has: page.getByRole('checkbox', { name, exact: true }) }).locator('.asset-picker-source')
   const startAdding = async section => {
-    const label = section === '知识' ? '知识库' : section
+    const label = section === '知识' ? '知识库' : section === 'MCP' ? ' MCP 服务' : section
     await button('添加' + label).click()
     await picker.getByLabel('搜索资源').waitFor()
     for (const source of await picker.locator('.asset-picker-source').allTextContents()) {
@@ -110,17 +110,6 @@ try {
   const references = config.locator('.reference-card')
   const skillRows = references.filter({ has: page.locator('.resource-card-icon[aria-label="技能"]') })
   const referenceCard = name => references.filter({ has: page.getByText(name, { exact: true }) })
-  const enabledMcp = references.filter({ has: page.getByRole('switch', { checked: true }) })
-  const disableMcp = async name => {
-    const service = referenceCard(name)
-    const toggle = service.getByRole('switch')
-    assert.equal(await button('添加MCP 服务').count(), 0)
-    assert.equal(await service.getByRole('button', { name: '移除' }).count(), 0)
-    assert(await toggle.isChecked())
-    await service.locator('.el-switch__core').click()
-    assert(!await toggle.isChecked())
-    assert.equal(await picker.count(), 0)
-  }
   const inspectReference = async (name, destination, via = 'card') => {
     const before = page.url()
     const parents = before.includes('/admin/members/')
@@ -251,9 +240,10 @@ try {
   assert.equal(await extensionSwitches.count(), 15)
   assert.match(await sectionSummary.innerText(), /^已开启 70 项，共 70 项/)
   await assertCapabilityLayout()
-  assert.equal(await groups.count(), 16)
+  assert.equal(await groups.count(), 14)
   assert.equal(await cards.count(), 70)
-  assert.equal(await groups.last().innerText(), '其他')
+  assert.equal(await groups.nth(3).innerText(), '独立工具')
+  assert.match(await groups.last().innerText(), /^MCP 资源\s*已开启 3\/3/)
   assert.equal(await cards.locator('.el-switch').count(), await cards.count())
   assert.equal(await columnCount(), 4)
   for (const [width, columns] of [[1280, 3], [1100, 2]]) {
@@ -274,8 +264,9 @@ try {
   assert(await catalog.evaluate(element => element.scrollTop > 0))
   await page.setViewportSize({ width: 1440, height: 900 })
   const toolSearch = config.getByLabel('搜索工具')
-  await toolSearch.fill('公开网页搜索')
-  assert.deepEqual(await groups.allInnerTexts(), ['网页与浏览器'])
+  await toolSearch.fill('web_search')
+  assert.equal(await groups.count(), 1)
+  assert.match(await groups.first().innerText(), /^联网检索\s*已开启 2\/2/)
   await toolSearch.fill('no_such_tool')
   await config.getByText('没有匹配的工具。').waitFor()
   await toolSearch.fill('ask_user_question')
@@ -286,20 +277,21 @@ try {
   assert.equal(await tool.count(), 0)
   await toolSearch.clear()
   assert.equal(await tool.count(), 69)
-  await cards.filter({ hasText: '表格分析' }).locator('.el-switch__core').click()
+  await cards.filter({ hasText: '表格公式重算' }).locator('.el-switch__core').click()
   assert.equal(await tool.count(), 68)
   await assertUnsaved()
   await select('连接器')
   assert.equal(await cards.locator('strong').filter({ hasText: 'MCP' }).count(), 0)
   assert.equal(await groups.count(), 0)
   assert.equal(await config.locator('.capability-grid').count(), 1)
-  assert.equal(await cards.count(), 12)
-  await cards.getByText('企业微信业务通知', { exact: true }).waitFor()
+  assert.equal(await cards.count(), 10)
+  assert.equal(await cards.locator('input[role="switch"]:disabled').count(), 8)
+  await cards.getByText('QMS 质量管理', { exact: true }).waitFor()
   assert.equal(await cards.locator('.el-switch').count(), await cards.count())
   assert.equal(await columnCount(), 3)
   assert(await cards.first().evaluate(card => card.offsetHeight >= 100))
   await capture('connectors')
-  assert.equal(await sectionSummary.innerText(), '已开启 12 项，共 12 项')
+  assert.equal(await sectionSummary.innerText(), '已开启 2 项，共 10 项')
   await assertCapabilityLayout()
   await page.setViewportSize({ width: 1200, height: 840 })
   assert.equal(await columnCount(), 2)
@@ -309,7 +301,7 @@ try {
   await assertCapabilityLayout()
   assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
   await page.setViewportSize({ width: 1440, height: 900 })
-  const connection = cards.nth(1)
+  const connection = cards.filter({ hasText: 'QMS 质量管理' })
   const connectionName = await connection.locator('strong').innerText()
   await connection.locator('.el-switch__core').click()
   assert.equal(await connection.locator('strong').innerText(), connectionName)
@@ -358,10 +350,10 @@ try {
   console.log('PASS — modal selection, cancellation, saved capabilities, navigation and refresh reset')
 
   const examples = [
-    ['assistant-general-lin', '通用助理', '个人待办提炼', '待办清单 MCP', '个人协作笔记', 'OA 办公审批'],
+    ['assistant-general-lin', '通用助理', '个人待办提炼', '待办清单 MCP', '个人协作笔记'],
     ['assistant-report', '报告助理', '周报撰写', '工作笔记 MCP', '个人工作参考库'],
     ['assistant-review', '设计评审助理', '图纸会审准备', '图纸版本 MCP', '团队复核经验库', 'QMS 质量管理'],
-    ['assistant-shared-handover', '交付准备助理', '交付检查清单编写', '项目日历 MCP', '设计交付规范', 'PLM 图纸与变更'],
+    ['assistant-shared-handover', '交付准备助理', '交付检查清单编写', '项目日历 MCP', '设计交付规范', 'ERP 采购与库存'],
     ['assistant-org-documents', '文档整理助理', '阶段汇报整理', '会议纪要 MCP', '项目交付操作手册'],
     ['assistant-org-tender-review', '招投标合规审查助理', '文档总结', '供应商资质 MCP', '企业资料检索指南'],
     ['assistant-org-et-design', 'ET 设计助理', '文档总结', '图纸版本 MCP', '验收操作知识库'],
@@ -396,7 +388,8 @@ try {
         await references.nth(total - 1).waitFor()
       }
       if (section === 'MCP') {
-        assert(await referenceCard(title).getByRole('switch').isChecked(), name)
+        assert.equal(await config.getByRole('switch').count(), 0, name)
+        await referenceCard(title).getByRole('button', { name: '移除' }).waitFor()
         assert.equal(await referenceCard(title).locator('.card-state').count(), 0, name)
       } else assert.equal(await references.locator('.card-state').count(), 0, name + section)
       if (id === 'assistant-review' || id === 'assistant-org-documents') await capture(id + '-' + section)
@@ -405,9 +398,11 @@ try {
     assert(await tool.count() > 0)
     assert.equal(await tool.count(), await cards.count(), name)
     await select('连接器')
-    assert.equal(await tool.count(), await cards.count(), name)
+    assert.equal(await cards.count(), 10, name)
+    assert.equal(await tool.count(), org ? 10 : 2, name)
+    assert.equal(await cards.locator('.capability-warning').count(), org ? 0 : 8, name)
     if (connector) await cards.filter({ hasText: connector }).locator('.el-switch.is-checked').waitFor()
-    if (org) await cards.getByText('MES 生产执行', { exact: true }).waitFor()
+    assert.equal(await cards.getByText('MES 生产执行', { exact: true }).count(), 0)
   }
   assert.equal(personas.size, examples.length)
   console.log('PASS — distinct saved personas and usable resources in four personal and three organization assistants')
@@ -434,8 +429,9 @@ try {
   }
   for (const [section, names] of Object.entries(bindings)) {
     await select(section)
+    await add(section, names)
     if (section === 'MCP') {
-      for (const name of names) await disableMcp(name)
+      assert.equal(await references.count(), names.length)
       await referenceCard('项目日历 MCP').getByText('企业组织 授权', { exact: true }).waitFor()
       assert.equal(await referenceCard('工作笔记 MCP').getByText('我的', { exact: true }).count(), 0)
       await capture('added-mcp')
@@ -443,7 +439,6 @@ try {
       await inspectReference('工作笔记 MCP', 'tools', 'description')
       await assertUnsaved()
     } else {
-      await add(section, names)
       const ontology = section === '本体'
       const extra = ontology ? '设备维保本体' : '知识更新审核'
       await add(section, [extra])
@@ -469,8 +464,7 @@ try {
   await open('/work/assistants/assistant-customer-writing/configuration')
   await page.getByRole('heading', { name: '客户沟通助理', exact: true }).waitFor()
   await select('MCP')
-  await disableMcp('项目日历 MCP')
-  assert(await referenceCard('工作笔记 MCP').getByRole('switch').isChecked())
+  await add('MCP', ['项目日历 MCP', '工作笔记 MCP'])
   await button('保存并生效').click()
   await page.locator('.save-status').getByText('已生效', { exact: true }).waitFor()
   await switchAccount('林知远')
@@ -488,11 +482,7 @@ try {
     if (section === 'MCP') {
       await capture('mcp')
       await inspectReference('工作笔记 MCP', 'tools')
-      for (const name of names) await referenceCard(name).getByText('已关闭', { exact: true }).waitFor()
-      assert.equal(await config.getByText('已关闭', { exact: true }).count(), names.length)
-      assert(await config.getByText('已开启', { exact: true }).count() > 0)
-      await assertReadOnly()
-      continue
+      assert.equal(await button('添加 MCP 服务').count(), 0)
     }
     if (section === '本体') await inspectReference(names[0], /admin\/members\/zhou\/resources\/ontology\/project-delivery/)
     if (section === '工作流') await inspectReference(names[0], /admin\/members\/zhou\/resources\/workflow\/knowledge-ingestion/)
@@ -529,8 +519,9 @@ try {
   await inspectReference('业务邮件范例', /work\/resources\/detail\/resource\//)
   assert.equal(await references.getByRole('button', { name: '移除' }).count(), 0)
   await select('MCP')
-  await referenceCard('项目日历 MCP').getByText('已关闭', { exact: true }).waitFor()
-  assert(await config.getByText('已开启', { exact: true }).count() > 0)
+  await referenceCard('项目日历 MCP').getByText('已引用', { exact: true }).waitFor()
+  await referenceCard('未授权的 MCP 服务').waitFor()
+  assert.equal(await referenceCard('未授权的 MCP 服务').locator('.mcp-tool-count').count(), 0)
   assert.doesNotMatch(await config.innerText(), /工作笔记/)
   await assertReadOnly()
   await open('/admin/members/lin/resources')
@@ -548,7 +539,9 @@ try {
   assert.deepEqual(await references.locator('.assistant-title').allTextContents(), ['业务邮件范例'])
   await inspectReference('业务邮件范例', /admin\/members\/lin\/resources\/knowledge\//)
   await select('MCP')
-  await referenceCard('项目日历 MCP').getByText('已关闭', { exact: true }).waitFor()
+  await referenceCard('项目日历 MCP').getByText('已引用', { exact: true }).waitFor()
+  await referenceCard('未授权的 MCP 服务').waitFor()
+  assert.equal(await referenceCard('未授权的 MCP 服务').locator('.mcp-tool-count').count(), 0)
   assert.doesNotMatch(await config.innerText(), /工作笔记/)
   await assertReadOnly()
   await open('/admin/members/zhou/resources/assistants/assistant-org-documents')
@@ -562,7 +555,7 @@ try {
   await open('/admin/members/lin/resources/assistants/assistant-report')
   await page.getByRole('heading', { name: '报告助理', exact: true }).waitFor()
   await select('工具')
-  await config.getByText('表格分析', { exact: true }).waitFor()
+  await config.getByText('表格公式重算', { exact: true }).waitFor()
   await assertReadOnly()
   console.log('PASS — shared resource redaction, administrator inspection and organization assistant')
 
@@ -580,16 +573,14 @@ try {
   await button('取消').click()
   await enterPortal()
   await select('MCP')
-  const remainingServices = await enabledMcp.count()
-  assert(remainingServices > 0)
-  for (const name of bindings.MCP) assert(!await referenceCard(name).getByRole('switch').isChecked())
+  assert.deepEqual(await references.locator('.assistant-title').allTextContents(), bindings.MCP)
   await open('/work/resources/extensions')
   for (const name of disabled) {
     await extensionSwitch(name).click()
     await button('确认停用').waitFor()
     const warning = await page.locator('.el-message-box__message:visible').innerText()
-    assert.match(warning, name === 'MCP' ? /可用服务默认开启，单独关闭的服务保持关闭/ : /重新开启后需要手动添加/)
-    if (name !== 'MCP') assert(warning.includes(name === '本体引擎' ? '1 个助理' : '2 个助理'), warning)
+    assert.match(warning, /重新开启后需要手动添加/)
+    assert(warning.includes(name === '本体引擎' ? '1 个助理' : '2 个助理'), warning)
     if (name === '本体引擎' && process.env.QA_DIR) {
       await page.waitForFunction(() => {
         const overlay = document.querySelector('.el-message-box')?.closest('.el-overlay')
@@ -625,8 +616,10 @@ try {
     await assertReadOnly()
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
   }
-  assert(await cards.count() > 0)
-  assert.equal(await cards.getByText('已开启', { exact: true }).count(), await cards.count())
+  assert.equal(await cards.count(), 10)
+  assert.equal(await cards.getByText('已开启', { exact: true }).count(), 2)
+  assert.equal(await cards.getByText('已关闭', { exact: true }).count(), 8)
+  assert.equal(await cards.locator('.capability-warning').count(), 8)
   console.log('PASS — extension cancellation, removal warning, clean profiles and narrow read-only controls')
 
   await page.setViewportSize({ width: 1440, height: 900 })
@@ -642,10 +635,7 @@ try {
   await select('人格')
   assert.equal(await prompt.inputValue(), '未保存的草稿')
   await assertUnsaved()
-  await select('MCP')
-  assert.equal(await enabledMcp.count(), remainingServices)
-  for (const name of bindings.MCP) assert(!await referenceCard(name).getByRole('switch').isChecked())
-  for (const section of ['知识', '本体']) {
+  for (const section of ['MCP', '知识', '本体']) {
     await select(section)
     assert.equal(await references.count(), 0)
   }
@@ -654,8 +644,8 @@ try {
   await open('/work/assistants/assistant-customer-writing/configuration')
   await page.getByRole('heading', { name: '客户沟通助理', exact: true }).waitFor()
   await select('MCP')
-  assert(!await referenceCard('项目日历 MCP').getByRole('switch').isChecked())
-  assert(await referenceCard('工作笔记 MCP').getByRole('switch').isChecked())
+  assert.equal(await references.count(), 0)
+  await button('添加 MCP 服务').waitFor()
   await select('知识')
   assert.equal(await references.count(), 0)
   await enterPortal()
@@ -668,8 +658,8 @@ try {
   await select('本体')
   assert.deepEqual(await references.locator('.assistant-title').allTextContents(), ['设备维保本体'])
   await select('MCP')
-  for (const name of bindings.MCP) await referenceCard(name).getByText('已关闭', { exact: true }).waitFor()
-  console.log('PASS — reopening preserves MCP choices and unrelated edits, other references require reconfiguration')
+  assert.equal(await references.count(), 0)
+  console.log('PASS — reopening preserves unrelated edits and requires re-adding MCP and other references')
 
   const orgPath = '/admin/assistants/assistant-org-tender-review/configuration'
   const enterOrganization = async name => {
@@ -700,7 +690,7 @@ try {
   await enterPortal()
   const editorSections = await sections()
   await select('MCP')
-  await referenceCard('工作笔记 MCP').locator('.el-switch__core').waitFor()
+  await referenceCard('待办清单 MCP').getByRole('button', { name: '移除' }).waitFor()
   await open(orgPath)
   await page.getByRole('heading', { name: '招投标合规审查助理', exact: true }).waitFor()
   assert.deepEqual(await sections(), orgSections)
@@ -714,7 +704,7 @@ try {
   await page.getByRole('heading', { name: '招投标合规审查助理', exact: true }).waitFor()
   assert.deepEqual(await sections(), editorSections)
   const orgIcon = await chooseIcon('客服助理')
-  const orgSwitches = { 工具: '表格分析', 连接器: 'QMS 质量管理' }
+  const orgSwitches = { 工具: '表格公式重算', 连接器: 'QMS 质量管理' }
   const capability = name => cards.filter({ has: page.getByText(name, { exact: true }) })
   for (const [section, name] of Object.entries(orgSwitches)) {
     await select(section)
@@ -727,7 +717,7 @@ try {
     await assertCapabilityLayout()
     await capture(section === '工具' ? 'organization-tools' : 'organization-connectors')
     const search = config.getByLabel('搜索' + section)
-    await search.fill(section === '工具' ? 'analyze_sheet' : name)
+    await search.fill(section === '工具' ? 'document_recalculate' : name)
     assert.equal(await cards.count(), 1)
     await capability(name).locator('.el-switch.is-checked .el-switch__core').click()
     await capability(name).locator('.el-switch:not(.is-checked)').waitFor()
@@ -747,17 +737,16 @@ try {
   const assigned = { MCP: '项目日历 MCP', 本体: '项目交付本体', 工作流: '知识入库流程' }
   for (const [section, name] of Object.entries(assigned)) {
     await select(section)
-    if (section === 'MCP') {
-      assert.doesNotMatch(await config.innerText(), /工作笔记|待办清单|表格分析 MCP/)
-      await disableMcp(name)
-      await capture('organization-mcp')
-      await inspectReference(name, 'tools')
-      continue
-    }
     await startAdding(section)
+    if (section === 'MCP') assert.doesNotMatch(await picker.innerText(), /工作笔记|待办清单|表格分析 MCP/)
     assert.equal(await picker.getByRole('radiogroup').count(), 0)
     await picker.getByRole('checkbox', { name, exact: true }).check()
     await picker.getByRole('button', { name: '添加', exact: true }).click()
+    if (section === 'MCP') {
+      await picker.waitFor({ state: 'hidden' })
+      await capture('organization-mcp')
+      await inspectReference(name, 'tools')
+    }
     if (section === '本体') await inspectReference(name, /admin\/agent-directory\/ontology\/project-delivery/)
     if (section === '工作流') await inspectReference(name, /admin\/agent-directory\/workflow\/knowledge-ingestion/)
   }
@@ -770,7 +759,11 @@ try {
   for (const section of editorSections) {
     await select(section)
     if (assigned[section]) await referenceCard(assigned[section]).waitFor()
-    if (section === 'MCP') assert(!await referenceCard(assigned.MCP).getByRole('switch').isChecked())
+    if (section === 'MCP') {
+      assert.equal(await config.getByRole('switch').count(), 0)
+      await referenceCard(assigned.MCP).getByRole('button', { name: '移除' }).waitFor()
+      await capture('organization-mcp-narrow')
+    }
     if (orgSwitches[section]) {
       await capability(orgSwitches[section]).locator('.el-switch:not(.is-checked)').waitFor()
       assert.equal(await columnCount(), 1)

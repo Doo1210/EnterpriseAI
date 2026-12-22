@@ -12,6 +12,7 @@ import ResourceCardFooter from './ResourceCardFooter.vue'
 const props = defineProps<ResourceCardInfo & {
   name: string; description?: string; kind?: ResourceCardKind; iconComponent?: LucideIcon; detail?: RouteLocationRaw
   compact?: boolean; status?: string; opensDialog?: boolean; unavailableReason?: string; assistantIconId?: string
+  connectorId?: string
 }>()
 const hasVersion = computed(() => isPluginType(props.kind) && Boolean(props.bundle || props.currentVersion))
 const cardStatus = computed(() => props.status || (props.unavailableReason?.trim() ? '暂不可用' : undefined))
@@ -24,7 +25,7 @@ const emit = defineEmits<{ open: [] }>()
     <div class="assistant-card-body">
       <div class="assistant-card-main">
         <span v-if="iconComponent" class="assistant-avatar" aria-hidden="true"><component :is="iconComponent" :size="22" :stroke-width="1.8" /></span>
-        <ResourceCardIcon v-else-if="kind" :kind="kind" :assistant-icon-id="assistantIconId" />
+        <ResourceCardIcon v-else-if="kind" :kind="kind" :assistant-icon-id="assistantIconId" :connector-id="connectorId" />
         <div class="assistant-card-identity">
           <div class="assistant-card-title-row">
             <h2 class="assistant-title">

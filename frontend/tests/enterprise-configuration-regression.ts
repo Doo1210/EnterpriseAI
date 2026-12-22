@@ -106,6 +106,7 @@ console.log('Enterprise tool and connector switches passed for independent menus
 assert(changeMenus(['assistant']))
 store.setCurrentUser(person.id)
 assert(!store.organizationAssistantResources.length)
+assert(!store.saveOrganizationAssistant({ ...reviewDraft, disabledBuiltinToolIds: ['dsh:web_search'] }, review.id))
 const rounds = enterprise.find(item => item.name === '设备点检记录助理')!
 assert(!store.saveOrganizationAssistant({ ...rounds, allowedUserIds: [], assetBindings: { maintenance: connector } }, rounds.id))
 assert(store.saveOrganizationAssistant({ ...reviewDraft, instructions: '只改人格，保留引用' }, review.id))

@@ -2,16 +2,14 @@ import { computed, nextTick, onBeforeUnmount, reactive, ref, shallowRef, toValue
 import { useRoute, useRouter } from 'vue-router'
 import { usePlatformStore } from '@/stores/platform'
 
-type PageSizes = readonly [number, ...number[]]
-export const cardPageSizes: PageSizes = [24, 36, 48, 60]
-const defaultRowSizes: PageSizes = [20, 50, 100]
+const defaultPageSize = 48
+const pageSizes: readonly number[] = [24, defaultPageSize, 72, 96]
 
 interface ListOptions {
   directory: MaybeRefOrGetter<string>
   total: () => number
   filters: () => unknown[]
   rows?: MaybeRefOrGetter<boolean>
-  rowSizes?: PageSizes
   // Keep existing links to a specific page working on lists that use ?page=.
   routePage?: boolean
 }
@@ -35,8 +33,6 @@ export function useListPaging(options: ListOptions) {
   const key = computed(() => JSON.stringify([platform.currentUser.id, toValue(options.directory)]))
   const filters = computed(() => JSON.stringify(options.filters()))
   const asRows = computed(() => !!toValue(options.rows))
-  const rowSizes = options.rowSizes ?? defaultRowSizes
-  const sizes = computed(() => asRows.value ? rowSizes : cardPageSizes)
   const total = computed(options.total)
   const viewport = shallowRef<HTMLElement>()
   const pageFromUrl = () => options.routePage ? Math.trunc(Number(route.query.page)) || 1 : undefined
@@ -48,7 +44,7 @@ export function useListPaging(options: ListOptions) {
     const restore = same && saved.page === page
     return {
       page, filters: filters.value, asRows: asRows.value,
-      cards: saved?.cards ?? cardPageSizes[0], rows: saved?.rows ?? rowSizes[0],
+      cards: saved?.cards ?? defaultPageSize, rows: saved?.rows ?? defaultPageSize,
       top: restore ? saved.top : 0, left: restore ? saved.left : 0,
     }
   }
@@ -56,8 +52,8 @@ export function useListPaging(options: ListOptions) {
   const position = ref(read())
   const size = computed(() => asRows.value ? position.value.rows : position.value.cards)
   const pages = computed(() => Math.max(1, Math.ceil(total.value / size.value)))
-  // A larger page size must remain reversible even when it fits all results.
-  const showSize = computed(() => total.value > sizes.value[0])
+  // Even if the default fits all results, users can still switch to the smallest size.
+  const showSize = computed(() => total.value > pageSizes[0])
   const page = computed(() => Math.max(1, Math.min(position.value.page, pages.value)))
   const start = computed(() => (page.value - 1) * size.value)
 
@@ -110,7 +106,7 @@ export function useListPaging(options: ListOptions) {
     }
   }
   function resize(value: number) {
-    if (!sizes.value.includes(value)) return
+    if (!pageSizes.includes(value)) return
     position.value[asRows.value ? 'rows' : 'cards'] = value
     go(1)
   }
@@ -155,6 +151,6 @@ export function useListPaging(options: ListOptions) {
     if (position.value.page > last && viewport.value) go(last)
   }, { flush: 'post' })
 
-  return reactive({ page, pages, size, sizes, showSize, asRows, viewport, slice, go, resize, bind })
+  return reactive({ page, pages, size, sizes: pageSizes, showSize, viewport, slice, go, resize, bind })
 }
 export type ListPaging = ReturnType<typeof useListPaging>

@@ -17,16 +17,16 @@ try {
   const button = (parent, name) => parent.getByRole('button', { name, exact: true })
   const status = '[data-status="已停用"]'
   const cases = [
-    ['connectors', '图纸版本 MCP', 'MCP', '?type=MCP', 'mcp'],
+    ['connectors', '项目日历 MCP', 'MCP', '?type=MCP', 'mcp'],
     ['extensions', '知识引擎', '能力扩展', '/extensions', 'knowledge'],
     ['workbenches', '辅助设计工作台', '工作台', '/workbenches'],
-    ['tools', '工作目录读取', '工具', '?type=工具', 'tools'],
-    ['connectors', 'PLM 图纸与变更', '连接器', '/connectors', 'connectors'],
+    ['tools', '工艺参数校核', '工具', '?type=工具', 'tools'],
+    ['connectors', 'QMS 质量管理', '连接器', '/connectors', 'connectors'],
   ]
   for (const [directory, name, type, path, section] of cases) {
     const adminUrl = '/admin/' + directory + '?q=' + encodeURIComponent(name)
     const portalUrl = '/work/resources' + path + (path.startsWith('?') ? '&' : '?') + 'q=' + encodeURIComponent(name)
-    const card = page.getByRole('article', { name: new RegExp('^' + name + '(（演示）)?$') })
+    const card = page.getByRole('article', { name: type === 'MCP' ? /^项目日历( MCP)?$/ : new RegExp('^' + name + '(（演示）)?$') })
     const count = card.locator('.resource-card-authorization-count')
     const toggle = card.getByRole('switch')
     const hasSwitch = ['能力扩展', '工作台'].includes(type)
@@ -40,6 +40,10 @@ try {
       await page.locator('.asset-catalog').waitFor()
       await card.waitFor()
       assert.equal(await card.locator(status).count(), Number(suspended))
+      if (type === '连接器') {
+        assert.equal(await toggle.isChecked(), !suspended)
+        assert.equal(await toggle.isDisabled(), suspended)
+      }
       if (hasSwitch) {
         assert.equal(await toggle.isChecked(), !suspended)
         assert.equal(await toggle.isDisabled(), suspended)
@@ -55,8 +59,8 @@ try {
         }
       }
       if (type === 'MCP') {
-        await visit('/work/resources/connectors?q=' + encodeURIComponent('图纸版本'))
-        const alias = page.getByRole('article', { name: '图纸版本', exact: true })
+        await visit('/work/resources/connectors?q=' + encodeURIComponent('项目日历'))
+        const alias = page.getByRole('article', { name: '项目日历', exact: true })
         await alias.waitFor()
         assert.equal(await alias.locator(status).count(), Number(suspended))
       }
@@ -66,7 +70,8 @@ try {
         assert.equal(await page.locator('#workbench-items [aria-label="辅助设计工作台"]').count(), 0)
       }
       if (!section) return
-      await visit('/work/assistants/assistant-review/configuration?section=' + section)
+      const assistant = type === '工具' ? 'assistant-process' : type === 'MCP' ? 'assistant-report' : 'assistant-review'
+      await visit('/work/assistants/' + assistant + '/configuration?section=' + section)
       const form = page.locator('#assistant-config-form')
       await form.waitFor()
       if (section === 'knowledge') {
@@ -77,6 +82,12 @@ try {
       await form.getByRole('heading', { name: type, exact: true }).first().waitFor()
       assert.equal(await card.count(), Number(!suspended), name)
       if (type !== 'MCP' && !suspended) assert(await toggle.isChecked())
+      if (type === '连接器') {
+        await visit('/admin/assistants/assistant-org-documents/configuration?section=connectors')
+        await form.locator('.connector-grid').waitFor()
+        assert.equal(await card.count(), Number(!suspended), name)
+        if (!suspended) assert(await toggle.isChecked())
+      }
     }
     await checkPortal(false)
     await visit(adminUrl)

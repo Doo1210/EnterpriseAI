@@ -15,7 +15,7 @@ import { useOrganizationAdminStore } from '@/stores/organizationAdmin'
 import { capabilityConnectionId } from '@/stores/organizationAdminData'
 import { usePlatformStore, type Resource } from '@/stores/platform'
 import { useResourceManagementStore } from '@/stores/resourceManagement'
-import { memberTools, type CatalogTool } from '@/toolCatalog'
+import { memberToolCardInfo, memberTools, type CatalogTool } from '@/toolCatalog'
 
 export interface MemberResourceSection {
   type: ResourceCardKind | '扩展'
@@ -96,9 +96,10 @@ export function useMemberResourceCatalog(pinia?: Pinia) {
       if (inactive) return emptyDirectory
       const tools = memberTools(platform.catalogResourcesFor(memberId, type), access.extensionCatalogFor(memberId))
       return directory(tools, tool => ({
-        id: tool.id, name: tool.name, description: tool.description, tool, grant: organizationUseGrant,
-        status: libraryCardStatus(tool), reason: resourceUnavailableReason(tool),
-        currentVersion: management.portalCardVersion(tool.extension ?? tool),
+        id: tool.id, name: tool.name, description: tool.description, tool,
+        ...('purpose' in tool ? { status: tool.condition }
+          : { status: libraryCardStatus(tool), reason: resourceUnavailableReason(tool) }),
+        ...memberToolCardInfo(tool, management.portalCardVersion),
       }))
     }
     if (type === '模型' || type === '技能' || type === '知识') {

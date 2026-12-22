@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { ElSwitch } from 'element-plus'
 import type { ConnectorTool } from '@/connectorTools'
 import McpServiceDialog from './McpServiceDialog.vue'
 import { useAssetAccessStore } from '@/stores/assetAccess'
@@ -16,23 +15,16 @@ export interface ReferenceCard {
   source: string
   detail?: RouteLocationRaw
   mcpTools?: ConnectorTool[]
-  enabled?: boolean
   bindings?: string[]
   status?: string
   reason?: string
 }
 
 const props = defineProps<{ kind: ReferenceKind; label: string; icon?: LucideIcon; items: ReferenceCard[]; readOnly: boolean }>()
-const emit = defineEmits<{ remove: [id: string]; toggle: [id: string, enabled: boolean] }>()
-const switchable = computed(() => props.kind === 'MCP')
+const emit = defineEmits<{ remove: [id: string] }>()
 const access = useAssetAccessStore()
-const noun = computed(() => props.kind === 'MCP' ? ' MCP 服务' : props.label)
-const searchLabel = computed(() => (switchable.value ? '搜索' : '搜索已添加') + noun.value)
-const emptyLabel = computed(() => {
-  if (props.items.length) return '没有符合条件的' + props.label
-  if (!switchable.value) return '尚未添加' + props.label
-  return (props.readOnly ? '尚未开启' : '暂无可用的') + noun.value
-})
+const searchLabel = computed(() => '搜索已添加' + props.label)
+const emptyLabel = computed(() => (props.items.length ? '没有符合条件的' : '尚未添加') + props.label)
 const viewedMcpId = ref('')
 const viewedMcp = computed(() => {
   const item = props.items.find(row => row.id === viewedMcpId.value)
@@ -60,7 +52,7 @@ const visible = computed(() => {
 </script>
 
 <template>
-  <section class="reference-cards" :aria-label="(switchable ? '助理' : '已添加的') + label">
+  <section class="reference-cards" :aria-label="'已添加的' + label">
     <div v-if="items.length > 1 || search" class="reference-filters">
       <el-input v-model="search" :prefix-icon="Search" :aria-label="searchLabel" :placeholder="searchLabel"
         clearable @keydown.enter.prevent />
@@ -73,10 +65,6 @@ const visible = computed(() => {
         :kind="kind" :icon-component="icon" :name="item.name" :description="item.description || item.reason || '暂无用途说明'"
         :opens-dialog="!!item.mcpTools" @open="viewedMcpId = item.id"
         :detail="item.detail" :status="item.status" :unavailable-reason="item.reason">
-        <template v-if="switchable && !readOnly" #switch>
-          <el-switch size="small" :model-value="item.enabled" :disabled="!!item.reason && !item.enabled"
-            :aria-label="'启用' + noun + ' ' + item.name" @change="emit('toggle', item.id, $event === true)" />
-        </template>
         <template v-if="item.detail" #status>
           <ChevronRight class="reference-arrow" :size="16" aria-hidden="true" />
         </template>
@@ -88,9 +76,9 @@ const visible = computed(() => {
             <UsersRound v-if="item.source.endsWith('授权')" :size="14" aria-hidden="true" />
             <span :title="item.source">{{ item.source }}</span>
           </span>
-          <button v-if="!switchable && !readOnly" class="reference-remove" type="button" @click="emit('remove', item.id)">移除</button>
-          <span v-if="readOnly && !item.status && !item.reason" class="reference-bound">{{ switchable ? (item.enabled ? '已开启' : '已关闭') : '已引用' }}</span>
-          <small v-if="item.bindings?.length" class="binding-warning">{{ switchable ? '关闭' : '移除' }}将清空「{{ item.bindings.join('」「') }}」的资源绑定。</small>
+          <button v-if="!readOnly" class="reference-remove" type="button" @click="emit('remove', item.id)">移除</button>
+          <span v-if="readOnly && !item.status && !item.reason" class="reference-bound">已引用</span>
+          <small v-if="item.bindings?.length" class="binding-warning">移除将清空「{{ item.bindings.join('」「') }}」的资源绑定。</small>
         </template>
       </AssistantCard>
     </div>

@@ -15,6 +15,7 @@ import { addBusinessAssetImportSamples } from './businessAssetImportSamples'
 import { seedSkillPackage } from '@/assetDetailContent'
 import { addCadSample } from './sessionExtensionSample'
 import { initialPluginDirectory } from '@/pluginDirectory'
+import { connectorDirectorySampleIds } from '@/assetAccess'
 
 const date = (day: number, time = '09:30:00') => `2026-11-${String(day).padStart(2, '0')}T${time}+08:00`
 const memberIds = ['lin', 'zhou', 'song']
@@ -37,7 +38,6 @@ export function generalAssistantSample(userId: string): Pick<Assistant, 'icon' |
       'connection-demo-mcp-meetings', 'personal-mcp-demo-tasks-lin',
       'knowledge-writing', 'demo-mine-personal-knowledge-lin',
       'tool-file-read', 'sample-tool-workspace_search', 'sample-tool-extract_action_items', 'sample-tool-ask_user_question',
-      'connection-demo-office-approvals', 'connection-demo-wecom-notifications',
     ],
   }
 }
@@ -91,7 +91,7 @@ export function makeSampleSharedAssistants(): Assistant[] {
         'knowledge-design', 'model-deepseek', 'demo-mine-shared-skill', 'demo-mine-shared-skill-review', 'demo-mine-assigned-skill-document',
         'connection-demo-mcp-project-calendar', 'connection-demo-mcp-drawing',
         'demo-mine-assigned-tool-files', 'sample-tool-write_task_checklist', 'sample-tool-present_deliverables',
-        'connection-demo-plm-engineering', 'connection-demo-office-approvals',
+        'connection-demo-erp-procurement',
       ],
     },
     {
@@ -276,7 +276,7 @@ export function makeSampleState(): PlatformState {
           'connection-demo-mcp-drawing', 'connection-demo-mcp-meetings', 'demo-mine-shared-knowledge-reference',
           'tool-file-read', 'sample-tool-compare_document_text', 'sample-tool-drawing_revision_check',
           'sample-tool-material_list_check', 'sample-tool-request_user_review',
-          'connection-demo-plm-engineering', 'connection-demo-qms-quality',
+          'connection-demo-qms-quality',
         ],
       },
       {
@@ -318,6 +318,12 @@ export function makeSampleState(): PlatformState {
   addPluginPackageSamples(state)
   addCadSample(state)
   addBusinessAssetImportSamples(state)
+  // 插件包、业务资产和 MCP 专项演示仍需各自的底层连接。
+  for (const connection of state.organizationConnections) {
+    if (connection.type === '模型') continue
+    const index = connectorDirectorySampleIds.indexOf(connection.id)
+    connection.connectorSample = index < 0 ? 'dependency' : index
+  }
   for (const assistant of state.assistants) assistant.disabledCapabilityIds = []
   for (const resource of state.resources) {
     if (resource.type === '技能') seedSkillPackage(resource)

@@ -14,11 +14,6 @@ import { importedMcpTools, mcpExample } from './mcpCatalogSample'
 import { capabilityNodes, dependencyIssues } from '@/adminDependencies'
 
 const connectorLabels = { '业务系统': '业务系统', '业务 API': '业务接口', '企业消息': '企业消息', MCP: '企业服务' } as const
-const enterpriseServiceNames = new Map([
-  ['企业文档 MCP', '企业文档服务'],
-  ['业务资料 MCP 网关', '企业业务资料服务'],
-])
-const withoutProtocol = (value: string) => value.replace(/[（(]\s*MCP\s*[）)]|MCP/gi, '').replace(/ {2,}/g, ' ').trim()
 
 type AssetReference = Pick<DiscoverableAsset, 'id' | 'kind'>
 const assetKey = (asset: AssetReference) => `${asset.kind}:${asset.id}`
@@ -135,21 +130,18 @@ export const useAssetAccessStore = defineStore('asset-access', () => {
 
   function connectorDirectoryFor(memberId: string, mcpOnly: boolean) {
     if (mcpOnly && !canOpenExtension(mcpDirectoryExtension.id, memberId)) return []
-    const items = memberId === platform.currentUser.id ? platform.portalConnectors : platform.portalConnectorsFor(memberId)
+    const items = !mcpOnly ? platform.connectorApplications
+      : memberId === platform.currentUser.id ? platform.portalConnectors : platform.portalConnectorsFor(memberId)
     return items.flatMap(item => {
-      if (mcpOnly ? item.type !== 'MCP' : item.personal) return []
+      if (mcpOnly && item.type !== 'MCP') return []
       const suspended = !item.personal && platform.capabilitySuspended(item.id)
       const rights = platform.connectorAccess(item.id, memberId)
       if (!rights.hasUsePermission) return []
       const owned = item.personal && item.ownerId === memberId
-      const summary = mcpOnly ? {} : {
-        name: enterpriseServiceNames.get(item.name) || withoutProtocol(item.name) || '企业服务',
-        description: item.type === 'MCP' ? item.description.replace(/MCP/gi, '企业服务') : withoutProtocol(item.description),
-      }
       const grant = owned ? undefined : item.personal
         ? { authorizationLabel: rights.sources[0]!, permissions: grantSummaryLabels('connector', rights) }
         : organizationUseGrant
-      return [{ ...item, ...summary, suspended, owned, grant, categoryLabel: connectorLabels[item.type],
+      return [{ ...item, suspended, owned, grant, categoryLabel: connectorLabels[item.type],
         importLabel: mcpOnly && owned ? mcpImportLabel(mcpService(item.id)) : '',
         authorizedCount: owned ? personalMcpRecipientCount(item.id, item.ownerId) : undefined,
         unavailableReason: mcpOnly ? rights.reason : rights.reason.replace(/MCP/gi, '企业服务'), tools: registeredTools(item.id) }]

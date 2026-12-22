@@ -5,7 +5,7 @@ import type { PlatformState } from './platform'
 import { toolCatalogSamplePrefix } from './toolCatalogSample'
 import { mcpExample } from './mcpCatalogSample'
 
-const pluginPackageSampleVersion = 7
+const pluginPackageSampleVersion = 8
 const inventoryTrialId = 'plugin-sample-inventory-trial'
 const splitBundleId = (capabilityId: string) => `plugin-sample-${capabilityId}`
 const engineeringFeatures = [
@@ -125,13 +125,8 @@ const samples: PluginPackageSample[] = [
   },
   {
     id: 'plugin-sample-enterprise-connectors', name: '企业系统连接包', deliveryType: 'Bundle', source: '标准插件库（演示）',
-    description: '提供企业办公、服务、仓储、图纸和消息等系统的连接器。',
-    capabilityIds: [
-      'connection-demo-discovery-services', 'connection-demo-department-bulletins', 'connection-demo-office-approvals',
-      'connection-demo-crm-sales', 'connection-demo-plm-engineering', 'connection-demo-wms-warehouse',
-      'connection-demo-hr-employee', 'connection-demo-finance-expenses', 'connection-demo-it-service-desk',
-      'connection-demo-after-sales', 'connection-demo-wecom-notifications',
-    ],
+    description: '提供工程服务与部门公告连接器。',
+    capabilityIds: ['connection-demo-discovery-services', 'connection-demo-department-bulletins'],
   },
 ]
 
@@ -260,7 +255,7 @@ function addInstallationSamples(state: PlatformState) {
 
 export function addPluginPackageSamples(state: PlatformState) {
   if (state.pluginPackageSampleVersion >= pluginPackageSampleVersion) return false
-  if (state.pluginPackageSampleVersion < 6) addCatalogPlugins(state)
+  addCatalogPlugins(state)
   addInstallationSamples(state)
   state.pluginPackageSampleVersion = pluginPackageSampleVersion
   return true
@@ -274,13 +269,16 @@ function addCatalogPlugins(state: PlatformState) {
       id: splitBundleId(tool.id), name: tool.name, description: tool.description,
       capabilityIds: [tool.id], deliveryType: 'Bundle', source: '平台预置',
     }))
-  const mcpSamples = state.organizationConnections.flatMap((item): PluginPackageSample[] => {
+  const connectorSamples = state.organizationConnections.flatMap((item): PluginPackageSample[] => {
+    if (item.accountProvider) return [{ id: splitBundleId(item.id), name: item.name, description: item.description ?? '',
+      capabilityIds: [item.id], deliveryType: 'Bundle', source: '标准插件库（演示）' }]
+    if (state.pluginPackageSampleVersion >= 6) return []
     const example = mcpExample(item.id)
     if (!example || item.type !== 'MCP') return []
     return [{ id: splitBundleId(item.id), name: item.name, description: example.description,
       capabilityIds: [item.id], deliveryType: 'Bundle', source: '标准插件库（演示）' }]
   })
-  const presetsToAdd = [...(includePreviousSamples ? samples : []), ...(state.pluginPackageSampleVersion < 5 ? toolSamples : []), ...mcpSamples]
+  const presetsToAdd = [...(includePreviousSamples ? samples : []), ...(state.pluginPackageSampleVersion < 5 ? toolSamples : []), ...connectorSamples]
   const groups = [...(includePreviousSamples ? makeAdminPlugins() : []), ...presetsToAdd.map((sample): AdminPlugin => {
     const { version = '1.0.0', enabled = true, dependencyIds = [], ...details } = structuredClone(sample)
     return {

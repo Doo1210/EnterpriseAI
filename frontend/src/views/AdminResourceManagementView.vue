@@ -33,7 +33,7 @@ import { activeCapabilityVersion, capabilityConnectionId, type AdminConnection, 
 import { usePlatformStore, type Resource } from '@/stores/platform'
 import { useResourceManagementStore } from '@/stores/resourceManagement'
 import { isAssetDiscoverable, resourceApplicationsEnabled } from '@/assetAccess'
-import { extensionTools, groupTools, toolSection, toolTabs, type CatalogTool, type ToolSection } from '@/toolCatalog'
+import { catalogTools, groupTools, matchesTool, toolSection, toolTabs, type CatalogTool, type ToolSection } from '@/toolCatalog'
 import { organizationExtensions } from '@/extensionCatalog'
 import FilterTabs from '@/components/FilterTabs.vue'
 
@@ -104,34 +104,38 @@ const rows = computed<Row[]>(() => {
           enabled: item.status !== '停用', connection }
       })
     case 'tools': {
-      const extensions = extensionTools(organizationExtensions(platform))
-      const tools = new Map<string, CatalogTool>([...management.tools, ...extensions].map(tool => [tool.id, tool]))
-      return [...tools.values()].map(tool => ({
-        ...tool, tool, toolGroup: toolSection(tool, true), enabled: tool.status !== '停用',
-        bundle: management.sourceBundleFor(tool.extension?.id ?? tool.id),
+      return catalogTools(management.tools, organizationExtensions(platform)).map(tool => ({
+        ...tool, tool, toolGroup: toolSection(tool),
+        bundle: tool.builtInTool ? undefined : management.sourceBundleFor(tool.extension?.id ?? tool.id),
       }))
     }
-    case 'connectors': return management.connectors.map(item => {
-      const bundle = management.sourceBundleFor(item.id)
-      const feature = bundle?.packageManifests?.[bundle.version]?.features.find(feature =>
-        feature.id === item.id || pluginFeatureId(bundle.id, feature.id) === item.id)
-      const description = feature?.description || platform.portalConnectors.find(connector => connector.id === item.id)?.description || ''
-      return { ...item, description, enabled: item.status !== '已停用', bundle, connection: item }
-    })
+    case 'connectors': {
+      const instances = new Map(management.connectors.map(item => [item.id, item]))
+      const applications = platform.connectorApplications
+      const cards = applications.map(info => connectorRow(instances.get(info.id)!, info))
+      // 从插件详情直接查看配套实例时，保留该实例的管理入口。
+      const linked = instances.get(String(route.params.id))
+      if (linked && !applications.some(item => item.id === linked.id)) cards.push(connectorRow(linked))
+      return cards
+    }
     default: return []
   }
 })
+function connectorRow(item: AdminConnection, info?: { name: string; description: string }): Row {
+  const bundle = management.sourceBundleFor(item.id)
+  const feature = bundle?.packageManifests?.[bundle.version]?.features.find(feature =>
+    feature.id === item.id || pluginFeatureId(bundle.id, feature.id) === item.id)
+  const description = item.connectorSample === undefined ? feature?.description || info?.description : info?.description
+  return { ...item, name: info?.name ?? item.name, description: description || item.description || feature?.description || '',
+    enabled: item.status !== '已停用', bundle, connection: item }
+}
 const owner = (id?: string) => platform.users.find(user => user.id === id)
 const filtered = computed(() => rows.value.filter(row => {
   const term = query.value.trim().toLowerCase()
-  if (row.toolGroup && row.tool) {
-    if (toolTab.value && row.toolGroup.source !== toolTab.value) return false
-    return !term || [row.name, row.description, row.tool.toolIdentifier ?? row.id, row.tool.extension?.name]
-      .some(value => value?.toLowerCase().includes(term))
-  }
+  if (row.tool) return matchesTool(row.tool, term, toolTab.value)
   const user = owner(row.ownerId)
   return !term || [row.name, row.description, row.bundle?.name, row.bundle?.id, row.modelIdentifier, user?.name,
-    row.connection?.endpoint].some(value => value?.toLowerCase().includes(term))
+    row.connection?.name, row.connection?.endpoint].some(value => value?.toLowerCase().includes(term))
 }))
 
 const paging = useListPaging({
@@ -213,9 +217,15 @@ watch(() => [route.params.id, route.query.tab, props.module], () => {
   if (typeof route.params.id !== 'string') return
   const id = route.params.id
   const row = rows.value.find(item => item.id === id)
+  if (mode.value === 'tools' && !row && management.tools.some(tool => tool.id === id && tool.builtInTool)) {
+    // 历史演示工具的授权链接回到只读清单。
+    void router.replace({ name: props.module, params: { id: '' }, query: { tab: 'builtin' } })
+    return
+  }
   if (!row) return
-  if (canOpenPermissions(row.id) && ['authorization', 'sharing', 'members'].includes(String(route.query.tab))) openPermissions(row)
+  if (canOpenPermissions(row) && ['authorization', 'sharing', 'members'].includes(String(route.query.tab))) openPermissions(row)
   else if (capabilityCatalog.value) {
+    if (row.connection?.connectorSample === 'dependency' && !platform.connectorApplications.some(item => item.id === id)) return
     if (route.query.tab === 'configuration' && mode.value === 'workbenches' && canOperate.value) openEditor('workbench', row)
     else {
       // 旧详情链接和插件、MCP 的反向链接直接定位目录卡片。
@@ -264,12 +274,12 @@ function scopeLabel(id: string) {
   return titles.length > 2 ? `${titles.slice(0, 2).join('、')} 等 ${titles.length} 项` : titles.join('、') || '未分配'
 }
 
-function canOpenPermissions(id: string) {
-  return platform.canDistributeResource(id) && !platform.needsAuthorizationUpgrade(id)
+function canOpenPermissions({ id, tool }: Pick<Row, 'id' | 'tool'>) {
+  return !tool?.builtInTool && platform.canDistributeResource(id) && !platform.needsAuthorizationUpgrade(id)
 }
 
-function openPermissions(row: Pick<Row, 'id'>) {
-  if (!canOpenPermissions(row.id)) return
+function openPermissions(row: Pick<Row, 'id' | 'tool'>) {
+  if (!canOpenPermissions(row)) return
   permissionId.value = row.id
   permissionOpen.value = true
 }
@@ -355,7 +365,7 @@ function discoveryOpen(id: string) {
     <div class="page-body list-column">
       <div class="resource-management list-column">
         <div v-if="visible.length" :ref="paging.bind" class="list-scroll"
-          :class="mode === 'tools' ? 'admin-tool-groups' : 'admin-resource-grid'" :aria-label="`${title}目录`">
+          :class="mode === 'tools' ? 'admin-tool-groups tool-catalog-groups' : 'admin-resource-grid'" :aria-label="`${title}目录`">
           <template v-if="mode === 'assistants'">
             <AssistantCard v-for="row in visible" :key="row.id" :name="row.name" :description="row.description"
               kind="助理" :assistant-icon-id="row.icon" :status="row.bindingStatus" :detail="assistantConfiguration(row)" :authorized-count="platform.assistantAuthorizedMemberCount(row.id)"
@@ -417,9 +427,10 @@ function discoveryOpen(id: string) {
                 <span>{{ group.total }} 项</span>
                 <el-tag v-if="group.extension" size="small" effect="plain" disable-transitions>{{ group.extension.category.label }}</el-tag>
               </div>
-              <div class="admin-resource-grid">
+              <div class="tool-catalog-grid">
                 <template v-for="row in group.items" :key="row.id">
-                  <ToolCatalogCard v-if="row.tool" :tool="row.tool" :bundle="row.bundle"
+                  <ToolCatalogCard v-if="row.tool?.builtInTool" :tool="row.tool" />
+                  <ToolCatalogCard v-else-if="row.tool" :tool="row.tool" :bundle="row.bundle"
                     :status="adminCardStatus(row.status, row.authorization?.pendingMemberIds.length)"
                     :authorized-count="platform.bundleAuthorizedMemberIds(row.tool.extension?.id ?? row.id).length">
                     <template v-if="canOperate && !row.tool.extension" #more>
@@ -438,7 +449,7 @@ function discoveryOpen(id: string) {
           <template v-else-if="infrastructureCatalog">
             <AssistantCard v-for="row in visible" :key="row.id" compact :name="row.name" :description="row.description"
               :bundle="row.bundle" :current-version="row.bundle ? undefined : activeCapabilityVersion(row)"
-              :kind="mode === 'workbenches' ? '工作台' : '连接器'"
+              :kind="mode === 'workbenches' ? '工作台' : '连接器'" :connector-id="row.id"
               :status="adminCardStatus(row.status, row.authorization?.pendingMemberIds.length)"
               :unavailable-reason="row.connection?.status === '异常' ? row.connection.lastError : undefined"
               :authorized-count="platform.bundleAuthorizedMemberIds(row.id).length">
@@ -483,8 +494,8 @@ function discoveryOpen(id: string) {
           </el-descriptions-item>
           <el-descriptions-item v-if="summary.connection" label="连接">{{ summary.connection.name }} · {{ summary.connection.status }}</el-descriptions-item>
         </el-descriptions>
-        <div class="resource-editor-actions" v-if="canOperate || canOpenPermissions(summary.id)">
-          <el-button v-if="canOpenPermissions(summary.id)" type="primary" @click="openPermissions(summary)">{{ permissionLabel(summary) }}</el-button>
+        <div class="resource-editor-actions" v-if="canOperate || canOpenPermissions(summary)">
+          <el-button v-if="canOpenPermissions(summary)" type="primary" @click="openPermissions(summary)">{{ permissionLabel(summary) }}</el-button>
           <RouterLink v-if="mode === 'assistants' && summary.scope === 'organization' && platform.canEditResourceConfiguration(summary.id)"
             :to="assistantConfiguration(summary)" class="el-button">配置</RouterLink>
           <AdminAssistantConversation v-if="mode === 'assistants'" :assistant-id="summary.id" :name="summary.name" />
@@ -539,8 +550,7 @@ function discoveryOpen(id: string) {
 @container (max-width: 360px) {
   .admin-resource-toolbar :deep(.page-segment) { padding-inline: 8px; }
 }
-.admin-tool-groups { display: grid; align-content: start; gap: 25px; padding-block-end: 10px; }
-.admin-tool-groups > section { min-width: 0; }
+.admin-tool-groups { padding-block-end: 10px; }
 .admin-tool-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-bottom: 10px; font-size: 12px; color: var(--muted); }
 .admin-tool-heading h2 { margin: 0; color: var(--text); font-size: 15px; font-weight: 650; }
 .resource-editor-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }

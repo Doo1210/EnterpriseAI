@@ -282,7 +282,7 @@ for (const [id, type] of exampleFeatureTypes) {
 }
 assert(management.tools.every(item => item.scope === 'organization'))
 const bundlesWithUpgradeHistory = new Set(platform.organizationChanges.filter(item => item.action === '覆盖升级插件包').map(item => item.targetId))
-assert(bundlesWithUpgradeHistory.size >= 30)
+assert.equal(bundlesWithUpgradeHistory.size, 28)
 for (const bundleId of bundlesWithUpgradeHistory) {
   const bundle = admin.plugins.find(item => item.id === bundleId)!
   const history = platform.organizationChanges.filter(item => item.targetId === bundleId).sort((a, b) => a.at.localeCompare(b.at))
@@ -291,7 +291,9 @@ for (const bundleId of bundlesWithUpgradeHistory) {
   assert.equal(history.at(-1)?.after, bundle.version)
   assert(history.every(item => bundle.versions.includes(item.after)))
 }
-assert(admin.plugins.filter(bundle => bundle.capabilityIds[0] && management.bundleAuthorization(bundle.capabilityIds[0], bundle).pendingMemberIds.length).length >= 30)
+const pendingUpgrades = admin.plugins.filter(bundle => bundle.capabilityIds[0] && management.bundleAuthorization(bundle.capabilityIds[0], bundle).pendingMemberIds.length)
+assert.equal(pendingUpgrades.length, 24)
+assert(pendingUpgrades.some(bundle => bundle.capabilityIds.includes('connection-demo-erp-procurement')))
 
 const beforeUpgradeSamples = makeSampleState()
 const customizedBundle = beforeUpgradeSamples.organizationPlugins.find(item => item.id === 'plugin-sample-knowledge')!
@@ -781,11 +783,12 @@ assert(discoveryExamples.connections.every(example => upgradedDiscovery.organiza
 assert.equal(upgradedDiscovery.assetAccessRequests.find(item => item.id === codingRequest.id)?.status, 'pending')
 
 const enterpriseExamples = makeAssetDiscoverySamples(10).connections.filter(item => item.type !== 'MCP')
-assert.equal(enterpriseExamples.length, 12)
+assert.equal(enterpriseExamples.filter(item => !item.accountProvider).length, 3)
+assert.equal(enterpriseExamples.filter(item => item.accountProvider).length, 8)
 const beforeEnterpriseUpgrade = JSON.parse(storage.get('ai-worker-platform-prototype-v2')!) as typeof beforeDiscoveryUpgrade
 beforeEnterpriseUpgrade.assetDiscoverySampleVersion = 10
-const preservedConnector = beforeEnterpriseUpgrade.organizationConnections.find(item => item.id === 'connection-demo-office-approvals')!
-preservedConnector.name = '企业审批生产连接'
+const preservedConnector = beforeEnterpriseUpgrade.organizationConnections.find(item => item.id === 'connection-demo-qms-quality')!
+preservedConnector.name = '企业质量生产连接'
 preservedConnector.grants = []
 beforeEnterpriseUpgrade.organizationConnections = beforeEnterpriseUpgrade.organizationConnections.filter(item =>
   item.id === preservedConnector.id || !enterpriseExamples.some(example => example.id === item.id))
@@ -797,14 +800,18 @@ assert(!upgradedEnterprise.connectorAccess(preservedConnector.id, 'lin').hasUseP
 assert(enterpriseExamples.every(example => upgradedEnterprise.organizationConnections.filter(item => item.id === example.id).length === 1))
 assert(upgradedEnterprise.connectorAccess('connection-demo-erp-procurement', 'lin').canBind)
 assert(!upgradedEnterprise.connectorAccess('connection-demo-erp-procurement', 'song').hasUsePermission)
-assert(useAssetAccessStore().connectorTools('connection-demo-crm-sales').some(([name]) => name === '查询客户档案'))
+assert.deepEqual(useAssetAccessStore().connectorTools('connection-demo-erp-procurement'), [])
+upgradedEnterprise.setCurrentUser('lin')
+assert(useAssetAccessStore().connectorTools('connection-demo-erp-procurement').some(([name]) => name === '查询采购订单'))
+upgradedEnterprise.setCurrentUser('song')
 
 const versionTwoExamples = makeAssetDiscoverySamples(1)
 const beforeVersionTwo = JSON.parse(storage.get('ai-worker-platform-prototype-v2')!) as typeof beforeDiscoveryUpgrade
 beforeVersionTwo.assetDiscoverySampleVersion = 1
 beforeVersionTwo.resources = beforeVersionTwo.resources.filter(item => item.id !== 'demo-model-code-review' && item.id !== 'demo-model-long-document')
 const preservedApproval = versionTwoExamples.approvals.find(request => request.memberId === 'song')!
-const storedApproval = beforeVersionTwo.assetAccessRequests.find(request => request.id === preservedApproval.id)!
+const storedApproval = structuredClone(preservedApproval)
+beforeVersionTwo.assetAccessRequests.push(storedApproval)
 storedApproval.status = 'rejected'
 storedApproval.note = '保留原审核结果'
 storage.set('ai-worker-platform-prototype-v2', JSON.stringify(beforeVersionTwo))
@@ -1597,3 +1604,4 @@ await import('./role-permissions-regression')
 await import('./workspace-transfer-regression')
 await import('./conversation-attachments-regression')
 await import('./agent-resource-lifecycle-regression')
+await import('./connector-accounts-regression')

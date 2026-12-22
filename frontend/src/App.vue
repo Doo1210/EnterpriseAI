@@ -111,7 +111,8 @@ const adminGroups = computed(() => adminNavigation
   .filter(group => group.items.length))
 const portalHeaderTabs = portalTabs.filter(tab => tab.id !== 'employees')
 const activeResourceType = computed(() => resourceTypeFromQuery(route.query))
-const assetDetailKind = computed(() => route.name === 'asset-detail' ? route.params.kind : undefined)
+const assetDetailKind = computed(() => route.name === 'asset-connector-detail' ? 'connector'
+  : route.name === 'asset-detail' ? route.params.kind : undefined)
 const inResourceCatalog = computed(() => route.path === '/work/resources' || assetDetailKind.value === 'resource')
 function isExtensionDetail(id: string) {
   return assetDetailKind.value === id || (assetDetailKind.value === 'extension' && route.params.id === id)

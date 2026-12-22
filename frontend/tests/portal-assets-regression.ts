@@ -6,6 +6,7 @@ import assert from 'node:assert/strict'
 import { createPinia, setActivePinia } from 'pinia'
 import { nextTick } from 'vue'
 import { strToU8, zipSync } from 'fflate'
+import { makeAssetDiscoverySamples } from '@/stores/assetDiscoverySample'
 import { mcpDirectoryExtension } from '@/assetAccess'
 import { readSkillPackage } from '@/skillPackage'
 import { type ModelCapability } from '@/modelConfiguration'
@@ -52,9 +53,23 @@ const newAssistant = platform.createPersonalAssistant({ ...newAssistantDraft, ic
 assert.equal(newAssistant?.id, reservedAssistantId)
 const defaultChat = platform.createConversation(reservedAssistantId)!
 const activeIds = () => platform.conversationRuntime(defaultChat)!.bindings.map(item => item.id)
-const defaultIds = ['tool-file-read', 'connection-demo-qms-quality', 'connection-mcp-files', 'personal-mcp-demo-notes-lin'].sort()
+const builtinIds = () => platform.conversationRuntime(defaultChat)!.enabledBuiltinToolIds
+const disabledBuiltins = ['dsh:bash', 'dsh:document_render']
+assert.equal(builtinIds().length, 42)
+assert(disabledBuiltins.every(id => builtinIds().includes(id)))
+assert(!platform.savePersonalAssistant({ ...newAssistantDraft, disabledBuiltinToolIds: ['dsh:plugin_manager'] }, reservedAssistantId))
+assert(platform.savePersonalAssistant({ ...newAssistantDraft, disabledBuiltinToolIds: disabledBuiltins }, reservedAssistantId))
+assert.equal(builtinIds().length, 40)
+assert(!builtinIds().some(id => disabledBuiltins.includes(id)))
+const defaultIds = ['tool-file-read', 'connection-demo-qms-quality'].sort()
+const selectedServices = ['connection-mcp-files', 'personal-mcp-demo-notes-lin']
 const initialIds = activeIds()
 assert(defaultIds.every(id => initialIds.includes(id)))
+assert(!initialIds.some(id => platform.assistantBindingExtension(id) === mcpDirectoryExtension.id))
+assert(platform.savePersonalAssistant({ ...newAssistantDraft, resourceIds: selectedServices }, reservedAssistantId))
+assert(selectedServices.every(id => activeIds().includes(id)))
+assert(platform.savePersonalAssistant(newAssistantDraft, reservedAssistantId))
+assert.deepEqual(activeIds(), initialIds, 'Removing all services keeps the default tools and non-MCP connectors')
 assert(!initialIds.includes('skill-weekly') && !initialIds.includes('personal-mcp-demo-notes-zhou'))
 assert.equal(initialIds.length, new Set(initialIds).size)
 assert.deepEqual(newAssistant.resourceIds, [], 'Default capabilities are not asset package dependencies')
@@ -66,6 +81,10 @@ assert(platform.saveResourceAssignments(reservedAssistantId, [{ subject: 'member
 const personalCopy = platform.copyAssistant(reservedAssistantId)?.configuration
 assert(personalCopy && personalCopy.id !== reservedAssistantId && personalCopy.userId === 'lin')
 assert.deepEqual(personalCopy.disabledCapabilityIds, defaultIds)
+assert.deepEqual(personalCopy.disabledBuiltinToolIds, disabledBuiltins)
+assert(platform.savePersonalAssistant({ ...newAssistantDraft, disabledBuiltinToolIds: [] }, reservedAssistantId))
+assert.equal(builtinIds().length, 42)
+assert.deepEqual(personalCopy.disabledBuiltinToolIds, disabledBuiltins)
 assert(platform.savePersonalAssistant({ ...newAssistantDraft, instructions: '从配置页保存指令', disabledCapabilityIds: [] }, reservedAssistantId))
 assert.deepEqual(activeIds(), initialIds)
 assert.deepEqual(personalCopy.disabledCapabilityIds, defaultIds)
@@ -89,8 +108,12 @@ assert(!platform.createOrganizationAssistant(organizationDraft, reservedAssistan
 const organizationAssistant = platform.createOrganizationAssistant(organizationDraft, organizationAssistantId)
 assert.equal(organizationAssistant?.id, organizationAssistantId)
 assert.equal(organizationAssistant.scope, 'organization')
-assert(platform.defaultCapabilityIds(organizationAssistant).includes('connection-mcp-files'))
-assert(!platform.defaultCapabilityIds(organizationAssistant).some(id => id.startsWith('personal-mcp-')))
+assert(!platform.defaultCapabilityIds(organizationAssistant).some(id => platform.assistantBindingExtension(id) === mcpDirectoryExtension.id))
+assert.deepEqual(organizationAssistant.resourceIds, [])
+assert(platform.saveOrganizationAssistant({ ...organizationDraft, resourceIds: ['connection-mcp-files'] }, organizationAssistantId))
+assert.deepEqual(organizationAssistant.resourceIds, ['connection-mcp-files'])
+assert(platform.saveOrganizationAssistant(organizationDraft, organizationAssistantId))
+assert.deepEqual(organizationAssistant.resourceIds, [])
 assert.equal(organizationAssistant.userId, 'org')
 assert.equal(organizationAssistant.creatorId, 'lin')
 assert.equal(organizationAssistant.icon, 'clipboard-list')
@@ -122,6 +145,8 @@ assert(legacyPersonalTool && !platform.resourceAccess(legacyPersonalTool.id).can
 assert(!platform.saveOrganizationAssistant({ ...organizationDraft, resourceIds: [legacyPersonalTool.id] }, organizationAssistantId))
 assert(!platform.savePersonalResource({ ...legacyPersonalTool, description: '不能从门户覆盖工具配置' }, legacyPersonalTool.id))
 const legacyConnector = governance.connectors.find(item => item.id === 'connection-demo-supplier-directory')!
+assert(!platform.connectorAccess(legacyConnector.id, 'song').hasUsePermission)
+platform.assetAccessRequests.push(...makeAssetDiscoverySamples(1).approvals)
 assert(platform.connectorAccess(legacyConnector.id, 'song').hasUsePermission)
 assert(governance.saveConnector({ name: legacyConnector.name, type: legacyConnector.type, endpoint: legacyConnector.endpoint, credentialMode: 'member' }, legacyConnector.id))
 assert(platform.connectorAccess(legacyConnector.id, 'song').hasUsePermission, 'Editing a legacy connector preserves existing approvals as explicit grants')
@@ -387,7 +412,7 @@ assert.deepEqual(legacyAlias.resourceIds, ['connection-mcp-files'])
 access.setExtensionEntryEnabled(mcpDirectoryExtension.id, false)
 assert(!access.canOpenExtension(mcpDirectoryExtension.id))
 assert(!activeIds().some(id => platform.assistantBindingExtension(id) === mcpDirectoryExtension.id))
-assert(platform.defaultCapabilityIds(organizationAssistant).includes('connection-mcp-files'))
+assert(!platform.defaultCapabilityIds(organizationAssistant).includes('connection-mcp-files'))
 assert.deepEqual(legacyAlias.resourceIds, [])
 assert(!platform.savePersonalAssistant({ ...assistantDraft, resourceIds: ['mcp-files'] }, legacyAlias.id))
 assert(platform.runtimeBinding('connection-mcp-files').canUse, 'Removing MCP bindings keeps the service grant')
@@ -693,6 +718,7 @@ assert(!platform.importPersonalMcp(mcpDraft), 'The disabled MCP directory cannot
 access.setExtensionEntryEnabled(mcpDirectoryExtension.id, true)
 const otherPrivateMcp = platform.importPersonalMcp({ ...mcpDraft, credentialValue: credential })
 assert(otherPrivateMcp && platform.runtimeBinding(otherPrivateMcp.id).canUse)
+assert(!activeIds().includes(otherPrivateMcp.id), 'Importing a service does not attach it to existing assistants')
 assert(!platform.saveOrganizationAssistant({ ...newAssistantDraft, resourceIds: [otherPrivateMcp.id] }, organizationAssistantId),
   'Organization assistants cannot bind the editor’s personal MCP service')
 const linMcpAgent = platform.savePersonalAssistant({ ...newAssistantDraft, resourceIds: [otherPrivateMcp.id] })!

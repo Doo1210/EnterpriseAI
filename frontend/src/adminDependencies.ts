@@ -1,4 +1,5 @@
 import type { PlatformState } from '@/stores/platform'
+import { personalConnectorIssue } from '@/connectorAccount'
 import { activeConfiguration, activeCapabilityVersion, capabilityConnectionId, connectionIsReady, type AdminConnection, type AdminPlugin, type PackageDeployment } from '@/stores/organizationAdminData'
 import { capabilityExtensionCatalog } from '@/assetAccess'
 import { assistantExtensionInstances, hasKnowledgeContent } from '@/assetDetailContent'
@@ -118,7 +119,9 @@ export function dependencyIssues(id: string, nodes: CapabilityNode[], connection
     if (!connectionIsReady(node.connectionId, connections)) issues.push(connection
       ? `「${connection.name}」${connection.lastError || connection.status}` : `缺少连接实例「${node.connectionId}」`)
     if (connection?.credentialMode === 'organization' && !connection.credentialRef) issues.push(`${connection.name}凭据缺失`)
-    if (connection?.credentialMode === 'member' && memberId && !connection.memberCredentialRefs?.[memberId]) issues.push(`${connection.name}缺少本人凭据`)
+    const personalIssue = connection && memberId && personalConnectorIssue(connection, memberId)
+    if (personalIssue) issues.push(`「${connection.name}」${personalIssue}`)
+    else if (connection?.credentialMode === 'member' && memberId && !connection.memberCredentialRefs?.[memberId]) issues.push(`${connection.name}缺少本人凭据`)
     if (connection && node.businessApiOperation && !supportsBusinessApiOperation(connection, node.businessApiOperation)) {
       issues.push(`「${connection.name}」缺少兼容操作「${node.businessApiOperation.id}」`)
     }

@@ -111,7 +111,7 @@ assert(platform.savePersonalAssistant({
 assert.deepEqual(toggledAssistant.disabledSkillIds, [toggledSkill.id])
 assert.equal(toggledAssistant.instructions, structuredPrompt)
 assert.deepEqual(platform.conversationRuntime(enabledChat)!.configuration!.resourceIds, [toggledSkill.id, toolId])
-// 历史快照保留初始配置，实际调用按技能、工具、MCP 和连接器的最新开关计算。
+// 历史快照保留初始配置，实际调用按技能、MCP 引用和工具、连接器的最新开关计算。
 assert.deepEqual(platform.conversationRuntime(enabledChat)!.bindings, [])
 const liveMcpIds = ['工作笔记 MCP', '企业文档 MCP', 'QMS 质量管理'].map(name => {
   const item = platform.assistantBindableResources.find(resource => resource.name === name && resource.status === '可用')
@@ -119,7 +119,7 @@ const liveMcpIds = ['工作笔记 MCP', '企业文档 MCP', 'QMS 质量管理'].
   return item.id
 })
 assert(platform.savePersonalAssistant({ ...toggledAssistant, resourceIds: liveMcpIds }, toggledAssistant.id))
-const runningWithMcp = platform.sendConversationMessage(enabledChat, '本轮开启两个服务和一个连接器')
+const runningWithMcp = platform.sendConversationMessage(enabledChat, '本轮使用两个服务和一个连接器')
 assert(platform.savePersonalAssistant({ ...toggledAssistant, resourceIds: [] }, toggledAssistant.id))
 await runningWithMcp
 const mcpRound = platform.personalConversations.find(item => item.id === enabledChat)!.messages.at(-2)!.execution!

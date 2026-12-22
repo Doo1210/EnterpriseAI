@@ -11,6 +11,10 @@ import AssetCatalog from '@/components/AssetCatalog.vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import McpServiceDialog from '@/components/McpServiceDialog.vue'
 import ConnectorCredentialDialog from '@/components/ConnectorCredentialDialog.vue'
+import ConnectorActivationPrompt from '@/components/ConnectorActivationPrompt.vue'
+import { useConnectorActivation } from '@/useConnectorActivation'
+import PortalEntrySwitch from '@/components/PortalEntrySwitch.vue'
+import { useConnectorAccountsStore } from '@/stores/connectorAccounts'
 import { useMcpDialog } from '@/useMcpDialog'
 import { assetCatalogTab, isAssetDiscovery, resourceLibraryLocation } from '@/resourceNavigation'
 import { useAssetAccessStore } from '@/stores/assetAccess'
@@ -26,6 +30,8 @@ const title = computed(() => props.mcpOnly ? 'MCP' : '连接器')
 const mcpTab = computed(() => props.mcpOnly ? assetCatalogTab('MCP', route.query) : '')
 const importingMcp = ref(false)
 const credentialId = ref('')
+const accounts = useConnectorAccountsStore()
+const { detail, prompt, toggle, dismiss, connect } = useConnectorActivation()
 const services = computed(() => props.mcpOnly ? access.mcpDirectory.filter(item => !item.suspended) : [])
 const { selected, editing, open, close } = useMcpDialog(services, 'portal')
 const permissionId = ref('')
@@ -40,8 +46,12 @@ const matches = (name: string, description: string, importLabel: string) =>
 const visibleConnectors = computed(() => (props.mcpOnly ? access.mcpDirectory : access.connectorDirectory)
   .filter(item => matches(item.name, item.description, item.importLabel)
     && (mcpTab.value !== 'mine' || item.owned) && (mcpTab.value !== 'shared' || !item.owned))
-  .map(item => ({ ...item, memberCredential: item.type === 'MCP' && !item.personal && !item.suspended && needsMemberCredential(item.id) })))
-watch([() => platform.currentUser.id, mcpTab], () => { permissionsOpen.value = false })
+  .map(item => ({ ...item, memberCredential: item.type === 'MCP' && !item.personal && !item.suspended && needsMemberCredential(item.id),
+    account: item.type !== 'MCP' ? accounts.inspect(item.id) : undefined })))
+watch([() => platform.currentUser.id, mcpTab], () => {
+  permissionsOpen.value = false
+  credentialId.value = ''
+})
 
 function needsMemberCredential(id: string) {
   return access.connectorConnections(id)[0]?.credentialMode === 'member'
@@ -84,14 +94,23 @@ function showImportedMcp() {
       <div v-if="visibleConnectors.length" :ref="paging.bind" class="page-body asset-grid list-scroll">
         <AssistantCard v-for="item in paging.slice(visibleConnectors)" :key="item.id" :compact="!mcpOnly"
           :name="item.name" :description="item.description"
+          :detail="!mcpOnly ? detail(item.id) : undefined"
           :opens-dialog="mcpOnly && !item.suspended" @open="open(item.id)"
-          :kind="mcpOnly ? 'MCP' : '连接器'"
-          :status="item.suspended ? '已停用' : item.unavailableReason ? resourceCardStatus(access.connectorConnections(item.id)[0]?.status) : undefined"
+          :kind="mcpOnly ? 'MCP' : '连接器'" :connector-id="item.id"
+          :status="item.suspended ? '已停用' : !item.account && item.unavailableReason ? resourceCardStatus(access.connectorConnections(item.id)[0]?.status) : undefined"
           :current-version="mcpOnly ? undefined : management.portalCardVersion(item)"
           :metadata="mcpOnly ? access.mcpToolLabel(item.id, item.tools.length) : undefined"
           :grant="item.grant" :authorized-count="portalAuthorizedCount(item.authorizedCount)"
-          :unavailable-reason="item.unavailableReason">
-          <template v-if="!mcpOnly" #subtitle><small class="muted">{{ item.categoryLabel }}</small></template>
+          :unavailable-reason="item.account ? undefined : item.unavailableReason">
+          <template v-if="!mcpOnly && item.account?.enabled && item.account.provider" #status>
+            <span class="account-status" :class="{ connected: item.account.connected && !item.account.pending }">
+              {{ item.account.status }}
+            </span>
+          </template>
+          <template v-if="!mcpOnly && item.type !== 'MCP'" #switch>
+            <PortalEntrySwitch :label="item.name + '连接器'" :enabled="!!item.account?.enabled"
+              :disabled="!item.account" @change="toggle(item.id, $event)" />
+          </template>
           <template v-if="mcpOnly || item.memberCredential" #more>
             <el-dropdown-item v-if="item.memberCredential" @click="credentialId = item.id">{{ platform.connectorAccess(item.id).hasCredential ? '更新本人凭据' : '绑定本人凭据' }}</el-dropdown-item>
             <el-dropdown-item v-if="mcpOnly" :divided="item.memberCredential"
@@ -106,6 +125,7 @@ function showImportedMcp() {
       <el-empty v-else class="asset-empty" :description="search.trim() ? `没有符合搜索条件的${title}` : `暂无可用${title}`" :image-size="80" />
     </template>
   </AssetCatalog>
+  <ConnectorActivationPrompt v-if="prompt" :view="prompt" @dismiss="dismiss" @connect="connect" />
   <McpServiceDialog v-if="selected" :key="selected.id" :scope="editing && selected.owned ? 'personal' : 'readonly'"
     :service="selected" @close="close" />
   <McpServiceDialog v-if="mcpOnly && importingMcp" scope="personal" @close="importingMcp = false" @imported="showImportedMcp" />
@@ -113,3 +133,8 @@ function showImportedMcp() {
     @update:model-value="value => { if (!value) credentialId = '' }" />
   <ResourcePermissionDialog v-if="mcpOnly && permissionId" v-model:open="permissionsOpen" :resource-id="permissionId" via="portal" />
 </template>
+
+<style scoped>
+.account-status { padding: 2px 6px; border-radius: 5px; font-size: 12px; font-weight: 550; line-height: 16px; white-space: nowrap; background: var(--soft); color: var(--accent); }
+.account-status.connected { background: #e9f6f0; color: #17674d; }
+</style>

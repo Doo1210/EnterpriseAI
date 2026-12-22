@@ -5,6 +5,7 @@ import { zipSync, strToU8 } from 'fflate'
 import { createPinia, setActivePinia } from 'pinia'
 import { nextTick } from 'vue'
 import { assetScenarios, readAssetFile, readBusinessAssetPackage } from '@/businessAssetPackage'
+import { initialValues, updateCapabilitySlots } from '@/assetSlots'
 import { assetLocation, packageListLocation, packageReferences, packageSource } from '@/assetImportDetail'
 import { useBusinessAssetImportsStore } from '@/stores/businessAssetImports'
 import { useOrganizationAdminStore } from '@/stores/organizationAdmin'
@@ -340,3 +341,24 @@ const result = (await restoredRegistry.submit(blockedId))!
 assert.match(loaded.organizationResourceIssues(result.agents[0]!.id, 'enable').join(' '), /project-delivery-demo/)
 assert(!restoredManagement.toggle(result.agents[0]!.id, true))
 console.log('Legacy definitions, deferred skill bindings and optional import with missing Bundle passed.')
+
+// 企业助理从资源绑定选择服务后，在 MCP 分类中移除时只清空当前绑定。
+const servicePack = newPack({ id: 'assistant-mcp-slot', name: '助理服务绑定', skills: [],
+  agents: [{ id: 'reader', name: '检索助理', instructions: '检索资料', description: '查询企业资料',
+    slots: [{ id: 'search', name: '资料检索服务', type: 'MCP' }] }] })
+const taskWithMcp = restoredRegistry.prepare(servicePack, '检索助理.json')
+const serviceReceipt = (await restoredRegistry.submit(taskWithMcp))!
+const reader = loaded.assistants.find(item => item.id === serviceReceipt.agents[0]!.id)!
+const selectedService = restoredRegistry.slotOptions('MCP')[0]!
+const slots = reader.deployment!.slots!
+const values = { search: selectedService.id }
+const selectedIds = updateCapabilitySlots(slots, reader.resourceIds, initialValues(slots, reader.resourceIds), values)
+assert(loaded.saveOrganizationAssistant({ ...reader, resourceIds: selectedIds, assetBindings: values, capabilitySlotsSynced: true }, reader.id))
+assert.deepEqual(reader.resourceIds, [selectedService.id])
+assert.equal(restoredRegistry.summary(serviceReceipt).pending, 0)
+assert(loaded.saveOrganizationAssistant({ ...reader, resourceIds: [], assetBindings: { search: '' }, capabilitySlotsSynced: true }, reader.id))
+assert.deepEqual(reader.resourceIds, [])
+assert.deepEqual(initialValues(reader.deployment!.slots, reader.resourceIds), { search: '' })
+assert.equal(restoredRegistry.summary(serviceReceipt).assets[0]?.current, '待配置')
+assert(restoredRegistry.slotOptions('MCP').some(item => item.id === selectedService.id))
+console.log('MCP slot selection, removal and reconfiguration passed.')

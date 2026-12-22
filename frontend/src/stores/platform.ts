@@ -1,5 +1,6 @@
 import { cadReply, currentCad, readCad, type CadDrawing } from '@/sessionCad'
 import { cadExtensionId } from './sessionExtensionSample'
+import { enabledDshToolIds, isDshToolId } from '@/dshTools'
 import { filterSidebarExtensions, readSidebarLayout } from '@/components/conversationSidebarLayout'
 import { clearMemberDrafts, demoStorage } from '@/demoStorage'
 import { changeGroupGrants, groupGrant, type GroupAction, type GroupDecision } from '@/groupGrants'
@@ -16,11 +17,12 @@ import {
 } from '@/modelConfiguration'
 import { contextMarker, type AssistantRuntimeConfiguration, type ResourceAssignmentOptions, type RuntimeBinding, type SkillContextSnapshot } from '@/assistantRuntime'
 import { capabilityNodes, dependencyIssues, pluginIssues, type DependencyMember } from '@/adminDependencies'
+import { personalConnectorEnabled, personalConnectorIssue } from '@/connectorAccount'
 import { connectionTargetIssue, hasMcpGrant, mcpCheckState, mcpImportCredential, mcpImportIssue,
   retainsMcpToken, savedMcpConfig, simulateMcpConnectionTest, storedMcpTest, uniqueMcpName, type McpEditDraft, type McpImportDraft } from '@/mcpConnection'
-import { bindingOptions, editBindings, isAssistantSwitch } from '@/assetSlots'
+import { bindingOptions, editBindings, isLiveAssistantResource } from '@/assetSlots'
 import { supportsBusinessApiOperation, type SlotValues, type BusinessApiOperation, type BusinessAssetImport } from '@/businessAssetPackage'
-import { capabilityExtensionCatalog, connectorCatalog, defaultWorkbenchIds, demoWorkbenchIds, isAssetDiscoverable, mcpDirectoryExtension, resourceApplicationsEnabled, type AssetAccessRequest } from '@/assetAccess'
+import { capabilityExtensionCatalog, connectorCatalog, connectorSummary, defaultWorkbenchIds, demoWorkbenchIds, isAssetDiscoverable, mcpDirectoryExtension, resourceApplicationsEnabled, type AssetAccessRequest } from '@/assetAccess'
 import { assistantExtensionInstances, hasKnowledgeContent, knowledgeDirectoryItems, knowledgeDocumentsFor, type KnowledgeDocument } from '@/assetDetailContent'
 import type { ImportedSkill, SkillFile } from '@/skillPackage'
 import { useAdminUsageStore } from './adminUsage'
@@ -90,8 +92,9 @@ export interface Assistant extends OrganizationCapabilityFields {
   dismissedMemberIds?: string[]
   grantActors?: Record<string, string>
   disabledSkillIds?: string[]
-  // 工具、MCP 和连接器只记录单独关闭项，旧版显式清单沿用 resourceIds。
+  // 工具和非 MCP 连接器只记录单独关闭项。MCP 服务与技能一样保存在 resourceIds。
   disabledCapabilityIds?: string[]
+  disabledBuiltinToolIds?: string[]
   disabledExtensionToolIds?: string[]
   icon?: string
   modelSelection?: 'default' | 'specified'
@@ -117,6 +120,7 @@ export interface AssistantDraft {
   icon?: string
   disabledSkillIds?: string[]
   disabledCapabilityIds?: string[]
+  disabledBuiltinToolIds?: string[]
   disabledExtensionToolIds?: string[]
   name: string
   description: string
@@ -957,7 +961,7 @@ export const usePlatformStore = defineStore('platform', () => {
   const state = reactive(loadState())
   const workbenchShortcuts = reactive(new Map<string, string[]>())
   const etDrawingLaunch = shallowRef<{ id: string; userId: string; context: EtDrawingContext }>()
-  const pendingConversations = new Map<string, { controller: AbortController; resourceIds: string[] }>()
+  const pendingConversations = new Map<string, { controller: AbortController; resourceIds: string[]; enabledBuiltinToolIds: string[] }>()
   // Temporary files belong only to the debug session, never to a member's workspace.
   const debugSessionsByDirectory = reactive(new Map<string, OrganizationAssistantDebugSession>())
   const pendingThreads = new Set<string>()
@@ -1663,12 +1667,14 @@ export const usePlatformStore = defineStore('platform', () => {
     const deploymentIssues = connection?.deployment ? organizationResourceIssues(connection.id) : []
     const memberIssues = connection?.deployment ? memberDeploymentIssues(connection.id, memberId) : []
     const ready = connection?.status === '正常' && pluginReady && !deploymentIssues.length && !memberIssues.length
-    const hasCredential = !!connection && (connection.credentialMode === 'member' ? !!connection.memberCredentialRefs?.[memberId]
-      : connection.credentialMode === 'organization' ? !!connection.credentialRef : true)
+    const hasCredential = hasUsePermission && (connection.credentialMode === 'member'
+      ? !!connection.memberCredentialRefs?.[memberId] && connection.memberAccounts?.[memberId]?.problem !== 'expired'
+      : connection.credentialMode !== 'organization' || !!connection.credentialRef)
+    const personalIssue = connection && hasUsePermission ? personalConnectorIssue(connection, memberId) : ''
     const reason = !connection ? '连接实例不存在或已删除。' : !hasUsePermission ? '未获得此连接实例的使用权。'
       : !ready ? [...deploymentIssues, ...memberIssues].join('；') || (connection.status === '正常' ? '连接器插件未就绪，请联系管理员检查。' : `连接${connection.status}，请联系管理员检查接入。`)
-        : !hasCredential ? connection.credentialMode === 'member' ? '需绑定本人凭据。' : '待管理员配置组织凭据。' : ''
-    return { id: canonicalId, hasUsePermission, ready, hasCredential, canBind: hasUsePermission && ready && hasCredential, reason,
+        : personalIssue || (!hasCredential ? connection.credentialMode === 'member' ? '需绑定本人凭据。' : '待管理员配置组织凭据。' : '')
+    return { id: canonicalId, hasUsePermission, ready, hasCredential, canBind: hasUsePermission && ready && hasCredential && !personalIssue, reason,
       sources: canonicalId ? capabilityGrantSources(canonicalId, memberId) : [] }
   }
 
@@ -1684,7 +1690,11 @@ export const usePlatformStore = defineStore('platform', () => {
       return true
     }
     const connection = state.organizationConnections.find(item => item.id === resolveConnectorId(id))
-    if (!connection || connection.status === '已停用' || connection.credentialMode !== 'member' || !connectorAccess(id).hasUsePermission || !credential.trim()) return false
+    if (!connection || connection.credentialMode !== 'member' || !credential.trim()
+      || (connection.accountProvider && connection.accountProvider !== 'credential')
+      || !personalConnectorEnabled(connection, currentUser.value.id)) return false
+    const access = connectorAccess(id)
+    if (!access.hasUsePermission || !access.ready) return false
     connection.memberCredentialRefs ??= {}
     connection.memberCredentialRefs[currentUser.value.id] = makeId('demo-member-credential')
     state.organizationChanges.unshift({ id: makeId('admin-change'), at: nowIso(), actor: currentUser.value.name,
@@ -1703,12 +1713,24 @@ export const usePlatformStore = defineStore('platform', () => {
     return true
   }
 
-  const organizationConnectors = computed(() => state.organizationConnections.filter(item => item.type !== '模型').map(item => {
+  function describeConnector(item: AdminConnection) {
     const catalog = connectorCatalog.find(entry => entry.connectionId === item.id)
-    const description = item.type === 'MCP' ? mcpServiceDescription(item) : catalog?.description
+    const description = item.type === 'MCP' ? mcpServiceDescription(item) : item.description || catalog?.description
     return { id: item.id, connectionId: item.id, type: item.type as Exclude<AdminConnection['type'], '模型'>, personal: false, ownerId: 'org',
       name: item.name.replace(/（演示）$/, ''), description: description || `通过${item.type}连接获授权的工具与业务数据。` }
-  }))
+  }
+  const organizationConnectors = computed(() => state.organizationConnections.filter(item => item.type !== '模型').map(describeConnector))
+  // 组织目录独立于当前登录人的个人授权。额外导入的实例排在预置项之后。
+  const connectorApplications = computed(() => {
+    const order = (item: AdminConnection) => typeof item.connectorSample === 'number' ? item.connectorSample : Infinity
+    return state.organizationConnections.filter(item => item.type !== '模型'
+      && (item.connectorSample !== 'dependency' || (item.type !== 'MCP' && item.grants?.length)))
+      .sort((a, b) => order(a) - order(b))
+      .map(item => {
+        const info = describeConnector(item)
+        return { ...info, ...connectorSummary(info) }
+      })
+  })
   function portalConnectorsFor(memberId: string) {
     return [
       ...organizationConnectors.value,
@@ -2187,6 +2209,7 @@ export const usePlatformStore = defineStore('platform', () => {
     const configuration = savePersonalAssistant({
       name: source.name.slice(0, 55) + '（副本）', description: source.description, icon: source.icon, instructions: source.instructions,
       resourceIds, disabledSkillIds, disabledCapabilityIds: source.disabledCapabilityIds,
+      disabledBuiltinToolIds: source.disabledBuiltinToolIds,
       disabledExtensionToolIds: source.disabledExtensionToolIds, allowedUserIds: [],
     })
     if (!configuration) return
@@ -2895,7 +2918,7 @@ export const usePlatformStore = defineStore('platform', () => {
   })
 
   function defaultOnCapability(resource: Resource) {
-    return resource.type === '工具' || resource.type === '连接器'
+    return resource.type === '工具' || (resource.type === '连接器' && resource.connectorType !== 'MCP')
   }
 
   // 默认可用的能力不写入资源引用，避免把整个工具目录变成资产包的必需依赖。
@@ -2905,13 +2928,19 @@ export const usePlatformStore = defineStore('platform', () => {
     const owner = assistant.userId
     const tools = state.resources.filter(item => item.type === '工具' && item.status === '可用'
       && (organization ? item.scope === 'organization' && !organizationBindingIssue(item.id) : resourceAccess(item.id, owner).canUse))
-    const mcpEnabled = organization || extensionEntryEnabled(mcpDirectoryExtension.id, owner)
-    const connectors = state.organizationConnections.filter(item => item.type !== '模型' && (item.type !== 'MCP' || mcpEnabled)
-      && item.status === '正常'
-      && (organization ? !organizationBindingIssue(item.id) : connectorAccess(item.id, owner).canBind))
-    const personalMcp = !organization && mcpEnabled
-      ? state.personalMcpConnections.filter(item => connectorAccess(item.id, owner).canBind) : []
-    return [...tools, ...connectors, ...personalMcp].map(item => item.id)
+    // 仅目录中的非 MCP 连接器参与默认开关。
+    const published = new Set(connectorApplications.value.map(item => item.id))
+    const connectors = state.organizationConnections.filter(item => {
+      if (item.type === '模型' || item.type === 'MCP' || item.status === '已停用' || !published.has(item.id)) return false
+      if (organization) return !organizationBindingIssue(item.id)
+      const access = connectorAccess(item.id, owner)
+      if (!access.hasUsePermission || access.canBind) return access.canBind
+      // 本人暂时不可用时保留原来的默认开关。调用前由 runtimeBinding 复核会话成员的连接。
+      return item.credentialMode === 'member'
+        ? !!item.memberCredentialRefs?.[owner] || !!item.memberAccounts?.[owner]?.previouslyConnected
+        : access.ready && access.hasCredential
+    })
+    return [...tools, ...connectors].map(item => item.id)
   }
 
   function canonicalBindingId(id: string) {
@@ -3219,6 +3248,10 @@ export const usePlatformStore = defineStore('platform', () => {
     const previousToolIds = existing?.disabledExtensionToolIds ?? []
     const disabledCapabilities = draft.disabledCapabilityIds ?? existing?.disabledCapabilityIds
     const disabledCapabilityIds = disabledCapabilities && [...new Set(disabledCapabilities)].filter(id => !resourceIds.includes(id)).sort()
+    // 从关闭清单移除也属于重新开启。草稿暂存期间可能已退出登录、停用或失去使用权。
+    if (existing?.disabledCapabilityIds?.some(id => !disabledCapabilityIds?.includes(id)
+      && state.organizationConnections.some(item => item.id === id && item.type !== '模型' && item.type !== 'MCP')
+      && !allowedResources.some(resource => resource.id === id))) return
     if (isOrganization && disabledCapabilityIds) {
       const previous = new Set(existing?.disabledCapabilityIds)
       const next = new Set(disabledCapabilityIds)
@@ -3228,9 +3261,13 @@ export const usePlatformStore = defineStore('platform', () => {
         if (!resource || !defaultOnCapability(resource)) return
       }
     }
+    const previousBuiltins = existing?.disabledBuiltinToolIds ?? []
+    const disabledBuiltinToolIds = [...new Set(draft.disabledBuiltinToolIds ?? previousBuiltins)].sort()
+    if (disabledBuiltinToolIds.some(id => !isDshToolId(id))) return
     const disabledExtensionToolIds = [...new Set(draft.disabledExtensionToolIds ?? previousToolIds)].sort()
     if (isOrganization && !hasAdminPermission(currentUser.value, 'tool')
-      && JSON.stringify(disabledExtensionToolIds) !== JSON.stringify([...previousToolIds].sort())) return
+      && (JSON.stringify(disabledBuiltinToolIds) !== JSON.stringify([...previousBuiltins].sort())
+        || JSON.stringify(disabledExtensionToolIds) !== JSON.stringify([...previousToolIds].sort()))) return
     const previousDisabledSkills = existing?.disabledSkillIds ?? []
     const disabledSkillIds = [...new Set(draft.disabledSkillIds ?? previousDisabledSkills)].filter(id => !resourceIds.includes(id))
     const invalidDisabledSkill = disabledSkillIds.some(id => {
@@ -3253,7 +3290,7 @@ export const usePlatformStore = defineStore('platform', () => {
 
     const values = {
       userId: existing?.userId ?? userId, scope: existing?.scope ?? scope, name, description: draft.description.trim(), instructions: draft.instructions.trim(),
-      resourceIds, allowedUserIds, disabledCapabilityIds, disabledExtensionToolIds,
+      resourceIds, allowedUserIds, disabledCapabilityIds, disabledBuiltinToolIds, disabledExtensionToolIds,
       ...(draft.disabledSkillIds || existing?.disabledSkillIds ? { disabledSkillIds } : {}),
       ...(draft.icon !== undefined ? { icon: draft.icon } : {}),
     }
@@ -3263,7 +3300,7 @@ export const usePlatformStore = defineStore('platform', () => {
         try {
           const updated = editBindings(existing.deployment, previousIds, resourceIds, draft.assetBindings, type => {
             const options = slotOptions(type)
-            return isAssistantSwitch(type)
+            return isLiveAssistantResource(type)
               ? options.filter(option => allowedResources.some(item => item.id === option.id)) : options
           }, draft.capabilitySlotsSynced)
           saved.deployment = updated.deployment
@@ -3298,7 +3335,7 @@ export const usePlatformStore = defineStore('platform', () => {
 
   function assistantConfigurationRevision(assistant: Assistant) {
     return JSON.stringify([assistantOwner(assistant), assistant.name, assistant.description, assistant.instructions,
-      assistant.resourceIds, assistant.disabledSkillIds, assistant.disabledCapabilityIds, assistant.disabledExtensionToolIds,
+      assistant.resourceIds, assistant.disabledSkillIds, assistant.disabledCapabilityIds, assistant.disabledBuiltinToolIds, assistant.disabledExtensionToolIds,
       assistant.modelSelection, assistant.modelId, assistant.icon, ...(assistant.deployment?.slots?.length ? [assistant.deployment.slots] : [])])
   }
 
@@ -3524,19 +3561,19 @@ export const usePlatformStore = defineStore('platform', () => {
       ? ['原助理的运行接入或插件未就绪。'] : []
   }
 
-  // 每轮开始时读取技能和开关，知识等引用和已使用的技能正文仍沿用会话快照。
+  // 每轮开始时读取技能、MCP 引用和能力开关，知识等引用和已使用的技能正文仍沿用会话快照。
   function requestBindings(configuration: AssistantRuntimeConfiguration, memberId: string, assistant?: Assistant, pendingIds?: string[]) {
     const resolve = (id: string) => runtimeBinding(id, memberId, configuration, assistant ?? null)
     if (pendingIds) return pendingIds.map(resolve)
     if (!assistant) return configuration.resourceIds.map(resolve)
-    const switches = new Set([
-      ...state.resources.filter(item => isAssistantSwitch(item.type)).map(item => item.id),
+    const liveIds = new Set([
+      ...state.resources.filter(item => isLiveAssistantResource(item.type)).map(item => item.id),
       ...state.organizationConnections.filter(item => item.type !== '模型').map(item => item.id),
       ...state.personalMcpConnections.map(item => item.id),
-      ...Object.keys(configuration.bindingTypes ?? {}).filter(id => isAssistantSwitch(configuration.bindingTypes?.[id])),
+      ...Object.keys(configuration.bindingTypes ?? {}).filter(id => isLiveAssistantResource(configuration.bindingTypes?.[id])),
     ])
-    const enabled = new Set(assistantResourceIds(assistant.resourceIds, assistant.modelId).filter(id => switches.has(id)))
-    const ids = new Set(configuration.resourceIds.filter(id => !switches.has(id) || enabled.has(id)))
+    const enabled = new Set(assistantResourceIds(assistant.resourceIds, assistant.modelId).filter(id => liveIds.has(id)))
+    const ids = new Set(configuration.resourceIds.filter(id => !liveIds.has(id) || enabled.has(id)))
     for (const id of enabled) ids.add(id)
     const bindings = [...ids].map(resolve)
     for (const id of defaultCapabilityIds(assistant)) {
@@ -3573,7 +3610,8 @@ export const usePlatformStore = defineStore('platform', () => {
     const warnings = requestBindings(configuration, session.userId, assistant)
       .filter(binding => !binding.canUse)
       .map(binding => `${binding.name ?? binding.type ?? '资源'}：${binding.reason}`)
-    return { directory: session.directory, messages: session.messages, model, defaultSelection, blockers, warnings }
+    return { directory: session.directory, messages: session.messages, model, defaultSelection, blockers, warnings,
+      enabledBuiltinToolIds: enabledDshToolIds(assistant.disabledBuiltinToolIds) }
   }
 
   function sendOrganizationAssistantDebug(
@@ -3636,7 +3674,9 @@ export const usePlatformStore = defineStore('platform', () => {
       : assistant ? runtimeConfiguration(assistant, conversation.assistantConfiguration, conversation.messages.length > 0,
         conversation.messages.find(message => message.model)?.model?.id) : conversation.assistantConfiguration
     // 请求开始时固定本轮开关，执行前仍按最新授权和凭据校验每一项。
-    const bindings = configuration ? requestBindings(configuration, memberId, assistant, pendingConversations.get(id)?.resourceIds) : []
+    const pending = pendingConversations.get(id)
+    const bindings = configuration ? requestBindings(configuration, memberId, assistant, pending?.resourceIds) : []
+    const enabledBuiltinToolIds = assistant ? pending?.enabledBuiltinToolIds ?? enabledDshToolIds(assistant.disabledBuiltinToolIds) : []
     const model = configuration ? modelSelectionForMember(memberId, override ?? conversation.modelId, desired)
       : { model: undefined, reason: '无法恢复会话配置，请新建会话。' }
     const snapshotNotice = !configuration ? '' : configuration.source === 'legacy-recovery'
@@ -3652,7 +3692,7 @@ export const usePlatformStore = defineStore('platform', () => {
       assistant.instructions !== configuration.instructions
       || JSON.stringify(assistantResourceIds(assistant.resourceIds, assistant.modelId)) !== JSON.stringify(configuration.resourceIds)
       || skillContentChanged)
-    return { assistant, configuration, bindings, model: model.model, modelReason: model.reason,
+    return { assistant, configuration, bindings, enabledBuiltinToolIds, model: model.model, modelReason: model.reason,
       bindingIssue, bindingIssues, blockedReason: conversation.archived ? '此会话已归档，请取消归档后继续。' : bindingIssue || (!skipModel ? model.reason : ''),
       snapshotNotice, configurationChanged,
       warnings: bindings.filter(binding => !binding.canUse).map(binding => `${binding.name ?? binding.type ?? '资源'}：${binding.reason}`) }
@@ -3817,7 +3857,8 @@ export const usePlatformStore = defineStore('platform', () => {
     const cadSnapshot = initialDrawing && { ...initialDrawing, selection: [...initialDrawing.selection] }
     const execution = new AbortController()
     if (options.review === 'accept') pendingMessage.runningChildren = 2
-    pendingConversations.set(id, { controller: execution, resourceIds: runtime.bindings.map(binding => binding.id) })
+    pendingConversations.set(id, { controller: execution, resourceIds: runtime.bindings.map(binding => binding.id),
+      enabledBuiltinToolIds: runtime.enabledBuiltinToolIds })
     conversation.messages.push(pendingMessage)
     const userMessage = conversation.messages[conversation.messages.length - 1]!
     if (conversation.messages.length === 1 && conversation.title === '新建会话') {
@@ -4126,7 +4167,7 @@ export const usePlatformStore = defineStore('platform', () => {
     matchingAssignments, modelQuota, modelSelectionStatus, modelSelectionForMember,
     setDefaultModel, testPersonalModel, authorizedModelConfig, testAuthorizedModel, modelRemovedForMember, removeMyModel,
     portalAssistantsFor, catalogResourcesFor, portalConnectorsFor, workbenchDirectoryFor, portalReferencesFor,
-    portalConnectors, myMcpConnections, importPersonalMcp, updatePersonalMcp, testPersonalMcp, connectorAccess,
+    portalConnectors, connectorApplications, myMcpConnections, importPersonalMcp, updatePersonalMcp, testPersonalMcp, connectorAccess,
     deletePersonalMcp, dismissSharedMcp,
     restoreDismissedMcp: (id: string, memberId: string, via: ResourceAssignmentSource) => restoreDismissedResource(id, memberId, via, 'MCP'),
     resolveConnectorId, connectorIsDiscoverable, saveMyConnectorCredential, setAssetDiscoverable, canonicalBindingId, assistantResourceIds, defaultCapabilityIds,

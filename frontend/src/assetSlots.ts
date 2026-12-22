@@ -41,15 +41,15 @@ export function initialValues(slots: AssetBinding[] = [], resourceIds: string[] 
   return Object.fromEntries(slots.map(slot => [slot.id, boundSlotValue(slot, { resourceIds }) ?? ''])) as SlotValues
 }
 
-export function isAssistantSwitch(type?: string): type is '技能' | '工具' | '连接器' | 'MCP' {
+export function isLiveAssistantResource(type?: string): type is '技能' | '工具' | '连接器' | 'MCP' {
   return type === '技能' || type === '工具' || type === '连接器' || type === 'MCP'
 }
 
 export function capabilitySlot(slot: AssetSlot) {
-  return isAssistantSwitch(slot.type)
+  return isLiveAssistantResource(slot.type)
 }
 
-// 助理的资源绑定和开关共用同一份草稿。多个插槽可指向同一实例。
+// 助理的资源绑定、引用和开关共用同一份草稿。多个插槽可指向同一实例。
 export function updateCapabilitySlots(slots: AssetBinding[], ids: string[], previous: SlotValues, next: SlotValues) {
   const selected = new Set(ids)
   const capabilities = slots.filter(capabilitySlot)

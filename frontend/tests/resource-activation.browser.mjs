@@ -46,7 +46,65 @@ async function checkLibrary(type, name, action) {
   assert.equal(await page.getByRole('switch', { name: '新建助理默认开启' }).count(), 0)
   await page.keyboard.press('Escape')
 }
-const examples = [['MCP', '企业文档 MCP'], ['工具', '表格分析'], ['连接器', 'QMS 质量管理']]
+const examples = [['工具', '表格公式重算'], ['连接器', 'QMS 质量管理']]
+const serviceName = '企业文档 MCP'
+const openPicker = async () => {
+  await button('添加 MCP 服务').click()
+  await dialog.getByLabel('搜索资源').waitFor()
+}
+const serviceOption = dialog.getByRole('checkbox', { name: serviceName, exact: true })
+async function checkMcpReferences(scope) {
+  await select('MCP')
+  assert.equal(await config.getByRole('switch').count(), 0)
+  assert.equal(await config.locator('.reference-card').count(), 0)
+  await config.getByText('尚未添加 MCP 服务', { exact: true }).waitFor()
+  await openPicker()
+  assert.equal(await dialog.getByRole('checkbox', { name: '工作笔记 MCP', exact: true }).count(), scope === 'admin' ? 0 : 1)
+  if (scope !== 'admin') {
+    await dialog.getByRole('radio', { name: '我的', exact: true }).check()
+    assert.equal(await serviceOption.count(), 0)
+    await dialog.getByRole('radio', { name: '共享', exact: true }).check()
+  }
+  await dialog.getByLabel('搜索资源').fill('企业文档')
+  await serviceOption.check()
+  await button('取消').click()
+  await dialog.waitFor({ state: 'hidden' })
+  assert(await button('保存并生效').isDisabled())
+  await page.setViewportSize({ width: 320, height: 820 })
+  await openPicker()
+  await serviceOption.check()
+  await capture(scope + '-mcp-picker-narrow')
+  const box = await dialog.boundingBox()
+  assert(box.x >= 0 && box.x + box.width <= 320 && box.y >= 0 && box.y + box.height <= 820)
+  await dialog.getByRole('button', { name: '添加', exact: true }).click()
+  await dialog.waitFor({ state: 'hidden' })
+  await card(serviceName).waitFor()
+  assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+  await capture(scope + '-mcp-card-narrow')
+  await page.setViewportSize({ width: 1366, height: 850 })
+  await save()
+  const savedUrl = page.url()
+  await visit('/' + scope + '/assistants')
+  await button('新建助理').waitFor()
+  await page.goto(savedUrl)
+  await card(serviceName).waitFor()
+  await config.getByText('已添加 1 项', { exact: true }).waitFor()
+  await openPicker()
+  assert(await serviceOption.isDisabled() && await serviceOption.isChecked())
+  await button('取消').click()
+  await dialog.waitFor({ state: 'hidden' })
+  await card(serviceName).getByRole('button', { name: '移除' }).click()
+  await config.getByText('尚未添加 MCP 服务', { exact: true }).waitFor()
+  await save()
+  await visit('/' + scope + '/assistants')
+  await button('新建助理').waitFor()
+  await page.goto(savedUrl)
+  await config.getByText('尚未添加 MCP 服务', { exact: true }).waitFor()
+  await openPicker()
+  assert(await serviceOption.isEnabled() && !await serviceOption.isChecked())
+  await button('取消').click()
+  await dialog.waitFor({ state: 'hidden' })
+}
 async function checkDefaults(prefix) {
   await select('技能')
   assert.equal(await config.locator('.reference-card').count(), 0)
@@ -61,10 +119,6 @@ async function checkDefaults(prefix) {
     assert.equal(await config.locator('input[role="switch"]:enabled:not(:checked)').count(), 0)
     assert.equal(await config.locator('.configuration-heading p').innerText().then(text => text.split('。')[0]),
       '已开启 ' + await config.getByRole('switch', { checked: true }).count() + ' 项，共 ' + await switches.count() + ' 项')
-    if (section === 'MCP') {
-      if (prefix === 'admin') assert.equal(await card('工作笔记 MCP').count(), 0)
-      else assert(await card('工作笔记 MCP').getByRole('switch').isChecked())
-    }
     assert(await button('保存并生效').isDisabled())
     await capture(prefix + '-' + section)
   }
@@ -72,7 +126,7 @@ async function checkDefaults(prefix) {
 try {
   await checkLibrary('技能', '周报撰写', '删除')
   await checkLibrary('MCP', '工作笔记 MCP', '删除')
-  await checkLibrary('工具', '表格分析')
+  await checkLibrary('工具', '表格公式重算')
   await checkLibrary('工具', '网页入库')
   await checkLibrary('连接器', 'QMS 质量管理')
   console.log('PASS resource library menus and read-only tools')
@@ -100,16 +154,26 @@ try {
     await dialog.getByLabel('助理名称').fill('默认能力验证 ' + scope)
     await button('创建并配置').click()
     await checkDefaults(scope)
-    await page.setViewportSize({ width: 320, height: 820 })
-    assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
-    await page.setViewportSize({ width: 1366, height: 850 })
+    await checkMcpReferences(scope)
+    console.log('PASS', scope, 'MCP starts empty, picker, cancel, save, duplicate protection, removal and narrow layout')
   }
+  const report = '/work/assistants/assistant-report/configuration?section=mcp'
+  await visit(report)
+  await card('工作笔记 MCP').getByRole('button', { name: '移除' }).click()
+  await save()
+  await visit('/work/assistants')
+  await button('新建助理').waitFor()
+  await visit(report)
+  await card('项目日历 MCP').waitFor()
+  assert.equal(await card('工作笔记 MCP').count(), 0)
   await visit(processConfig + '?section=tools')
-  assert(!await card('表格分析').getByRole('switch').isChecked())
+  assert(!await card('表格公式重算').getByRole('switch').isChecked())
   await page.reload()
   await button('新建助理').waitFor()
+  await visit(report)
+  await card('工作笔记 MCP').waitFor()
   await visit(processConfig + '?section=tools')
-  assert(await card('表格分析').getByRole('switch').isChecked())
+  assert(await card('表格公式重算').getByRole('switch').isChecked())
   assert.deepEqual(errors, [])
   console.log('PASS personal and organization defaults, isolation and reload')
 } finally {

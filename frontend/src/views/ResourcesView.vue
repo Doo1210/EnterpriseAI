@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { knowledgeDocumentsFor } from '@/assetDetailContent'
-import { memberTools } from '@/toolCatalog'
+import { matchesTool, memberTools } from '@/toolCatalog'
 import { useAssetAccessStore } from '@/stores/assetAccess'
 import AssetCatalog from '@/components/AssetCatalog.vue'
 import AssistantCard from '@/components/AssistantCard.vue'
@@ -71,12 +71,13 @@ watch([infoType, infoId, selectedModel], ([type, id, model]) => {
 const permissionsOpen = ref(false)
 const permissionResourceId = ref('')
 const addedModels = ref(new Set<string>())
+const visibleTools = computed(() => {
+  const term = search.value.trim().toLowerCase()
+  return memberTools(platform.catalogResources, access.extensionCatalogFor(platform.currentUser.id))
+    .filter(tool => matchesTool(tool, term, tab.value))
+})
 const visible = computed(() => {
   const term = search.value.trim().toLowerCase()
-  if (typeFilter.value === '工具') {
-    return memberTools(platform.catalogResources, access.extensionCatalogFor(platform.currentUser.id))
-      .filter(tool => matchesResourceSearch(tool, term))
-  }
   const matches = platform.catalogResources.filter(resource => {
     if (resource.type !== typeFilter.value) return false
     if (!matchesResourceSearch(resource, term)) return false
@@ -114,8 +115,7 @@ const libraryCards = computed(() => visible.value.map(resource => {
     unavailableReason: resourceUnavailableReason(resource),
   }
 }))
-const emptyMessage = computed(() => formatTypeLabel(search.value.trim() ? '没有符合搜索条件的'
-  : typeFilter.value === '工具' ? '暂无获授权的' : '暂无可用', typeFilter.value))
+const emptyMessage = computed(() => formatTypeLabel(search.value.trim() ? '没有符合搜索条件的' : '暂无可用', typeFilter.value))
 
 watch([typeFilter, tab, () => platform.currentUser.id], () => {
   dialogOpen.value = false
@@ -246,7 +246,7 @@ async function removeSkill(resource: Resource, owned: boolean) {
 <template>
   <AssetDirectoryView v-if="typeFilter === 'MCP'" mcp-only />
   <AssetCatalog v-else v-model:search="search" :type="typeFilter" :discover="discover"
-    :include-applications="includeApplications" :search-label="searchLabel" :count="visible.length">
+    :include-applications="includeApplications" :search-label="searchLabel" :count="typeFilter === '工具' ? visibleTools.length : visible.length">
     <template #actions>
       <el-button v-if="canAdd" type="primary" :icon="addIcon" @click="open()">{{ addLabel }}</el-button>
     </template>
@@ -275,7 +275,7 @@ async function removeSkill(resource: Resource, owned: boolean) {
           </template>
         </AssistantCard>
       </template>
-      <ToolCatalogGroups v-else-if="typeFilter === '工具'" :tools="paging.slice(visible)" />
+      <ToolCatalogGroups v-else-if="typeFilter === '工具'" :tools="visibleTools" :paging="paging" />
       <template v-else-if="typeFilter === '知识'">
         <AssistantCard v-for="card in paging.slice(libraryCards)" :key="card.resource.id" :name="card.resource.name"
           :description="card.resource.description || '暂无用途说明'" kind="知识"

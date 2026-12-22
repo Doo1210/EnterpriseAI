@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref } from 'vue'
-import { ElInputNumber, ElMessageBox } from 'element-plus'
-import { Info, KeyRound, MessageSquareText, MousePointerClick, Palette, RotateCcw, SlidersHorizontal } from 'lucide-vue-next'
+import { ElMessageBox } from 'element-plus'
+import { Info, KeyRound, MessageSquareText, MousePointerClick, Palette, SlidersHorizontal } from 'lucide-vue-next'
 import { version } from '../../package.json'
 import { conversationPermissions, type ConversationPermission } from '@/conversationPermission'
-import { defaultParallelCalls, usePersonalSettings } from '@/stores/personalSettings'
+import { usePersonalSettings } from '@/stores/personalSettings'
 import { usePlatformStore } from '@/stores/platform'
 import SettingsPasswordForm from './SettingsPasswordForm.vue'
+import SettingsRuntime from './SettingsRuntime.vue'
 import SettingsThemePicker from './SettingsThemePicker.vue'
 
 const open = defineModel<boolean>({ required: true })
@@ -100,38 +101,7 @@ onBeforeUnmount(() => {
             </div>
           </template>
         </template>
-        <template v-else-if="active === 'runtime'">
-          <p class="runtime-scope">仅影响在你的个人实例上运行的助理。</p>
-          <div class="preference-row">
-            <div>Agent Loop
-              <small aria-live="polite">{{ prefs.agentLoop === 'platform'
-                ? '当前使用 ReAct，随平台默认设置更新。'
-                : '固定使用 ReAct，不随平台默认设置变化。' }}</small>
-            </div>
-            <el-select v-model="prefs.agentLoop" aria-label="Agent Loop">
-              <el-option label="跟随平台默认" value="platform" />
-              <el-option label="固定使用 ReAct" value="react" />
-            </el-select>
-          </div>
-          <div class="preference-row">
-            <div>工具并行调用数量<small>每批并行调用的上限，1 表示依次执行。</small></div>
-            <div class="parallel-value">
-              <button v-if="prefs.parallelCalls !== defaultParallelCalls" type="button"
-                aria-label="恢复默认并行数量" :title="'恢复默认值 ' + defaultParallelCalls"
-                @click="prefs.parallelCalls = defaultParallelCalls"><RotateCcw :size="15" /></button>
-              <el-input-number v-model="prefs.parallelCalls" :min="1" :max="Number.MAX_SAFE_INTEGER"
-                :step="1" step-strictly :value-on-clear="defaultParallelCalls" aria-label="工具并行调用数量" />
-            </div>
-          </div>
-          <aside class="loop-info">
-            <Info :size="16" aria-hidden="true" />
-            <div>
-              <strong>标准循环（ReAct）</strong>
-              <p>助理按需调用工具，根据返回结果决定下一步操作或给出答复。</p>
-              <p>原型仅记录选择，不改变实际执行。</p>
-            </div>
-          </aside>
-        </template>
+        <SettingsRuntime v-else-if="active === 'runtime'" />
         <SettingsPasswordForm v-else-if="active === 'password'" @close="open = false" />
         <template v-else>
           <div class="brand-logo">
@@ -180,24 +150,14 @@ nav button:focus-visible { outline-offset: -2px; }
 nav button:hover { background: #eceef3; }
 nav button[aria-current] { background: color-mix(in srgb, var(--accent) 13%, var(--surface)); color: var(--accent); font-weight: 600; }
 section { padding: 6px var(--settings-padding) 22px; }
-.preference-row, .about-row, .parallel-value {
+.preference-row, .about-row {
   display: flex; align-items: center; justify-content: space-between; gap: 14px;
 }
 .preference-row { padding: 16px 0; line-height: 21px; font-weight: 500; }
 .preference-row:first-child { padding-top: 8px; }
 .preference-row + .preference-row, .about-row + .about-row { border-top: 1px solid var(--line); }
 small { display: block; margin-top: 4px; font-size: 13px; line-height: 18px; font-weight: 400; color: var(--muted); }
-.preference-row .el-select, .parallel-value { width: 164px; flex: none; font-weight: 400; }
-.runtime-scope, .loop-info { font-size: 13px; line-height: 20px; color: var(--muted); }
-.runtime-scope { margin: 0 0 6px; }
-.loop-info { display: flex; gap: 9px; margin-top: 10px; padding: 14px 16px; border-radius: 10px; background: #f7f8fb; }
-.loop-info svg { flex: none; margin-top: 2px; color: var(--accent); }
-.loop-info strong { color: var(--text); font-weight: 600; }
-.loop-info p { margin: 4px 0 0; }
-.parallel-value { justify-content: flex-end; gap: 8px; }
-.parallel-value button { display: grid; place-items: center; width: 30px; height: 30px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); }
-.parallel-value button:hover { color: var(--accent); background: var(--soft); }
-.parallel-value .el-input-number { width: 126px; }
+.preference-row .el-select { width: 164px; flex: none; font-weight: 400; }
 .brand-logo { margin: 8px 0 16px; }
 .about-row { padding: 16px 0; }
 .about-row span { color: var(--muted); font-variant-numeric: tabular-nums; }
@@ -223,7 +183,5 @@ small { display: block; margin-top: 4px; font-size: 13px; line-height: 18px; fon
 @media (max-width: 500px) {
   .preference-row { flex-direction: column; align-items: stretch; gap: 9px; }
   .preference-row .el-select { width: 100%; }
-  .loop-info { margin-top: 0; padding: 12px; }
-  .parallel-value { flex-direction: row-reverse; }
 }
 </style>

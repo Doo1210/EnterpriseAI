@@ -28,24 +28,161 @@ const org = '/admin/assistants/assistant-org-et-design/configuration?section=too
 const portal = '/work/resources?type=工具'
 const cad = card('CAD 图纸')
 const toolCards = page.locator('.tool-catalog-card')
-const noTabs = async () => assert.equal(await page.locator('.page-segments').count(), 0)
+const builtin = page.locator('.tool-catalog-card[data-builtin]')
+const expectedGroups = {
+  文件读写与搜索: ['read', 'read_image', 'write', 'edit', 'apply_patch', 'glob', 'grep'],
+  命令与后台任务: ['bash', 'job_list', 'job_output', 'job_kill'],
+  联网检索: ['web_search', 'web_fetch'],
+  文档处理: ['document_convert', 'document_recalculate', 'document_render'],
+  待办与长期目标: ['todo_write', 'create_goal', 'get_goal', 'update_goal'],
+  定时任务: ['schedule_create', 'schedule_list', 'schedule_view', 'schedule_edit'],
+  用户交互与成果交付: ['ask_user_question', 'present', 'exit_plan_mode'],
+  技能与工作流: ['skill', 'workflow'],
+  多助理协作: ['subagent', 'subagent_fork', 'list_subagent_models', 'list_agents', 'send_message', 'wait_agent',
+    'team_task_create', 'team_task_list', 'team_task_get', 'team_task_update'],
+  'MCP 资源': ['list_mcp_resources', 'list_mcp_resource_templates', 'read_mcp_resource'],
+}
+const assertReadOnly = async () => {
+  await builtin.first().waitFor()
+  assert.equal(await builtin.locator('button,input,a,.assistant-card-footer,.bundle-versions,.resource-card-access').count(), 0)
+  assert.equal(await builtin.locator('[data-status="待升级"]').count(), 0)
+}
+const sources = ['全部', '扩展工具', '独立工具', '内置工具']
+const checkTabs = async () => {
+  assert(await tab('全部').isChecked())
+  assert.deepEqual(await page.locator('.page-segment').allInnerTexts(), sources)
+}
+async function checkToolGrid() {
+  const viewport = page.viewportSize()
+  for (const [width, columns] of [[1440, 4], [1280, 4], [1200, 4], [1024, 3], [820, 2], [320, 1]]) {
+    await page.setViewportSize({ ...viewport, width })
+    const rows = await page.locator('.tool-catalog-grid').evaluateAll(grids => grids.map(grid => {
+      const cards = Array.from(grid.children)
+      const top = cards[0].getBoundingClientRect().top
+      return {
+        count: cards.length,
+        firstRow: cards.filter(card => card.getBoundingClientRect().top === top).length,
+        overflow: [grid, ...cards].some(el => el.scrollWidth > el.clientWidth + 1),
+      }
+    }))
+    assert(rows.some(row => row.count > columns))
+    for (const row of rows) {
+      assert.equal(row.firstRow, Math.min(columns, row.count), page.url() + ' at ' + width)
+      assert(!row.overflow, page.url() + ' at ' + width)
+    }
+  }
+  await page.setViewportSize(viewport)
+}
 const capture = async name => {
   if (!process.env.QA_DIR) return
   await page.locator('.el-message:visible').first().waitFor({ state: 'hidden' })
   await page.screenshot({ path: process.env.QA_DIR + '/' + name + '.png', animations: 'disabled' })
 }
+const captureCatalog = async (name, selector = '.admin-tool-groups') => {
+  if (!process.env.QA_DIR) return
+  const viewport = page.viewportSize()
+  const list = page.locator(selector)
+  const extra = await list.evaluate(el => el.scrollHeight - el.clientHeight)
+  await page.setViewportSize({ ...viewport, height: viewport.height + extra + 8 })
+  await page.waitForFunction(selector => {
+    const el = document.querySelector(selector)
+    return el && el.clientHeight >= el.scrollHeight
+  }, selector)
+  await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done()))))
+  await capture(name)
+  await page.setViewportSize(viewport)
+}
+// 跨页核对「全部」等于三个来源按页签顺序拼接的完整清单。
+async function catalogIdentifiers() {
+  const ids = []
+  const next = page.locator('.list-pager [aria-label="下一页"]:enabled')
+  for (let index = 1; ; index++) {
+    ids.push(...await toolCards.locator('.tool-identifier').allInnerTexts())
+    if (!await next.count()) return ids
+    await next.click()
+    await page.locator('.list-pager [aria-current="page"][aria-label^="第 ' + (index + 1) + ' 页"]').waitFor()
+  }
+}
+async function checkMemberTabs(name) {
+  await card('导出图纸').waitFor()
+  await checkTabs()
+  await checkToolGrid()
+  await capture(name + '-all')
+  const all = await catalogIdentifiers()
+  await tab('扩展工具').check()
+  await card('导出图纸').waitFor()
+  assert.equal(await card('工艺参数校核').count(), 0)
+  const extension = await catalogIdentifiers()
+  await tab('独立工具').check()
+  await card('工艺参数校核').waitFor()
+  assert.equal(await card('导出图纸').count(), 0)
+  const independent = await catalogIdentifiers()
+  await tab('内置工具').check()
+  await card('读取文本文件').waitFor()
+  await assertReadOnly()
+  assert.equal(await card('工艺参数校核').count(), 0)
+  await capture(name + '-builtin')
+  const builtins = await catalogIdentifiers()
+  assert.deepEqual(builtins, Object.values(expectedGroups).flat())
+  assert.deepEqual(all, [...extension, ...independent, ...builtins])
+  await search.fill('schedule_edit')
+  await card('管理定时任务').waitFor()
+  await tab('扩展工具').check()
+  await toolCards.first().waitFor({ state: 'detached' })
+  assert.equal(await search.inputValue(), 'schedule_edit')
+  await search.fill('')
+  await card('导出图纸').waitFor()
+  assert(await tab('扩展工具').isChecked())
+  await tab('全部').check()
+  await card('工艺参数校核').waitFor()
+}
+async function checkBuiltinSettings(readOnly = false) {
+  await tab('内置工具').check()
+  await card('读取文本文件').waitFor()
+  const sections = page.locator('.capability-group')
+  const inventory = await sections.evaluateAll(groups => groups.map(group => [
+    group.dataset.category, Array.from(group.querySelectorAll('.capability-info code'), code => code.innerText),
+  ]))
+  assert.deepEqual(inventory, Object.entries(expectedGroups))
+  assert.equal(await sections.locator('.capability-card').count(), 42)
+  assert.equal(await sections.locator('.builtin-description').count(), 42)
+  assert.equal(await sections.locator('[data-status]').count(), 11)
+  assert.equal(await sections.getByRole('switch').count(), readOnly ? 0 : 42)
+  if (readOnly) assert.equal(await sections.locator('.el-tag').count(), 42)
+}
+async function checkAssistantTabs(readOnly = false) {
+  await checkTabs()
+  const names = () => page.locator('.capability-card').evaluateAll(cards => cards.map(card => card.getAttribute('aria-label')))
+  const all = await names()
+  const combined = []
+  for (const [source, example] of [['扩展工具', '导出图纸'], ['独立工具', '工艺参数校核'], ['内置工具', '表格公式重算']]) {
+    await tab(source).check()
+    await card(example).waitFor()
+    const items = await names()
+    combined.push(...items)
+    assert((await page.locator('.configuration-heading p').innerText()).includes('共 ' + items.length + ' 项'))
+  }
+  assert.deepEqual(all, combined)
+  await checkBuiltinSettings(readOnly)
+  await tab('全部').check()
+}
 try {
   await visit('/admin/tools')
-  await tab('全部').waitFor({ state: 'attached' })
-  assert(await tab('全部').isChecked())
-  assert.deepEqual(await page.locator('.page-segment').allInnerTexts(), ['全部', '内置工具', '扩展工具', '独立工具'])
+  await checkTabs()
+  await checkToolGrid()
+  await capture('tools-admin-all')
   const total = await page.locator('.admin-list-count').innerText()
   const titles = new Set()
   const names = []
+  const identifiers = []
   const next = page.locator('.list-pager [aria-label="下一页"]:enabled')
   for (;;) {
     for (const title of await page.locator('.admin-tool-heading h2').allInnerTexts()) titles.add(title)
     names.push(...await toolCards.locator('.assistant-title').allInnerTexts())
+    if (await builtin.count()) {
+      await assertReadOnly()
+      identifiers.push(...await builtin.locator('.tool-identifier').allInnerTexts())
+    }
     assert.equal(await page.locator('.admin-list-count').innerText(), total)
     if (!await next.count()) break
     const previous = await toolCards.first().getAttribute('aria-label')
@@ -54,8 +191,57 @@ try {
   }
   assert.equal(names.length, parseInt(total))
   assert.equal(names.filter(name => name === '检索知识库').length, 1)
-  assert.equal([...titles][0], '文件与文档')
-  assert.deepEqual([...titles].slice(-4), ['独立工具', '工艺编制工作台的工具', '知识引擎的工具', 'CAD 图纸的工具'])
+  assert.deepEqual([...titles], ['工艺编制工作台的工具', '知识引擎的工具', 'CAD 图纸的工具', '独立工具', ...Object.keys(expectedGroups)])
+  assert.deepEqual(identifiers, Object.values(expectedGroups).flat())
+  assert.equal(new Set(identifiers).size, 42)
+  await tab('内置工具').check()
+  await page.getByText('42 项工具').waitFor()
+  await assertReadOnly()
+  const pageSize = page.getByLabel('每页显示数量')
+  assert.equal(await pageSize.inputValue(), '48')
+  assert.equal(await builtin.count(), 42)
+  await pageSize.selectOption('24')
+  assert.equal(await builtin.count(), 24)
+  assert.equal(await builtin.locator('[data-status="需办公技能"]').count(), 3)
+  await captureCatalog('builtin-admin')
+  await next.click()
+  await card('提交计划审批').getByText('规划模式', { exact: true }).waitFor()
+  assert.equal(await builtin.count(), 18)
+  assert.equal(await builtin.locator('[data-status="团队模式"]').count(), 4)
+  assert.equal(await builtin.locator('[data-status="需 MCP 服务"]').count(), 3)
+  await assertReadOnly()
+  await captureCatalog('builtin-admin-page2')
+  await pageSize.selectOption('48')
+  await card('读取文本文件').waitFor()
+  assert.equal(await builtin.count(), 42)
+  assert.deepEqual(await page.locator('.admin-tool-heading h2').allInnerTexts(), Object.keys(expectedGroups))
+  assert.equal(await builtin.locator('[data-status]').count(), 11)
+  await captureCatalog('builtin-admin-all')
+  await pageSize.selectOption('24')
+  await search.fill('多助理协作')
+  await page.getByText('10 项工具').waitFor()
+  assert.equal(await builtin.count(), 10)
+  for (const excluded of ['plugin_manager', 'cordis_inspect']) {
+    await search.fill(excluded)
+    await page.getByText('0 项工具', { exact: true }).waitFor()
+    assert.equal(await toolCards.count(), 0)
+  }
+  await search.fill('list_mcp_resource_templates')
+  await page.getByText('1 项工具').waitFor()
+  await page.setViewportSize({ width: 320, height: 800 })
+  await card('查询资源模板').click()
+  assert(await builtin.evaluate(el => el.scrollWidth <= el.clientWidth + 1))
+  await capture('builtin-admin-320')
+  await page.setViewportSize({ width: 1340, height: 850 })
+  assert.equal(await page.getByRole('dialog').count(), 0)
+  await visit('/admin/tools/tool-file-read?tab=authorization')
+  await card('读取文本文件').waitFor()
+  assert(await tab('内置工具').isChecked())
+  assert.equal(await page.locator('.grant-manager:visible').count(), 0)
+  await visit('/admin/tools/dsh:read?tab=members')
+  await card('读取文本文件').waitFor()
+  assert.equal(await page.locator('.grant-manager:visible').count(), 0)
+  await visit('/admin/tools')
   await tab('独立工具').check()
   await card('工艺参数校核').waitFor()
   assert.equal(await page.locator('.admin-tool-heading').count(), 0)
@@ -129,25 +315,56 @@ try {
   await manager.waitFor({ state: 'hidden' })
   await cad.waitFor()
   assert(await tab('会话扩展').isChecked())
-  await visit(portal + '&q=cad_')
+  await visit(portal)
+  await checkMemberTabs('tools-portal')
+  await page.setViewportSize({ width: 320, height: 800 })
+  assert(await page.locator('.page-segments').evaluate(el => el.scrollWidth <= el.clientWidth + 1))
+  await capture('tools-portal-320')
+  await page.setViewportSize({ width: 1340, height: 850 })
+  await search.fill('内置工具')
+  await page.getByText('42 项工具').waitFor()
+  await search.fill('schedule_edit')
+  await card('管理定时任务').waitFor()
+  await assertReadOnly()
+  await search.fill('cad_')
   await page.getByText('5 项工具').waitFor()
-  await noTabs()
+  assert(await tab('全部').isChecked())
   await page.locator('.tool-catalog-heading').getByText('个人入口已关闭').waitFor()
   assert.equal(await toolCards.locator('button,input').count(), 0)
   await search.fill('工艺参数校核')
-  await page.getByRole('heading', { name: '其他', exact: true }).waitFor()
+  await page.getByRole('heading', { name: /^独立工具/ }).waitFor()
   await visit('/admin/members/lin/resources')
   await page.locator('.member-resource-nav [aria-label="工具"]').click()
-  await noTabs()
+  await checkMemberTabs('tools-member')
+  await search.fill('内置工具')
+  await assertReadOnly()
+  await search.fill('subagent_fork')
+  await card('分叉子助理').waitFor()
   await search.fill('入库')
   await page.locator('.tool-catalog-heading').filter({ hasText: '知识引擎的工具' }).waitFor()
   assert.equal(await toolCards.count(), 3)
-  console.log('PASS admin sources, paging, group search, extension management, portal and member inspection')
+  console.log('PASS 42 read-only dsh tools in 10 groups, paging, search, extension management, portal and member inspection')
 
   await visit(config)
   await count('知识引擎', '7/7')
   await count('CAD 图纸', '5/5')
-  await noTabs()
+  await checkAssistantTabs()
+  await capture('tools-assistant-all')
+  assert(await page.getByRole('button', { name: '保存并生效' }).isDisabled())
+  await checkBuiltinSettings()
+  await capture('assistant-builtin')
+  await captureCatalog('assistant-builtin-all', '.capability-catalog')
+  await toggle('执行命令')
+  await group('命令与后台任务').getByText('已开启 3/4').waitFor()
+  await toggle('执行命令')
+  assert(await page.getByRole('button', { name: '保存并生效' }).isDisabled())
+  await toggle('执行命令')
+  await search.fill('需办公技能')
+  assert.equal(await page.locator('.capability-card').count(), 3)
+  await toggle('表格公式重算')
+  await search.fill('')
+  await page.locator('.configuration-heading p').filter({ hasText: '已开启 40 项，共 42 项' }).waitFor()
+  await tab('扩展工具').check()
   for (const name of ['列出知识库', '检索知识库', '读取知识库文档', '知识库问答']) assert(await active(name))
   for (const name of ['文档入库', '网页入库', '文本入库']) {
     assert(await active(name))
@@ -160,24 +377,54 @@ try {
   assert.equal(await page.locator('.capability-card').count(), 1)
   await toggle('导出图纸')
   await count('CAD 图纸', '4/5')
+  await tab('内置工具').check()
+  await page.getByText('没有匹配的工具。').waitFor()
+  assert.equal(await search.inputValue(), '导出图纸')
+  await search.fill('')
+  await page.setViewportSize({ width: 320, height: 800 })
+  assert(await page.locator('.page-segments').evaluate(el => el.scrollWidth <= el.clientWidth + 1))
+  await search.blur()
+  assert(await page.locator('.capability-card').evaluateAll(cards => cards.every(card => card.scrollWidth <= card.clientWidth + 1)))
+  await capture('tools-assistant-320')
+  await page.setViewportSize({ width: 1340, height: 850 })
+  await tab('全部').check()
+  await count('知识引擎', '4/7')
+  assert(!await active('导出图纸'))
   await visit(inspect)
   await count('CAD 图纸', '5/5')
+  await checkAssistantTabs(true)
+  await card('执行命令').getByText('已开启').waitFor()
   assert.equal(await page.locator('.capability-card .el-switch').count(), 0)
   await visit(config)
   await count('CAD 图纸', '4/5')
+  assert(!await active('执行命令'))
+  assert(!await active('表格公式重算'))
   await save()
   await visit('/work/assistants/assistant-library/configuration?section=tools')
   await count('知识引擎', '7/7')
   await count('CAD 图纸', '5/5')
+  assert(await active('执行命令'))
   await visit(inspect)
   await count('CAD 图纸', '4/5')
   await card('导出图纸').getByText('已关闭').waitFor()
+  await card('执行命令').getByText('已关闭').waitFor()
+  await card('表格公式重算').getByText('已关闭').waitFor()
   await visit(org)
   await count('CAD 图纸', '5/5')
+  await checkTabs()
+  await checkBuiltinSettings()
+  await toggle('联网搜索')
+  await capture('organization-builtin')
+  await tab('扩展工具').check()
   await toggle('导出图纸')
   await save()
   await visit('/work/assistants/assistant-org-et-design/configuration?section=tools')
+  await card('导出图纸').getByText('已关闭').waitFor()
   await count('CAD 图纸', '4/5')
+  await checkTabs()
+  await checkBuiltinSettings(true)
+  await card('联网搜索').getByText('已关闭').waitFor()
+  await capture('shared-builtin')
   assert.equal(await page.locator('.capability-card .el-switch').count(), 0)
   await visit('/work/resources/extensions?tab=session')
   assert(!await active('CAD 图纸'))
@@ -193,12 +440,16 @@ try {
   const chat = new URL(page.url()).hash.slice(1)
   await visit(config)
   await toggle('导出图纸')
+  assert(!await active('执行命令'))
+  await toggle('执行命令')
   await save()
   await visit(chat)
   await exportDrawing()
   await page.getByText(/已生成 DXF 文件/).first().waitFor()
   await page.getByText(/当前助理已关闭「导出图纸」/).first().waitFor()
   await visit(config)
+  assert(await active('执行命令'))
+  assert(!await active('表格公式重算'))
   await toggle('导出图纸')
   await save()
   const switchStatus = async action => {

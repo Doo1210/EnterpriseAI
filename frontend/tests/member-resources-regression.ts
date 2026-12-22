@@ -9,7 +9,8 @@ import { useOrganizationAdminStore } from '@/stores/organizationAdmin'
 import { usePlatformStore, type Resource } from '@/stores/platform'
 import { organizationUseGrant } from '@/resourceCard'
 import { matchesResourceSearch } from '@/resourceNavigation'
-import { memberTools } from '@/toolCatalog'
+import { matchesTool, memberTools } from '@/toolCatalog'
+import { dshTools } from '@/dshTools'
 import { makeSampleState } from '@/stores/sample'
 
 demoStorage.set('ai-worker-platform-prototype-v2', JSON.stringify(makeSampleState()))
@@ -65,7 +66,11 @@ for (const { id, name } of members) {
   ])
   const granted = platform.portalConnectors.filter(item => platform.connectorAccess(item.id).hasUsePermission)
   assert.deepEqual(ids(portal.MCP), ids(granted.filter(item => item.type === 'MCP')))
-  assert.deepEqual(ids(portal.连接器), ids(granted.filter(item => !item.personal)))
+  const enterpriseServices = ['connection-mcp-files', 'connection-demo-mcp-project-calendar']
+  assert.deepEqual(ids(portal.连接器), [
+    ...ids(granted.filter(item => item.type !== 'MCP')),
+    ...ids(granted.filter(item => enterpriseServices.includes(item.id))),
+  ])
   const menu = portalLabels()
   assert(access.libraryMenu.every(item => !('count' in item)), name + ' · 门户导航仅显示名称')
   platform.setCurrentUser('lin')
@@ -77,6 +82,7 @@ for (const { id, name } of members) {
     const category = directory(id, label)
     assert.equal(category.count, expected.length, context + ' · 后台页签数量与门户列表一致')
     const actual = category.entries()
+    if (label === '工具') assert.deepEqual(ids(actual.filter(item => item.tool?.builtInTool)), ids(dshTools), context)
     assert.deepEqual(actual.map(card), expected.map(card), context)
     assert.equal(new Set(ids(actual)).size, actual.length, context)
     checkedCards += actual.length
@@ -88,7 +94,11 @@ for (const { id, name } of members) {
     for (const item of actual) {
       assert(!('sourceLabel' in item), context + ' · 不展示授权途径')
       for (const fact of item.facts ?? []) assert.doesNotMatch(fact.label, /归属|授权|用户权限|用户使用状态/, context)
-      if (['工具', '连接器', '扩展'].includes(label)) {
+      if (item.tool?.builtInTool) {
+        assert.equal(item.grant, undefined, context)
+        assert.equal(item.currentVersion, undefined, context)
+        assert.equal(item.authorizedCount, undefined, context)
+      } else if (['工具', '连接器', '扩展'].includes(label)) {
         const bundle = platform.sourceBundleFor(item.tool?.extension?.id ?? item.id)
         assert.match(item.currentVersion ?? '', /^\d+\.\d+\.\d+$/, context)
         if (bundle) {
@@ -104,7 +114,7 @@ for (const { id, name } of members) {
       }
       if (label === '助理') assert.equal(admin.assistantForResourceMember(item.id, id)?.id, item.id, context)
       if (label === '技能') assert.equal(admin.skillForResourceMember(item.id, id)?.id, item.id, context)
-      if (label === '工具' || (label === '模型' && !item.owned)) assert.deepEqual(item.grant, organizationUseGrant, context)
+      if ((label === '工具' && !item.tool?.builtInTool) || (label === '模型' && !item.owned)) assert.deepEqual(item.grant, organizationUseGrant, context)
       if (label === '连接器') assert.equal(item.categoryLabel, portal.连接器.find(connector => connector.id === item.id)?.categoryLabel, context)
       if (item.model) {
         const { config, modelIdentifier } = item.model
@@ -114,7 +124,7 @@ for (const { id, name } of members) {
         assert.equal(config.name, item.name, context)
         assert.doesNotMatch(JSON.stringify(item), /credentialRef|sample-credential-|apiKey/i, context)
       }
-      if (item.tool) assert(matchesResourceSearch(item.tool, item.tool.id.toLowerCase()), context)
+      if (item.tool) assert(matchesTool(item.tool, item.tool.id.toLowerCase()), context)
       if (item.skillSlug) assert(matchesResourceSearch(item, item.skillSlug.toLowerCase()), context)
       if (label === '扩展') {
         assert.equal(item.metadata, switches.get(item.id) ? '个人入口已开启' : '个人入口已关闭', context)
@@ -182,7 +192,7 @@ assert(admin.skillForResourceMember(skillId, owner))
 
 const mcp = 'personal-mcp-demo-notes-zhou'
 const orgMcp = 'connection-demo-mcp-project-calendar'
-const tool = platform.resources.find(resource => resource.id === 'tool-sheet')!
+const tool = platform.resources.find(resource => resource.id === 'tool-process-parameters')!
 const toolStatus = tool.status
 assert(ids(entries('zhou', '工具')).includes(tool.id))
 tool.status = '停用'

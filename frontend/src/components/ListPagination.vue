@@ -4,7 +4,6 @@ import { ChevronDown, ChevronLeft, ChevronRight } from 'lucide-vue-next'
 import type { ListPaging } from '@/useListPaging'
 
 const props = defineProps<{ paging: ListPaging }>()
-const unit = computed(() => props.paging.asRows ? '条' : '项')
 const nav = ref<HTMLElement>()
 const jumpInput = ref<HTMLInputElement>()
 const target = ref<number>()
@@ -81,9 +80,9 @@ function blur(event: FocusEvent) {
   <nav v-if="paging.showSize" ref="nav" class="list-pager" :class="{ 'list-pagination': paging.pages > 1 }"
     :style="{ '--key-width': keyWidth + 'px' }" aria-label="列表分页" @focusout="blur">
     <label class="page-size">
-      {{ paging.size }} {{ unit }}/页 <ChevronDown :size="13" aria-hidden="true" />
+      {{ paging.size }} 项/页 <ChevronDown :size="13" aria-hidden="true" />
       <select aria-label="每页显示数量" :value="paging.size" @change="paging.resize(Number(($event.target as HTMLSelectElement).value))">
-        <option v-for="value in paging.sizes" :key="value" :value="value">{{ value }} {{ unit }}/页</option>
+        <option v-for="value in paging.sizes" :key="value" :value="value">{{ value }} 项/页</option>
       </select>
     </label>
     <template v-if="paging.pages > 1">

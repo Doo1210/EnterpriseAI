@@ -86,7 +86,10 @@ const canApply = computed(() => !!listing.value?.listed && !!asset.value && (dem
 const canEdit = computed(() => !!resource.value && platform.resourceAccess(resource.value.id).canEdit)
 const credentialOpen = ref(false)
 const editorOpen = ref(false)
-const canBindCredential = computed(() => !!connector.value && connections.value[0]?.credentialMode === 'member')
+const canBindCredential = computed(() => {
+  const connection = connections.value[0]
+  return connection?.credentialMode === 'member' && !connection.accountProvider && connection.memberAccounts?.[member.value.id]?.enabled !== false
+})
 const canConfigureOrganizationConnector = computed(() => !!connector.value?.connectionId && !connector.value.personal && organization.isAdmin)
 const launch = computed(() => {
   if (kind.value === 'extension' && !importedExtension.value && access.canOpenExtension(id.value)) return capabilityExtensionLocation(id.value)

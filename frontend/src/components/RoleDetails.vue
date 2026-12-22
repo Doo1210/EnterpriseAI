@@ -8,7 +8,7 @@ import type { User } from '@/stores/platform'
 import { adminDetailLocation } from '@/adminDetailDialog'
 import RoleMenuMatrix from './RoleMenuMatrix.vue'
 import DepartmentPathTooltip from './DepartmentPathTooltip.vue'
-import { cardPageSizes, useListPaging } from '@/useListPaging'
+import { useListPaging } from '@/useListPaging'
 import ListPagination from './ListPagination.vue'
 
 const props = defineProps<{ role: OrganizationRole; members: User[]; showMembers: boolean }>()
@@ -23,7 +23,7 @@ const heading = computed(() => props.showMembers ? '用户' : historical.value ?
 const count = computed(() => props.showMembers ? props.members.length + ' 人'
   : (historical.value ? capabilities.value.length : activeCount.value) + ' 项')
 const paging = useListPaging({
-  directory: () => 'AdminRole-members-' + props.role.id, rows: true, rowSizes: cardPageSizes,
+  directory: () => 'AdminRole-members-' + props.role.id, rows: true,
   total: () => props.members.length,
   filters: () => [],
 })

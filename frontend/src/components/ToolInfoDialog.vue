@@ -11,7 +11,7 @@ const tool = computed(() => platform.visibleResources.find(item => item.id === p
 const reason = computed(() => tool.value ? toolUnavailableReason(tool.value) : '')
 const facts = computed(() => tool.value ? [
   { label: '使用状态', value: reason.value ? '暂不可用' : '可用' },
-  { label: '授权来源', value: platform.resourceAccess(tool.value.id).sources.join('、') || '组织授权' },
+  ...(!tool.value.builtInTool ? [{ label: '授权来源', value: platform.resourceAccess(tool.value.id).sources.join('、') || '组织授权' }] : []),
   ...(tool.value.toolIdentifier?.trim() ? [{ label: '调用名', value: tool.value.toolIdentifier.trim() }] : []),
 ] : [])
 const usage = computed(() => tool.value && toolUsage(tool.value))

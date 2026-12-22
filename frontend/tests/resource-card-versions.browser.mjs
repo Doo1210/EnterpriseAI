@@ -14,7 +14,7 @@ try {
   const visit = path => page.goto(server.resolvedUrls.local[0] + '#' + path)
   const directories = { 工具: '?type=工具', 连接器: '/connectors', 能力扩展: '/extensions', 工作台: '/workbenches' }
   const memberExamples = {
-    工具: ['工作目录读取', 'v1.1.0'], 连接器: ['企业文档服务', 'v1.4.2'],
+    工具: ['检索知识库', 'v1.2.0'], 连接器: ['企业文档服务', 'v1.4.2'],
     能力扩展: ['知识引擎', 'v1.2.0'], 工作台: ['辅助设计工作台', 'v1.9.0'],
   }
   const assets = { 助理: 'assistants', 模型: 'models', 技能: 'skills', MCP: 'mcp', 知识: 'knowledge' }
@@ -30,29 +30,55 @@ try {
         const box = card.getBoundingClientRect()
         return {
           name: card.getAttribute('aria-label'), value: footer?.innerText.trim().replace(/\s+/g, ' ') ?? '',
+          builtin: card.hasAttribute('data-builtin'),
+          accessOrActions: !!card.querySelector('.assistant-card-footer, button, input, a'),
+          opensDialog: !!card.querySelector('button.assistant-card-link[aria-haspopup="dialog"]'),
+          opensConnector: !!card.querySelector('a.assistant-card-link[href*="/work/resources/connectors/"]'),
+          logo: card.querySelector('.resource-card-icon img')?.getAttribute('src'),
+          description: card.querySelector('.assistant-card-description')?.innerText,
           lowerLeft: label && label.left < box.left + box.width / 2 && label.top > box.top + box.height / 2,
           hasCount: /\d+\s*个(操作|工具)/.test(card.innerText),
           version: !!card.querySelector('.bundle-version-number, .bundle-versions'),
           pending: !!card.querySelector('.assistant-action-upgrade') || card.innerText.includes('待升级'),
-          subtitle: !!card.querySelector('.assistant-card-identity small'),
+          subtitle: !!card.querySelector('.assistant-card-identity > :not(.assistant-card-title-row)'),
         }
       })))
       if (!await next.count()) break
       await next.click()
       await page.locator(`.list-pager [aria-current="page"][aria-label^="第 ${index + 1} 页"]`).waitFor()
     }
+    if (type === '连接器') {
+      assert(rows.every(row => !row.subtitle), '连接器名称下不显示类别或认证方式')
+      assert.deepEqual(rows.map(row => row.name), ['飞书', '企业微信', '钉钉', '腾讯会议', 'Notion', '腾讯文档', 'Linear',
+        '工时填报', 'ERP 采购与库存', 'QMS 质量管理', '企业文档服务', '项目日历'])
+      assert.equal(rows.find(row => row.name === '飞书')?.logo, '/connector-icons/feishu.svg')
+      assert.equal(rows.filter(row => row.logo).length, 7)
+    }
+    if (type === '工具') {
+      const builtins = rows.filter(row => row.builtin)
+      assert.equal(builtins.length, 42)
+      for (const row of builtins) assert(!row.version && !row.pending && !row.value && !row.accessOrActions, row.name)
+    }
     return rows
   }
 
   async function versions(type) {
     const rows = await allCards(type)
+    if (type === '连接器') {
+      const portal = page.url().includes('/work/resources/connectors')
+      for (const row of rows) {
+        assert(!row.opensDialog, row.name)
+        assert.equal(row.opensConnector, portal, row.name)
+      }
+    }
     for (const row of rows) {
+      if (row.builtin) continue
       assert.match(row.value, /^v\d+\.\d+\.\d+$/, row.name)
       assert(row.version && row.lowerLeft && !row.hasCount && !row.pending, row.name)
     }
     const [name, version] = memberExamples[type]
     assert.equal(rows.find(row => row.name === name)?.value, version, name)
-    return rows.map(({ name, value }) => ({ name, value }))
+    return rows.map(({ name, value, logo, description }) => ({ name, value, logo, description: type === '连接器' ? description : undefined }))
   }
 
   async function checkStaticCard(type, { actions = false } = {}) {
@@ -63,8 +89,9 @@ try {
     assert.equal(await cards.locator('.assistant-card-link, a.card-field, button.card-field').count(), 0, type)
     const fields = ['.assistant-title', '.assistant-card-description']
     if (type === '工具') fields.push('.tool-identifier')
-    if (!actions && type !== '工具') fields.push('.assistant-card-identity small:first-of-type')
-    if (!actions) fields.push('.assistant-card-footer')
+    if (type === '连接器') fields.push('.resource-card-icon')
+    else if (!actions && type !== '工具') fields.push('.assistant-card-identity small:first-of-type')
+    if (!actions && !await card.getAttribute('data-builtin')) fields.push('.assistant-card-footer')
     for (const field of fields) {
       await card.locator(field).click()
       assert.equal(page.url(), catalogUrl, type + field)
@@ -106,7 +133,7 @@ try {
     for (const [type, suffix] of Object.entries(directories)) {
       await visit('/work/resources' + suffix)
       portal[type] = await versions(type)
-      if (type === '工具' || type === '连接器') await checkStaticCard(type)
+      if (type === '工具') await checkStaticCard(type)
     }
     let assetCount = 0
     for (const type of Object.keys(assets)) {
@@ -164,7 +191,7 @@ try {
     assert(await shared.evaluate(el => el.scrollWidth <= el.clientWidth + 1))
     if (process.env.QA_DIR) await page.screenshot({ path: `${process.env.QA_DIR}/member-sources-${width}.png`, animations: 'disabled' })
     console.log('PASS', width, 'px 各类卡片不显示授权途径，同一技能仅显示合并后的有效权限')
-    console.log('PASS', width, 'px', Object.values(portal).flat().length, '张卡片版本一致，门户工具、连接器和用户资源四类应用卡片点击无跳转、弹窗或侧边栏')
+    console.log('PASS', width, 'px', Object.values(portal).flat().length, '张卡片版本一致，门户连接器独立详情，用户资源仅展示摘要')
 
     for (const [type, path] of Object.entries(assets)) {
       await visit('/admin/' + path)
@@ -177,8 +204,16 @@ try {
     let upgrades = 0
     for (const [type, path] of Object.entries({ 工具: 'tools', 连接器: 'connectors', 能力扩展: 'extensions', 工作台: 'workbenches' })) {
       await visit('/admin/' + path)
+      if (type === '工具') await page.getByRole('radio', { name: '独立工具', exact: true }).check()
       if (type === '工具' || type === '连接器') await checkStaticCard(type, { actions: true })
-      const plugins = await allCards(type)
+      if (type === '工具') await page.getByRole('radio', { name: '全部', exact: true }).check()
+      const plugins = (await allCards(type)).filter(row => !row.builtin)
+      if (type === '连接器') {
+        const identity = ({ name, logo, description }) => ({ name, logo, description })
+        assert.deepEqual(plugins.map(identity), portal[type].map(identity))
+        assert.equal(await page.locator('.admin-list-count').innerText(), '12 项连接器')
+        if (process.env.QA_DIR) await page.screenshot({ path: `${process.env.QA_DIR}/admin-connectors-${width}.png`, animations: 'disabled' })
+      }
       for (const row of plugins) {
         assert(row.version && row.lowerLeft, row.name)
         assert.match(row.value, row.pending ? /^授权 v\d+\.\d+\.\d+ → 组织 v\d+\.\d+\.\d+$/ : /^v\d+\.\d+\.\d+$/, row.name)
@@ -196,7 +231,8 @@ try {
     await connectors.first().waitFor()
     assert.equal(await connectors.locator('.assistant-card-identity small, .resource-card-metadata').count(), 0)
     assert.equal(await connectors.filter({ hasText: /\d+ 个操作/ }).count(), 0)
-    for (const name of ['工单通知渠道', 'CRM 客户与销售']) {
+    assert.equal(await connectors.filter({ hasText: '工单通知渠道' }).count(), 0)
+    for (const name of ['飞书', 'ERP 采购与库存']) {
       const card = connectors.filter({ hasText: name })
       await card.waitFor()
       assert(await card.locator('.assistant-card-description').innerText())
@@ -204,6 +240,12 @@ try {
       assert.match(await card.locator('.resource-card-authorization-count').innerText(), /已授权 \d+ 人/)
     }
     console.log('PASS', width, 'px 后台连接器隐藏类别和操作数，保留用途、版本及授权人数')
+    await visit('/admin/connectors/connection-demo-ticket-alerts?q=' + encodeURIComponent('工单通知渠道（演示）'))
+    await connectors.filter({ hasText: '工单通知渠道' }).waitFor()
+    assert.equal(await connectors.count(), 1)
+    await visit('/admin/connectors')
+    await page.getByRole('article', { name: '飞书', exact: true }).waitFor()
+    assert.equal(await connectors.count(), 12)
 
     await visit('/admin/mcp')
     const cards = page.locator('article[data-resource-kind="MCP"]')
@@ -244,19 +286,21 @@ try {
   await button('确认撤回并保存').click()
   await files.getByText('已授权 2 人').waitFor()
   await visit('/admin/connectors')
-  const connector = page.locator('article[data-resource-kind="连接器"]').filter({ hasText: '企业文档 MCP' })
+  const connector = page.getByRole('article', { name: '企业文档服务', exact: true })
   await connector.getByText('待升级', { exact: true }).waitFor()
   console.log('PASS 后台 MCP 可直接新增、撤回授权，连接器插件仍独立管理升级')
   assert.equal(await connector.locator('.bundle-versions').innerText(), '授权 v1.4.2 → 组织 v2.0.0')
   await connector.hover()
-  await button('升级授权版本：企业文档 MCP').click()
+  await button('升级授权版本：企业文档服务').click()
   await button('确认升级').click()
   await connector.getByText('v2.0.0', { exact: true }).waitFor()
   const memberConnector = page.getByRole('article', { name: '企业文档服务', exact: true })
-  await visit('/work/resources/connectors')
+  // 遍历卡片后目录会记住末页，按名称查找升级后的同一实例。
+  await visit('/work/resources/connectors?q=' + encodeURIComponent('企业文档服务'))
   assert.equal(await memberConnector.locator('.resource-card-elements').innerText(), 'v2.0.0')
   await visit('/admin/members/lin/resources')
   await page.locator('.member-resource-nav').getByRole('button', { name: '连接器', exact: true }).click()
+  await page.getByLabel('搜索连接器', { exact: true }).fill('企业文档服务')
   assert.equal(await memberConnector.locator('.resource-card-elements').innerText(), 'v2.0.0')
   console.log('PASS 连接器授权升级后，工作门户和后台查看资源同步由 v1.4.2 更新至 v2.0.0')
 } finally {

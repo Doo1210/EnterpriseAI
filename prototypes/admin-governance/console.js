@@ -112,8 +112,14 @@ const deptFilter = () => filterSelect('department','全部可见部门',departme
 const statusFilter = values => filterSelect('status','全部状态',values);
 
 const numericHeaders = new Set(['模型请求','输入 Token','输出 Token','缓存命中','估算费用','未计价请求','Token 输入 / 输出','授权成员','关联成员','引用数','执行槽位','累计耗时','耗时','查看 / 编辑','关联会话 / 任务','用量 / 上限','预警阈值','参考单价（每百万 Token）']);
+const defaultPageSize=48;
+const pageSizes=[24,defaultPageSize,72,96];
 function table(headers,rows,{paginate=true,selectable=false,emptyText='没有符合条件的记录'}={}) {
-  const pageSize=20, pages=Math.max(1,Math.ceil(rows.length/pageSize));
+  const requested=Number(fromQuery('size'));
+  const pageSize=pageSizes.includes(requested)?requested:defaultPageSize;
+  const pages=Math.max(1,Math.ceil(rows.length/pageSize));
+  const sizeSelect=paginate&&rows.length>pageSizes[0]
+    ? `<select data-page-size aria-label="每页显示数量">${optionList(pageSizes.map(size=>[size,size+' 项/页']),pageSize)}</select>` : '';
   const ix=paginate?Math.max(1,Math.min(pages,Math.floor(Number(fromQuery('page')))||1)):1;
   const part=paginate?rows.slice((ix-1)*pageSize,ix*pageSize):rows;
   const checks=selectable?'<th class="check-cell" scope="col"><input type="checkbox" data-select-all aria-label="选择当前页"></th>':'';
@@ -123,7 +129,7 @@ function table(headers,rows,{paginate=true,selectable=false,emptyText='没有符
     const cells=selectable?row.slice(1):row;
     return `<tr>${selectable?`<td class="check-cell"><input type="checkbox" data-check="${markup(id)}" aria-label="选择 ${markup(id)}"${checked.has(id)?' checked':''}></td>`:''}${cells.map((value,i)=>`<td${numberClass(headers[i])}>${value}</td>`).join('')}</tr>`;
   }).join('')}</tbody></table></div>`}
-  ${paginate?`<div class="table-footer"><span>共 ${rows.length} 条${rows.length?` · 第 ${ix} / ${pages} 页`:''}</span><div class="actions">${ix>1?anchor(pageWith({page:ix-1}),'上一页'):''}${ix<pages?anchor(pageWith({page:ix+1}),'下一页'):''}</div></div>`:''}</div>`;
+  ${paginate?`<div class="table-footer"><span>共 ${rows.length} 条${pages>1?` · 第 ${ix} / ${pages} 页`:''}</span><div class="actions">${sizeSelect}${ix>1?anchor(pageWith({page:ix-1}),'上一页'):''}${ix<pages?anchor(pageWith({page:ix+1}),'下一页'):''}</div></div>`:''}</div>`;
 }
 function auditRows(items) {
   return table(['对象','操作','操作人','时间','变更'],items.map(item=>[configMain(item.name,item.objectId),markup(item.action),markup(item.actor),time(item.at),link('audit',item.id,'查看变更','diff')]));
@@ -501,7 +507,8 @@ function render({focus=false}={}) {
   const parsed=parseRoute();
   const next=canVisit(parsed.page)&&labels[parsed.page]?parsed:{page:identities[persona].pages[0],query:{}};
   if (parsed.page === 'runs' && !canVisit('runs')) location.replace(pagePath(next.page));
-  const changed=!route||route.page!==next.page||route.id!==next.id||route.tab!==next.tab||route.leaf!==next.leaf;
+  const changed=!route||route.page!==next.page||route.id!==next.id||route.tab!==next.tab||route.leaf!==next.leaf
+    ||route.query.page!==next.query.page||route.query.size!==next.query.size;
   const filterKeys=['view','q','department','status','kind','role','children'];
   if(!route||route.page!==next.page||filterKeys.some(key=>route.query[key]!==next.query[key])) checked.clear();
   route=next;
@@ -565,10 +572,14 @@ content.addEventListener('submit',event=>{
   if(!form.matches('[data-filter]')) return;
   event.preventDefault();
   const old=route.query;
-  go(pagePath(route.page,route.id,route.tab,route.leaf,{view:old.view,target:old.target,meter:old.meter,audience:old.audience,...Object.fromEntries(new FormData(form))}));
+  go(pagePath(route.page,route.id,route.tab,route.leaf,{view:old.view,target:old.target,meter:old.meter,audience:old.audience,size:old.size,...Object.fromEntries(new FormData(form))}));
 });
 content.addEventListener('change',event=>{
   const trigger=event.target;
+  if(trigger.matches('[data-page-size]')) {
+    go(pageWith({size:trigger.value,page:null}));
+    return;
+  }
   if(!trigger.matches('[data-check], [data-select-all]')) return;
   const inputs=trigger.matches('[data-select-all]')?[...content.querySelectorAll('[data-check]')]:[trigger];
   for(const input of inputs) {

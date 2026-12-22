@@ -50,6 +50,7 @@ export function makeRouter(pinia: Pinia) {
       { path: '/work/resources', name: 'asset-resources', component: () => import('@/views/ResourcesView.vue') },
       { path: '/work/resources/workbenches', name: 'asset-workbenches', redirect: to => ({ name: 'asset-extensions', query: { ...to.query, tab: 'workbench' } }) },
       { path: '/work/resources/connectors', name: 'asset-connectors', component: () => import('@/views/AssetDirectoryView.vue') },
+      { path: '/work/resources/connectors/:id', name: 'asset-connector-detail', component: () => import('@/views/ConnectorDetailView.vue') },
       { path: '/work/resources/session-extensions', name: 'asset-session-extensions', redirect: to => ({ name: 'asset-extensions', query: { ...to.query, tab: 'session' } }) },
       { path: '/work/resources/extensions', name: 'asset-extensions', component: () => import('@/views/AssetExtensionsView.vue') },
       { path: '/work/resources/detail/workbench/:id', redirect: to => {
@@ -155,6 +156,9 @@ export function makeRouter(pinia: Pinia) {
         || store.organizationConnections.some(item => item.id === id && item.type === 'MCP')
         || store.resources.some(item => item.id === to.params.id && item.type === 'MCP')) {
         return { name: 'asset-resources', query: { type: 'MCP', tab: to.query.tab, q: to.query.q, inspect: id }, replace: true }
+      }
+      if (to.params.kind === 'connector' && !resourceApplicationsEnabled) {
+        return { name: 'asset-connector-detail', params: { id: id ?? to.params.id }, query: { q: to.query.q }, replace: true }
       }
     }
     let extensionId: string | undefined

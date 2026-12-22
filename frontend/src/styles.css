@@ -12,11 +12,21 @@
   --muted: #606060;
   --line: #e0e0df;
   --line-strong: #c7c5c5;
-  --accent: var(--theme-accent, #2e5bff);
+  --palette-blue: #2e5bff;
+  --palette-red: #b2323a;
+  --palette-light-green: #a8e6bd;
+  --palette-navy: #274f78;
+  --palette-cyan: #267184;
+  --palette-black: #343434;
+  --accent: var(--palette-blue);
   --accent-hover: #2549d9;
   --accent-active: #213eb7;
   --on-accent: #fcfcfd;
-  --soft: var(--theme-soft, #edf1ff);
+  --action-fill: var(--accent);
+  --action-ink: var(--on-accent);
+  --action-hover: var(--accent-hover);
+  --action-active: var(--accent-active);
+  --soft: #edf1ff;
   --surface: #fff;
   --surface-muted: #f7f6f6;
   --surface-hover: #eeeded;
@@ -55,17 +65,40 @@
 }
 
 /* Match the active member's palette on dialogs rendered outside the shell too. */
-:root:has(.app-shell[data-theme="green"]) {
-  --theme-accent: #087b6a;
-  --accent-hover: #046655;
-  --accent-active: #055448;
-  --theme-soft: #e5f6f1;
+:root:has(.app-shell[data-theme="red"]) {
+  --accent: var(--palette-red);
+  --accent-hover: #9c2b33;
+  --accent-active: #84242b;
+  --soft: #fbeef0;
 }
-:root:has(.app-shell[data-theme="purple"]) {
-  --theme-accent: #7051cb;
-  --accent-hover: #5f40b9;
-  --accent-active: #50349e;
-  --theme-soft: #f1edff;
+:root:has(.app-shell[data-theme="light-green"]) {
+  --accent: #226841;
+  --accent-hover: #1b5938;
+  --accent-active: #164b31;
+  --soft: #e5f8eb;
+  --action-fill: var(--palette-light-green);
+  --action-ink: var(--accent-active);
+  --action-hover: #91ddad;
+  --action-active: #79d09a;
+  --action-border: #30945a66;
+}
+:root:has(.app-shell[data-theme="navy"]) {
+  --accent: var(--palette-navy);
+  --accent-hover: #204368;
+  --accent-active: #193652;
+  --soft: #eaf1f7;
+}
+:root:has(.app-shell[data-theme="cyan"]) {
+  --accent: var(--palette-cyan);
+  --accent-hover: #1e5d6e;
+  --accent-active: #164c5a;
+  --soft: #e7f3f5;
+}
+:root:has(.app-shell[data-theme="black"]) {
+  --accent: var(--palette-black);
+  --accent-hover: #292929;
+  --accent-active: #1e1e1e;
+  --soft: #f2f2f2;
 }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -94,8 +127,6 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
   --text: #20273a;
   --muted: #697387;
   --line: #e4e8f0;
-  --accent: var(--theme-accent, #315cde);
-  --soft: var(--theme-soft, #eff3ff);
   --el-color-primary: var(--accent);
   --el-color-primary-light-9: var(--soft);
   --el-text-color-primary: var(--text);
@@ -116,12 +147,12 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
 .brand-logo.has-badge { padding-right: 36px; }
 .brand-mark {
   display: grid; flex: none; place-items: center; width: 32px; height: 32px; border-radius: 9px;
-  background: linear-gradient(145deg, var(--theme-accent, #4269ea), var(--accent-active));
-  box-shadow: inset 0 0 0 1px #ffffff24, 0 2px 5px #315cde26;
+  background: linear-gradient(145deg, var(--accent), var(--accent-active));
+  box-shadow: inset 0 0 0 1px #ffffff24, 0 2px 5px color-mix(in srgb, var(--accent) 15%, transparent);
 }
 .brand-glyph {
   position: relative; display: block; width: 19px; height: 19px;
-  background: linear-gradient(45deg, transparent 46%, #c6d5ff 47% 53%, transparent 54%);
+  background: linear-gradient(45deg, transparent 46%, #ffffffca 47% 53%, transparent 54%);
 }
 .brand-glyph::before, .brand-glyph::after { position: absolute; width: 10px; height: 10px; border-radius: 3px; content: ''; }
 .brand-glyph::before { inset: 0 auto auto 0; background: #fff; }
@@ -156,12 +187,12 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
 .asset-nav-divider { margin: 6px 4px; border: 0; border-top: 1px solid var(--line); }
 .new-chat {
   display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 36px; padding: 6px 12px;
-  margin-bottom: 10px; border: 1px solid var(--accent); border-radius: var(--radius-pill);
-  background: var(--accent); color: var(--on-accent); font-size: 14px; font-weight: 650;
+  margin-bottom: 10px; border: 1px solid var(--action-border, var(--action-fill)); border-radius: var(--radius-pill);
+  background: var(--action-fill); color: var(--action-ink); font-size: 14px; font-weight: 650;
 }
 .new-chat > svg { flex: none; }
-.new-chat:hover { border-color: var(--accent-hover); background: var(--accent-hover); }
-.new-chat:active { border-color: var(--accent-active); background: var(--accent-active); }
+.new-chat:hover { border-color: var(--action-border, var(--action-hover)); background: var(--action-hover); }
+.new-chat:active { border-color: var(--action-border, var(--action-active)); background: var(--action-active); }
 .side-link, .history-link { display: flex; align-items: center; gap: 10px; min-width: 0; border-radius: var(--radius-surface); color: var(--text-secondary); }
 .side-link { min-height: 37px; padding: 7px 11px; font-size: 14px; font-weight: 550; }
 .side-link > svg, .history-link > svg { flex-shrink: 0; color: var(--muted); }
@@ -244,6 +275,21 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
 .page-body.list-column:has(.list-pager) { padding-bottom: 0; }
 .list-scroll:has(+ .list-pager) { overflow-anchor: none; }
 .list-scroll:focus-visible { outline-offset: -2px; }
+/* 门户、后台和用户资源中的工具按分组排版，列数取决于列表可用宽度。 */
+.tool-catalog-groups {
+  container: tool-list / inline-size;
+  display: grid; grid-column: 1 / -1; grid-template-columns: minmax(0, 1fr); gap: 20px; min-width: 0;
+}
+.tool-catalog-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+@container tool-list (min-width: 500px) {
+  .tool-catalog-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container tool-list (min-width: 740px) {
+  .tool-catalog-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@container tool-list (min-width: 952px) {
+  .tool-catalog-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
 .resource-card-elevated:not([data-resource-kind]) {
   border-radius: 12px;
   background: #f7f8ff;
@@ -477,10 +523,14 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
 .el-button { font-weight: 560; }
 .el-button:not(.is-circle) { border-radius: var(--radius-pill); }
 .el-button--primary:not(.is-plain, .is-text, .is-link) {
-  --el-button-text-color: var(--on-accent);
-  --el-button-hover-text-color: var(--on-accent);
-  --el-button-hover-bg-color: var(--accent-hover);
-  --el-button-hover-border-color: var(--accent-hover);
+  --el-button-text-color: var(--action-ink);
+  --el-button-bg-color: var(--action-fill);
+  --el-button-border-color: var(--action-border, var(--action-fill));
+  --el-button-hover-text-color: var(--action-ink);
+  --el-button-hover-bg-color: var(--action-hover);
+  --el-button-hover-border-color: var(--action-border, var(--action-hover));
+  --el-button-active-bg-color: var(--action-active);
+  --el-button-active-border-color: var(--action-border, var(--action-active));
 }
 .el-table { --el-table-header-bg-color: var(--surface-muted); --el-table-border-color: var(--line); }
 .el-table th.el-table__cell { font-weight: 650; }

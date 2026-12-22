@@ -353,9 +353,9 @@ function handleEnter(event: KeyboardEvent) {
 .composer-trailing { display: flex; align-items: center; gap: 8px; min-width: 0; margin-inline-start: auto; }
 .composer-trailing .conversation-model-select { border: 0; background: transparent; }
 .composer-trailing .conversation-model-select:not(.is-disabled):hover { color: var(--accent); }
-.send-button { display: grid; flex: none; place-items: center; width: 34px; height: 34px; border: 0; border-radius: 50%; background: var(--accent); color: var(--on-accent); }
-.send-button:enabled:hover { background: var(--accent-hover); }
-.send-button:disabled { background: color-mix(in srgb, var(--accent) 38%, var(--surface)); color: var(--on-accent); }
+.send-button { display: grid; flex: none; place-items: center; width: 34px; height: 34px; border: 0; border-radius: 50%; background: var(--action-fill); color: var(--action-ink); }
+.send-button:enabled:hover { background: var(--action-hover); }
+.send-button:disabled { background: color-mix(in srgb, var(--action-fill) 38%, var(--surface)); color: color-mix(in srgb, var(--action-ink) 62%, var(--surface)); }
 .composer-tools { display: flex; flex: none; align-items: center; gap: 8px; }
 .composer-permission { display: inline-flex; align-items: center; gap: 5px; min-height: 29px; padding: 3px 7px;
   border: 0; border-radius: 6px; background: transparent; color: var(--text-secondary); font-size: 13px; white-space: nowrap; }

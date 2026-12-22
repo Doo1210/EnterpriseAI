@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed, ref, useId, watch } from 'vue'
 import { ElSwitch, ElTooltip } from 'element-plus'
-import {
-  Boxes, ClipboardCheck, Factory, FileCheck2, FileCog, Headset, MessagesSquare, MonitorCog,
-  ReceiptText, ShoppingCart, UserRound, UsersRound, Warehouse, type LucideIcon,
-} from 'lucide-vue-next'
-import { groupTools, type ToolSection } from '@/toolCatalog'
+import { Boxes, Factory, FileCheck2, ShoppingCart, type LucideIcon } from 'lucide-vue-next'
+import { groupTools, type ToolSection, type ToolTab } from '@/toolCatalog'
+import type { DshTool } from '@/dshTools'
+import { connectorIconUrl } from '@/connectorIcons'
+import ResourceCardIcon from './ResourceCardIcon.vue'
+import ResourceCardStatus from './ResourceCardStatus.vue'
 
 export interface CapabilityCard {
   id: string
@@ -13,28 +14,28 @@ export interface CapabilityCard {
   group?: ToolSection
   description?: string
   identifier?: string
+  condition?: DshTool['condition']
   icon?: LucideIcon
   bound: boolean
   reason?: string
   bindings?: string[]
 }
 
-const props = defineProps<{ items: CapabilityCard[]; label: string; icon: LucideIcon; readOnly: boolean; query: string; organization: boolean }>()
+const props = defineProps<{
+  items: CapabilityCard[]; label: string; icon: LucideIcon; readOnly: boolean; query: string; organization: boolean
+  toolTab: ToolTab
+}>()
 const emit = defineEmits<{ toggle: [id: string, enabled: boolean] }>()
 const headingId = useId()
 const catalog = ref<HTMLElement>()
 const connectorIcons = new Map<string, LucideIcon>([
-  ['connection-demo-office-approvals', ClipboardCheck], ['connection-demo-erp-procurement', ShoppingCart],
-  ['connection-demo-crm-sales', UsersRound], ['connection-demo-plm-engineering', FileCog],
-  ['connection-demo-mes-production', Factory], ['connection-demo-wms-warehouse', Warehouse],
-  ['connection-demo-qms-quality', FileCheck2], ['connection-demo-hr-employee', UserRound],
-  ['connection-demo-finance-expenses', ReceiptText], ['connection-demo-it-service-desk', MonitorCog],
-  ['connection-demo-after-sales', Headset], ['connection-demo-wecom-notifications', MessagesSquare],
+  ['connection-demo-erp-procurement', ShoppingCart], ['connection-demo-mes-production', Factory],
+  ['connection-demo-qms-quality', FileCheck2],
   ['connection-demo-erp-material', Boxes],
 ])
 const groups = computed(() => {
   const query = props.query.trim().toLocaleLowerCase()
-  const matches = (item: CapabilityCard) => !query || [item.name, item.identifier, item.description]
+  const matches = (item: CapabilityCard) => !query || [item.name, item.identifier, item.description, item.group?.title, item.condition]
     .some(value => value?.toLocaleLowerCase().includes(query))
   const groups = groupTools(props.items, item => item.group ?? { key: 'connectors', title: '', source: 'connector', order: 0 })
   return groups.flatMap((group, index) => {
@@ -44,27 +45,36 @@ const groups = computed(() => {
       id: group.title ? `${headingId}-${index}` : undefined }]
   })
 })
-watch(() => props.query, () => catalog.value?.scrollTo(0, 0))
+watch([() => props.query, () => props.toolTab], () => catalog.value?.scrollTo(0, 0))
 </script>
 
 <template>
   <div ref="catalog" class="capability-catalog list-scroll" role="region" :aria-label="'助理' + label">
     <section v-for="group in groups" :key="group.key" class="capability-group"
-      :data-category="group.title" :data-extension="group.extension?.category.value" :aria-labelledby="group.id">
+      :data-source="group.source" :data-category="group.title" :data-extension="group.extension?.category.value" :aria-labelledby="group.id">
       <h3 v-if="group.title" :id="group.id">
         {{ group.title }}
-        <template v-if="group.extension">
+        <template v-if="group.extension || group.source === 'builtin'">
           <span class="tool-count">已开启 {{ group.enabled }}/{{ group.items.length }}</span>
-          <span v-if="!readOnly && group.extension.entryEnabled === false" class="entry-state">个人入口已关闭</span>
+          <span v-if="!readOnly && group.extension?.entryEnabled === false" class="entry-state">个人入口已关闭</span>
         </template>
       </h3>
       <div class="capability-grid" :class="group.title ? 'tool-grid' : 'connector-grid'">
         <article v-for="item in group.cards" :key="item.id" class="capability-card resource-card-elevated"
           :data-resource-kind="label" :aria-label="item.name">
-          <span class="capability-icon">
+          <ResourceCardIcon v-if="group.source === 'connector' && connectorIconUrl(item.id)"
+            class="capability-icon" kind="连接器" :connector-id="item.id" />
+          <span v-else class="capability-icon">
             <component :is="item.icon ?? connectorIcons.get(item.id) ?? icon" :size="group.title ? 18 : 22" aria-hidden="true" />
           </span>
-          <ElTooltip placement="top" :show-after="300" :persistent="false">
+          <div v-if="group.source === 'builtin'" class="capability-info builtin-info">
+            <div class="builtin-title">
+              <strong>{{ item.name }}</strong>
+              <ResourceCardStatus v-if="item.condition" :status="item.condition" />
+            </div>
+            <code>{{ item.identifier }}</code>
+          </div>
+          <ElTooltip v-else placement="top" :show-after="300" :persistent="false">
             <template #content>
               <div class="capability-tip">
                 <strong>{{ item.name }}</strong>
@@ -79,10 +89,12 @@ watch(() => props.query, () => catalog.value?.scrollTo(0, 0))
             </div>
           </ElTooltip>
           <el-tag v-if="readOnly" size="small" effect="plain" disable-transitions :type="item.reason ? 'warning' : item.bound ? 'success' : 'info'">
-            {{ item.reason ? '暂不可用' : item.bound ? '已开启' : '已关闭' }}
+            {{ item.reason && group.source !== 'connector' ? '暂不可用' : item.bound ? '已开启' : '已关闭' }}
           </el-tag>
           <el-switch v-else size="small" :model-value="item.bound" :aria-label="'启用' + label + ' ' + item.name"
+            :disabled="group.source === 'connector' && !!item.reason && !item.bound"
             @change="emit('toggle', item.id, Boolean($event))" />
+          <p v-if="group.source === 'builtin'" class="builtin-description">{{ item.description }}</p>
           <small v-if="item.reason" class="capability-warning">{{ item.reason }}</small>
           <small v-if="item.bindings?.length" class="capability-warning">关闭将清空「{{ item.bindings.join('」「') }}」的资源绑定。</small>
         </article>
@@ -90,6 +102,7 @@ watch(() => props.query, () => catalog.value?.scrollTo(0, 0))
     </section>
     <p v-if="!groups.length" class="capability-empty" role="status">
       <template v-if="query.trim()">没有匹配的{{ label }}。</template>
+      <template v-else-if="toolTab">此分类暂无工具。</template>
       <template v-else-if="readOnly">尚未开启{{ label }}。</template>
       <template v-else-if="organization">暂无可用的企业{{ label }}，请在「能力应用」中检查启用状态。</template>
       <template v-else>暂无可用{{ label }}，请先在资源库完成安装和认证。</template>
@@ -117,7 +130,7 @@ watch(() => props.query, () => catalog.value?.scrollTo(0, 0))
 .connector-grid .capability-card {
   grid-template-columns: 44px minmax(0, 1fr) auto; column-gap: 12px; padding: 16px; min-height: 104px;
 }
-.connector-grid .capability-icon { height: 44px; border-radius: 12px; }
+.connector-grid .capability-icon { width: 44px; height: 44px; border-radius: 12px; }
 .connector-grid .capability-info { row-gap: 5px; }
 .connector-grid .capability-info strong { font-size: 15px; }
 .connector-grid .capability-info small { font-size: 13px; line-height: 1.5; }
@@ -140,17 +153,18 @@ watch(() => props.query, () => catalog.value?.scrollTo(0, 0))
 .capability-tip { display: grid; gap: 4px; max-width: min(320px, calc(100vw - 52px)); overflow-wrap: anywhere; }
 .capability-warning { grid-column: 1 / -1; color: var(--el-color-warning-dark-2); font-size: 12px; line-height: 1.45; overflow-wrap: anywhere; }
 .capability-empty { margin: 0; padding: 20px 0; text-align: center; }
-.capability-group:is([data-category="表格与数据"], [data-category="知识检索"]) { --group-ink: #128660; }
-.capability-group:is([data-category="规划与任务"], [data-category="助理协作"]) { --group-ink: #8051dc; }
-.capability-group:is([data-category="用户交互"], [data-category="移动端"]) { --group-ink: #0c948e; }
-.capability-group:is([data-category="工程与设计"], [data-category="记忆管理"]) { --group-ink: #c57620; }
-.capability-group[data-category="媒体处理"] { --group-ink: #ce4e86; }
-.capability-group[data-category="网页与浏览器"] { --group-ink: #229951; }
-.capability-group[data-category="定时任务"] { --group-ink: #625bd8; }
-.capability-group[data-category="其他"] { --group-ink: #60728a; }
+.capability-group[data-source="builtin"] { --group-ink: #506e8d; }
+.builtin-title { grid-column: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 3px 5px; }
+.builtin-title :deep(.card-state) { padding-inline: 5px; font-size: 11px; }
+.builtin-info code { white-space: normal; overflow-wrap: anywhere; }
+.builtin-description { grid-column: 1 / -1; margin: 0; color: var(--text-secondary); font-size: 13px; line-height: 1.5; }
+.capability-group[data-category="独立工具"] { --group-ink: #60728a; }
 @container (min-width: 480px) { .tool-grid { --columns: 2; } }
 @container (min-width: 726px) { .tool-grid { --columns: 3; } }
 @container (min-width: 972px) { .tool-grid { --columns: 4; } }
+.capability-group[data-source="builtin"] .tool-grid { --columns: 1; }
+@container (min-width: 580px) { .capability-group[data-source="builtin"] .tool-grid { --columns: 2; } }
+@container (min-width: 860px) { .capability-group[data-source="builtin"] .tool-grid { --columns: 3; } }
 @container (min-width: 596px) { .connector-grid { --columns: 2; } }
 @container (min-width: 902px) { .connector-grid { --columns: 3; } }
 @container (max-width: 300px) {

@@ -163,7 +163,7 @@ demoStorage.set('ai-worker-platform-prototype-v2', '{}')
 setActivePinia(createPinia())
 const fresh = usePlatformStore()
 assert(fresh.extensionDirectoryItems('ontology', '').length)
-for (const id of ['tool-file-read', 'connection-demo-plm-engineering', 'workbench-ao']) {
+for (const id of ['tool-file-read', 'connection-demo-qms-quality', 'workbench-ao']) {
   if (fresh.needsAuthorizationUpgrade(id)) {
     upgradeSampleAuthorization(fresh, id)
   }

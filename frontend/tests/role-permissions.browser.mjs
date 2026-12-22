@@ -110,12 +110,15 @@ try {
   await openDetail('普通用户', true)
   const memberSize = control('combobox', '每页显示数量', roleDialog)
   const memberLinks = roleDialog.locator('.member a')
-  assert.equal(await memberSize.inputValue(), '24')
-  assert.deepEqual(await memberSize.locator('option').allTextContents(), ['24 条/页', '36 条/页', '48 条/页', '60 条/页'])
+  assert.equal(await memberSize.inputValue(), '48')
+  assert.deepEqual(await memberSize.locator('option').allTextContents(), ['24 项/页', '48 项/页', '72 项/页', '96 项/页'])
+  assert.equal(await memberLinks.count(), 30)
+  assert.equal(await roleDialog.locator('.page-key').count(), 0)
+  await memberSize.selectOption('24')
   assert.equal(await memberLinks.count(), 24)
   await click('下一页', roleDialog)
   assert.equal(await memberLinks.count(), 6)
-  for (const size of ['36', '48', '60']) {
+  for (const size of ['48', '72', '96']) {
     await memberSize.selectOption(size)
     assert.equal(await memberLinks.count(), 30)
     assert.equal(await roleDialog.locator('.page-key').count(), 0)
@@ -125,7 +128,7 @@ try {
   assert.equal(await roleDialog.locator('.list-pager').count(), 0)
   await click('关闭', roleDialog)
   await openDetail('普通用户', true)
-  assert.equal(await memberSize.inputValue(), '60')
+  assert.equal(await memberSize.inputValue(), '96')
   await memberSize.selectOption('24')
   assert.equal(await memberLinks.count(), 24)
   assert(await control('button', '上一页', roleDialog).isDisabled())
@@ -243,6 +246,10 @@ try {
   await row(name).waitFor()
   await row('知识管理员').waitFor()
   assert.equal((await row(name).locator('.member-count').innerText()).trim(), '2')
+  await openDetail('普通用户', true)
+  assert.equal(await memberSize.inputValue(), '48')
+  assert.equal(await memberLinks.count(), 30)
+  await click('关闭', roleDialog)
 
   // Grant role administration alone, then delegate it to another custom role.
   const hr = '人事管理员'
