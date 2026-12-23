@@ -8,6 +8,7 @@ import { workspaceDirectoryKey } from '@/workspaceDirectory'
 
 type Grouping = 'directory' | 'assistant'
 interface Preferences {
+  listCollapsed: boolean
   groupBy: Grouping | 'flat'
   sortBy: 'recent' | 'manual'
   archiveFilter: 'hide' | 'all' | 'archived'
@@ -78,7 +79,7 @@ export function useConversationList() {
   const owner = store.currentUser.id
   const key = 'conversation-view:' + owner
   const prefs = reactive<Preferences>(JSON.parse(demoStorage.get(key) ?? 'null') ?? {
-    groupBy: 'directory', sortBy: 'recent', archiveFilter: 'hide', groupOrders: { directory: [], assistant: [] },
+    listCollapsed: false, groupBy: 'directory', sortBy: 'recent', archiveFilter: 'hide', groupOrders: { directory: [], assistant: [] },
     aliases: {}, removed: [], collapsed: [], orders: {},
   })
   watch(prefs, () => demoStorage.set(key, JSON.stringify(prefs)), { flush: 'sync' })

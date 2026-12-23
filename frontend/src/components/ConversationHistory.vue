@@ -34,6 +34,7 @@ function markLabel({ chat, status, assistantIssue, directoryIssue }: HistoryRow)
     assistantIssue && '助理不可用', directoryIssue && '工作目录不可用'].filter(Boolean).join('，')
 }
 const directoryMode = computed(() => prefs.groupBy === 'directory')
+const listExpanded = computed(() => props.compact || !prefs.listCollapsed)
 const overlay = ref<InstanceType<typeof ConversationListOverlay>>()
 const opened = ref('')
 const now = ref(Date.now())
@@ -63,6 +64,10 @@ const settings = computed(() => [
   ] },
 ])
 const removed = computed(() => named.value.filter(group => prefs.removed.includes(group.id)))
+function toggleList() {
+  overlay.value?.close()
+  prefs.listCollapsed = !prefs.listCollapsed
+}
 function pickSetting(value: string) {
   if (value === 'manual' || value === 'recent') sort(value)
   if (value === 'directory' || value === 'assistant' || value === 'flat') prefs.groupBy = value
@@ -343,7 +348,7 @@ function marquee(event: MouseEvent, row: HistoryRow) {
 }
 </script>
 <template>
-  <SidebarRecentSection label="会话" :compact="compact">
+  <SidebarRecentSection label="会话" :compact="compact" :class="{ 'is-collapsed': !listExpanded }">
     <template #icon><MessagesSquare :size="18" :stroke-width="1.8" aria-hidden="true" /></template>
     <template #heading="{ appendTo }">
       <div v-if="searchOpen" class="conversation-list-search" @keydown.esc.stop.prevent="toggleSearch">
@@ -357,12 +362,17 @@ function marquee(event: MouseEvent, row: HistoryRow) {
         </button>
       </div>
       <div v-else class="conversation-list-toolbar">
-        <span class="sidebar-label">会话</span>
-        <button ref="searchToggle" type="button" class="icon-button list-tool" aria-label="搜索会话" title="搜索会话"
+        <span v-if="compact" class="sidebar-label">会话</span>
+        <button v-else type="button" class="sidebar-label sidebar-section-toggle"
+          :aria-expanded="listExpanded" aria-controls="conversation-items" @click="toggleList">
+          会话
+          <ChevronDown :size="14" aria-hidden="true" />
+        </button>
+        <button v-if="listExpanded" ref="searchToggle" type="button" class="icon-button list-tool" aria-label="搜索会话" title="搜索会话"
           :aria-expanded="searchOpen" @click="toggleSearch">
           <Search :size="15" aria-hidden="true" />
         </button>
-        <el-dropdown trigger="click" placement="bottom-end" :show-arrow="false" :append-to="appendTo" max-height="calc(100dvh - 24px)"
+        <el-dropdown v-if="listExpanded" trigger="click" placement="bottom-end" :show-arrow="false" :append-to="appendTo" max-height="calc(100dvh - 24px)"
           popper-class="conversation-list-settings" @command="pickSetting">
           <button type="button" class="icon-button list-tool" aria-label="会话列表展示设置" title="视图选项">
             <SlidersHorizontal :size="15" aria-hidden="true" />
@@ -394,7 +404,8 @@ function marquee(event: MouseEvent, row: HistoryRow) {
     </template>
 
     <template #default="{ close }">
-      <nav ref="list" class="history-nav" :aria-label="term ? '会话搜索结果' : '会话'" @dragend="endDrag">
+      <nav v-show="listExpanded" id="conversation-items" ref="list" class="history-nav"
+        :aria-label="term ? '会话搜索结果' : '会话'" @dragend="endDrag">
         <div v-for="group in display" :key="group.id" class="history-group" :class="{ 'has-heading': group.label }"
           :role="group.label ? 'group' : undefined" :aria-label="group.label"
           :data-drop-side="dropTarget?.id === group.id ? dropTarget.side : undefined"
@@ -470,8 +481,12 @@ function marquee(event: MouseEvent, row: HistoryRow) {
 </template>
 
 <style scoped>
-.conversation-list-toolbar, .conversation-list-search { display: flex; align-items: center; gap: 3px; margin: 0 3px 3px 0; }
-.conversation-list-toolbar .sidebar-label { flex: 1; padding: 0 8px; }
+.conversation-list-toolbar, .conversation-list-search { display: flex; flex: none; align-items: center; gap: 3px; height: 30px; }
+.conversation-list-toolbar { position: relative; justify-content: flex-end; padding-inline-end: 3px; }
+.conversation-list-toolbar:has(> .sidebar-section-toggle) { padding-inline-end: 32px; }
+.conversation-list-toolbar .sidebar-section-toggle { position: absolute; inset-inline: 0; }
+.conversation-list-toolbar .sidebar-section-toggle ~ * { position: relative; }
+.conversation-list-toolbar > span.sidebar-label { flex: 1; padding: 0 8px; }
 .list-tool { width: 26px; height: 26px; padding: 0; border-radius: 6px; color: var(--muted); }
 .conversation-list-search { border-radius: 6px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); }
 .conversation-list-search:has(:focus-visible) { box-shadow: inset 0 0 0 1px var(--accent); }
@@ -495,7 +510,6 @@ function marquee(event: MouseEvent, row: HistoryRow) {
 .list-setting-group :deep(.el-dropdown-menu__item) { min-width: 174px; min-height: 32px; gap: 8px; padding: 3px 8px; border-radius: 6px; }
 .setting-check { margin-inline-start: auto; color: var(--text); }
 
-.conversation-list-toolbar, .conversation-list-search { height: 34px; flex: none; }
 .history-nav { min-height: 0; flex: 1; overflow-y: auto; overscroll-behavior: contain; align-content: start; gap: 4px; padding-bottom: 8px; }
 .history-group, .history-group-rows { position: relative; display: grid; gap: 2px; min-width: 0; }
 .history-group.has-heading + .history-group:not(.has-heading) { padding-top: 6px; border-top: 1px solid var(--line); }

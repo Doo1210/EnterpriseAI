@@ -285,7 +285,7 @@ async function changeDemoSession(id: string | null) {
               </RouterLink>
             </div>
             <div v-if="!isCompact || store.workbenchNavigationItems.length" class="workbench-section">
-              <button v-if="!isCompact" type="button" class="sidebar-label workbench-toggle"
+              <button v-if="!isCompact" type="button" class="sidebar-label sidebar-section-toggle"
                 :aria-expanded="showWorkbenches" aria-controls="workbench-items"
                 @click="workbenchCollapsed[store.currentUser.id] = showWorkbenches">
                 工作台

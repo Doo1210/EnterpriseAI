@@ -200,13 +200,18 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
 .side-link.active, .history-link.active { background: var(--soft); color: var(--accent); }
 .side-link.active > svg, .history-link.active > svg { color: var(--accent); }
 .workbench-section, .history-section, .compact-recent-section { border-top: 1px solid var(--line); }
-.workbench-section { margin-top: 10px; padding-top: 5px; }
-.workbench-section .workbench-toggle {
+.workbench-section, .with-conversations > .history-section { margin-top: 10px; padding-top: 5px; }
+.sidebar-label.sidebar-section-toggle {
   display: flex; align-items: center; justify-content: space-between; width: 100%; height: 30px;
   padding: 0 9px 0 8px; border: 0; border-radius: 7px; background: transparent; outline-offset: -2px;
 }
-.workbench-toggle[aria-expanded="false"] svg { transform: rotate(-90deg); }
-.workbench-toggle:is(:hover, :focus-visible) { color: var(--text); background: var(--surface-hover); }
+.sidebar-section-toggle[aria-expanded="false"] { color: var(--text-secondary); }
+.sidebar-section-toggle[aria-expanded="false"] svg {
+  box-sizing: content-box; padding: 4px; margin-inline-end: -4px; border-radius: 50%;
+  background: var(--surface-hover); transform: rotate(-90deg);
+}
+.sidebar-section-toggle:is(:hover, :focus-visible) { color: var(--text); background: var(--surface-hover); }
+.sidebar-section-toggle[aria-expanded="false"]:is(:hover, :focus-visible) { background: var(--surface-muted); }
 .sidebar-scroll.with-conversations {
   display: flex; flex-direction: column; overflow: hidden;
 }
@@ -216,6 +221,7 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
 .with-conversations > .history-section {
   display: flex; flex-direction: column; flex: 1 0 min(38%, 232px); min-height: 0;
 }
+.with-conversations > .history-section.is-collapsed { flex: none; }
 .history-feedback { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 8px; }
 .history-feedback-action { background: none; padding: 0; border: none; color: var(--accent); }
 .history-section { margin-top: 12px; padding-top: 10px; }
