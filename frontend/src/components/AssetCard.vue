@@ -47,12 +47,11 @@ defineProps<{ type: AssetType | '助理'; name: string; description?: string; st
   background: var(--surface);
   color: var(--text);
 }
-.asset-card:has(.asset-card-detail-link:hover) { border-color: var(--asset-link); }
+.asset-card:has(.asset-card-detail-link:hover) { border-color: var(--line-strong); }
 .asset-card-detail-link::after { position: absolute; inset: 0; border-radius: var(--radius-surface); content: ''; }
 .asset-card-detail-link:focus-visible { outline: none; }
 .asset-card-detail-link:focus-visible::after { outline: 2px solid var(--accent); outline-offset: 2px; }
-.asset-card-detail-link:hover { color: var(--asset-link); }
-.asset-card-detail-label { margin-inline-start: auto; color: var(--asset-link); font-size: 13px; font-weight: 620; }
+.asset-card-detail-label { margin-inline-start: auto; color: var(--link); font-size: 13px; font-weight: 620; }
 .asset-card:focus-within { border-color: var(--line-strong); }
 .asset-card-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
 .asset-card-labels { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 6px; }
@@ -63,8 +62,8 @@ defineProps<{ type: AssetType | '助理'; name: string; description?: string; st
   width: 40px;
   height: 40px;
   border-radius: var(--radius-surface);
-  background: var(--soft);
-  color: var(--asset-link, #2347d9);
+  background: var(--surface-muted);
+  color: var(--muted);
 }
 .asset-card-title {
   margin: 12px 0 6px;
@@ -98,10 +97,7 @@ defineProps<{ type: AssetType | '助理'; name: string; description?: string; st
   gap: 7px;
   min-height: 32px;
   padding-inline: 12px;
-  border: 1px solid var(--line-strong);
   border-radius: var(--radius-pill);
-  background: var(--surface);
-  color: var(--asset-link);
   font-size: 13px;
   font-weight: 620;
 }
@@ -113,8 +109,6 @@ defineProps<{ type: AssetType | '助理'; name: string; description?: string; st
   border-inline-end: 1.5px solid currentColor;
   transform: rotate(45deg);
 }
-.asset-card-actions :deep(.asset-card-action:hover) { background: var(--soft); border-color: var(--asset-link); }
-.asset-card-actions :deep(.asset-card-action:active) { background: #e3eaff; color: var(--accent-active); }
 @container asset-catalog (max-width: 520px) {
   .asset-card { min-height: 0; padding: 16px; }
   .asset-card-actions :deep(.asset-card-action) { min-height: 36px; }

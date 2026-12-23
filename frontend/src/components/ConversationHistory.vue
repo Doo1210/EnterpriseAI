@@ -137,7 +137,7 @@ async function renameGroup(group: HistoryGroup) {
 }
 async function removeGroup(group: HistoryGroup) {
   const yes = await ElMessageBox.confirm('会话将列在本视图的所有分组下方，保留原绑定。可在视图选项中恢复此分组。', '移除「' + group.label + '」分组？',
-    { confirmButtonText: '移除分组', cancelButtonText: '取消' }).catch(() => false)
+    { confirmButtonType: 'danger', confirmButtonText: '移除分组', cancelButtonText: '取消' }).catch(() => false)
   if (yes) prefs.removed.push(group.id)
 }
 let notice: ReturnType<typeof ElMessage> | undefined
@@ -524,7 +524,8 @@ function marquee(event: MouseEvent, row: HistoryRow) {
 .history-disclosure { display: none; }
 .history-group-label[aria-expanded="false"] .history-disclosure { transform: rotate(-90deg); }
 .history-group-label.contains-active svg { color: var(--accent); }
-.group-line:has(:focus-visible), .conversation-list-row:has(:focus-visible), .menu-open, .conversation-list-row.is-active { background: var(--surface-hover); }
+.group-line:has(:focus-visible), .conversation-list-row:has(:focus-visible), .menu-open { background: var(--surface-hover); }
+.conversation-list-row.is-active { background: var(--soft); color: var(--accent); font-weight: 600; }
 .history-link:focus-visible, .history-group-label:focus-visible, .list-tool:focus-visible { outline-offset: -2px; }
 .conversation-list-row > .history-link { font-size: 13px; gap: 5px; }
 .conversation-list-row:not(.is-search) { height: 32px; }
@@ -543,7 +544,7 @@ function marquee(event: MouseEvent, row: HistoryRow) {
 .is-search small, .history-caption { font-size: 12px; color: var(--muted); }
 .is-search .history-snippet { color: var(--text-secondary); white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
 .history-more { width: fit-content; font-size: 12px; line-height: 24px; border: none; background: none; color: var(--muted); padding: 1px 4px; margin-left: 26px; }
-.history-more:hover { color: var(--accent); }
+.history-more:hover { color: var(--link); }
 .history-empty { display: grid; justify-items: center; gap: 7px; padding: 26px 0; }
 .row-actions { display: flex; flex: none; align-items: center; gap: 2px; padding-right: 4px; }
 .row-actions .list-tool { display: grid; place-items: center; border: none; background: none; }
@@ -551,7 +552,7 @@ function marquee(event: MouseEvent, row: HistoryRow) {
 .list-tool:is(:hover, [aria-expanded=true]) { background: #23395e10; color: var(--text); }
 .row-actions .list-tool.more { background: transparent; }
 @media (hover: hover) {
-  .group-line:hover, .conversation-list-row:hover { background: var(--surface-hover); }
+  .group-line:hover, .conversation-list-row:not(.is-active):hover { background: var(--surface-hover); }
   .group-line:hover .history-group-icon { display: none; }
   .group-line:hover .history-disclosure { display: block; }
   .conversation-list-row .row-actions { width: 26px; padding-right: 0; justify-content: center; }

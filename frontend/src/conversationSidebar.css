@@ -9,4 +9,4 @@
 .sidebar-tab button span { max-width: 132px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sidebar-tab button:focus-visible { outline-offset: -2px; }
 .toolbar-button { flex: none; justify-content: center; width: 28px; height: 30px; border-radius: 6px; color: var(--muted); }
-.toolbar-button:enabled:hover { color: var(--accent); background: var(--soft); }
+.toolbar-button:enabled:hover { color: var(--text); background: var(--surface-hover); }

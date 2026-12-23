@@ -483,7 +483,7 @@ function exportList() {
         <label>元件类别<select v-model="elementForm.kind" class="eid-input"><option v-for="kind in kinds" :key="kind" :value="kind">{{ eidKinds[kind] }}</option></select></label>
         <label>名称<input v-model="elementForm.name" class="eid-input" required maxlength="60" /></label>
         <label>功率或容量 (kW)<input v-model.number="elementForm.kw" class="eid-input" type="number" required min="0" max="10000" step=".01" /></label>
-        <div class="eid-dialog-actions"><button class="eid-button" type="button" @click="addOpen = false">取消</button><button class="eid-button eid-primary" type="submit" :disabled="!elementForm.name.trim()">添加</button></div>
+        <div class="eid-dialog-actions"><button class="eid-button theme-secondary" type="button" @click="addOpen = false">取消</button><button class="eid-button eid-primary" type="submit" :disabled="!elementForm.name.trim()">添加</button></div>
       </form>
     </el-dialog>
     <el-dialog v-model="backgroundOpen" title="底图预览" width="min(780px, 94vw)" append-to-body>

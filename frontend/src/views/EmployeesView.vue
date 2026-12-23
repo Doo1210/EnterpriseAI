@@ -358,7 +358,7 @@ watch([() => selectedThread.value?.id, () => selectedThread.value?.messages.leng
 <style scoped>
 .employee-page { display: flex; flex-direction: column; height: 100%; min-height: max(100%, 396px); container-type: inline-size; }
 .employee-path { flex: none; padding: 6px var(--page-control-inline, 12px) 0; }
-.text-link { display: inline-flex; align-items: center; gap: 5px; width: fit-content; color: var(--accent); font-size: 13px; }
+.text-link { display: inline-flex; align-items: center; gap: 5px; width: fit-content; color: var(--link); font-size: 13px; }
 .text-link:hover { text-decoration: underline; }
 .employee-profile { flex: none; }
 .employee-identity { display: flex; align-items: center; flex: 1 1 160px; min-width: 0; gap: 9px; }
@@ -382,12 +382,12 @@ watch([() => selectedThread.value?.id, () => selectedThread.value?.messages.leng
 .message-own { justify-items: end; }
 .message-label { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 11px; }
 .message-body { max-width: 90%; padding: 9px 11px; border-radius: 9px; background: var(--canvas); font-size: 13px; line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; }
-.message-own .message-body { background: var(--soft); color: #243d89; }
+.message-own .message-body { background: var(--surface-muted); color: #243d89; }
 .work-card { width: min(100%, 500px); padding: 11px 12px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); scroll-margin: 10px; }
-.proposal-card { border-color: #dce5ff; background: #f8faff; }
+.proposal-card { border-color: var(--line); background: var(--surface); }
 .task-focused { border-color: var(--accent); }
 .work-card-title { display: flex; align-items: flex-start; gap: 7px; font-size: 13px; }
-.work-card-title svg { flex: none; margin-top: 2px; color: var(--accent); }
+.work-card-title svg { flex: none; margin-top: 2px; color: var(--muted); }
 .work-card-title strong { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .work-card p, .supplement-question { margin: 7px 0; color: var(--muted); font-size: 13px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
 .work-card-actions, .dialog-actions { display: flex; justify-content: flex-end; align-items: center; gap: 8px; margin-top: 8px; flex-wrap: wrap; }

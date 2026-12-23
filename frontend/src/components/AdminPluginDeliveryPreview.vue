@@ -98,8 +98,8 @@ tbody th { font-weight: 550; color: var(--text); }
 tbody th, tbody tr:first-child td { border-top: 1px solid var(--line); }
 small { display: block; color: var(--muted); font-size: 12px; font-weight: 400; }
 .placement { display: flex; align-items: start; gap: 7px; margin: 10px 0 0; padding: 9px 12px; border-radius: 8px; background: var(--admin-panel-tint); color: var(--text-secondary); }
-.placement svg { flex: none; margin-top: 2px; color: var(--accent); }
-.available { color: var(--accent); }
+.placement svg { flex: none; margin-top: 2px; color: var(--muted); }
+.available { color: var(--el-color-success-dark-2); }
 .warning { color: #92500a; }
 .with-note > * { padding-bottom: 5px; }
 .note td { padding-top: 0; font-size: 12px; }

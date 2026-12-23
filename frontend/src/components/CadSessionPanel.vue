@@ -110,13 +110,13 @@ function ask() {
         </button>
       </div>
       <button type="button" class="primary" @click="open(files.find(file => file.name === cadSampleName))">打开示例图纸</button>
-      <button v-if="drawing?.output && !available" type="button" @click="discard">放弃原拆分结果</button>
-      <button v-if="drawing && available" type="button" @click="choosing = false">返回当前图纸</button>
+      <button class="theme-secondary" v-if="drawing?.output && !available" type="button" @click="discard">放弃原拆分结果</button>
+      <button class="theme-secondary" v-if="drawing && available" type="button" @click="choosing = false">返回当前图纸</button>
     </div>
     <template v-else-if="view">
       <header>
         <Box :size="17" /><strong :title="drawing.name">{{ drawing.name }}</strong><small>V{{ drawing.version }}</small>
-        <button type="button" @click="choosing = true"><FolderOpen :size="15" />切换图纸</button>
+        <button class="theme-secondary" type="button" @click="choosing = true"><FolderOpen :size="15" />切换图纸</button>
       </header>
       <EtDrawingCanvas class="cad-canvas" preview-only :drawing="view" :selection="drawing.selection" :loading="false" @select="drawing.selection = $event" />
       <div class="cad-layers">
@@ -137,18 +137,18 @@ function ask() {
         <button type="button" class="primary" :disabled="!canAsk || host === 'unavailable' || (host === 'remote' && !drawing.fileId)" @click="ask">
           <MessageSquare :size="15" />{{ drawing.selection.length && host === 'local' ? '询问选区' : '询问图纸' }}
         </button>
-        <button type="button" :disabled="!canWrite || !drawing.selection.length || !!drawing.output" @click="split">
+        <button class="theme-secondary" type="button" :disabled="!canWrite || !drawing.selection.length || !!drawing.output" @click="split">
           <Scissors :size="15" />拆分选区
         </button>
-        <button v-if="drawing.selection.length" type="button" @click="drawing.selection = []">清除选区</button>
+        <button class="theme-secondary" v-if="drawing.selection.length" type="button" @click="drawing.selection = []">清除选区</button>
       </div>
       <div v-if="drawing.output" class="cad-output">
         <input v-model="drawing.output.name" aria-label="拆分文件名" :disabled="!!drawing.output.savedId" />
         <div class="cad-actions">
-          <button type="button" :disabled="!canWrite || !!drawing.output.savedId" @click="save">
+          <button class="theme-secondary" type="button" :disabled="!canWrite || !!drawing.output.savedId" @click="save">
             <Save :size="15" />{{ drawing.output.savedId ? '已保存' : '保存到工作目录' }}
           </button>
-          <button type="button" :disabled="!canWrite" @click="download"><Download :size="15" />下载 DXF</button>
+          <button class="theme-secondary" type="button" :disabled="!canWrite" @click="download"><Download :size="15" />下载 DXF</button>
           <button type="button" aria-label="关闭拆分结果" @click="discard"><X :size="15" /></button>
         </div>
       </div>
@@ -163,7 +163,7 @@ header, .cad-actions, .cad-layers { flex-wrap: wrap; }
 header strong { flex: 1; min-width: 64px; text-overflow: ellipsis; white-space: nowrap; overflow: hidden; }
 header small { color: var(--muted); font-variant-numeric: tabular-nums; }
 .cad-session button { min-height: 32px; border-radius: 8px; padding: 6px 10px; border: 1px solid var(--line); background: var(--surface); color: var(--text); font: inherit; }
-.cad-session button:enabled:hover { background: var(--surface-hover); border-color: var(--line-strong); }
+.cad-session button:not(.theme-secondary):enabled:hover { background: var(--surface-hover); border-color: var(--line-strong); }
 .cad-session button.primary { background: #354a78; border-color: transparent; color: white; }
 .cad-session button.primary:enabled:hover { background: #263e71; }
 .cad-session button:disabled { opacity: .45; cursor: not-allowed; }
@@ -176,7 +176,7 @@ header small { color: var(--muted); font-variant-numeric: tabular-nums; }
 .cad-canvas { flex: 1 0 300px; }
 .cad-layers { gap: 6px 12px; font-size: 12px; max-height: 100px; overflow: auto; }
 .cad-layers label { cursor: pointer; overflow-wrap: anywhere; }
-.cad-layers input { margin: 0; accent-color: #426ba0; }
+.cad-layers input { margin: 0; }
 .cad-info, .cad-output { display: grid; gap: 6px; color: var(--muted); line-height: 1.6; overflow-wrap: anywhere; }
 .cad-output { padding-top: 12px; border-top: 1px solid var(--line); }
 .cad-output input { padding: 8px; min-width: 0; border: 1px solid var(--line); border-radius: 8px; color: var(--text); background: var(--surface); }

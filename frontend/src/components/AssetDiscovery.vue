@@ -71,8 +71,8 @@ function start(asset: DiscoverableAsset) {
         <p v-if="entry.note" class="review-note"><strong>未通过原因</strong> {{ entry.note }}</p>
       </template>
       <template v-if="(entry.canApply && !applyFromDetails) || entry.destination" #action>
-        <RouterLink v-if="entry.destination" class="asset-card-action" :to="entry.destination" :aria-label="`打开${entry.asset.name}`">打开</RouterLink>
-        <button v-else-if="entry.canApply" type="button" class="asset-card-action" :aria-label="`申请使用 ${entry.asset.name}`" @click="start(entry.asset)">
+        <RouterLink v-if="entry.destination" class="asset-card-action theme-secondary" :to="entry.destination" :aria-label="`打开${entry.asset.name}`">打开</RouterLink>
+        <button v-else-if="entry.canApply" type="button" class="asset-card-action theme-secondary" :aria-label="`申请使用 ${entry.asset.name}`" @click="start(entry.asset)">
           {{ entry.status === '未通过' ? '重新申请' : '申请使用' }}
         </button>
       </template>

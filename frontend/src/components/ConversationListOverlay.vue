@@ -173,7 +173,7 @@ defineExpose({ close, menu, hover, leave })
 .history-menu button { width: 100%; min-height: 31px; display: flex; align-items: center; padding: 5px 9px; gap: 9px;
   border: 0; border-radius: 6px; background: none; font-size: 13px; text-align: start; color: var(--text); }
 .history-menu button:enabled:is(:hover, :focus-visible) { background: var(--surface-hover); outline: none; }
-.history-menu button.danger { color: #bf3847; }
+.history-menu button.danger { color: var(--palette-red); }
 .history-menu button:disabled { opacity: .45; }
 .history-menu hr { border: 0; border-top: 1px solid var(--line); margin: 4px; }
 .history-hint { width: min(270px, calc(100vw - 16px)); padding: 12px 14px; overflow-wrap: anywhere; font-size: 13px; line-height: 1.55; }

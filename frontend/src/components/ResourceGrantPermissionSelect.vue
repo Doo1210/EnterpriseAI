@@ -36,5 +36,6 @@ function change(event: Event) {
 .highlighted select { background: var(--soft); }
 .batch { width: auto; }
 .batch select { background: white; border-color: var(--line); padding-left: 6px; font-size: 12px; }
-.grant-level select:hover, .grant-level select:focus-visible { border-color: var(--accent); }
+.grant-level select:hover { border-color: var(--line-strong); }
+.grant-level select:focus-visible { border-color: var(--accent); }
 </style>

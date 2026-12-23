@@ -213,7 +213,7 @@ button { display: inline-flex; align-items: center; border: none; background: tr
 .muted, .asset-meta, .live-state, .missing, .references { font-size: 12px; }
 .asset-meta { gap: 0 5px; margin-top: 1px; }
 .reference-toggle { gap: 4px; }
-.reference-toggle:hover, .reference-toggle[aria-expanded=true], .resource-link, .history-actions button:hover { color: var(--accent); }
+.reference-toggle:hover, .reference-toggle[aria-expanded=true], .resource-link, .history-actions button:hover { color: var(--link); }
 .reference-toggle[aria-expanded=true] svg { transform: rotate(180deg); }
 .missing { display: flex; align-items: baseline; gap: 5px; margin-top: 4px; color: #92510e; }
 .missing svg { flex: none; align-self: start; margin-top: 2px; }
@@ -221,7 +221,7 @@ button { display: inline-flex; align-items: center; border: none; background: tr
 .live-state::before { content: ''; background: currentColor; width: 6px; height: 6px; flex: none; border-radius: 50%; opacity: .72; }
 .live-state[data-state="待配置"] { color: #92510e; }
 .live-state:is([data-state="已删除"],[data-state="异常"]) { color: #b53434; }
-.resource-link { grid-column: 4; justify-self: end; padding-block: 6px; color: var(--accent); gap: 3px; white-space: nowrap; }
+.resource-link { grid-column: 4; justify-self: end; padding-block: 6px; color: var(--link); gap: 3px; white-space: nowrap; }
 .resource-link:hover { text-decoration: underline; }
 .references { grid-column: 2 / -1; background: var(--admin-panel-tint); padding: 10px 14px; border-radius: 8px; }
 .references h3 { margin: 0 0 5px; font-size: 12px; font-weight: 600; }
@@ -246,7 +246,7 @@ dl, dd { margin: 0; }
 .import-record li svg { color: #157558; }
 .import-record time { margin-inline-start: auto; }
 .import-record details { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); }
-.import-record summary { cursor: pointer; color: var(--accent); }
+.import-record summary { cursor: pointer; color: var(--link); }
 .import-record pre { margin: 10px 0 0; font-size: 12px; white-space: pre-wrap; padding: 12px; background: var(--el-fill-color-light); border-radius: 8px; }
 @container (max-width: 810px) {
   .detail-columns { grid-template-columns: minmax(0, 1fr); gap: 12px; padding-top: 12px; }

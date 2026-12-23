@@ -637,7 +637,6 @@ function saveActivation() {
   transition: border-color .15s, background .15s;
 }
 .capability-card:hover { border-color: var(--admin-control-border); background: var(--admin-panel-tint); }
-.capability-card:hover .name-text h2 { color: var(--accent); }
 .capability-card-top { display: flex; align-items: center; gap: 10px; }
 .capability-card-top .el-tag { flex: none; }
 .capability-description { margin: 0; color: var(--text-secondary); font-size: 13px; line-height: 1.6; overflow-wrap: anywhere; }
@@ -646,14 +645,14 @@ function saveActivation() {
 .capability-card-footer .capability-link { margin-left: auto; }
 .capability-icon {
   display: grid; place-items: center; flex: 0 0 38px; width: 38px; height: 38px;
-  border-radius: 10px; background: var(--soft); color: var(--accent);
+  border-radius: 10px; background: var(--surface-muted); color: var(--muted);
 }
 .name-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .name-text h2 { margin: 0; font-size: 16px; line-height: 1.35; font-weight: 650; }
 .name-text p { margin: 4px 0 0; font-size: 12px; }
 .status-note { display: block; margin-top: 4px; color: #955922; font-size: 11px; font-weight: 450; white-space: nowrap; }
-.capability-link { display: inline-flex; align-items: center; gap: 5px; color: var(--accent); }
-.capability-link:hover { color: var(--accent-hover); text-decoration: underline; }
+.capability-link { display: inline-flex; align-items: center; gap: 5px; color: var(--link); }
+.capability-link:hover { color: var(--link-hover); text-decoration: underline; }
 .detail-overview {
   display: grid; grid-template-columns: minmax(0, 1.25fr) repeat(4, minmax(0, 1fr)); margin: var(--page-body-start) var(--page-control-inline) 0;
 }

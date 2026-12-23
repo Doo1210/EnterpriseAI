@@ -56,7 +56,7 @@ const tags = computed(() => {
       <slot name="more">
         <el-dropdown-item v-if="quotaSummary" disabled>Token 用量 · {{ quotaSummary }}</el-dropdown-item>
         <el-dropdown-item v-if="canSetDefault" @click="emit('setDefault')">设为默认</el-dropdown-item>
-        <el-dropdown-item @click="emit('remove')">
+        <el-dropdown-item class="danger-action" @click="emit('remove')">
           {{ management === 'owner' ? '删除模型' : '移除模型' }}
         </el-dropdown-item>
       </slot>

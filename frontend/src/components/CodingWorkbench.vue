@@ -383,7 +383,7 @@ function runChecks() {
   <div class="coding-workbench">
     <PageHeader :title="pageTitle">
       <template #actions>
-        <button class="coding-button coding-repo-button" type="button" aria-label="切换仓库目录" :title="directory?.path ?? '切换仓库目录'" @click="showRepositories"><FolderOpen :size="15" aria-hidden="true" /><span class="coding-ellipsis">{{ currentName }}</span><ChevronDown :size="13" aria-hidden="true" /></button>
+        <button class="coding-button theme-secondary coding-repo-button" type="button" aria-label="切换仓库目录" :title="directory?.path ?? '切换仓库目录'" @click="showRepositories"><FolderOpen :size="15" aria-hidden="true" /><span class="coding-ellipsis">{{ currentName }}</span><ChevronDown :size="13" aria-hidden="true" /></button>
       </template>
     </PageHeader>
     <div class="page-body coding-body">
@@ -392,7 +392,7 @@ function runChecks() {
       <div v-if="!directory" class="coding-surface coding-editor-empty">
         <FolderOpen :size="25" aria-hidden="true" />
         <p>仓库目录不可用，请选择有编辑权限的目录。</p>
-        <button class="coding-button" type="button" @click="showRepositories">选择工作空间目录</button>
+        <button class="coding-button theme-secondary" type="button" @click="showRepositories">选择工作空间目录</button>
       </div>
       <div v-else class="coding-surface" :data-pane="compactPane">
         <nav class="coding-compact-nav" aria-label="编程工作区面板">
@@ -437,20 +437,20 @@ function runChecks() {
               <template v-if="comparison">
                 <div class="coding-editor-bar"><span class="coding-ellipsis" :title="comparison.path">{{ comparison.path }}</span><span class="coding-diff-totals"><b>+{{ diffTotals.added }}</b><b>−{{ diffTotals.removed }}</b></span></div>
                 <div ref="diffView" class="coding-diff" aria-label="代码差异"><code v-for="(row, index) in diff" :key="index" :data-kind="row.kind"><span>{{ row.left }}</span><span>{{ row.right }}</span><span>{{ row.kind === 'added' ? '+' : row.kind === 'removed' ? '−' : '·' }}</span><span>{{ row.text }}</span></code></div>
-                <footer v-if="reviewingTurn?.patch?.status === 'pending'" class="coding-review-actions"><span v-if="reviewOutdated" role="status">文件已变化，请重新生成建议。</span><button class="coding-button" type="button" @click="discardPatch">忽略改动</button><button class="coding-button coding-primary" type="button" :disabled="!canWrite || reviewOutdated" @click="applyPatch"><Check :size="15" aria-hidden="true" />应用到编辑器</button></footer>
+                <footer v-if="reviewingTurn?.patch?.status === 'pending'" class="coding-review-actions"><span v-if="reviewOutdated" role="status">文件已变化，请重新生成建议。</span><button class="coding-button theme-secondary" type="button" @click="discardPatch">忽略改动</button><button class="coding-button coding-primary" type="button" :disabled="!canWrite || reviewOutdated" @click="applyPatch"><Check :size="15" aria-hidden="true" />应用到编辑器</button></footer>
               </template>
               <template v-else-if="activePath">
                 <div class="coding-editor-bar">
                   <span class="coding-ellipsis" :title="activePath">{{ activePath.split('/').join(' / ') }}</span>
                   <div class="coding-pane-actions">
                     <button class="coding-inline-button" type="button" @click="quoteSelection"><Paperclip :size="14" aria-hidden="true" />引用选区</button>
-                    <button v-if="canWrite" class="coding-button coding-small-button" :disabled="!dirty" type="button" title="保存文件（⌘ / Ctrl + S）" @click="saveFile"><Save :size="14" aria-hidden="true" />保存文件</button>
+                    <button v-if="canWrite" class="coding-button theme-secondary coding-small-button" :disabled="!dirty" type="button" title="保存文件（⌘ / Ctrl + S）" @click="saveFile"><Save :size="14" aria-hidden="true" />保存文件</button>
                   </div>
                 </div>
                 <CodingEditor ref="editor" :key="`${bindingKey}:${activePath}`" :path="activePath" :model-value="activeText" :readonly="!canWrite" @update:model-value="editFile" @save="saveFile" @reference="quoteSelection" @position="(line, column) => position = { line, column }" />
                 <div class="coding-statusbar"><span>{{ !canWrite ? '只读' : dirty ? '未保存' : '已保存' }}</span><span>行 {{ position.line }}，列 {{ position.column }}</span><span>{{ codingLanguage(activePath) }}</span><span>UTF-8</span></div>
               </template>
-              <div v-else class="coding-editor-empty"><Files :size="25" aria-hidden="true" /><p>从资源管理器打开一个文件</p><button v-if="isSample" class="coding-button" type="button" @click="openFile(inventoryPath)">打开 inventory.ts<ArrowRight :size="15" aria-hidden="true" /></button></div>
+              <div v-else class="coding-editor-empty"><Files :size="25" aria-hidden="true" /><p>从资源管理器打开一个文件</p><button v-if="isSample" class="coding-button theme-secondary" type="button" @click="openFile(inventoryPath)">打开 inventory.ts<ArrowRight :size="15" aria-hidden="true" /></button></div>
             </section>
             <section class="coding-output" aria-label="项目检查与输出">
               <header>
@@ -515,13 +515,13 @@ function runChecks() {
           </section>
           <p v-if="directoryOptions.every(group => !group.directories.length)" class="coding-repo-note">没有匹配的目录。</p>
         </div>
-        <RouterLink v-if="directory && binding" class="coding-button coding-repo-link" :to="workspaceDirectoryLocation(binding)">
+        <RouterLink v-if="directory && binding" class="coding-button theme-secondary coding-repo-link" :to="workspaceDirectoryLocation(binding)">
           <FolderOpen :size="15" aria-hidden="true" />在工作空间查看当前目录
         </RouterLink>
       </div>
     </el-dialog>
     <el-dialog v-if="canWrite" v-model="newFileOpen" title="新建文件" width="min(460px, 94vw)" append-to-body>
-      <form class="coding-new-file" @submit.prevent="createFile"><label>项目相对路径<input v-model="newPath" maxlength="120" placeholder="src/format.ts" required @input="newError = ''" /></label><p v-if="newError" role="alert">{{ newError }}</p><div><button class="coding-button" type="button" @click="newFileOpen = false">取消</button><button class="coding-button coding-primary" type="submit" :disabled="!newPath.trim()"><Plus :size="15" aria-hidden="true" />创建文件</button></div></form>
+      <form class="coding-new-file" @submit.prevent="createFile"><label>项目相对路径<input v-model="newPath" maxlength="120" placeholder="src/format.ts" required @input="newError = ''" /></label><p v-if="newError" role="alert">{{ newError }}</p><div><button class="coding-button theme-secondary" type="button" @click="newFileOpen = false">取消</button><button class="coding-button coding-primary" type="submit" :disabled="!newPath.trim()"><Plus :size="15" aria-hidden="true" />创建文件</button></div></form>
     </el-dialog>
   </div>
 </template>

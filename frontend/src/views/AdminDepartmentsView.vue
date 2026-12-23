@@ -113,7 +113,7 @@ function save() {
 .department-identity p { display: flex; flex-wrap: wrap; gap: 4px 13px; margin: 5px 0 0; color: var(--muted); font-size: 12px; }
 .department-members { list-style: none; margin: 0; padding: 0; }
 .department-members a { display: flex; align-items: center; gap: 9px; padding: 10px 16px; border-bottom: 1px solid var(--line); }
-.department-members a:hover { background: var(--canvas); color: var(--accent); }
+.department-members a:hover { background: var(--canvas); color: var(--link); }
 .department-members a > svg { flex: none; color: var(--muted); }
 .department-members a > span:not(.el-tag) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .department-members small { display: block; margin-top: 3px; color: var(--muted); }

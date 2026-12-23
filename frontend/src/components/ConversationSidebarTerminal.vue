@@ -155,7 +155,7 @@ async function submit() {
   overflow-wrap: anywhere;
 }
 .terminal-line pre { padding-top: 2px; }
-.terminal-command > span, .terminal-input > span { color: var(--accent); font-weight: 700; }
+.terminal-command > span, .terminal-input > span { color: var(--muted); font-weight: 700; }
 .terminal-error { color: #a33339; }
 .terminal-input {
   display: flex;
@@ -183,8 +183,8 @@ async function submit() {
   height: 27px;
   border: 0;
   border-radius: 5px;
-  color: var(--accent);
-  background: var(--soft);
+  color: var(--muted);
+  background: var(--surface-muted);
 }
 .terminal-input button:disabled { opacity: .4; }
 </style>

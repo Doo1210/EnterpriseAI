@@ -26,6 +26,6 @@ const emit = defineEmits<{ locate: [indices: number[]] }>()
 strong { font-size: 13px; overflow-wrap: anywhere; }
 small { color: var(--muted); font-size: 11px; }
 p { margin: 0; color: #42516a; font-size: 12px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
-button { padding: 3px 0; border: 0; background: transparent; color: var(--accent); font-size: 12px; font-weight: 620; white-space: nowrap; }
+button { padding: 3px 0; border: 0; background: transparent; color: var(--link); font-size: 12px; font-weight: 620; white-space: nowrap; }
 button:hover { text-decoration: underline; }
 </style>

@@ -29,7 +29,7 @@ const canOpenBundle = computed(() => admin.canVisitAdmin('admin-plugins'))
   position: relative; z-index: 1; display: inline-flex; align-items: center; gap: 6px;
   max-width: 100%; color: var(--text-secondary); line-height: 1.5;
 }
-a.bundle-source:is(:hover, :focus-visible) { color: var(--accent); }
+a.bundle-source:is(:hover, :focus-visible) { color: var(--link); }
 .bundle-source svg, .bundle-source-version { flex: none; }
 .bundle-source-name { min-width: 0; overflow-wrap: anywhere; }
 .bundle-source-version { font-variant-numeric: tabular-nums; }

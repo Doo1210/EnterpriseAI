@@ -110,7 +110,7 @@ function resolveFile(href: string) {
 .skill-files, .skill-reader { display: grid; grid-template-rows: 48px minmax(0, 1fr); min-width: 0; min-height: 0; }
 .skill-files { border-inline-end: 1px solid var(--line); background: var(--surface-muted); }
 .skill-files header, .skill-reader-path { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 0 14px; border-bottom: 1px solid var(--line); }
-.skill-files header svg, .skill-reader-path svg { flex: none; color: var(--accent); }
+.skill-files header svg, .skill-reader-path svg { flex: none; color: var(--muted); }
 .skill-files h2, .skill-reader-path h2 { margin: 0; font-size: 14px; }
 .skill-files-locked { display: flex; align-items: center; gap: 7px; align-self: start; margin: 16px; color: var(--muted); font-size: 13px; }
 .skill-file-tree { padding: 8px; overflow-y: auto; }

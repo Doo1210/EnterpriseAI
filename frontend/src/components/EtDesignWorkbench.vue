@@ -198,7 +198,7 @@ async function discardChecklist() {
   const version = reviewVersion.value
   if (!version) return
   try {
-    await ElMessageBox.confirm('清除后可按当前选区重新生成清单。', '清除检查清单草稿？', { confirmButtonText: '清除草稿', cancelButtonText: '继续编辑', type: 'warning' })
+    await ElMessageBox.confirm('清除后可按当前选区重新生成清单。', '清除检查清单草稿？', { confirmButtonType: 'danger', confirmButtonText: '清除草稿', cancelButtonText: '继续编辑', type: 'warning' })
   } catch {
     return
   }
@@ -401,14 +401,14 @@ async function askDrawing(text = question.value) {
         <RouterLink v-if="!reviewOpen" :to="reviewLocation" class="et-review-primary">打开图纸评审</RouterLink>
         <template v-else>
           <RouterLink :to="{ name: 'workbench', params: { id: ET_DESIGN_WORKBENCH_ID } }" class="et-review-text">退出评审</RouterLink>
-          <button type="button" class="et-review-button" @click="sharedWorkspaceOpen = true"><FolderOpen :size="15" aria-hidden="true" />共享空间</button>
+          <button type="button" class="et-review-button theme-secondary" @click="sharedWorkspaceOpen = true"><FolderOpen :size="15" aria-hidden="true" />共享空间</button>
           <RouterLink
             v-if="canRequestReview && reviewVersion"
             :to="{ name: 'employee-contact', params: { id: 'employee-design' }, query: { mode: 'task', review: etReviewId, version: reviewVersion } }"
             class="et-review-text"
           >交办核对</RouterLink>
           <template v-if="review.release">
-            <button type="button" class="et-review-button" @click="sharedWorkspaceOpen = true">查看发布与交付</button>
+            <button type="button" class="et-review-button theme-secondary" @click="sharedWorkspaceOpen = true">查看发布与交付</button>
           </template>
           <template v-else-if="review.canEdit">
             <span v-if="!review.canPublish" class="et-review-publish-hint">确认并保存 V2 清单后可发布</span>
@@ -515,12 +515,12 @@ async function askDrawing(text = question.value) {
             <strong>{{ selection.length ? `框选 ${selection.length} 个` : '整张图纸' }}</strong>
           </div>
           <p v-if="reviewVersion && !review.canEdit" class="format-detail">需要评审空间的编辑权限才能带图纸进入会话。</p>
-          <button v-else-if="drawing" type="button" class="et-review-button drawing-conversation-button" @click="openDrawingConversation">带图纸进入会话</button>
+          <button v-else-if="drawing" type="button" class="et-review-button theme-secondary drawing-conversation-button" @click="openDrawingConversation">带图纸进入会话</button>
           <p v-if="drawing?.skipped" class="format-detail">问图统计仅覆盖当前可预览的实体。</p>
           <section v-if="reviewVersion && review.canEdit" class="et-checklist" aria-label="出图检查清单">
             <div class="et-checklist-header">
               <h3>出图检查清单</h3>
-              <button v-if="!reviewDraft" type="button" class="et-review-button" @click="makeChecklist">生成检查清单</button>
+              <button v-if="!reviewDraft" type="button" class="et-review-button theme-secondary" @click="makeChecklist">生成检查清单</button>
               <button v-else type="button" class="et-review-text" @click="discardChecklist">清除草稿</button>
             </div>
             <template v-if="reviewDraft">
@@ -594,16 +594,18 @@ async function askDrawing(text = question.value) {
 .et-review-context, .et-review-versions { display: flex; align-items: center; flex-wrap: wrap; min-width: 0; gap: 6px; }
 .et-review-context { column-gap: 10px; }
 .et-review-heading { display: flex; align-items: center; gap: 9px; min-width: 0; }
-.et-review-heading svg { flex: none; color: var(--accent); }
+.et-review-heading svg { flex: none; color: var(--muted); }
 .et-review-heading h2 { margin: 0; color: var(--text); font-size: 14px; font-weight: 675; overflow-wrap: anywhere; }
 .et-review-heading span, .et-review-publish-hint { color: var(--muted); font-size: 11px; }
 .et-review-button, .et-review-primary, .et-review-version { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-height: 31px; padding: 4px 9px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface); color: #435575; font-size: 12px; font-weight: 620; }
-.et-review-primary { border-color: var(--accent); background: var(--accent); color: #fff; }
-.et-review-primary:hover:not(:disabled) { background: var(--accent-hover); }
+.et-review-primary { border-color: var(--action-border); background: var(--action-fill); color: var(--action-ink); }
+.et-review-primary:hover:not(:disabled) { border-color: var(--action-border); background: var(--action-hover); color: var(--action-ink); }
+.et-review-primary:active:not(:disabled) { background: var(--action-active); }
 .et-review-primary:disabled { border-color: #e1e7f3; background: #e9edf6; color: #68768e; }
-.et-review-button:hover, .et-review-version:hover, .et-review-version[aria-pressed="true"] { border-color: #c6d4f5; background: var(--soft); color: var(--accent); }
+.et-review-version:hover { background: var(--surface-hover); border-color: var(--line-strong); }
+.et-review-version[aria-pressed="true"] { border-color: var(--accent); background: var(--soft); color: var(--accent); }
 .et-review-version small { color: var(--muted); font-size: 10px; font-weight: 550; }
-.et-review-text { padding: 3px 0; border: 0; background: transparent; color: var(--accent); font-size: 12px; font-weight: 630; white-space: nowrap; }
+.et-review-text { padding: 3px 0; border: 0; background: transparent; color: var(--link); font-size: 12px; font-weight: 630; white-space: nowrap; }
 .et-review-text:hover { text-decoration: underline; }
 .et-review-result { display: flex; align-items: center; gap: 6px; min-width: 0; margin: 8px 12px 0; padding: 7px 9px; border: 1px solid #d6ebdc; border-radius: 7px; background: #f0f8f2; color: #2b6748; font-size: 12px; }
 .et-review-result svg, .et-review-result strong { flex: none; }
@@ -649,7 +651,7 @@ async function askDrawing(text = question.value) {
 .drawing-stats > div { display: flex; justify-content: space-between; gap: 8px; }
 .drawing-stats dt { color: #66738a; }
 .drawing-stats dd { margin: 0; overflow-wrap: anywhere; text-align: right; }
-.text-button { margin-top: 10px; padding: 0; border: 0; background: transparent; color: var(--accent); font-size: 13px; }
+.text-button { margin-top: 10px; padding: 0; border: 0; background: transparent; color: var(--link); font-size: 13px; }
 .layers-title { margin-top: 20px; }
 .layers-title span, .chat-demo { color: #67748c; font-size: 12px; font-weight: 500; }
 .layer-list { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
@@ -657,7 +659,7 @@ async function askDrawing(text = question.value) {
 .layer-list li span:last-child { flex: none; color: #67748c; }
 .chat-panel { display: flex; flex-direction: column; }
 .chat-heading { display: flex; align-items: center; gap: 7px; min-width: 0; margin-bottom: 12px; }
-.chat-heading > svg { flex: none; color: var(--accent); }
+.chat-heading > svg { flex: none; color: var(--muted); }
 .chat-assistant-select { min-width: 0; max-width: 100%; }
 .chat-demo { flex: none; margin-left: auto; white-space: nowrap; }
 .drawing-context { display: flex; align-items: center; gap: 6px; padding: 8px; border-radius: 7px; background: #eef3ff; color: #405891; font-size: 12px; }
@@ -677,8 +679,10 @@ async function askDrawing(text = question.value) {
 .ask-form { display: flex; gap: 6px; margin-top: 9px; }
 .ask-form input { flex: 1; width: 100%; min-width: 0; padding: 7px; border: 1px solid #dce3f2; border-radius: 7px; color: var(--text); font-size: 13px; }
 .ask-form input:disabled { background: #f5f7fb; }
-.ask-form button { display: grid; flex: none; place-items: center; width: 34px; min-height: 34px; border: 0; border-radius: 7px; background: var(--accent); color: #fff; }
-.ask-form button:disabled { background: #dfe5f4; color: #637496; }
+.ask-form button { display: grid; flex: none; place-items: center; width: 34px; min-height: 34px; border: 0; border-radius: 7px; background: var(--action-fill); color: var(--action-ink); box-shadow: inset 0 0 0 1px var(--action-border); }
+.ask-form button:hover:enabled { background: var(--action-hover); }
+.ask-form button:active:enabled { background: var(--action-active); }
+.ask-form button:disabled { background: var(--disabled-fill); color: var(--disabled-ink); box-shadow: none; }
 @container (max-width: 680px) {
   .et-layout { grid-template-columns: minmax(0, 1fr); height: auto; gap: 8px; padding: var(--page-body-start) 6px 6px; }
   .et-layout > :first-child { min-height: 350px; }

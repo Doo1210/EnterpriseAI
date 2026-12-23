@@ -263,7 +263,7 @@ function continueTask() {
   display: inline-flex; align-items: center; gap: 6px; flex: none; max-width: 100%; min-height: 28px; padding: 4px 8px;
   border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--muted); font-size: 12px; overflow-wrap: anywhere;
 }
-.employee-filter:hover { color: var(--accent); border-color: #ccd8fa; }
+.employee-filter:hover { color: var(--text); border-color: #ccd8fa; }
 .task-grid {
   display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 265px), 1fr));
   gap: 12px; margin: 0; list-style: none;
@@ -282,20 +282,20 @@ function continueTask() {
 .task-card-progress { margin-top: auto; }
 .task-card-progress :deep(.el-progress__text) { min-width: 3em; font-variant-numeric: tabular-nums; text-align: right; }
 .task-card-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 5px 8px; padding-top: 9px; border-top: 1px solid var(--line); }
-.task-card-action { display: inline-flex; align-items: center; gap: 4px; color: var(--accent); font-size: 12px; font-weight: 600; white-space: nowrap; }
+.task-card-action { display: inline-flex; align-items: center; gap: 4px; color: var(--link); font-size: 12px; font-weight: 600; white-space: nowrap; }
 .task-employee { display: inline-flex; align-items: center; gap: 7px; min-width: 0; font-size: 13px; overflow-wrap: anywhere; }
 .employee-avatar {
   display: grid; place-items: center; flex: 0 0 24px; height: 24px; border-radius: 50%;
-  background: color-mix(in srgb, var(--employee-color, var(--accent)) 12%, var(--surface));
-  color: var(--employee-color, var(--accent)); font-size: 11px; font-weight: 650;
+  background: color-mix(in srgb, var(--employee-color, var(--muted)) 12%, var(--surface));
+  color: var(--employee-color, var(--muted)); font-size: 11px; font-weight: 650;
 }
 .task-status { justify-self: start; padding: 3px 7px; border-radius: 6px; white-space: nowrap; font-size: 12px; font-weight: 600; }
 .task-status.waiting { background: #fff3db; color: #825012; }
-.task-status.running { background: var(--soft); color: var(--accent); }
+.task-status.running { background: var(--surface-muted); color: var(--link); }
 .task-status.done { background: #e9f5ed; color: #246744; }
 .task-date { color: var(--muted); font-size: 12px; }
 .task-date, .activity-meta time { font-variant-numeric: tabular-nums; }
-.task-link { display: inline-flex; align-items: center; justify-content: center; gap: 7px; color: var(--accent); font-size: 13px; font-weight: 600; }
+.task-link { display: inline-flex; align-items: center; justify-content: center; gap: 7px; color: var(--link); font-size: 13px; font-weight: 600; }
 .task-link:hover { text-decoration: underline; }
 .task-link { min-height: 34px; padding: 5px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); white-space: nowrap; }
 .detail-task-name { margin: 0 0 6px; font-size: 14px; font-weight: 650; overflow-wrap: anywhere; }
@@ -305,7 +305,7 @@ function continueTask() {
 .task-detail-content { grid-area: 1 / 1; display: grid; gap: 14px; }
 .detail-panel { min-width: 0; padding: 16px; }
 .detail-title, .progress-heading { display: flex; align-items: center; gap: 8px; }
-.detail-title .el-icon { flex: 0 0 auto; color: var(--accent); }
+.detail-title .el-icon { flex: 0 0 auto; color: var(--muted); }
 .progress-heading { justify-content: space-between; margin-bottom: 12px; }
 .progress-heading h2 { margin: 0; }
 .task-copy { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; line-height: 1.65; }

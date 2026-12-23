@@ -28,8 +28,8 @@ const choice = ref(first && (link.value ? props.view.app === first : props.view.
       </fieldset>
       <p class="demo-note">仅演示授权结果，无需输入真实账号或扫码。</p>
       <div class="actions">
-        <button type="button" @click="emit('finish', 'reject', false)">拒绝</button>
-        <button class="accept" type="button" @click="emit('finish', 'accept', choice === 1)">
+        <button class="theme-secondary" type="button" @click="emit('finish', 'reject', false)">拒绝</button>
+        <button class="accept theme-primary" type="button" @click="emit('finish', 'accept', choice === 1)">
           {{ link ? '确认关联' : bot ? '模拟扫码确认' : '同意授权' }}
         </button>
       </div>
@@ -42,15 +42,13 @@ const choice = ref(first && (link.value ? props.view.app === first : props.view.
 .permission { width: min(430px, 100%); min-width: 0; padding: clamp(16px, 5vw, 36px); border: 1px solid var(--line);
   border-radius: 16px; background: var(--surface); display: grid; gap: 18px; overflow-wrap: anywhere; }
 .demo-tag { font-size: 13px; color: var(--muted); }
-svg { color: var(--accent); }
+svg { color: var(--muted); }
 h2, p { margin: 0; }
 p { line-height: 1.65; color: var(--text-secondary); }
 .demo-note { font-size: 13px; color: var(--muted); }
 fieldset { display: grid; min-width: 0; gap: 10px; margin: 0; padding: 12px; border: 1px solid var(--line); border-radius: 10px; }
 legend { font-size: 13px; color: var(--muted); }
 label { display: flex; gap: 6px; align-items: center; cursor: pointer; }
-input { accent-color: var(--accent); }
 .actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
-button { border: 1px solid var(--line); background: var(--surface); border-radius: 9px; padding: 9px 15px; }
-.accept { background: var(--accent); color: var(--on-accent); border-color: transparent; }
+button { border-radius: 9px; padding: 9px 15px; }
 </style>

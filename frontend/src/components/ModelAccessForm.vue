@@ -284,8 +284,8 @@ onBeforeUnmount(() => clearTimeout(timer))
           </div>
         </div>
         <div v-if="canTest" class="modelActions">
-          <button v-if="!initial" class="btn addModel" :disabled="busy" @click="addRow"><Plus :size="17"/>添加模型</button>
-          <button class="btn test" :disabled="busy" @click="runTest('manual')"><Cable :size="16"/>测试连接</button>
+          <button v-if="!initial" class="btn theme-secondary addModel" :disabled="busy" @click="addRow"><Plus :size="17"/>添加模型</button>
+          <button class="btn theme-secondary test" :disabled="busy" @click="runTest('manual')"><Cable :size="16"/>测试连接</button>
         </div>
       </section>
       <p v-if="!inspection || showResults" class="hint" aria-live="polite">
@@ -297,7 +297,7 @@ onBeforeUnmount(() => clearTimeout(timer))
     </div>
     <p v-if="failure" class="saveError err" role="alert">{{ failure }}</p>
     <footer class="dialogFoot">
-      <button class="btn" @click="close">{{ inspection ? '关闭' : '取消' }}</button>
+      <button class="btn theme-secondary" @click="close">{{ inspection ? '关闭' : '取消' }}</button>
       <button v-if="!inspection" class="btn primary" :disabled="busy" @click="runTest('save')">
         <LoaderCircle v-if="saving" class="spin" :size="16"/>
         {{ canGrant ? '保存并授权' : count > 1 ? '保存 ' + count + ' 个模型' : '保存' }}

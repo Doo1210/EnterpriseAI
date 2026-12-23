@@ -32,7 +32,7 @@ defineProps<{ section: AssetDetailSection; codePanel?: boolean }>()
 .detail-block h2 { margin: 0; color: var(--text); font-size: 16px; line-height: 1.35; font-weight: 670; }
 .detail-block p, .detail-block ol, .detail-definition-list dd { margin: 0; color: var(--text-secondary); line-height: 1.65; overflow-wrap: anywhere; }
 .detail-block ol { display: grid; gap: 8px; padding-inline-start: 22px; }
-.detail-block li::marker { color: var(--accent); font-weight: 630; }
+.detail-block li::marker { color: var(--muted); font-weight: 630; }
 .detail-table { min-width: 0; overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius-surface); }
 .detail-table table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .detail-table :is(th, td) { padding: 10px 12px; border-bottom: 1px solid var(--line); text-align: start; overflow-wrap: anywhere; vertical-align: top; }

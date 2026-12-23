@@ -109,7 +109,7 @@ function openWorkspace() {
 .artifact-form { max-height: min(63dvh, 580px); overflow-y: auto; padding: 2px 4px 0; }
 .artifact-sources { margin-bottom: 13px; color: var(--muted); font-size: 12px; }
 .artifact-sources ul { display: flex; flex-wrap: wrap; gap: 4px 10px; margin: 5px 0 0; padding: 0; list-style: none; }
-.artifact-sources li { max-width: 100%; padding: 3px 6px; border-radius: 4px; background: var(--soft); overflow-wrap: anywhere; }
+.artifact-sources li { max-width: 100%; padding: 3px 6px; border-radius: 4px; background: var(--surface-muted); overflow-wrap: anywhere; }
 .artifact-editor { margin-bottom: 14px; }
 .editor-switch { display: flex; width: fit-content; gap: 3px; padding: 2px; margin-bottom: 6px; border: 1px solid var(--line); border-radius: 7px; background: var(--canvas); }
 .editor-switch button { padding: 4px 10px; border: 0; border-radius: 5px; background: transparent; color: var(--muted); }

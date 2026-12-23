@@ -114,6 +114,21 @@ try {
 
   async function checkAssets(type) {
     const rows = await allCards(type)
+    if (type === '模型') {
+      const card = page.locator('.model-card').first()
+      const title = card.locator('.card-title-text')
+      const titleColor = () => title.evaluate(el => getComputedStyle(el).color)
+      await page.mouse.move(1, 1)
+      const original = await titleColor()
+      await card.hover({ position: { x: 10, y: 10 } })
+      assert.equal(await titleColor(), original, '悬停卡片时模型名称保持原色')
+      await title.hover()
+      assert.equal(await titleColor(), original, '悬停名称时模型名称保持原色')
+      if (process.env.QA_DIR && page.url().includes('/work/resources')) {
+        await page.screenshot({ path: `${process.env.QA_DIR}/model-card-hover-${page.viewportSize().width}.png`, animations: 'disabled' })
+      }
+      await page.mouse.move(1, 1)
+    }
     for (const row of rows) {
       assert(!row.version && !row.pending, row.name)
       if (type === '模型') assert.match(row.value, /^(对话|视觉|向量|重排序|图片生成|语音识别|决策)( · .+)*$/, row.name)

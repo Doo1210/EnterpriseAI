@@ -295,7 +295,7 @@ async function confirmRemoval(task?: PersonalAutomation) {
         ? `删除「${task.name}」及其运行记录？相关会话和已投递的消息将保留。`
         : `清除全部 ${endedCount.value} 项已结束任务及其运行记录？相关会话将保留。`,
       task ? '删除任务' : '清除已结束任务',
-      { confirmButtonText: task ? '删除' : '清除', cancelButtonText: '取消', type: 'warning', autofocus: false },
+      { confirmButtonType: 'danger', confirmButtonText: task ? '删除' : '清除', cancelButtonText: '取消', type: 'warning', autofocus: false },
     )
   } catch {
     return
@@ -452,7 +452,7 @@ async function confirmRemoval(task?: PersonalAutomation) {
                         !linkedAvailable)
                     "
                     >模拟立即执行</el-dropdown-item
-                  ><el-dropdown-item command="delete">删除任务</el-dropdown-item></el-dropdown-menu
+                  ><el-dropdown-item class="danger-action" command="delete">删除任务</el-dropdown-item></el-dropdown-menu
                 ></template
               >
             </el-dropdown>

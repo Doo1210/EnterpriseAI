@@ -428,13 +428,13 @@ defineExpose({ dropSession, openTab, openFile, openArtifact, focusTab, openWeb }
 .sidebar-tab button svg { flex: none; }
 .sidebar-tab .tab-close { margin-inline-end: 3px; padding-inline: 3px; min-height: 23px; border-radius: 5px; opacity: 0; cursor: pointer; }
 .sidebar-tab:is(.selected, :hover, :focus-within) .tab-close { opacity: 1; }
-.tab-close:hover { color: var(--accent); background: var(--soft); }
+.tab-close:hover { color: var(--text); background: var(--surface-hover); }
 .toolbar-button[aria-disabled='true'] { opacity: .45; cursor: default; }
 .toolbar-button[aria-disabled='true']:hover { background: transparent; color: var(--muted); }
 .sidebar-splitter, .sidebar-resize { position: absolute; z-index: 2; inset-block: 0; width: 7px; cursor: col-resize; touch-action: none; }
 .sidebar-splitter { inset-inline-start: calc(var(--split-ratio) - 3px); background: linear-gradient(var(--line), var(--line)) center / 1px 100% no-repeat; }
 .sidebar-resize { inset-inline-start: 0; }
-.sidebar-splitter:hover, .sidebar-resize:hover { background: var(--soft); }
+.sidebar-splitter:hover, .sidebar-resize:hover { background: var(--surface-hover); }
 .is-stacked .sidebar-toolbar:last-of-type { border-top: 1px solid var(--line); }
 .sidebar-drop-zones { z-index: 1; display: flex; gap: 6px; min-width: 0; min-height: 0; padding: 8px; background: color-mix(in srgb, var(--canvas) 82%, transparent); }
 .sidebar-drop-zone {

@@ -209,14 +209,14 @@ watch(() => routing.value.plugin, () => {
   text-align: left; flex: 1; min-width: 0; padding: 9px 0; border: none; background: none;
   font-weight: 600; line-height: 20px; color: var(--text); outline-offset: -2px;
 }
-.strategy-head button:hover, .strategy-head button:hover .chevron { color: var(--accent); }
+.strategy-head button:hover, .strategy-head button:hover .chevron { color: var(--text); }
 .strategy-info { min-width: 0; }
 .strategy-label { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 10px; }
 .strategy-label > span { color: var(--muted); font-size: 12px; line-height: 16px; font-weight: 400; }
 small { display: block; font-size: 12px; font-weight: 400; line-height: 18px; color: var(--muted); }
 .strategy-head small { font-size: 13px; margin-top: 2px; }
 .chevron { margin-left: auto; flex: none; color: var(--muted); }
-button[aria-expanded="true"] .chevron { transform: rotate(180deg); color: var(--accent); }
+button[aria-expanded="true"] .chevron { transform: rotate(180deg); color: var(--text); }
 .runtime-fields { margin-bottom: 10px; }
 .toggle { justify-content: space-between; }
 .model-row { display: grid; grid-template-columns: 124px minmax(0, 1fr); align-items: center; gap: 6px; padding: 2px 0; }

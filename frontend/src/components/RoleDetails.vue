@@ -95,18 +95,18 @@ function dateText(value?: string) {
 <style scoped>
 .role-heading, .role-title h2 { display: flex; align-items: center; }
 .role-heading { gap: 12px; }
-.role-icon { display: grid; place-items: center; flex: none; width: 42px; height: 42px; border-radius: 11px; color: var(--accent); background: var(--soft); }
+.role-icon { display: grid; place-items: center; flex: none; width: 42px; height: 42px; border-radius: 11px; color: var(--muted); background: var(--surface-muted); }
 .role-title { min-width: 0; overflow-wrap: anywhere; }
 .role-title h2 { flex-wrap: wrap; color: var(--text); font-size: 17px; gap: 4px 10px; margin: 0; line-height: 25px; }
-.role-title h2 span { color: var(--accent); background: var(--soft); padding: 0 7px; font-size: 12px; font-weight: 500; border-radius: 5px; line-height: 22px; }
+.role-title h2 span { color: var(--muted); background: var(--surface-muted); padding: 0 7px; font-size: 12px; font-weight: 500; border-radius: 5px; line-height: 22px; }
 .role-title p { margin: 4px 0 0; line-height: 1.6; color: var(--muted); font-size: 13px; }
-.role-hint a { color: var(--accent); }
+.role-hint a { color: var(--link); }
 .members { max-height: min(414px, 45dvh); border: 1px solid var(--line); border-radius: 9px; font-size: 13px; }
 .member { display: grid; grid-template-columns: 1.2fr 1fr minmax(132px, 1fr); align-items: center; gap: 8px; padding: 8px 14px; overflow-wrap: anywhere; }
 .member + .member { border-top: 1px solid var(--line); }
 .member-name { display: grid; gap: 1px; line-height: 1.4; font-weight: 600; }
 .member-login { color: var(--muted); font-size: 12px; font-weight: 400; }
-.member a:hover { color: var(--accent); }
+.member a:hover { color: var(--link); }
 .role-hint a:hover { text-decoration: underline; }
 .member-header, time { font-size: 12px; line-height: 1.7; color: var(--muted); }
 .member-header { background: var(--admin-panel-tint); border-radius: 9px 9px 0 0; position: sticky; top: 0; }

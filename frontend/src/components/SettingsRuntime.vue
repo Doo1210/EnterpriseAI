@@ -110,7 +110,7 @@ async function restore() {
   border-radius: 6px; font-size: 13px; color: var(--muted); background: transparent;
 }
 .runtime-toolbar .reset { margin-left: auto; }
-.reset:hover { color: var(--accent); background: var(--soft); }
+.reset:hover { color: var(--text); background: var(--surface-hover); }
 .runtime-list { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 .engine { padding: 14px 0; }
 .engine + .engine { border-top: 1px solid var(--line); }
@@ -122,7 +122,7 @@ async function restore() {
 .engine-head .el-select { min-width: 0; font-weight: 400; }
 .runtime :deep(.runtime-icon) {
   display: grid; place-items: center; width: 34px; height: 34px; flex: none;
-  border-radius: 10px; color: var(--accent); background: var(--soft);
+  border-radius: 10px; color: var(--muted); background: var(--surface-muted);
 }
 .engine .runtime-fields { margin-top: 9px; }
 .runtime :deep(.runtime-fields) {

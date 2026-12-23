@@ -127,7 +127,7 @@ function save() {
 .user-form-grid :deep(.el-form-item__error) { position: static; margin-top: 3px; }
 .user-form-wide, .user-form-grid :deep(.department-field) { grid-column: 1 / -1; }
 .user-password { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px; width: 100%; }
-.user-password .icon-button { width: 32px; height: 32px; color: var(--accent); }
+.user-password .icon-button { width: 32px; height: 32px; color: var(--muted); }
 .user-form-note { margin: 0; padding: 12px; border-radius: 8px; background: var(--admin-panel-tint); font-size: 13px; line-height: 1.6; }
 .user-form-actions { display: flex; justify-content: flex-end; }
 :global(.user-editor-dialog .el-dialog__body) { max-height: calc(100dvh - 145px); overflow-y: auto; }

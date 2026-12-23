@@ -98,7 +98,7 @@ async function removeCard(card: Assistant & { owned: boolean }) {
   }
   try {
     await ElMessageBox.confirm(`移除「${card.name}」后，你将失去对它的授权。助理原件、其他成员的授权和你的历史会话都会保留。`,
-      '移除共享助理', { type: 'warning', confirmButtonText: '移除', cancelButtonText: '取消' })
+      '移除共享助理', { type: 'warning', confirmButtonType: 'danger', confirmButtonText: '移除', cancelButtonText: '取消' })
   } catch {
     return
   }
@@ -139,7 +139,7 @@ const paging = useListPaging({
         :grant="card.owned ? undefined : platform.assistantGrantDetails(card)">
         <template #more>
           <el-dropdown-item v-if="card.canCopy" @click="copyAssistant(card.id)">复制</el-dropdown-item>
-          <el-dropdown-item :divided="card.canCopy" @click="removeCard(card)">{{ card.owned ? '删除' : '移除' }}</el-dropdown-item>
+          <el-dropdown-item class="danger-action" :divided="card.canCopy" @click="removeCard(card)">{{ card.owned ? '删除' : '移除' }}</el-dropdown-item>
         </template>
         <template #actions>
           <AssistantCardAction kind="chat" text="对话" :name="card.name" :to="conversationLocation(card.id)" />

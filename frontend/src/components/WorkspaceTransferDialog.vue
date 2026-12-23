@@ -216,7 +216,7 @@ function visitDestination() {
 .new-folder .el-input { flex: 1 1 120px; }
 .new-folder .el-button { margin: 0; }
 .attach { flex-wrap: nowrap; cursor: pointer; }
-.attach input { margin: 0; accent-color: var(--accent); }
+.attach input { margin: 0; }
 .selection { max-height: 86px; overflow: auto; }
 .selection button { display: flex; align-items: center; gap: 5px; background: var(--surface-muted); color: var(--text); border-radius: 6px; padding: 4px 7px; border: 1px solid var(--line); font: inherit; overflow-wrap: anywhere; max-width: 100%; }
 .selection button svg { flex: none; }

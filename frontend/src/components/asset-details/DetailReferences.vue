@@ -27,7 +27,7 @@ defineProps<{ references: { id: string; name: string; kind: string; to?: RouteLo
 .detail-references ul { margin: 0; padding: 0; list-style: none; }
 .detail-references li { border-top: 1px solid var(--line); }
 .detail-references li > :is(a, span) { display: block; padding: 9px 0; font-size: 13px; overflow-wrap: anywhere; }
-.detail-references li > a { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--accent); }
+.detail-references li > a { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--link); }
 .detail-references li:last-child > :is(a, span) { padding-bottom: 2px; }
 .detail-references a:hover { text-decoration: underline; }
 .detail-references small { display: block; margin-bottom: 2px; color: var(--muted); font-size: 12px; }

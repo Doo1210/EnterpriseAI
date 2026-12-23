@@ -67,6 +67,6 @@ const pendingDescription = computed(() => pendingCount.value ? `有 ${pendingCou
 .employee-navigation .side-link { gap: 7px; padding-inline: 9px; white-space: nowrap; }
 .pending-badge {
   display: grid; flex: 0 0 auto; place-items: center; margin-left: auto; min-width: 18px; height: 18px;
-  padding: 0 4px; border-radius: 9px; color: var(--accent); background: #e1e9fd; font-size: 10px; font-weight: 700;
+  padding: 0 4px; border-radius: 9px; color: var(--muted); background: #e1e9fd; font-size: 10px; font-weight: 700;
 }
 </style>

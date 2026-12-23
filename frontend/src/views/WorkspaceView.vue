@@ -748,7 +748,7 @@ const paging = useListPaging({
                   <el-dropdown-item v-if="canEditDirectory" :icon="Pencil" @click="openEntryMutation(renameAction, entry)">重命名</el-dropdown-item>
                   <el-dropdown-item :icon="Copy" @click="startTransfer('copy', [entry])">复制到</el-dropdown-item>
                   <el-dropdown-item v-if="canEditDirectory" :icon="FolderInput" @click="startTransfer('move', [entry])">移动到</el-dropdown-item>
-                  <el-dropdown-item v-if="canEditDirectory" :icon="Trash2" divided @click="openEntryMutation(deleteAction, entry)">删除</el-dropdown-item>
+                  <el-dropdown-item class="danger-action" v-if="canEditDirectory" :icon="Trash2" divided @click="openEntryMutation(deleteAction, entry)">删除</el-dropdown-item>
                 </el-dropdown-menu>
               </template>
             </el-dropdown>
@@ -900,7 +900,7 @@ const paging = useListPaging({
   --file-actions-width: 44px;
   --file-columns: 16px minmax(0, 1fr) 126px 64px var(--file-actions-width);
 }
-.file-row input[type=checkbox] { width: 15px; height: 15px; margin: 0; accent-color: var(--accent); cursor: pointer; }
+.file-row input[type=checkbox] { width: 15px; height: 15px; margin: 0; cursor: pointer; }
 .file-table .file-row.is-selected { background: var(--soft); }
 .batch-actions { grid-column: 2 / -1; display: flex; gap: 7px; align-items: center; flex-wrap: wrap; color: var(--text); }
 .batch-actions .el-button { margin: 0; padding: 4px; font-size: 13px; }
@@ -910,7 +910,7 @@ const paging = useListPaging({
   min-height: 48px; padding-inline: 8px; border-bottom: 1px solid var(--line); font-size: 13px;
 }
 .file-table .file-head { min-height: 31px; color: var(--muted); background: var(--surface-muted); font-size: 12px; }
-.file-table article:hover, .file-table article:focus-within { background: var(--surface-muted); }
+.file-table article:hover, .file-table article:focus-within { background: var(--surface-hover); }
 .file-date, .file-size {
   min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted);
 }

@@ -172,9 +172,9 @@ function closeMenu(spaceId: string) {
 .card-count { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
 .member-count {
   position: relative; padding: 5px 4px; margin: -5px -4px;
-  border: 0; border-radius: 5px; color: var(--accent); background: transparent;
+  border: 0; border-radius: 5px; color: var(--link); background: transparent;
 }
-.member-count:is(:hover, :focus-visible) { background: var(--soft); }
+.member-count:is(:hover, :focus-visible) { background: var(--surface-hover); }
 .visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .card-menu { position: absolute; inset-block-start: 10px; inset-inline-end: 9px; }
 .card-menu-trigger {
@@ -188,7 +188,7 @@ function closeMenu(spaceId: string) {
   color: var(--muted);
 }
 .card-menu-trigger:hover, .card-menu-trigger[aria-expanded="true"] {
-  color: var(--accent);
+  color: var(--text);
 }
 .card-menu-danger { color: var(--el-color-danger); }
 @container (max-width: 920px) { .workspace-card-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

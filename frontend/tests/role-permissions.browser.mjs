@@ -79,6 +79,7 @@ try {
   await openDetail('系统管理员')
   await roleDialog.locator('[aria-label="知识，已授权"]').waitFor()
   await control('region', '资产管理', roleDialog).getByLabel('资源包管理，已授权').waitFor()
+  await control('region', '系统设置', roleDialog).getByLabel('外观设置，已授权').waitFor()
   assert.doesNotMatch(await roleDialog.innerText(), /本体|工作流/)
   await click('关闭', roleDialog)
   const assetGroup = control('group', '资产管理')

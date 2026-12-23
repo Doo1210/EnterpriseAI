@@ -189,8 +189,8 @@ async function copyAnswer(id: string, text: string, checks: string[]) {
     <p v-if="storeError" class="ao-storage-error" role="alert">本次对话暂存失败，请在离开工作台前复制需要的内容。</p>
     <div class="ao-card ao-chat">
       <div class="ao-chat-mobile-controls">
-        <button class="ao-button" type="button" aria-controls="ao-chat-history" :aria-expanded="historyOpen" @click="historyOpen = !historyOpen"><History :size="16" aria-hidden="true" />问答导航</button>
-        <button class="ao-button" type="button" @click="selectConversation()"><Plus :size="16" aria-hidden="true" />新对话</button>
+        <button class="ao-button theme-secondary" type="button" aria-controls="ao-chat-history" :aria-expanded="historyOpen" @click="historyOpen = !historyOpen"><History :size="16" aria-hidden="true" />问答导航</button>
+        <button class="ao-button theme-secondary" type="button" @click="selectConversation()"><Plus :size="16" aria-hidden="true" />新对话</button>
       </div>
       <aside id="ao-chat-history" class="ao-chat-history" :class="{ 'ao-chat-history-open': historyOpen }" aria-label="历史会话">
         <div class="ao-chat-sidebar-title"><strong>工艺知识助理</strong><button class="ao-icon" type="button" aria-label="搜索历史会话" aria-controls="ao-chat-history-search" :aria-expanded="searchOpen" @click="toggleSearch"><Search :size="17" aria-hidden="true" /></button></div>

@@ -216,12 +216,13 @@ const paging = useListPaging({
 .records-table-wrap { margin: var(--page-body-start) var(--page-control-inline) 0; overflow-x: auto; }
 .records-table { width: 100%; border-collapse: collapse; text-align: left; font-size: 13px; }
 .records-table th, .records-table td { padding: 10px 13px; border-top: 1px solid var(--line); }
-.records-table thead th { background: var(--soft); color: var(--muted); font-size: 12px; font-weight: 600; white-space: nowrap; }
+.records-table thead th { background: var(--surface-muted); color: var(--muted); font-size: 12px; font-weight: 600; white-space: nowrap; }
 .records-table td { color: var(--muted); white-space: nowrap; }
 .records-table tbody tr { cursor: pointer; }
 .records-table tbody tr:hover, .records-table tbody .record-selected { background: #edf2ff; }
 .record-link { padding: 0; border: 0; background: transparent; color: var(--text); text-align: left; font: inherit; font-weight: 650; cursor: pointer; }
-.record-link:hover, .record-link[aria-current="true"] { color: var(--accent); }
+.record-link:hover { color: var(--link); }
+.record-link[aria-current="true"] { color: var(--accent); }
 .record-details { min-width: 0; padding: 14px; border-inline-start: 1px solid var(--line); overflow: auto; }
 .record-details .detail-breadcrumbs { margin-bottom: 12px; }
 .record-fields { display: grid; gap: 9px; margin: 0; font-size: 13px; }
@@ -231,7 +232,7 @@ const paging = useListPaging({
 .record-description { margin: 14px 0; border-top: 1px solid var(--line); padding: 13px 0 2px; color: var(--muted); font-size: 13px; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
 .record-assistant-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .workbench-empty { display: grid; place-items: center; gap: 7px; padding: 36px 15px; text-align: center; }
-.workbench-empty .el-icon { color: var(--accent); font-size: 25px; }
+.workbench-empty .el-icon { color: var(--muted); font-size: 25px; }
 .workbench-empty h2 { margin: 0; font-size: 15px; }
 @media (max-width: 1020px) {
   .records-layout.has-detail { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }

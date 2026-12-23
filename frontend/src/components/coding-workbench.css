@@ -34,9 +34,9 @@
   font-size: 13px;
 }
 .coding-button { min-height: 34px; padding: 5px 11px; border: 1px solid #dce4f1; border-radius: 999px; background: #fff; color: #334968; font-weight: 650; }
-.coding-button:hover:not(:disabled) { background: #eef3ff; color: #294fc0; }
-.coding-button.coding-primary { border-color: var(--accent); background: var(--accent); color: #fff; }
-.coding-button.coding-primary:hover:not(:disabled) { border-color: var(--accent-hover); background: var(--accent-hover); color: #fff; }
+.coding-button.coding-primary { border-color: var(--action-border); background: var(--action-fill); color: var(--action-ink); }
+.coding-button.coding-primary:hover:not(:disabled) { border-color: var(--action-border); background: var(--action-hover); color: var(--action-ink); }
+.coding-button.coding-primary:active:not(:disabled) { background: var(--action-active); }
 .coding-button:disabled { opacity: .45; cursor: default; }
 .coding-small-button { min-height: 26px; padding: 2px 8px; font-size: 12px; }
 .coding-pane-actions { display: flex; flex: none; align-items: center; gap: 4px; }

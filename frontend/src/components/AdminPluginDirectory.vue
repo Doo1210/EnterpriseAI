@@ -142,7 +142,7 @@ function saveGroup() {
 async function dissolve(group: PluginGroup) {
   try {
     await ElMessageBox.confirm(`「${group.name}」中的插件和子插件包将移到上一级。保留已安装的插件、关联实例和授权。`,
-      '解散插件包', { confirmButtonText: '确认解散', cancelButtonText: '取消', type: 'warning' })
+      '解散插件包', { confirmButtonType: 'danger', confirmButtonText: '确认解散', cancelButtonText: '取消', type: 'warning' })
   } catch { return }
   try {
     imports.dissolveGroup(group.id)
@@ -314,11 +314,11 @@ defineExpose({ create: () => edit(), listSummary })
 .collection-title { display: flex; align-items: baseline; gap: 8px; margin: 6px 0 12px; font-size: 15px; font-weight: 600; }
 .collection-title span, .version, .package-name small, .package-name em { font-size: 12px; color: var(--text-secondary); font-weight: 400; font-style: normal; }
 .package-card, .package-open { display: flex; align-items: center; min-width: 0; gap: 12px; }
-.package-card { padding: 0 10px 0 15px; border-radius: 12px; background: var(--admin-panel-tint, var(--surface-hover)); }
-.package-card:hover, .plugin-directory :deep(.package-more:hover) { background: var(--admin-row-hover, var(--soft)); }
+.package-card { padding: 0 10px 0 15px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); }
+.package-card:hover, .plugin-directory :deep(.package-more:hover) { background: var(--admin-row-hover, var(--surface-hover)); }
 .package-open { flex: 1; padding-block: 14px; color: var(--text); }
 .package-icon, .plugin-directory :deep(.package-more) { display: grid; place-items: center; flex: none; border-radius: 10px; }
-.package-icon { color: var(--accent); background: var(--soft); width: 38px; height: 38px; }
+.package-icon { color: var(--muted); background: var(--surface-muted); width: 38px; height: 38px; }
 .package-name { min-width: 0; overflow-wrap: anywhere; }
 .package-name strong { display: block; font-size: 15px; font-weight: 600; }
 .package-name small { display: block; margin-top: 4px; }
@@ -328,7 +328,7 @@ defineExpose({ create: () => edit(), listSummary })
 [data-bundle-type="连接器"] { --tint: #e5f4ef; --ink: #1d6b58; }
 [data-bundle-type="工具"] { --tint: #efecfb; --ink: #5a46a0; }
 [data-bundle-type="能力扩展"] { --tint: #fff2e2; --ink: #915014; }
-.type-tag, .row-icon, .plugin-grid :deep(.assistant-avatar) { color: var(--ink, var(--accent)); background: var(--tint, var(--soft)); }
+.type-tag, .row-icon, .plugin-grid :deep(.assistant-avatar) { color: var(--ink, var(--muted)); background: var(--tint, var(--surface-muted)); }
 .type-tag { padding: 2px 7px; border-radius: 5px; white-space: nowrap; }
 .plugin-grid :deep(.resource-card-elements) { flex: 1 1 100%; }
 .plugin-state, .group-path { position: relative; z-index: 1; color: var(--text-secondary); }
@@ -358,15 +358,16 @@ a.plugin-state:hover, .group-path:hover { text-decoration: underline; }
 .plugin-table .col-group { width: 20%; }
 .plugin-table .col-actions { width: 80px; text-align: center; position: sticky; right: 0; z-index: 1; }
 .col-actions :deep(.el-dropdown) { vertical-align: middle; }
-.col-actions :deep(.package-more:hover) { color: var(--accent); background: var(--soft); }
+.col-actions :deep(.package-more:hover) { color: var(--text); background: var(--surface-hover); }
 :global(.el-dropdown-menu__item.plugin-remove) { color: var(--el-color-danger-dark-2); }
 :global(.el-dropdown-menu__item.plugin-remove:is(:focus, :hover)) { background: var(--el-color-danger-light-9); }
 .sort-column { display: flex; align-items: center; gap: 6px; padding: 0; height: 28px; border: 0; background: none; color: inherit; }
 .sort-column svg { color: var(--muted); }
-th[aria-sort] .sort-column, .sort-column:hover { color: var(--accent); }
+.sort-column:hover { color: var(--text); }
+th[aria-sort] .sort-column { color: var(--accent); }
 th[aria-sort] .sort-column svg, .sort-column:hover svg { color: inherit; }
 .row-name { display: flex; align-items: center; gap: 10px; width: fit-content; max-width: 100%; }
-.row-name:hover .row-title { color: var(--accent); }
+.row-name:hover .row-title { color: var(--link); }
 .row-icon { display: grid; place-items: center; flex: none; width: 30px; height: 30px; border-radius: 8px; }
 .row-title, .row-version { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .row-title { font-size: 14px; font-weight: 500; }

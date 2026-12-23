@@ -57,9 +57,9 @@ p, fieldset { margin: 0; line-height: 1.6; }
 fieldset { border: 0; padding: 0; margin-top: 16px; min-width: 0; }
 legend { padding: 0; font-weight: 600; }
 label { display: flex; gap: 10px; padding: 11px 12px; margin-top: 9px; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
-label:hover, label:has(:checked) { border-color: var(--accent); }
-label:has(:checked) { background: var(--soft); }
-input { align-self: flex-start; flex: none; margin: 4px 0 0; accent-color: var(--accent); }
+label:hover { border-color: var(--line-strong); }
+label:has(:checked) { border-color: var(--accent); background: var(--surface); }
+input { align-self: flex-start; flex: none; margin: 4px 0 0; }
 small { display: block; margin-top: 9px; color: var(--muted); font-size: 13px; line-height: 1.5; }
 label small { margin-top: 2px; }
 .impact { margin-top: 12px; font-size: 13px; line-height: 1.7; }

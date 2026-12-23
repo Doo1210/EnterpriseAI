@@ -91,7 +91,7 @@ const missing = computed(() => bindings.value.filter(binding => !binding.resourc
 .binding-row .el-tag { flex: none; }
 .binding-summary { min-width: 0; overflow-wrap: anywhere; }
 .binding-summary p, .config-empty { margin: 2px 0 0; font-size: 13px; }
-.resource-link { color: var(--accent); }
+.resource-link { color: var(--link); }
 .resource-link:hover { text-decoration: underline; }
 .resource-link svg { vertical-align: middle; }
 @container (max-width: 820px) {

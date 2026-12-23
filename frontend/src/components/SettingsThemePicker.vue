@@ -1,78 +1,101 @@
 <script setup lang="ts">
-import { Check } from 'lucide-vue-next'
+import { computed, ref } from 'vue'
+import { ElColorPickerPanel } from 'element-plus'
+import { Check, ChevronDown } from 'lucide-vue-next'
+import { isPreset, organizationThemes, parseTheme, themeHex, themeVars, type OrganizationTheme } from '@/themeColors'
 
-const theme = defineModel<string>({ required: true })
-const choices = [
-  { value: 'blue', label: '蓝色' },
-  { value: 'red', label: '红色' },
-  { value: 'light-green', label: '浅绿色' },
-  { value: 'navy', label: '深蓝色' },
-  { value: 'cyan', label: '青色' },
-  { value: 'black', label: '黑色' },
-]
+const props = defineProps<{ applied: OrganizationTheme }>()
+const theme = defineModel<OrganizationTheme>({ required: true })
+const invalid = defineModel<boolean>('invalid', { required: true })
+const appliedLabel = computed(() => isPreset(props.applied) ? organizationThemes[props.applied].name : props.applied.toUpperCase())
+const hex = ref(themeHex(theme.value).toUpperCase())
+const picking = ref(false)
+
+function choose(value: OrganizationTheme) {
+  theme.value = value
+  invalid.value = false
+  hex.value = themeHex(value).toUpperCase()
+}
+
+function editHex(value: string) {
+  hex.value = value
+  const parsed = parseTheme(value)
+  invalid.value = !parsed
+  if (parsed) theme.value = parsed
+}
+
+function pickColor(value?: string | null) {
+  const parsed = value && parseTheme(value)
+  if (parsed) choose(parsed)
+}
 </script>
 
 <template>
-  <p>选择后立即应用到当前账号的工作门户和管理后台。</p>
-  <div class="themes" role="radiogroup" aria-label="外观主题">
-    <label v-for="choice in choices" :key="choice.value">
-      <input v-model="theme" type="radio" name="theme" :value="choice.value" />
-      <span class="swatch" :style="{ background: `var(--palette-${choice.value})` }">
-        <Check v-if="theme === choice.value" :size="14" :stroke-width="3" aria-hidden="true" />
-      </span>
-      {{ choice.label }}
-    </label>
-  </div>
-  <div class="preview" aria-hidden="true">
-    <svg viewBox="0 0 440 212" fill="currentColor">
-      <rect width="440" height="212" rx="10" fill="white" />
-      <rect x="12" y="10" width="18" height="18" rx="5" />
-      <rect x="16" y="14" width="6" height="6" rx="1.5" fill="white" />
-      <rect x="21" y="19" width="5" height="5" rx="1" fill="none" stroke="white" />
-      <rect x="38" y="16" width="46" height="6" rx="3" fill="#a4adbe" />
-      <rect x="113" y="9" width="56" height="20" rx="5" fill="var(--soft)" />
-      <rect x="125" y="16" width="32" height="6" rx="3" />
-      <rect x="184" y="16" width="32" height="6" rx="3" fill="#d6dbe5" />
-      <circle cx="418" cy="19" r="10" fill="var(--soft)" />
-      <circle cx="418" cy="19" r="5" />
-      <path d="M0 38H102V212H10Q0 212 0 202Z" fill="#f6f7fa" />
-      <rect x="10" y="50" width="82" height="20" rx="6" fill="var(--action-fill)" />
-      <g color="var(--action-ink)">
-        <path d="M20 60h8m-4-4v8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
-        <rect x="35" y="57" width="36" height="6" rx="3" fill="currentColor" />
-      </g>
-      <path d="M20 87h49M20 106h58M20 125h40M20 144h53" stroke="#d6dbe5" stroke-width="6" stroke-linecap="round" />
-      <rect x="284" y="51" width="111" height="26" rx="11" fill="var(--soft)" />
-      <rect x="298" y="61" width="83" height="6" rx="3" opacity=".55" />
-      <path d="M152 88Q153 98 163 99Q153 100 152 110Q151 100 141 99Q151 98 152 88" />
-      <path d="M175 99h163M175 115h202M175 131h121" stroke="#d6dbe5" stroke-width="6" stroke-linecap="round" />
-      <rect x="143" y="157" width="252" height="36" rx="12" fill="none" stroke="currentColor" stroke-opacity=".42" />
-      <circle cx="375" cy="175" r="11" fill="var(--action-fill)" />
-      <path d="M375 180v-10m-4 4 4-4 4 4" stroke="var(--action-ink)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none" />
-    </svg>
-  </div>
+  <section>
+    <h2>平台主题色<small v-if="theme !== applied">当前使用{{ appliedLabel }}</small></h2>
+    <div class="themes" role="radiogroup" aria-label="平台主题色">
+      <label v-for="({ name }, value) in organizationThemes" :key="value" :style="themeVars(value)">
+        <input type="radio" name="theme" :value="value" :aria-label="name"
+          :checked="!invalid && theme === value" @change="choose(value)"
+          :aria-describedby="applied === value ? 'applied-theme' : undefined" />
+        <span class="swatch"><Check v-if="!invalid && theme === value" :size="17" :stroke-width="2.8" aria-hidden="true" /></span>
+        <span>{{ name }}</span>
+      </label>
+    </div>
+    <span id="applied-theme" hidden>使用中</span>
+    <div class="custom">
+      <el-popover v-model:visible="picking" trigger="click" placement="bottom-start" :width="298"
+        :persistent="false" :show-arrow="false" :popper-style="{ padding: '10px' }">
+        <template #reference>
+          <button type="button" aria-label="打开调色盘" :aria-expanded="picking"
+            :class="picking || (!invalid && !isPreset(theme)) ? 'selected' : 'theme-secondary'">
+            <i :style="{ backgroundColor: themeHex(theme) }" aria-hidden="true"></i>
+            <ChevronDown :size="14" aria-hidden="true" />
+          </button>
+        </template>
+        <ElColorPickerPanel class="palette" :border="false" color-format="hex" :model-value="themeHex(theme)"
+          @update:model-value="pickColor" />
+      </el-popover>
+      <el-input :model-value="hex" aria-label="平台主题色 HEX 色号" :aria-invalid="invalid" placeholder="#RRGGBB"
+        :aria-describedby="invalid ? 'hex-error' : undefined" spellcheck="false" autocomplete="off"
+        @update:model-value="editHex" @blur="!invalid && choose(theme)" @keydown.enter.prevent="!invalid && choose(theme)">
+        <template #prefix>HEX</template>
+      </el-input>
+    </div>
+    <div v-if="invalid" id="hex-error" role="alert">请输入 3 位或 6 位十六进制色号，如 #2E5BFF</div>
+  </section>
 </template>
 
 <style scoped>
-p { margin: 0 0 14px; font-size: 13px; line-height: 20px; color: var(--muted); }
-.themes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 12px; }
+h2 { margin: 0 0 14px; font-size: 15px; font-weight: 600; }
+small { margin-left: 12px; font-size: 12px; color: var(--muted); font-weight: 400; }
+.themes { display: flex; gap: 4px; justify-content: space-between; }
 label {
-  position: relative; display: flex; align-items: center; justify-content: center; gap: 9px;
-  min-height: 44px; border-radius: 10px; box-shadow: inset 0 0 0 1px var(--line); cursor: pointer;
+  position: relative; display: grid; justify-items: center; min-width: 42px; gap: 9px;
+  font-size: 13px; color: var(--muted); cursor: pointer;
 }
-input { position: absolute; inset: 0; margin: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; }
-label:hover { box-shadow: inset 0 0 0 1px var(--line-strong); }
-label:has(:checked) { background: var(--soft); color: var(--accent); box-shadow: inset 0 0 0 1.5px var(--action-border, var(--accent)); font-weight: 600; }
-label:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 3px; }
-.swatch { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; color: var(--action-ink); }
-.preview {
-  margin-top: 16px; border-radius: 12px; padding: 4% 11%; color: var(--accent);
-  background: linear-gradient(140deg, var(--soft), color-mix(in srgb, var(--action-fill) 14%, white));
+label input { position: absolute; inset: 0; width: 100%; height: 100%; cursor: pointer; margin: 0; opacity: 0; }
+.swatch {
+  display: grid; place-items: center; background: var(--action-fill); color: var(--action-ink);
+  width: 32px; height: 32px; border-radius: 50%; outline-offset: 3px;
 }
-.preview svg { display: block; width: 100%; filter: drop-shadow(0 4px 9px #24396817); }
-@media (max-width: 480px) {
-  .themes { gap: 6px; }
-  label { flex-direction: column; padding-block: 10px; gap: 5px; font-size: 13px; }
-  .preview { padding: 6% 8%; }
+label:has(:checked) { color: var(--text); font-weight: 600; }
+label:hover .swatch { outline: 2px solid var(--line); }
+input:checked + .swatch { outline: 2px solid var(--accent); }
+label:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 5px; border-radius: 4px; }
+.custom { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; margin-top: 14px; }
+.custom button {
+  display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 11px; border: 1px solid var(--admin-control-border);
+  background: var(--surface); border-radius: var(--admin-control-radius); font-size: 13px; color: var(--text-secondary);
 }
+.custom button.selected { border-color: var(--accent); color: var(--accent); }
+.custom i { width: 18px; height: 18px; border-radius: 4px; box-shadow: inset 0 0 0 1px #0002; }
+.custom :deep(.el-input__prefix) { font-size: 12px; margin-right: 10px; color: var(--muted); }
+.custom :deep(input) { font-family: ui-monospace, monospace; }
+.custom :deep(.el-input__wrapper:has([aria-invalid=true])) { box-shadow: inset 0 0 0 1px var(--palette-red); }
+[role=alert] { margin-top: 6px; color: var(--palette-red); font-size: 12px; }
+.palette { width: 100%; padding: 0; }
+.palette :deep(.el-color-svpanel) { width: calc(100% - 22px); }
+.palette :deep(.el-color-picker-panel__wrapper) { margin: 0; }
+.palette :deep(.el-color-picker-panel__footer) { display: none; }
 </style>

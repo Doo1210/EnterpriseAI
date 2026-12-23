@@ -36,6 +36,9 @@ export function makeRouter(pinia: Pinia) {
     history: createWebHashHistory(),
     routes: [
       { path: '/', redirect: '/work/chat' },
+      // 登录页仅用于本轮演示中的退出流程，刷新或直接打开时恢复默认门户。
+      { path: '/login', name: 'login', component: () => import('@/views/LoginView.vue'),
+        beforeEnter: (_to, from) => from.matched.length > 0 || '/work/chat' },
       { path: '/work', redirect: '/work/chat' },
       { path: '/work/chat/:id?', component: () => import('@/views/ConversationView.vue') },
       { path: '/work/assistants', name: 'personal-assistants', component: () => import('@/views/AssistantsView.vue') },
@@ -101,6 +104,7 @@ export function makeRouter(pinia: Pinia) {
       { path: '/admin/resources/:id?', name: 'admin-resources', component: adminCatalogView },
       { path: '/admin/business-assets/:id?', name: 'admin-business-assets', component: () => import('@/views/AdminBusinessAssetsView.vue') },
       { path: '/admin/asset-requests', name: 'admin-asset-requests', component: () => import('@/views/AdminAssetRequestsView.vue') },
+      { path: '/admin/appearance', name: 'admin-appearance', component: () => import('@/views/AdminAppearanceView.vue') },
       { path: '/admin/capabilities/:id?', name: 'admin-capabilities', component: adminCatalogView },
       { path: '/admin/connections/:id?', name: 'admin-connections', redirect: to => {
         const organization = useOrganizationAdminStore(pinia)
@@ -286,7 +290,7 @@ export function makeRouter(pinia: Pinia) {
       if (to.name === 'admin-agent-directory' || to.name === 'admin-knowledge') {
         return organization.canVisitAdmin(to.name, String(to.params.directoryId)) || { path: organization.adminHome, replace: true }
       }
-      if (to.name === 'admin-member-resources' && !organization.canVisitAdmin('admin-member-resources')) {
+      if ((to.name === 'admin-member-resources' || to.name === 'admin-appearance') && !organization.canVisitAdmin(to.name)) {
         return { path: organization.adminHome, replace: true }
       }
       if ((to.name === 'admin-legacy' && !to.params.section)

@@ -34,7 +34,7 @@ function select(id: string) {
 <template>
   <el-dialog v-model="open" :title="signedOut ? '选择演示账号' : '切换账号'" width="440px" align-center
     append-to-body destroy-on-close @closed="query = ''">
-    <p class="demo-note">仅用于原型演示，选择账号后进入工作门户。</p>
+    <p class="demo-note">{{ signedOut ? '选择后自动填入演示用户名和密码，输入图形验证码即可登录。' : '仅用于原型演示，选择账号后进入工作门户。' }}</p>
     <el-input v-model="query" :prefix-icon="Search" aria-label="搜索演示账号" placeholder="搜索姓名、用户名、部门或角色" clearable />
     <div :key="query" class="demo-accounts">
       <button v-for="user in results" :key="user.id" type="button" class="demo-account"

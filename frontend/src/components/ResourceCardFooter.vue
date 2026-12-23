@@ -61,7 +61,7 @@ const hasInfo = computed(() => props.owned || props.metadata || props.currentVer
   margin-inline-start: auto; white-space: nowrap;
 }
 .resource-card-grant, .resource-card-authorization-count { display: flex; align-items: center; gap: 3px; max-width: 100%; }
-.resource-card-grant-icon { flex: none; margin-inline-end: 2px; color: var(--card-ink, var(--accent)); }
+.resource-card-grant-icon { flex: none; margin-inline-end: 2px; color: var(--card-ink, var(--muted)); }
 .resource-card-owner { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .assistant-card-footer .resource-card-footer-details:not(.is-owned) { flex-wrap: nowrap; }
 .assistant-card-footer .resource-card-elements { flex-basis: 0; min-width: 0; }

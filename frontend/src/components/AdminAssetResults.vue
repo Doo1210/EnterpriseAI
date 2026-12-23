@@ -37,7 +37,7 @@ const report = computed(() => registry.summary(props.receipt))
 .result-row { display: grid; align-items: center; grid-template-columns: minmax(0, 2.7fr) minmax(48px, .7fr) minmax(60px, .8fr) minmax(62px, .85fr) 75px; gap: 12px; font-size: 13px; padding: 13px 10px; border-bottom: 1px solid var(--el-border-color-lighter); line-height: 1.6; overflow-wrap: anywhere; }
 .result-row > :last-child { text-align: right; }
 .result-row small { display: block; font-size: 12px; color: var(--text-secondary); }
-.result-row a { color: var(--accent); }
+.result-row a { color: var(--link); }
 .result-row .pending { color: #996013; }
 .labels { background: var(--el-fill-color-extra-light); color: var(--text-secondary); font-size: 12px; padding-block: 9px; }
 @container (max-width: 510px) {

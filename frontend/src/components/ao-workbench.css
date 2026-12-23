@@ -51,8 +51,8 @@
 .ao-progress strong span { color: #66799c; font-size: 13px; font-weight: 550; }
 .ao-progress progress { display: block; width: 100%; height: 6px; appearance: none; overflow: hidden; border: 0; border-radius: 6px; background: #dce6fc; }
 .ao-progress progress::-webkit-progress-bar { background: #dce6fc; }
-.ao-progress progress::-webkit-progress-value { border-radius: 6px; background: var(--accent); }
-.ao-progress progress::-moz-progress-bar { border-radius: 6px; background: var(--accent); }
+.ao-progress progress::-webkit-progress-value { border-radius: 6px; background: var(--link); }
+.ao-progress progress::-moz-progress-bar { border-radius: 6px; background: var(--link); }
 .ao-body { padding: 0; }
 .ao-storage-error { margin-bottom: 10px !important; padding: 9px 12px; border-radius: 6px; background: #fff5e7; color: #854719; }
 .ao-layout { display: grid; flex: 1; grid-template: minmax(0, 1fr) / minmax(0, 1fr) clamp(264px, 30%, 340px); min-height: 0; border-block-start: 1px solid var(--ao-line); }
@@ -84,9 +84,9 @@
   font-size: 13px;
 }
 .ao-button { min-height: 34px; padding: 5px 12px; border: 1px solid #dce3ef; border-radius: 999px; background: #fff; color: #34445f; font-weight: 610; }
-.ao-button:hover:not(:disabled) { background: #f1f5ff; border-color: #bdcdf0; color: #224cbe; }
-.ao-button.ao-primary { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
-.ao-button.ao-primary:hover:not(:disabled) { border-color: var(--accent-hover); background: var(--accent-hover); color: #fff; }
+.ao-button.ao-primary { border-color: var(--action-border); background: var(--action-fill); color: var(--action-ink); }
+.ao-button.ao-primary:hover:not(:disabled) { border-color: var(--action-border); background: var(--action-hover); color: var(--action-ink); }
+.ao-button.ao-primary:active:not(:disabled) { background: var(--action-active); }
 .ao-button:disabled, .ao-icon:disabled, .ao-assistant-action:disabled { cursor: default; opacity: .44; }
 .ao-icon { width: 30px; height: 30px; padding: 0; border-radius: 6px; color: #65738a; }
 .ao-icon:hover:not(:disabled) { background: #e9effe; color: #2854c4; }

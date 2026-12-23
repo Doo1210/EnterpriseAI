@@ -112,7 +112,7 @@ const visible = computed(() => {
 .reference-bound, .reference-remove { margin-inline-start: auto; }
 .reference-remove {
   position: relative; z-index: 1; padding: 2px 4px; margin-inline-end: -4px;
-  background: transparent; border: 0; border-radius: 4px; font: inherit; color: var(--text-secondary);
+  background: transparent; border: 0; border-radius: 4px; font: inherit; color: var(--palette-red);
 }
 .reference-remove:is(:hover, :focus-visible) { color: var(--el-color-danger); background: var(--el-color-danger-light-9); }
 @container (max-width: 410px) {

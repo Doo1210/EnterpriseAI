@@ -58,7 +58,7 @@ function toggleCurrent() {
         </header>
         <div class="people-controls">
           <el-input v-model="query" :prefix-icon="Search" aria-label="搜索姓名或登录名" placeholder="搜索姓名或登录名" clearable />
-          <el-button :disabled="!selectable.length" @click="toggleCurrent">{{ allSelected ? '取消全选' : '全选当前' }}</el-button>
+          <el-button link type="primary" :disabled="!selectable.length" @click="toggleCurrent">{{ allSelected ? '取消全选' : '全选当前' }}</el-button>
         </div>
         <div ref="list" class="member-rows">
           <label v-for="person in people" :key="person.id" class="member-row" :class="{ locked: person.locked }">
@@ -81,7 +81,7 @@ function toggleCurrent() {
 .member-heading, .people-heading, .people-controls, .member-row { display: flex; align-items: center; gap: 8px; }
 .member-heading { margin-bottom: 8px; }
 .member-heading h2 { margin: 0; color: var(--text); font-size: 14px; }
-.member-heading span { padding: 2px 8px; border-radius: var(--radius-pill); background: var(--soft); color: var(--accent); font-size: 12px; line-height: 18px; }
+.member-heading span { padding: 2px 8px; border-radius: var(--radius-pill); background: var(--surface-muted); color: var(--muted); font-size: 12px; line-height: 18px; }
 .member-heading .el-button { margin-left: auto; }
 .el-button { flex: none; padding-inline: 10px; font-size: 13px; }
 .member-layout { display: grid; grid-template-columns: 34% minmax(0, 1fr); gap: 10px; height: clamp(240px, 100dvh - 392px, 356px); }
@@ -100,10 +100,10 @@ function toggleCurrent() {
 .member-row:hover { background: var(--admin-row-hover); }
 .member-row:has(:checked) { background: var(--soft); }
 .member-row.locked { opacity: .65; cursor: not-allowed; }
-.member-row input { flex: none; width: 15px; height: 15px; margin: 0; accent-color: var(--accent); cursor: inherit; }
+.member-row input { flex: none; width: 15px; height: 15px; margin: 0; cursor: inherit; }
 .member-avatar {
   display: grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: 8px;
-  background: var(--soft); color: var(--accent); font-size: 13px; font-weight: 600;
+  background: var(--surface-muted); color: var(--muted); font-size: 13px; font-weight: 600;
 }
 .member-name { display: grid; min-width: 0; color: var(--text); }
 .member-row small { font-size: 12px; color: var(--muted); }

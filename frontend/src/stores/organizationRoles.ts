@@ -41,7 +41,7 @@ export const managementPermissions = [
 ] as const
 
 // 旧角色的目录与运行权限仍可读取，新角色按实际菜单选择。
-export type ManagementPermission = typeof managementPermissions[number]['id'] | 'catalog' | 'runs' | `directory:${string}`
+export type ManagementPermission = typeof managementPermissions[number]['id'] | 'appearance' | 'catalog' | 'runs' | `directory:${string}`
 
 export interface RoleMenu {
   id: ManagementPermission
@@ -51,6 +51,11 @@ export interface RoleMenu {
 export interface RoleMenuGroup {
   name: string
   menus: RoleMenu[]
+}
+
+// 仅用于系统管理员的权限明细和移交差异，不进入自定义角色可选的菜单。
+export const systemSettingsGroup: RoleMenuGroup = {
+  name: '系统设置', menus: [{ id: 'appearance', name: '外观设置' }],
 }
 
 export function roleMenuGroups(directories: RoleMenu[]): RoleMenuGroup[] {
@@ -63,8 +68,9 @@ export function roleMenuGroups(directories: RoleMenu[]): RoleMenuGroup[] {
 }
 
 export function configuredMenus(role: OrganizationRole, groups: RoleMenuGroup[]) {
+  if (role.systemRole === 'admin') return [...groups, systemSettingsGroup].flatMap(group => group.menus)
   const permissions = permissionsForRole(role)
-  return groups.flatMap(group => group.menus).filter(menu => role.systemRole === 'admin' || permissions.includes(menu.id))
+  return groups.flatMap(group => group.menus).filter(menu => permissions.includes(menu.id))
 }
 
 export function menuDifference(previous: RoleMenu[], next: RoleMenu[]) {
@@ -82,7 +88,7 @@ export interface RoleTransfer {
 
 export function permissionsForSystemRole(role: OrganizationRole['systemRole']): readonly ManagementPermission[] {
   switch (role) {
-    case 'admin': return [...managementPermissions.map(item => item.id), 'runs', 'catalog']
+    case 'admin': return [...managementPermissions.map(item => item.id), 'appearance', 'runs', 'catalog']
     case 'operator': return ['runs', 'catalog', ...resourceMenus.map(menu => menu.id)]
     case 'platform-operator': return ['platform', 'catalog', ...resourceMenus.map(menu => menu.id)]
     default: return []

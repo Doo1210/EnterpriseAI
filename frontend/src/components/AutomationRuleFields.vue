@@ -307,9 +307,11 @@ function changeFrequency(event: Event) {
   color: var(--muted);
   background: #f3f4f7;
 }
+.automation-weekdays button:enabled:hover { background: var(--surface-hover); }
 .automation-weekdays button[aria-pressed='true'] {
-  color: #3d53e5;
-  background: #e9edff;
+  color: var(--accent);
+  background: var(--soft);
+  font-weight: 600;
 }
 .automation-field-note {
   font-size: 12px;

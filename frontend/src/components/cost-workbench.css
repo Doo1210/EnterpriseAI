@@ -81,7 +81,6 @@
   font-size: 12px;
   white-space: nowrap;
 }
-.cost-button:hover:not(:disabled) { border-color: #b9c5d2; background: #f8fafc; }
 .cost-button:disabled { opacity: .55; }
 .cost-accent { border-color: #c8d6ec; color: #315d99; }
 .cost-primary, .cost-save { border-color: #2a3644; background: #2a3644; color: white; }

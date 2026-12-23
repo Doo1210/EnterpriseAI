@@ -93,7 +93,7 @@ defineExpose({ open })
 .composer-model-select span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .composer-model-select svg { flex: none; }
 .composer-model-select select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
-.composer-model-select:not(.is-disabled):hover { border-color: var(--composer-model-focus, var(--accent)); }
+.composer-model-select:not(.is-disabled):hover { border-color: var(--composer-model-focus, var(--line-strong)); }
 .composer-model-select:focus-within { outline: 2px solid var(--composer-model-focus, var(--accent)); outline-offset: 1px; }
 .composer-model-select.is-disabled { opacity: .6; }
 .composer-model-select select:disabled { cursor: default; }

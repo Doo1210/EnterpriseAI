@@ -51,7 +51,7 @@ async function save() {
     const names = removed.slice(0, 3).map(row => row.name).join('、') + (removed.length > 3 ? '等 ' + removed.length + ' 人' : '')
     try {
       await ElMessageBox.confirm(`确认移除${names}并保存全部变更？移除后将无法访问该空间，已上传的文件会保留。`, '移除成员', {
-        type: 'warning', confirmButtonText: '确认移除并保存', cancelButtonText: '继续编辑',
+        type: 'warning', confirmButtonType: 'danger', confirmButtonText: '确认移除并保存', cancelButtonText: '继续编辑',
       })
     } catch { return }
     if (!open.value || props.spaceId !== spaceId || !canManage.value) return

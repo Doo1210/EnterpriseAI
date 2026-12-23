@@ -166,7 +166,7 @@ async function save() {
     const note = retained.length ? '仍保留' + retained.slice(0, 3).join('、') + (retained.length > 3 ? '等其他授权。' : '。') : ''
     try {
       await ElMessageBox.confirm('确认撤回' + label + '的授权并保存全部变更？' + note, '撤回授权', {
-        type: 'warning', confirmButtonText: '确认撤回并保存', cancelButtonText: '继续编辑',
+        type: 'warning', confirmButtonType: 'danger', confirmButtonText: '确认撤回并保存', cancelButtonText: '继续编辑',
       })
     } catch { return }
     if (!canSave.value || props.resourceId !== id) return
@@ -242,7 +242,7 @@ async function save() {
 .grant-overview { overflow: auto; }
 .grant-upgrade {
   display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 12px; padding: 10px 12px;
-  border-radius: 8px; background: var(--soft); font-size: 13px; line-height: 1.6;
+  border-radius: 8px; background: var(--surface-muted); font-size: 13px; line-height: 1.6;
 }
 .grant-upgrade > span { flex: 1 1 260px; }
 .grant-upgrade :deep(.assistant-card-action) { flex: none; }

@@ -261,7 +261,7 @@ function toggle(connection: AdminConnection) {
 
 <style scoped>
 .connection-checks { padding-left: 20px; font-size: 14px; line-height: 1.7; }.connection-checks p { color: var(--muted); margin: 3px 0 10px; }
-.text-link { display: inline-flex; align-items: center; gap: 5px; color: var(--accent); }
+.text-link { display: inline-flex; align-items: center; gap: 5px; color: var(--link); }
 .text-link:hover { text-decoration: underline; }
 .connection-title strong, .dependency-title strong, .connection-fields dd { overflow-wrap: anywhere; }
 .connection-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
@@ -274,7 +274,7 @@ function toggle(connection: AdminConnection) {
   display: flex; flex-direction: column; gap: 12px; height: 100%;
   padding: 16px; transition: border-color .15s, background .15s;
 }
-.connection-card:hover { border-color: #bdccf5; background: #fcfdff; }
+.connection-card:hover { border-color: var(--line-strong); background: var(--surface); }
 .connection-card-header, .connection-card-footer { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .connection-card-header { align-items: flex-start; }
 .connection-card-header .el-tag { flex: none; }
@@ -286,7 +286,7 @@ function toggle(connection: AdminConnection) {
 .connection-title { display: flex; align-items: center; gap: 11px; min-width: 0; }
 .connection-title > div { min-width: 0; }
 .connection-title small { display: block; margin-top: 3px; }
-.connection-icon { display: grid; place-items: center; flex: 0 0 34px; height: 34px; border-radius: 8px; background: var(--soft); color: var(--accent); }
+.connection-icon { display: grid; place-items: center; flex: 0 0 34px; height: 34px; border-radius: 8px; background: var(--surface-muted); color: var(--muted); }
 .endpoint { overflow-wrap: anywhere; }
 .section-header > span { font-size: 13px; color: var(--muted); }
 .connection-detail { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 16px; align-items: start; }
@@ -299,8 +299,8 @@ function toggle(connection: AdminConnection) {
 .connection-actions { justify-content: space-between; border-top: 1px solid var(--line); padding-top: 12px; }
 .section-header { display: flex; justify-content: space-between; gap: 8px; }
 .dependency-list li > a { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 11px 0; }
-.dependency-list li > a:hover { color: var(--accent); }
-.dependency-list li > a > svg { color: var(--accent); flex-shrink: 0; }
+.dependency-list li > a:hover { color: var(--link); }
+.dependency-list li > a > svg { color: var(--muted); flex-shrink: 0; }
 .dependency-title { min-width: 0; }
 .dependency-title small { display: block; margin-top: 3px; font-size: 12px; color: var(--muted); }
 .empty-dependencies { margin: 6px 0 0; }

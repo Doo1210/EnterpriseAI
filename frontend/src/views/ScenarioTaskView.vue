@@ -168,11 +168,11 @@ function retry() {
 </template>
 
 <style scoped>
-.scenario-link { display: inline-flex; gap: 5px; align-items: center; color: var(--accent); }
+.scenario-link { display: inline-flex; gap: 5px; align-items: center; color: var(--link); }
 .scenario-panel-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 12px; }
 .scenario-links { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .scenario-links :deep(.el-button), .page-controls .el-button { margin-left: 0; gap: 4px; }
-.scenario-status { padding: 4px 8px; border-radius: 5px; background: var(--soft); color: var(--accent); font-size: 12px; white-space: nowrap; }
+.scenario-status { padding: 4px 8px; border-radius: 5px; background: var(--surface-muted); color: var(--muted); font-size: 12px; white-space: nowrap; }
 .scenario-status.review, .scenario-status.returned, .scenario-status.blocked { background: #fff1dc; color: #825012; }
 .scenario-status.completed { background: #e9f5ed; color: #246744; }
 .scenario-task-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(250px, 32%); align-items: start; gap: 14px; max-width: 1250px; margin-inline: auto; }
@@ -189,7 +189,7 @@ function retry() {
 .scenario-written { display: flex; align-items: center; gap: 6px; color: #246744; }
 .scenario-timeline { margin: 0; padding: 0 0 0 14px; border-left: 1px solid var(--line); list-style: none; }
 .scenario-timeline li { position: relative; }
-.scenario-timeline li::before { position: absolute; inset: 6px auto auto -18px; width: 7px; height: 7px; border-radius: 100%; background: var(--accent); content: ''; }
+.scenario-timeline li::before { position: absolute; inset: 6px auto auto -18px; width: 7px; height: 7px; border-radius: 100%; background: var(--muted); content: ''; }
 .scenario-timeline li + li { margin-top: 14px; }
 .scenario-timeline li > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; }
 .scenario-timeline time, .scenario-timeline p { color: var(--muted); font-size: 12px; }

@@ -338,8 +338,8 @@ function setDepartment(id: string) {
 .scroll-right .member-state { box-shadow: -6px 0 8px -6px #1d335b40; }
 .member-table .el-empty { position: sticky; left: 0; }
 .member-name { padding: 0; border: 0; background: transparent; color: inherit; text-align: left; font: inherit; font-weight: 600; cursor: pointer; }
-.member-name:hover { color: var(--accent); }
-.member-actions .el-button--primary:hover { color: var(--accent-hover); }
+.member-name:hover { color: var(--link); }
+.member-actions .el-button--primary:hover { color: var(--link-hover); }
 @media (max-width: 780px) {
   .organization-members-layout { grid-template-columns: minmax(0, 1fr); }
   .organization-members-layout:not(.tree-collapsed) { grid-template-rows: auto auto minmax(0, 1fr); }

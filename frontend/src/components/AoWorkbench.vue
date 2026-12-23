@@ -373,7 +373,7 @@ function exportDocument() {
   <div class="ao-workbench">
     <PageHeader :title="pageTitle">
       <template v-if="phase !== 'knowledge'" #actions>
-        <button class="ao-button" type="button" @click="openFiles"><FolderOpen :size="16" aria-hidden="true" />AO 文件</button>
+        <button class="ao-button theme-secondary" type="button" @click="openFiles"><FolderOpen :size="16" aria-hidden="true" />AO 文件</button>
         <button class="ao-button ao-primary" type="button" @click="openDocumentForm()"><Plus :size="17" aria-hidden="true" />新建 AO</button>
       </template>
     </PageHeader>
@@ -431,7 +431,7 @@ function exportDocument() {
             <header class="ao-card-header">
               <div class="ao-heading"><h2>工序序列</h2><span>{{ activeDocument.operations.length }} 道工序</span></div>
               <div class="ao-toolbar-actions">
-                <button class="ao-button" type="button" @click="openOperation()"><Plus :size="16" aria-hidden="true" />添加工序</button>
+                <button class="ao-button theme-secondary" type="button" @click="openOperation()"><Plus :size="16" aria-hidden="true" />添加工序</button>
               </div>
             </header>
             <div v-if="activeDocument.operations.length" class="ao-operation-list">
@@ -467,7 +467,7 @@ function exportDocument() {
           <section v-else-if="phase === 'write'" class="ao-card" aria-label="工序编写">
             <header class="ao-card-header">
               <div class="ao-heading"><h2>工序编写</h2><span>{{ confirmedCount }} 道已确认</span></div>
-              <button v-if="selectedOperation" class="ao-button" type="button" @click="openOperation(selectedOperation)"><Pencil :size="15" aria-hidden="true" />编辑工序</button>
+              <button v-if="selectedOperation" class="ao-button theme-secondary" type="button" @click="openOperation(selectedOperation)"><Pencil :size="15" aria-hidden="true" />编辑工序</button>
             </header>
             <div v-if="selectedOperation" class="ao-editor">
               <label class="ao-field"><span>当前工序</span>
@@ -494,12 +494,12 @@ function exportDocument() {
               <div class="ao-editor-heading">
                 <label v-if="draftView === 'edit'" for="ao-content">工序正文</label><strong v-else>工序正文</strong><span class="ao-badge" :class="{ 'ao-success': selectedOperation.confirmed }">{{ operationStatus(selectedOperation) }}</span>
                 <div class="ao-draft-switch" aria-label="正文显示方式"><button type="button" :aria-pressed="draftView === 'edit'" @click="draftView = 'edit'">编辑</button><button type="button" :aria-pressed="draftView === 'preview'" @click="draftView = 'preview'">预览</button></div>
-                <button class="ao-button" type="button" @click="generateDraft"><Sparkles :size="15" aria-hidden="true" />{{ selectedOperation.content.trim() ? '重新生成' : '生成草稿' }}</button>
+                <button class="ao-button theme-secondary" type="button" @click="generateDraft"><Sparkles :size="15" aria-hidden="true" />{{ selectedOperation.content.trim() ? '重新生成' : '生成草稿' }}</button>
               </div>
               <textarea v-if="draftView === 'edit'" id="ao-content" ref="editor" class="ao-input ao-content" :value="selectedOperation.content" placeholder="生成草稿，或直接在此编写工序正文。" @input="updateOperation('content', ($event.target as HTMLTextAreaElement).value)"></textarea>
               <div v-else class="ao-content ao-content-preview" tabindex="0" aria-label="工序正文预览">{{ selectedOperation.content || '该工序尚未编写正文。' }}</div>
             </div>
-            <div v-else class="ao-empty"><ClipboardList :size="26" aria-hidden="true" /><strong>请先添加工序</strong><button class="ao-button" type="button" @click="phase = 'plan'">前往序列策划<ArrowRight :size="15" aria-hidden="true" /></button></div>
+            <div v-else class="ao-empty"><ClipboardList :size="26" aria-hidden="true" /><strong>请先添加工序</strong><button class="ao-button theme-secondary" type="button" @click="phase = 'plan'">前往序列策划<ArrowRight :size="15" aria-hidden="true" /></button></div>
             <footer v-if="selectedOperation" class="ao-card-footer">
               <span class="ao-muted">{{ selectedOperation.confirmed ? '正文已确认' : canConfirmOperation ? '请复核正文后确认' : '请在正文补齐操作部位和工艺依据' }}</span>
               <button class="ao-button ao-primary" type="button" :disabled="!canConfirmOperation || selectedOperation.confirmed" @click="confirmOperation"><Check :size="16" aria-hidden="true" />确认工序</button>
@@ -509,7 +509,7 @@ function exportDocument() {
           <section v-else class="ao-card" aria-label="工艺指令审核">
             <header class="ao-card-header">
               <div class="ao-heading"><h2>工艺指令审核</h2></div>
-              <div class="ao-toolbar-actions"><button class="ao-button" type="button" @click="auditHistoryOpen = true"><History :size="15" aria-hidden="true" />审核记录</button><button class="ao-button" type="button" :disabled="!activeDocument.operations.length" @click="exportDocument"><ArrowDownToLine :size="16" aria-hidden="true" />导出 AO</button></div>
+              <div class="ao-toolbar-actions"><button class="ao-button theme-secondary" type="button" @click="auditHistoryOpen = true"><History :size="15" aria-hidden="true" />审核记录</button><button class="ao-button theme-secondary" type="button" :disabled="!activeDocument.operations.length" @click="exportDocument"><ArrowDownToLine :size="16" aria-hidden="true" />导出 AO</button></div>
             </header>
             <div class="ao-audit-body">
               <div class="ao-audit-controls">
@@ -532,7 +532,7 @@ function exportDocument() {
                 <div v-for="finding in audit.findings" :key="finding.id" class="ao-finding">
                   <span class="ao-badge" :class="finding.severity === '重点' ? 'ao-warning' : ''">{{ finding.severity }}</span>
                   <div><strong>{{ finding.title }}</strong><small>{{ activeDocument.operations.find(item => item.id === finding.operationId)?.name }}</small><p>{{ finding.suggestion }}</p></div>
-                  <button class="ao-button" type="button" @click="editFromAudit(finding.operationId)">定位工序<ChevronRight :size="15" aria-hidden="true" /></button>
+                  <button class="ao-button theme-secondary" type="button" @click="editFromAudit(finding.operationId)">定位工序<ChevronRight :size="15" aria-hidden="true" /></button>
                 </div>
               </div>
               <div v-else class="ao-empty ao-audit-empty"><component :is="audit ? Check : ClipboardCheck" :size="26" aria-hidden="true" /><strong>{{ audit ? '当前检查未发现问题' : '暂无本次审核结果' }}</strong><span>{{ audit ? '可下载当前工艺指令。' : '运行审核以查看待处理项和修订建议。' }}</span></div>
@@ -600,7 +600,7 @@ function exportDocument() {
         <label class="ao-field"><span>AO 标题</span><input v-model="documentForm.title" class="ao-input" required maxlength="120" placeholder="例如 检验夹具定位组件装配工艺指令" /></label>
         <label class="ao-field"><span>关联图号 <small>选填</small></span><input v-model="documentForm.drawing" class="ao-input" maxlength="64" placeholder="例如 DWG-035" /></label>
         <label v-if="editingDocument" class="ao-field"><span>AO 版本</span><input v-model="documentForm.revision" class="ao-input" required maxlength="20" /></label>
-        <div class="ao-dialog-actions"><button class="ao-button" type="button" @click="documentFormOpen = false">取消</button><button class="ao-button ao-primary" type="submit" :disabled="!documentForm.title.trim() || !documentForm.revision.trim()">{{ editingDocument ? '保存信息' : '创建 AO' }}</button></div>
+        <div class="ao-dialog-actions"><button class="ao-button theme-secondary" type="button" @click="documentFormOpen = false">取消</button><button class="ao-button ao-primary" type="submit" :disabled="!documentForm.title.trim() || !documentForm.revision.trim()">{{ editingDocument ? '保存信息' : '创建 AO' }}</button></div>
       </form>
     </el-dialog>
 
@@ -608,7 +608,7 @@ function exportDocument() {
       <form class="ao-dialog-content" @submit.prevent="saveOperation">
         <label class="ao-field"><span>工序名称</span><input v-model="operationForm.name" class="ao-input" required maxlength="80" /></label>
         <label class="ao-field"><span>工序类别</span><select v-model="operationForm.kind" class="ao-input"><option v-for="kind in aoOperationKinds" :key="kind">{{ kind }}</option></select></label>
-        <div class="ao-dialog-actions"><button class="ao-button" type="button" @click="operationOpen = false">取消</button><button class="ao-button ao-primary" type="submit" :disabled="!operationForm.name.trim()">保存工序</button></div>
+        <div class="ao-dialog-actions"><button class="ao-button theme-secondary" type="button" @click="operationOpen = false">取消</button><button class="ao-button ao-primary" type="submit" :disabled="!operationForm.name.trim()">保存工序</button></div>
       </form>
     </el-dialog>
 
@@ -618,7 +618,7 @@ function exportDocument() {
         <ol class="ao-recommendation">
           <li v-for="(item, index) in recommendation" :key="item.name"><span class="ao-number">{{ operationNumber(index) }}</span><strong>{{ item.name }}</strong><span class="ao-mode">{{ item.kind }}</span></li>
         </ol>
-        <div class="ao-dialog-actions"><button class="ao-button" type="button" @click="recommendationOpen = false">取消</button><button class="ao-button ao-primary" type="button" @click="useRecommendation">采用推荐序列</button></div>
+        <div class="ao-dialog-actions"><button class="ao-button theme-secondary" type="button" @click="recommendationOpen = false">取消</button><button class="ao-button ao-primary" type="button" @click="useRecommendation">采用推荐序列</button></div>
       </div>
     </el-dialog>
 

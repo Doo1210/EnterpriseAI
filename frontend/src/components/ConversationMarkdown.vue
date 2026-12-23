@@ -54,7 +54,7 @@ function followFile(event: MouseEvent) {
 .conversation-markdown :deep(:is(h1, h2, h3, h4, h5, h6)) { margin: 16px 0 6px; font-size: 1.12em; line-height: 1.45; }
 .conversation-markdown :deep(:is(ol, ul)) { margin: 6px 0 12px; padding-inline-start: 1.45em; }
 .conversation-markdown :deep(blockquote) { margin: 8px 0; padding: 2px 10px; border-inline-start: 2px solid var(--line); color: var(--muted); }
-.conversation-markdown :deep(a) { color: var(--accent); text-decoration: underline; }
+.conversation-markdown :deep(a) { color: var(--link); text-decoration: underline; }
 .conversation-markdown :deep(pre) { overflow: auto; margin: 10px 0; padding: 12px; border: 1px solid var(--line); border-radius: var(--radius-surface); background: var(--surface-muted); }
 .conversation-markdown :deep(code) { padding: 2px 4px; border-radius: 3px; background: var(--surface-muted); font-size: .92em; }
 .conversation-markdown :deep(pre code) { padding: 0; background: transparent; }

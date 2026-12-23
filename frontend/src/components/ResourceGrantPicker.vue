@@ -144,7 +144,7 @@ function choose(row: Node, checked: boolean) {
 .tree-arrow { flex: 0 0 24px; display: grid; place-items: center; height: 26px; padding: 0; color: var(--muted);
   background: transparent; border: 0; border-radius: 4px; }
 button.tree-arrow:enabled { cursor: pointer; }
-button.tree-arrow:enabled:hover { color: var(--accent); background: var(--surface-muted); }
+button.tree-arrow:enabled:hover { color: var(--text); background: var(--surface-muted); }
 .grant-node label { flex: 1; min-width: 0; min-height: 29px; display: flex; align-items: center; gap: 6px; justify-content: space-between; }
 .grant-node label:has(input) { cursor: pointer; }
 .tree-name { display: flex; align-items: baseline; flex-wrap: wrap; min-width: 0; column-gap: 7px; overflow-wrap: anywhere; }

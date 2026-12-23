@@ -70,7 +70,7 @@ async function removeMcp({ id, name, owned, personal }: typeof access.mcpDirecto
     ? `删除「${name}」将清除个人接入配置和凭据，并撤回全部授权。所有引用此服务的助理都将无法再调用它。`
     : `移除「${name}」后，你将无法再查看或调用此服务。${personal ? '' : '该服务也会从你的连接器列表移除。'}原服务和其他成员的授权将保留。`
   try {
-    await ElMessageBox.confirm(message, `${verb} MCP 服务`, { type: 'warning', confirmButtonText: verb, cancelButtonText: '取消' })
+    await ElMessageBox.confirm(message, `${verb} MCP 服务`, { type: 'warning', confirmButtonType: 'danger', confirmButtonText: verb, cancelButtonText: '取消' })
   } catch {
     return
   }
@@ -113,7 +113,7 @@ function showImportedMcp() {
           </template>
           <template v-if="mcpOnly || item.memberCredential" #more>
             <el-dropdown-item v-if="item.memberCredential" @click="credentialId = item.id">{{ platform.connectorAccess(item.id).hasCredential ? '更新本人凭据' : '绑定本人凭据' }}</el-dropdown-item>
-            <el-dropdown-item v-if="mcpOnly" :divided="item.memberCredential"
+            <el-dropdown-item class="danger-action" v-if="mcpOnly" :divided="item.memberCredential"
               @click="removeMcp(item)">{{ item.owned ? '删除' : '移除' }}</el-dropdown-item>
           </template>
           <template v-if="mcpOnly && item.owned" #actions>
@@ -135,6 +135,6 @@ function showImportedMcp() {
 </template>
 
 <style scoped>
-.account-status { padding: 2px 6px; border-radius: 5px; font-size: 12px; font-weight: 550; line-height: 16px; white-space: nowrap; background: var(--soft); color: var(--accent); }
+.account-status { padding: 2px 6px; border-radius: 5px; font-size: 12px; font-weight: 550; line-height: 16px; white-space: nowrap; background: var(--surface-muted); color: var(--muted); }
 .account-status.connected { background: #e9f6f0; color: #17674d; }
 </style>

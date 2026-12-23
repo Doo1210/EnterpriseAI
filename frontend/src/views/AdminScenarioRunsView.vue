@@ -233,7 +233,7 @@ function restoreDependency() {
 </template>
 
 <style scoped>
-.run-link { display: inline-flex; align-items: center; gap: 5px; color: var(--accent); overflow-wrap: anywhere; }
+.run-link { display: inline-flex; align-items: center; gap: 5px; color: var(--link); overflow-wrap: anywhere; }
 .run-link:hover { text-decoration: underline; }
 .runtime-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 0; }
 .runtime-stats > div { display: flex; flex-direction: column; gap: 7px; padding: 14px 16px; }
@@ -251,7 +251,7 @@ function restoreDependency() {
   align-items: center; gap: 10px; padding: 11px 15px;
 }
 .run-labels { border-top: 1px solid var(--line); color: var(--muted); background: var(--canvas); font-size: 12px; font-weight: 610; }
-.run-row:hover { background: var(--soft); }
+.run-row:hover { background: var(--surface-hover); }
 .run-row:focus-visible { outline-offset: -3px; }
 .run-row > * { min-width: 0; overflow-wrap: anywhere; }
 .run-row small { display: block; margin-top: 3px; font-size: 12px; }

@@ -59,7 +59,7 @@ const dialogProps = computed(() => props.inline ? { class: 'asset-editor-inline'
 .asset-dialog .el-dialog__footer .el-button { margin: 0; }
 .asset-dialog-heading { display: flex; align-items: center; gap: 12px; color: var(--text); }
 .asset-dialog-heading-text { min-width: 0; }
-.asset-dialog-icon { display: grid; flex: none; width: 42px; height: 42px; place-items: center; border-radius: var(--radius-surface); background: var(--soft); color: var(--accent); }
+.asset-dialog-icon { display: grid; flex: none; width: 42px; height: 42px; place-items: center; border-radius: var(--radius-surface); background: var(--surface-muted); color: var(--muted); }
 .asset-dialog-context { margin: 0 0 3px; color: var(--text-secondary); font-size: 12px; }
 .asset-dialog-heading h2 { margin: 0; font-size: 21px; font-weight: 650; line-height: 1.3; overflow-wrap: anywhere; }
 .asset-dialog-content { display: grid; gap: 16px; max-height: min(62vh, calc(100dvh - 175px)); overflow-y: auto; padding: 20px 24px; color: var(--text); }

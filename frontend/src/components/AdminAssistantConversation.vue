@@ -198,7 +198,7 @@ onBeforeUnmount(clearSession)
   width: 32px; height: 30px; background: var(--surface);
 }
 .has-sidebar .debug-sidebar-toggle { background: transparent; }
-.debug-sidebar-toggle:hover { background: var(--soft); }
+.debug-sidebar-toggle:hover { background: var(--surface-hover); }
 .debug-layout.has-sidebar { grid-template-columns: minmax(0, 1fr) clamp(270px, 30%, 420px); }
 .debug-main { display: flex; min-width: 0; min-height: 0; container-type: inline-size; }
 .conversation-surface { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; }

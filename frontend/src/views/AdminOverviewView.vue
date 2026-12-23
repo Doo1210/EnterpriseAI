@@ -295,7 +295,7 @@ function statusTone(status: string) {
   border: 1px solid var(--line); border-radius: var(--radius-surface); background: var(--surface);
 }
 .metric-link:hover { border-color: var(--admin-control-border); background: var(--surface-muted); }
-.metric-link:hover .metric-heading { color: var(--accent); }
+.metric-link:hover .metric-heading { color: var(--link); }
 .metric-heading { display: flex; align-items: center; gap: 6px; color: var(--text-secondary); font-size: 13px; }
 .metric-heading svg { flex: none; }
 .metric-failures .metric-heading svg:first-child { color: var(--danger-text); }
@@ -307,7 +307,7 @@ function statusTone(status: string) {
 .section-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 12px; }
 .section-heading h2 { display: flex; align-items: center; gap: 7px; margin: 0; font-size: 17px; font-weight: 650; }
 .scope-note, .refresh-time { color: var(--muted); font-size: 12px; }
-.text-link { display: inline-flex; align-items: center; gap: 4px; color: var(--accent); font-size: 13px; white-space: nowrap; }
+.text-link { display: inline-flex; align-items: center; gap: 4px; color: var(--link); font-size: 13px; white-space: nowrap; }
 .text-link:hover { text-decoration: underline; }
 .overview-run-links { display: flex; flex-wrap: wrap; gap: 6px 12px; }
 .member-run-links { padding: 0 0 10px; }
@@ -322,14 +322,14 @@ function statusTone(status: string) {
 .chart-value, .chart-label { color: var(--muted); font-size: 12px; line-height: 1.3; font-variant-numeric: tabular-nums; }
 .chart-label { text-align: center; }
 .chart-bar-track { display: flex; flex: 1; align-items: flex-end; justify-content: center; width: 100%; min-height: 0; }
-.chart-bar { width: min(42px, 78%); border-radius: 4px 4px 0 0; background: var(--accent); }
+.chart-bar { width: min(42px, 78%); border-radius: 4px 4px 0 0; background: var(--link); }
 .attention-list, .run-list, .metric-details { list-style: none; padding: 0; margin: 0; }
 .attention-list li + li, .run-list li + li, .metric-details li + li { border-top: 1px solid var(--line); }
 .attention-list a {
   display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start;
   gap: 5px 9px; padding: 10px 0; font-size: 13px; line-height: 1.5;
 }
-.attention-list a:hover strong, .run-link:hover strong { color: var(--accent); }
+.attention-list a:hover strong, .run-link:hover strong { color: var(--link); }
 .attention-list a > svg { color: var(--warning-text); margin-top: 2px; }
 .attention-list svg.danger { color: var(--danger-text); }
 .attention-copy { min-width: 0; overflow-wrap: anywhere; }
@@ -347,14 +347,14 @@ function statusTone(status: string) {
 .run-list time { font-variant-numeric: tabular-nums; }
 .run-trailing { display: grid; flex: none; justify-items: end; gap: 4px; }
 .row-arrow { flex: none; color: var(--muted); }
-.status-label { padding: 2px 6px; border-radius: var(--radius-pill); background: var(--soft); color: var(--accent-active); font-size: 12px; }
+.status-label { padding: 2px 6px; border-radius: var(--radius-pill); background: var(--surface-muted); color: var(--muted); font-size: 12px; }
 .status-label.success { color: #296241; background: #ebf6f0; }
 .status-label.warning { color: var(--warning-text); background: var(--warning-fill); }
 .status-label.danger { color: var(--danger-text); background: var(--danger-fill); }
 .compact-empty { display: grid; justify-items: center; padding: 30px 0; color: var(--muted); }
 .issue-related { display: grid; gap: 10px; margin: 16px 0; font-size: 14px; }
 .issue-related h3 { font-size: 14px; }
-.issue-related a { color: var(--accent); }
+.issue-related a { color: var(--link); }
 .detail-summary { display: grid; gap: 8px; padding: 12px 0 20px; }
 .detail-summary strong { font-size: 30px; font-weight: 650; }
 .detail-summary span, .record-subtitle { color: var(--muted); font-size: 13px; line-height: 1.6; }
@@ -363,7 +363,7 @@ function statusTone(status: string) {
 .metric-detail-row strong { font-size: 14px; font-weight: 550; overflow-wrap: anywhere; }
 .metric-detail-row small { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
 .detail-value { display: inline-flex; align-items: center; flex: none; gap: 6px; font-size: 13px; white-space: nowrap; }
-a.metric-detail-row:hover { color: var(--accent); }
+a.metric-detail-row:hover { color: var(--link); }
 .record-facts { display: grid; gap: 0; margin: 18px 0; }
 .record-facts div { display: grid; grid-template-columns: 90px minmax(0, 1fr); gap: 10px; padding: 12px 0; border-bottom: 1px solid var(--line); font-size: 13px; line-height: 1.7; }
 .record-facts dt { color: var(--muted); }

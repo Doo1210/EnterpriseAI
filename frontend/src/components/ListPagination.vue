@@ -102,7 +102,7 @@ function blur(event: FocusEvent) {
     </template>
     <form v-if="jumpFrom" :id="jumpId" class="page-jump" @submit.prevent="jump" @keydown.esc.prevent="closeJump">
       <label>第 <input ref="jumpInput" v-model.number="target" required type="number" min="1" :max="paging.pages" step="1" aria-label="目标页码"> 页</label>
-      <button type="submit" @mousedown.prevent>跳转</button>
+      <button type="submit" class="theme-primary" @mousedown.prevent>跳转</button>
     </form>
     <span class="page-announcement" role="status">第 {{ paging.page }} 页，共 {{ paging.pages }} 页</span>
   </nav>
@@ -128,8 +128,8 @@ function blur(event: FocusEvent) {
   height: 32px; font: inherit; color: inherit; border: none; padding: 0; background: transparent;
 }
 .page-key:disabled { opacity: .32; cursor: default; }
-.page-size:hover, .page-key:enabled:hover, .page-key[aria-current] { color: var(--accent); }
-.page-key[aria-current] { font-weight: 600; }
+.page-size:hover, .page-key:enabled:hover { color: var(--text); background: var(--surface-hover); }
+.page-key[aria-current] { color: var(--accent); font-weight: 600; }
 .page-key[aria-current]::after {
   content: ''; position: absolute; inset: 0; margin: auto; width: min(100%, 32px); height: min(100%, 32px);
   border-radius: 3px; border: 1px solid currentColor; box-sizing: border-box;
@@ -140,7 +140,7 @@ function blur(event: FocusEvent) {
   box-shadow: 0 5px 18px #1d2e4926;
 }
 .page-jump input { padding: 4px; border: 1px solid var(--line); border-radius: 5px; width: 56px; font: inherit; text-align: center; }
-.page-jump button { background: var(--accent); color: white; padding: 6px 12px; font: inherit; border: none; border-radius: 6px; }
+.page-jump button { padding: 6px 12px; font: inherit; border-radius: 6px; }
 .page-announcement { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 @media (pointer: coarse) {
   .list-pagination, .page-size, .page-key, .page-jump :is(input, button) { height: 44px; }

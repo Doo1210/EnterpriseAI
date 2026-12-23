@@ -1105,6 +1105,7 @@ export const usePlatformStore = defineStore('platform', () => {
     if ((kind === 'knowledge' || kind.startsWith('directory:'))
       && !agentDirectories.value.some(menu => menu.id === kind && !menu.paused)) return false
     if (actor.role === 'admin') return true
+    if (kind === 'appearance') return false
     const role = managementRoleFor(actor, state.organizationRoles, state.organizationRoleAssignments)
     return role ? role.enabled && permissionsForRole(role).includes(kind) : permissionsForSystemRole(actor.role).includes(kind)
   }

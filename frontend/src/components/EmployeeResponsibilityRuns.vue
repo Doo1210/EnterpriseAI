@@ -319,7 +319,7 @@ function personName(userId?: string) {
 .run-labels { margin-block-start: var(--page-body-start); background: var(--canvas); color: var(--muted); font-size: 12px; font-weight: 650; border-top: 1px solid var(--line); }
 .run-list li { border-top: 1px solid var(--line); }
 .run-row { color: var(--text); font-size: 13px; }
-.run-row:hover { background: var(--soft); }
+.run-row:hover { background: var(--surface-hover); }
 .run-row:focus-visible { outline-offset: -3px; }
 .run-row > * { min-width: 0; overflow-wrap: anywhere; }
 .run-title strong { font-size: 14px; }

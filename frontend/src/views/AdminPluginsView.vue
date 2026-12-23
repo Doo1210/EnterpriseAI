@@ -652,7 +652,7 @@ async function confirmMaintenance() {
         <RouterLink v-if="admin.canVisitAdmin('admin-activity') && isAdminRunLocation(route.query.returnTo)"
           class="el-button" :to="route.query.returnTo">查看原运行记录</RouterLink>
         <template v-if="admin.canManagePlatform">
-          <el-button @click="startMaintenance(true)">{{ selected.pendingInstallation ? '删除待安装记录' : '卸载' }}</el-button>
+          <el-button type="danger" plain @click="startMaintenance(true)">{{ selected.pendingInstallation ? '删除待安装记录' : '卸载' }}</el-button>
           <el-button v-if="selectedBundle.status !== '已安装'" type="primary" :disabled="!!packageBlockers.length" @click="startMaintenance(false)">
             {{ selected.pendingInstallation ? '重试安装' : '重新加载' }}
           </el-button>
@@ -936,8 +936,8 @@ async function confirmMaintenance() {
 .plugin-counts span + span { margin-inline-start: 10px; padding-inline-start: 10px; border-inline-start: 1px solid var(--line); }
 .plugin-counts + .plugin-views { margin-inline-start: 0; }
 .plugin-drop { width: 100%; display: grid; justify-items: center; gap: 8px; padding: 22px 10px; overflow-wrap: anywhere; color: var(--text); border: 1px dashed var(--admin-control-border); border-radius: 12px; background: var(--admin-panel-tint); }
-.plugin-drop svg, .plugin-import-file > svg { color: var(--accent); }
-.plugin-drop:hover { border-color: var(--accent); }
+.plugin-drop svg, .plugin-import-file > svg { color: var(--muted); }
+.plugin-drop:hover { border-color: var(--line-strong); }
 .plugin-drop small, .plugin-import-file small { display: block; color: var(--text-secondary); font-size: 12px; }
 .plugin-import-file, .plugin-destination { display: flex; align-items: center; gap: 12px; font-size: 13px; overflow-wrap: anywhere; }
 .plugin-import-file { margin-bottom: 14px; padding: 12px; border-radius: 10px; background: var(--admin-panel-tint); }
@@ -961,9 +961,9 @@ async function confirmMaintenance() {
 .bundle-detail-icon, .plugin-entry-icon { display: grid; place-items: center; flex: none; }
 .bundle-detail-icon {
   grid-row: 1 / span 2; width: 48px; height: 48px; border-radius: 12px;
-  background: var(--bundle-icon-bg, var(--soft)); color: var(--bundle-icon-fg, var(--accent));
+  background: var(--bundle-icon-bg, var(--surface-muted)); color: var(--bundle-icon-fg, var(--muted));
 }
-.plugin-entry-icon { width: 32px; height: 32px; border-radius: 8px; background: var(--soft); color: var(--accent); }
+.plugin-entry-icon { width: 32px; height: 32px; border-radius: 8px; background: var(--surface-muted); color: var(--muted); }
 .bundle-detail-title { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
 .bundle-detail-name { min-width: 0; margin: 0; font-size: 24px; font-weight: 650; line-height: 1.3; }
 .bundle-detail-meta { display: flex; align-items: center; gap: 10px; color: var(--text-secondary); font-size: 12px; }
@@ -1033,7 +1033,7 @@ async function confirmMaintenance() {
   content: ''; position: absolute; z-index: 0; top: 34px; bottom: -10px; inset-inline-start: 18px;
   border-inline-start: 1px solid var(--line);
 }
-.plugin-registration-steps li[data-state='running'] { --step-color: var(--accent); background: var(--soft); }
+.plugin-registration-steps li[data-state='running'] { --step-color: var(--link); background: var(--surface-muted); }
 .plugin-registration-steps li[data-state='done'] { --step-color: var(--el-color-success-dark-2); }
 .plugin-registration-steps li[data-state='failed'] { --step-color: var(--el-color-danger-dark-2); background: var(--el-color-danger-light-9); }
 .plugin-step-icon {

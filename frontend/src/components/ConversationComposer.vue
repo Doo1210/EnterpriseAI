@@ -321,9 +321,9 @@ function handleEnter(event: KeyboardEvent) {
       <div class="composer-trailing">
         <ComposerModelSelect ref="modelPicker" v-model="modelId" :selection="selection" class="conversation-model-select" dropdown
           :disabled="pending || (blocked && !temporary)" />
-        <button v-if="pending" type="button" class="send-button" aria-label="停止处理"
+        <button v-if="pending" type="button" class="send-button theme-primary" aria-label="停止处理"
           @click="emit('stop')"><Square :size="15" aria-hidden="true" /></button>
-        <button v-if="!pending || (busyAction && draft.trim())" type="submit" class="send-button"
+        <button v-if="!pending || (busyAction && draft.trim())" type="submit" class="send-button theme-primary"
           :aria-label="busyAction || '发送消息'" :title="busyAction" :aria-busy="!!reading"
           :disabled="!canSend">
           <ArrowUp :size="18" aria-hidden="true" />
@@ -352,10 +352,8 @@ function handleEnter(event: KeyboardEvent) {
 .composer-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 9px; }
 .composer-trailing { display: flex; align-items: center; gap: 8px; min-width: 0; margin-inline-start: auto; }
 .composer-trailing .conversation-model-select { border: 0; background: transparent; }
-.composer-trailing .conversation-model-select:not(.is-disabled):hover { color: var(--accent); }
-.send-button { display: grid; flex: none; place-items: center; width: 34px; height: 34px; border: 0; border-radius: 50%; background: var(--action-fill); color: var(--action-ink); }
-.send-button:enabled:hover { background: var(--action-hover); }
-.send-button:disabled { background: color-mix(in srgb, var(--action-fill) 38%, var(--surface)); color: color-mix(in srgb, var(--action-ink) 62%, var(--surface)); }
+.composer-trailing .conversation-model-select:not(.is-disabled):hover { color: var(--text); }
+.send-button { display: grid; flex: none; place-items: center; width: 34px; height: 34px; border-radius: 50%; }
 .composer-tools { display: flex; flex: none; align-items: center; gap: 8px; }
 .composer-permission { display: inline-flex; align-items: center; gap: 5px; min-height: 29px; padding: 3px 7px;
   border: 0; border-radius: 6px; background: transparent; color: var(--text-secondary); font-size: 13px; white-space: nowrap; }
@@ -373,14 +371,15 @@ function handleEnter(event: KeyboardEvent) {
 }
 .attach-list strong { display: block; margin: 8px 3px 4px; color: var(--muted); font-size: 12px; font-weight: 600; }
 .attach-list p { margin: 8px 3px; font-size: 12px; }
-.attach-list a { color: var(--accent); }
+.attach-list a { color: var(--link); }
 .attach-item {
   width: 100%; display: flex; align-items: center; gap: 7px; padding: 8px 7px;
   border: 0; border-radius: 6px; background: transparent; color: var(--text); text-align: start; font-size: 13px;
 }
 .attach-item svg { flex: none; }
 .attach-item span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.attach-item:is(:hover, :focus-visible, .keyboard-current, [aria-pressed='true']) { background: var(--soft); color: var(--accent); }
+.attach-item:hover { background: var(--surface-hover); color: var(--text); }
+.attach-item:is(:focus-visible, .keyboard-current, [aria-pressed='true']) { background: var(--soft); color: var(--accent); }
 
 .composer-command small, .composer-command code { color: var(--muted); font: inherit; font-size: 12px; }
 .composer-command small { min-width: 0; margin-inline-start: auto; text-align: end; }

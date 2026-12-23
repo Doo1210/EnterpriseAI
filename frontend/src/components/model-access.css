@@ -1,6 +1,5 @@
 dialog {
-  --text: #1e2534; --muted: #687386; --line: #e2e6ed;
-  --accent: #2e5bfa; --soft: #eef3ff; --danger: #bd3640;
+  --danger: var(--palette-red);
   font-family: 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif;
   font-size: 14px;
 }
@@ -14,14 +13,15 @@ h2 { font-size: 20px; font-weight: 650; }
 }
 .btn, .icon, .status { justify-content: center; white-space: nowrap; }
 .btn {
-  border: 1px solid #d8dde7; background: #fff; color: #3c4556; padding: 0 17px; min-height: 37px;
-  border-radius: 8px; font-weight: 520; box-shadow: 0 1px 2px #14243d05;
+  border: 1px solid var(--line); background: #fff; color: var(--text-secondary); padding: 0 17px; min-height: 37px;
+  border-radius: 8px; font-weight: 520;
 }
-.btn:hover:enabled { color: var(--accent); border-color: #a1b7ff; background: #f7f9ff; }
-.btn.primary { background: var(--accent); border-color: var(--accent); color: white; }
-.btn.primary:hover:enabled { color: white; background: #244be1; border-color: #244be1; }
+.btn.primary { background: var(--action-fill); border-color: var(--action-border); color: var(--action-ink); }
+.btn.primary:enabled:hover { background: var(--action-hover); }
+.btn.primary:enabled:active { background: var(--action-active); }
+.btn:disabled { color: var(--disabled-ink); background: var(--disabled-fill); border-color: var(--line); opacity: 1; }
 .icon { width: 30px; height: 30px; border-radius: 6px; color: var(--muted); }
-.icon:enabled:hover { background: #f0f3f8; color: var(--text); }
+.icon:enabled:hover { background: var(--surface-hover); color: var(--text); }
 .discard:enabled:hover { color: var(--danger); background: #fff0f0; }
 dialog {
   --pad: 26px; width: min(800px,calc(100vw - 24px)); max-width: none;
@@ -31,7 +31,7 @@ dialog {
 dialog[open] { display: flex; flex-direction: column; }
 dialog::backdrop { background: #18233855; backdrop-filter: blur(2px); }
 .dialogHead { padding: 19px var(--pad); gap: 12px; border-bottom: 1px solid var(--line); flex: none; }
-.dialogHead .chip { display: grid; place-items: center; border-radius: 11px; width: 39px; height: 39px; color: var(--accent); background: var(--soft); }
+.dialogHead .chip { display: grid; place-items: center; border-radius: 11px; width: 39px; height: 39px; color: var(--muted); background: var(--surface-muted); }
 .dialogHead .icon { margin-left: auto; margin-right: -6px; }
 .context { color: #5b6678; font-size: 12px; background: #f3f5f8; padding: 3px 8px; border-radius: 5px; }
 .body { padding: 21px var(--pad) 20px; overflow: auto; min-height: 0; overscroll-behavior: contain; }
@@ -52,7 +52,7 @@ fieldset.tabField { border: 0; padding: 0; }
 }
 ::placeholder { color: #919aad; }
 .field input:hover,.field select:hover { border-color: #a6b1c4; }
-.field input:focus,.field select:focus { border-color: var(--accent); box-shadow: 0 0 0 3px #315ffa10; }
+.field input:focus,.field select:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--soft); }
 .field input[aria-invalid=true] { border-color: #e26871; }
 .field select:disabled { background: #f6f8fb; opacity: 1; }
 .selectWrap,.keyWrap { position: relative; width: 100%; }
@@ -85,11 +85,7 @@ fieldset.tabField { border: 0; padding: 0; }
 .modelActions { display: flex; gap: 11px; margin-top: 11px; }
 .modelActions .btn { min-height: 38px; }
 .addModel, .test:only-child { flex: 1; }
-.addModel {
-  gap: 5px; color: var(--accent);
-  border: 1px dashed #b7c7ef; background: #f9fbff; box-shadow: none;
-}
-.addModel:hover:enabled { border-color: var(--accent); background: var(--soft); }
+.addModel { gap: 5px; }
 .modelGrid { display: grid; align-items: start; grid-template-columns: minmax(0,1.1fr) minmax(0,1fr); grid-auto-flow: column; grid-auto-columns: max-content; gap: 11px; }
 .rowActions { min-height: 38px; gap: inherit; }
 .discardHead, .discard { width: 30px; }
@@ -103,11 +99,11 @@ fieldset.tabField { border: 0; padding: 0; }
 .modelRow + .modelRow { margin-top: 11px; }
 .modelRow .field { gap: 4px; }
 .status { font-size: 13px; color: var(--muted); min-height: 38px; gap: 5px; border-radius: 6px; }
-.status:hover:enabled { background: var(--soft); color: var(--accent); }
+.status:hover:enabled { background: var(--surface-hover); color: var(--text); }
 .ok { color: #157c58; }
 .err,.failed { color: var(--danger); }
 .err { font-size: 12px; line-height: 18px; }
-.running { color: var(--accent); }
+.running { color: var(--link); }
 .running svg,.spin { animation: spin 1s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 

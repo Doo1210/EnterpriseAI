@@ -36,7 +36,7 @@ function chooseIcon(id: string) {
 
 <style scoped>
 .assistant-icon-field { position: relative; min-width: 0; }
-.assistant-icon-picker.el-button { width: 44px; padding-inline: 0; color: var(--accent); background: var(--soft); }
+.assistant-icon-picker.el-button { width: 44px; padding-inline: 0; color: var(--muted); background: var(--surface-muted); }
 .assistant-icon-picker :deep(svg) { width: 18px; height: 18px; }
 .assistant-icon-options {
   position: absolute; z-index: 2; inset-block-start: calc(100% + 6px); inset-inline-start: 0;
@@ -48,7 +48,7 @@ function chooseIcon(id: string) {
 .assistant-icon-options > .el-button :deep(svg) { width: 18px; height: 18px; }
 .assistant-icon-options > .selected { color: var(--accent); background: var(--soft); border-color: var(--accent); }
 .assistant-icon-profile { display: grid; justify-items: center; gap: 10px; }
-.assistant-icon-preview { display: grid; place-items: center; width: 132px; height: 132px; border: 1px solid var(--line); border-radius: 10px; background: var(--soft); color: var(--accent); }
+.assistant-icon-preview { display: grid; place-items: center; width: 132px; height: 132px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-muted); color: var(--muted); }
 .assistant-icon-preview :deep(svg) { width: 50px; height: 50px; }
 .assistant-icon-profile .assistant-icon-options { position: static; padding: 0; border: 0; box-shadow: none; background: transparent; }
 </style>

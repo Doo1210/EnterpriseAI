@@ -1,15 +1,17 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { Blocks, CircleCheck, CircleMinus, CirclePause, Layers, Package, Users } from 'lucide-vue-next'
+import { Blocks, CircleCheck, CircleMinus, CirclePause, Layers, Package, Settings, Users } from 'lucide-vue-next'
 import { useOrganizationAdminStore } from '@/stores/organizationAdmin'
-import type { ManagementPermission, RoleMenu } from '@/stores/organizationRoles'
+import { systemSettingsGroup, type ManagementPermission, type RoleMenu } from '@/stores/organizationRoles'
 
 const props = defineProps<{ modelValue: ManagementPermission[]; editable?: boolean }>()
 const emit = defineEmits<{ 'update:modelValue': [ids: ManagementPermission[]] }>()
 const organization = useOrganizationAdminStore()
-const icons = [Layers, Blocks, Users, Package]
+const icons = [Layers, Blocks, Users, Package, Settings]
 const selected = (menu: RoleMenu) => props.modelValue.includes(menu.id)
-const groups = computed(() => organization.menuGroups.map(group => {
+const visibleGroups = computed(() => !props.editable && props.modelValue.includes('appearance')
+  ? [...organization.menuGroups, systemSettingsGroup] : organization.menuGroups)
+const groups = computed(() => visibleGroups.value.map(group => {
   const available = group.menus.filter(menu => !menu.paused)
   const count = available.filter(selected).length
   return { ...group, available, total: available.length, granted: count,
@@ -71,7 +73,7 @@ function toggle(menus: RoleMenu[], checked: boolean) {
 .matrix-row { display: grid; grid-template-columns: 160px minmax(0, 1fr); }
 .matrix-row + .matrix-row { border-top: 1px solid var(--line); }
 .group-name, .group-name strong, .menu, .matrix-legend { display: flex; align-items: center; gap: 6px; }
-.group-name { padding: 15px 14px; justify-content: space-between; background: var(--admin-panel-tint, var(--soft)); }
+.group-name { padding: 15px 14px; justify-content: space-between; background: var(--admin-panel-tint, var(--surface-muted)); }
 .group-name strong { font-weight: 600; }
 .group-name strong svg, .group-name span, .menu, .matrix-legend .menu { color: var(--muted); }
 .group-name span { font-size: 12px; font-variant-numeric: tabular-nums; }

@@ -93,7 +93,7 @@ function downloadMaterials() {
 <style scoped>
 .et-shared-workspace { display: grid; gap: 18px; }
 .et-shared-heading { padding-bottom: 12px; border-bottom: 1px solid var(--line); }
-.et-shared-heading span { color: var(--accent); font-size: 12px; font-weight: 650; }
+.et-shared-heading span { color: var(--muted); font-size: 12px; font-weight: 650; }
 .et-shared-heading h2 { margin: 3px 0 5px; font-size: 17px; }
 .et-shared-heading p, .et-shared-empty { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.6; }
 .et-shared-section { display: grid; gap: 7px; min-width: 0; }
@@ -102,8 +102,8 @@ function downloadMaterials() {
 .et-shared-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px; }
 .et-shared-row strong, .et-shared-details strong, .et-shared-task strong { font-size: 13px; overflow-wrap: anywhere; }
 .et-shared-row small, .et-shared-details small, .et-shared-task small { display: block; margin-top: 2px; color: var(--muted); font-size: 11px; }
-.et-shared-row svg { color: var(--accent); }
-.et-shared-action { display: inline-flex; align-items: center; justify-content: center; gap: 3px; width: fit-content; padding: 3px 0; border: 0; background: transparent; color: var(--accent); font-size: 12px; font-weight: 620; white-space: nowrap; }
+.et-shared-row svg { color: var(--muted); }
+.et-shared-action { display: inline-flex; align-items: center; justify-content: center; gap: 3px; width: fit-content; padding: 3px 0; border: 0; background: transparent; color: var(--link); font-size: 12px; font-weight: 620; white-space: nowrap; }
 .et-shared-action:hover { text-decoration: underline; }
 .et-shared-details summary { cursor: pointer; }
 .et-shared-details summary div { display: inline-block; max-width: calc(100% - 65px); vertical-align: top; }
@@ -111,7 +111,7 @@ function downloadMaterials() {
 .et-shared-task p { margin: 0; color: #42516a; font-size: 12px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
 .et-shared-task { display: grid; gap: 7px; }
 .et-shared-task-title { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 6px; }
-.et-shared-task-title svg { color: var(--accent); }
-.et-shared-task-title span { padding: 2px 5px; border-radius: 4px; background: var(--soft); color: var(--accent); font-size: 11px; }
+.et-shared-task-title svg { color: var(--muted); }
+.et-shared-task-title span { padding: 2px 5px; border-radius: 4px; background: var(--surface-muted); color: var(--muted); font-size: 11px; }
 .et-shared-writeback { padding: 6px 8px; border-radius: 6px; background: var(--canvas); }
 </style>

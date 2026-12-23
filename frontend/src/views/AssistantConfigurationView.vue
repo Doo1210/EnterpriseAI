@@ -660,7 +660,7 @@ function save() {
         <section v-else-if="activeSection?.extensionId" class="panel configuration-panel binding-panel" :aria-label="'助理' + noun">
           <AssistantResourceRow v-for="item in bindingRows" :key="item.id" :name="item.name"
             :source="item.source" :description="item.description" :reason="item.reason">
-            <el-button v-if="assistant" link @click="removeBinding(item.id)">移除</el-button>
+            <el-button v-if="assistant" link type="danger" @click="removeBinding(item.id)">移除</el-button>
             <el-tag v-else size="small" effect="plain" disable-transitions :type="item.canUse ? 'success' : 'warning'">
               {{ item.canUse ? '已引用' : item.status }}
             </el-tag>

@@ -87,7 +87,7 @@ async function removeDepartment() {
   }
   try {
     await ElMessageBox.confirm('确定删除空部门「' + department.name + '」吗？', '删除部门', {
-      type: 'warning', confirmButtonText: '确认删除', cancelButtonText: '取消',
+      type: 'warning', confirmButtonType: 'danger', confirmButtonText: '确认删除', cancelButtonText: '取消',
     })
   } catch { return }
   if (!organization.deleteDepartment(department.id)) {
@@ -152,9 +152,9 @@ watch([treeRef, currentKey], ([instance, key]) => instance?.setCurrentKey(key))
 .tree-heading h2 { margin: 0; font-size: 14px; }
 .tree-heading > div { display: flex; gap: 4px; }
 .tree-heading .el-button { width: 27px; height: 27px; padding: 0; margin: 0; border: 1px solid var(--admin-stroke); border-radius: 6px; background: var(--admin-panel-tint); }
-.tree-heading .el-button:not(:disabled):hover { background: var(--soft); color: var(--accent); }
+.tree-heading .el-button:not(:disabled):hover { background: var(--surface-hover); color: var(--text); }
 .all-members { display: flex; align-items: center; gap: 7px; width: 100%; min-height: 34px; padding: 7px 9px; border: 1px solid transparent; border-radius: 7px; background: var(--admin-panel-tint); font-size: 13px; color: var(--muted); margin: 10px 0 4px; text-align: left; }
-.all-members.selected { border-color: #d8e2fa; background: var(--soft); color: var(--accent); font-weight: 600; }
+.all-members.selected { border-color: transparent; background: var(--soft); color: var(--accent); font-weight: 600; }
 .all-members span { flex: 1; }
 .all-members small, .department-node small { padding: 1px 5px; border-radius: var(--radius-pill); background: var(--admin-header-surface); color: var(--muted); font-size: 11px; }
 .tree-scroll { overflow: auto; overscroll-behavior-y: contain; }

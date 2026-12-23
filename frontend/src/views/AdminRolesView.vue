@@ -157,7 +157,7 @@ async function toggleRole(role: OrganizationRole) {
 .roles-table tbody tr:hover { background: var(--admin-row-hover); }
 .role-description { color: var(--muted); text-wrap: pretty; }
 .no-action { color: var(--muted); font-size: 12px; }
-.role-link { background: transparent; border: 0; min-height: 30px; padding: 0; text-align: start; font: inherit; color: var(--accent); cursor: pointer; }
+.role-link { background: transparent; border: 0; min-height: 30px; padding: 0; text-align: start; font: inherit; color: var(--link); cursor: pointer; }
 .role-link:hover, .role-link:focus-visible { text-decoration: underline; text-underline-offset: 3px; }
 .member-count { min-width: 32px; text-align: center; font-variant-numeric: tabular-nums; }
 .mobile-users { display: none; }

@@ -32,12 +32,12 @@
 .eid-systems button:hover, .eid-mode button:hover, .eid-tool:hover:not(:disabled) { color: #f2f6ff; background-color: #263c5c; }
 .eid-button { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-height: 32px; padding: 4px 9px; border: 1px solid #dce4f0; border-radius: 6px; background: white; color: #405570; font-size: 12px; font-weight: 620; white-space: nowrap; }
 .eid-button svg, .eid-tool svg, .eid-systems svg { flex: none; }
-.eid-button:hover:not(:disabled) { border-color: #c3d4f3; background: #edf3ff; color: #244ba7; }
 .eid-workbench .eid-button { border-color: #394f6c; background: #1b2e49; color: #dbeaff; }
 .eid-workbench .eid-button:hover:not(:disabled) { border-color: #5274a4; background: #28456d; color: #fff; }
 .eid-icon-button { width: 34px; min-height: 34px; padding: 0; }
-.eid-primary { border-color: var(--accent); background: var(--accent); color: white; }
-.eid-primary:hover:not(:disabled) { border-color: var(--accent-hover); background: var(--accent-hover); color: white; }
+.eid-primary { border-color: var(--action-border); background: var(--action-fill); color: var(--action-ink); }
+.eid-primary:hover:not(:disabled) { border-color: var(--action-border); background: var(--action-hover); color: var(--action-ink); }
+.eid-primary:active:not(:disabled) { background: var(--action-active); }
 .eid-tool:disabled, .eid-button:disabled { opacity: .46; cursor: default; }
 .eid-pill { padding: 2px 5px; border-radius: 4px; font-size: 10px; white-space: nowrap; }
 .eid-warning { background: #4a382b; color: #ffd397; }
@@ -77,7 +77,6 @@
 .eid-ribbon-toggle[aria-expanded=true] svg { transform: rotate(180deg); }
 .eid-layer-menu { position: absolute; z-index: 2; inset-block-start: calc(100% + 4px); inset-inline-end: 28px; display: grid; gap: 6px; min-width: 122px; padding: 8px; border: 1px solid #49658b; border-radius: 6px; background: #192b46; color: #e0ebfb; box-shadow: 0 5px 14px #060c1670; font-size: 12px; }
 .eid-layer-menu label { display: flex; align-items: center; gap: 4px; white-space: nowrap; }
-.eid-layer-menu input { accent-color: #7bacff; }
 .eid-canvas-shell { position: relative; flex: 1; min-width: 0; min-height: 240px; overflow: hidden; background-color: #132337; background-image: linear-gradient(90deg, #86a6cf12 1px, transparent 1px), linear-gradient(#86a6cf12 1px, transparent 1px); background-size: 22px 22px; border-radius: 5px; }
 .eid-canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; touch-action: none; cursor: crosshair; }
 .eid-zoom, .eid-measure-readout, .eid-drawing-scope, .eid-legend { position: absolute; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-height: 28px; padding: 3px 6px; border: 1px solid #425a7a; border-radius: 6px; background: #16263ce8; color: #d6e6ff; font-size: 12px; }

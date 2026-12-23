@@ -284,7 +284,7 @@ function downloadCsv() {
       <template v-if="stage === 'search' || stage === 'report' || (stage === 'review' && undo)" #actions>
         <button v-if="stage === 'search'" type="submit" form="tender-query-form" class="scene-primary"><Search :size="14" aria-hidden="true" />查询机会</button>
         <button v-else-if="stage === 'report'" type="button" class="scene-primary" :disabled="!task.rules || !records.length" @click="makeReport">生成报告</button>
-        <button v-else-if="stage === 'review' && undo" type="button" class="scene-secondary" @click="undoReview"><Undo2 :size="14" aria-hidden="true" />撤销上次复核</button>
+        <button v-else-if="stage === 'review' && undo" type="button" class="scene-secondary theme-secondary" @click="undoReview"><Undo2 :size="14" aria-hidden="true" />撤销上次复核</button>
       </template>
       <nav class="page-tabs" aria-label="招投标流程">
         <button v-for="item in stages" :key="item.id" class="page-tab" type="button"
@@ -313,7 +313,7 @@ function downloadCsv() {
           <form class="tender-rules" @submit.prevent="preview">
             <label>公告预算门槛（万元）<input v-model.number="rules.minBudget" type="number" min="0" step="any" required /></label>
             <label>标题排除词<input v-model="rules.exclude" placeholder="多个词用逗号分隔" /></label>
-            <button class="scene-secondary" type="submit" :disabled="!records.length">预览规则影响</button>
+            <button class="scene-secondary theme-secondary" type="submit" :disabled="!records.length">预览规则影响</button>
           </form>
           <div v-if="activeRules" class="tender-impact">
             <div class="tender-counts" role="group" aria-label="按初筛分类筛选">
@@ -380,7 +380,7 @@ function downloadCsv() {
             <p class="scene-object-id">{{ report.created }}</p>
             <div class="tender-actions">
               <button class="scene-primary" type="button" @click="downloadCsv"><Download :size="14" aria-hidden="true" />下载 CSV</button>
-              <button class="scene-secondary" type="button" @click="printReport"><Printer :size="14" aria-hidden="true" />打印 / 存为 PDF</button>
+              <button class="scene-secondary theme-secondary" type="button" @click="printReport"><Printer :size="14" aria-hidden="true" />打印 / 存为 PDF</button>
             </div>
           </div>
           <p v-else class="scene-empty">生成报告后可下载 CSV，或打印为 PDF。</p>
@@ -400,15 +400,15 @@ function downloadCsv() {
                 <p v-if="task.analysisAssistants?.[selectedOpportunity.id]" class="scene-object-id">分析助理 · {{ task.analysisAssistants[selectedOpportunity.id] }}</p>
                 <p>{{ tenderAnalysis(selectedOpportunity) }}</p>
               </div>
-              <button v-else type="button" class="scene-secondary" @click="analyze([selectedOpportunity.id])">分析当前机会</button>
-              <button v-if="stage === 'analysis' && remainingAnalysis.length" type="button" class="scene-secondary" @click="analyze(remainingAnalysis.map(item => item.id))">分析剩余 {{ remainingAnalysis.length }} 条</button>
+              <button v-else type="button" class="scene-secondary theme-secondary" @click="analyze([selectedOpportunity.id])">分析当前机会</button>
+              <button v-if="stage === 'analysis' && remainingAnalysis.length" type="button" class="scene-secondary theme-secondary" @click="analyze(remainingAnalysis.map(item => item.id))">分析剩余 {{ remainingAnalysis.length }} 条</button>
             </template>
             <form v-if="stage === 'review'" class="tender-review" @submit.prevent="saveReview">
               <label>复核结论<select v-model="draftDecision" required><option value="">请选择结论</option><option v-for="item in decisions" :key="item">{{ item }}</option></select></label>
               <label>复核备注<textarea v-model="draftNote" rows="3" maxlength="1000" placeholder="记录核实依据或下一步" /></label>
               <button type="submit" class="scene-primary" :disabled="!draftDecision">保存人工复核</button>
             </form>
-            <button v-if="stage === 'search'" type="button" class="scene-secondary" @click="stage = 'rules'"><ListFilter :size="14" aria-hidden="true" />编辑初筛规则</button>
+            <button v-if="stage === 'search'" type="button" class="scene-secondary theme-secondary" @click="stage = 'rules'"><ListFilter :size="14" aria-hidden="true" />编辑初筛规则</button>
             <section v-if="scheduledScreening" class="tender-scheduled" aria-labelledby="tender-scheduled-heading">
               <h4 id="tender-scheduled-heading"><CalendarClock :size="15" aria-hidden="true" />AI 员工筛选与立项</h4>
               <p>每日筛选样例 · 公告预算 ≥ {{ scheduledRules.minBudget }} 万元 · 排除标题含「{{ scheduledRules.exclude }}」的机会</p>
@@ -419,11 +419,11 @@ function downloadCsv() {
                   <span>{{ scheduledTask.writtenAt ? '已模拟写回当前机会' : scenarioNextStep(scheduledTask) }}</span>
                 </div>
                 <div v-if="scheduledTask.writtenAt" class="tender-analysis"><p>{{ scheduledTask.result }}</p></div>
-                <RouterLink class="scene-secondary tender-task-link" :to="{ name: 'scenario-task', params: { taskId: scheduledTask.id } }">查看筛选任务 <ArrowUpRight :size="14" aria-hidden="true" /></RouterLink>
+                <RouterLink class="scene-secondary theme-secondary tender-task-link" :to="{ name: 'scenario-task', params: { taskId: scheduledTask.id } }">查看筛选任务 <ArrowUpRight :size="14" aria-hidden="true" /></RouterLink>
               </template>
               <template v-else>
                 <p v-if="qualifiesForScheduledReview">技术核实 → 商务核实 → 立项决策</p>
-                <button type="button" class="scene-secondary" :disabled="!qualifiesForScheduledReview" @click="runScheduledScreening"><CalendarClock :size="14" aria-hidden="true" />模拟定时筛选</button>
+                <button type="button" class="scene-secondary theme-secondary" :disabled="!qualifiesForScheduledReview" @click="runScheduledScreening"><CalendarClock :size="14" aria-hidden="true" />模拟定时筛选</button>
               </template>
             </section>
           </div>
@@ -458,7 +458,6 @@ function downloadCsv() {
 .scene-object-id { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 .scene-primary, .scene-secondary { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 33px; padding: 6px 10px; border: 1px solid var(--scene-accent); border-radius: 7px; background: var(--scene-accent); color: white; font-size: 12px; font-weight: 620; }
 .scene-secondary { border-color: #d8e1f2; background: white; color: var(--scene-accent); }
-.scene-secondary:hover { background: var(--scene-tint); }
 .scene-primary:not(:disabled):hover { filter: brightness(.92); }
 .scene-primary:disabled { border-color: #e1e6f0; background: #e1e6f0; color: #53607a; }
 .scene-form-footer { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; margin-top: 10px; }

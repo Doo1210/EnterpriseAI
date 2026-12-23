@@ -101,7 +101,7 @@ function save() {
 .role-fields b, .role-fields small { color: var(--el-color-danger); }
 .matrix-title { display: flex; justify-content: space-between; margin-top: 19px; }
 .matrix-title span { font-size: 12px; color: var(--muted); }
-.matrix-title b { color: var(--accent); }
+.matrix-title b { color: var(--muted); }
 .role-hint { margin: 10px 0 0; }
 .impact { margin: 0; line-height: 1.7; }
 @media(max-width: 550px) { .role-fields { grid-template-columns: 1fr; } }

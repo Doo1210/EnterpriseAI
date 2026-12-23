@@ -46,7 +46,7 @@ const label = computed(() => props.label ?? actions[props.kind].label)
       v-bind="to && !disabledReason ? { to } : { type: 'button', disabled: !!disabledReason, title: disabledReason, 'aria-description': disabledReason }"
       class="assistant-card-action"
       :class="text
-        ? ['assistant-action-text', secondary ? 'assistant-action-secondary' : 'assistant-action-primary', { 'assistant-action-upgrade': kind === 'upgrade' }]
+        ? ['assistant-action-text', secondary ? 'assistant-action-secondary theme-secondary' : 'assistant-action-primary theme-primary', { 'assistant-action-upgrade': kind === 'upgrade' }]
         : 'assistant-action-icon-only'"
       :aria-label="`${label}：${name}`" @click="emit('click')">
       <template v-if="text">
@@ -63,20 +63,17 @@ const label = computed(() => props.label ?? actions[props.kind].label)
 <style scoped>
 .assistant-card-action {
   display: inline-flex; align-items: center; justify-content: center; flex: none;
-  height: 34px; margin: 0; gap: 5px; padding: 0; border: 1px solid transparent;
+  height: 34px; margin: 0; gap: 5px; padding: 0;
   border-radius: 8px; font: inherit; font-size: 13px; font-weight: 550; white-space: nowrap;
   text-decoration: none; cursor: pointer;
 }
 .assistant-card-action svg { flex: none; }
-.assistant-action-icon-only { width: 34px; background: white; border-color: #dfe3e9; color: #000; }
-.assistant-action-icon-only:is(:hover,:focus-visible) { background: #f3f5fa; border-color: #bac0ca; }
+.assistant-action-icon-only { width: 34px; background: var(--surface); border: 1px solid var(--line); color: var(--muted); }
+.assistant-action-icon-only:is(:hover,:focus-visible) { background: var(--surface-hover); border-color: var(--line-strong); color: var(--text); }
+.assistant-action-icon-only:not(:disabled):active { background: var(--surface-pressed); }
 .assistant-card-action:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .assistant-action-text { flex: 1 1 0; min-width: max-content; padding-inline: 9px; }
-.assistant-action-primary { color: white; background: #36466a; }
-.assistant-action-primary:is(:hover,:focus-visible) { background: #29395b; }
-.assistant-action-secondary { background: #eaf0fa; color: #374d78; }
-.assistant-action-secondary:is(:hover,:focus-visible) { background: #d6e0f2; }
-.assistant-card-action:disabled { color: var(--text-secondary); background: var(--soft); cursor: not-allowed; }
+.assistant-card-action:disabled { color: var(--disabled-ink); background: var(--disabled-fill); cursor: not-allowed; }
 .assistant-action-upgrade { flex-grow: 1.6; }
 @container (max-width: 295px) {
   .assistant-action-text { padding-inline: 5px; }

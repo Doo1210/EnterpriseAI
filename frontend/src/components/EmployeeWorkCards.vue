@@ -91,7 +91,7 @@ function formatDate(value: string) {
 .work-cards-heading { margin: 0; font-size: 14px; font-weight: 680; line-height: 20px; }
 .view-all {
   display: inline-flex; flex: 0 0 auto; align-items: center; gap: 2px; margin-left: auto;
-  color: var(--accent); font-size: 12px; white-space: nowrap;
+  color: var(--link); font-size: 12px; white-space: nowrap;
 }
 .view-all:hover, .work-card-link:hover { text-decoration: underline; }
 .work-card-list {
@@ -104,7 +104,7 @@ function formatDate(value: string) {
 .work-card-heading h3 { min-width: 0; margin: 0; overflow-wrap: anywhere; font-size: 13px; font-weight: 670; line-height: 1.5; }
 .work-card-status { flex: 0 0 auto; padding: 2px 5px; border-radius: 5px; font-size: 11px; font-weight: 600; line-height: 1.45; }
 .waiting .work-card-status { background: #fff3db; color: #825012; }
-.running .work-card-status { background: var(--soft); color: var(--accent); }
+.running .work-card-status { background: var(--surface-muted); color: var(--link); }
 .done .work-card-status { background: #e9f5ed; color: #246744; }
 .work-card-detail {
   display: -webkit-box; overflow: hidden; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
@@ -113,11 +113,11 @@ function formatDate(value: string) {
 .work-card-date { color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
 .work-card-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 4px; }
 .work-card-link, .work-card-supplement {
-  display: inline-flex; align-items: center; min-height: 27px; color: var(--accent);
+  display: inline-flex; align-items: center; min-height: 27px; color: var(--link);
   font-size: 12px; font-weight: 600; white-space: nowrap;
 }
-.work-card-supplement { padding: 3px 8px; border: 0; border-radius: 6px; background: var(--soft); }
-.work-card-supplement:hover { background: #e2eaff; }
+.work-card-supplement { padding: 3px 8px; border: 0; border-radius: 6px; background: var(--surface-muted); }
+.work-card-supplement:hover { background: var(--surface-hover); }
 .work-cards-empty { display: grid; justify-items: center; gap: 6px; padding: 25px 12px; color: var(--muted); font-size: 12px; }
 .work-cards-empty p { margin: 0; }
 </style>

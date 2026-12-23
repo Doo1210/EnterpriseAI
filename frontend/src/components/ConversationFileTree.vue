@@ -132,7 +132,7 @@ watch([() => props.activeFileId, files, folders], () => {
   padding: 4px 7px; border: 0; border-radius: 5px; background: transparent;
   color: var(--text); text-align: left; font-size: 12px;
 }
-.file-tree-row:hover { background: var(--soft); }
+.file-tree-row:hover { background: var(--surface-hover); }
 .file-tree-row[aria-current="true"] { background: #e7edfe; color: var(--accent); }
 .file-tree-row[aria-current="true"] .file-tree-icon { color: inherit; }
 .file-tree-row:focus-visible { outline-offset: -2px; }

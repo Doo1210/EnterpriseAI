@@ -181,7 +181,7 @@ async function removeModel(resource: Resource) {
     await ElMessageBox.confirm(
       (owned ? `将删除你接入的「${resource.name}」及其接入配置。` : `将从你的可用模型列表及后续选模中移除「${resource.name}」。`)
       + (isDefault ? '此模型是你的默认模型，确认后将清除这项默认设置。' : ''),
-      `${verb}模型`, { type: 'warning', confirmButtonText: verb, cancelButtonText: '取消' },
+      `${verb}模型`, { type: 'warning', confirmButtonType: 'danger', confirmButtonText: verb, cancelButtonText: '取消' },
     )
   } catch {
     return
@@ -218,7 +218,7 @@ async function dismissLibrary(resource: Resource) {
   const memberId = platform.currentUser.id
   try {
     await ElMessageBox.confirm(`移除「${resource.name}」后，你将无法继续访问该知识库。原库、库内资料和其他成员的授权将保留。`,
-      '移除共享知识库', { type: 'warning', confirmButtonText: '移除', cancelButtonText: '取消' })
+      '移除共享知识库', { type: 'warning', confirmButtonType: 'danger', confirmButtonText: '移除', cancelButtonText: '取消' })
   } catch { return }
   if (platform.currentUser.id === memberId && platform.dismissSharedKnowledgeLibrary(resource.id)) ElMessage.success('已从资源库移除')
   else ElMessage.error('未能移除知识库，请核对当前权限。')
@@ -231,7 +231,7 @@ async function removeSkill(resource: Resource, owned: boolean) {
     await ElMessageBox.confirm(owned
       ? `删除「${resource.name}」将同时收回已分配的授权，使用该技能的助理将无法继续调用它。`
       : `移除「${resource.name}」后，你将无法继续查看或使用这项技能。原件及其他成员的授权将保留。`,
-    `${verb}技能`, { type: 'warning', confirmButtonText: verb, cancelButtonText: '取消' })
+    `${verb}技能`, { type: 'warning', confirmButtonType: 'danger', confirmButtonText: verb, cancelButtonText: '取消' })
   } catch {
     return
   }
@@ -271,7 +271,7 @@ async function removeSkill(resource: Resource, owned: boolean) {
           </template>
           <template #more>
             <el-dropdown-item v-if="card.canCopy" @click="copySkill(card.resource.id)">复制</el-dropdown-item>
-            <el-dropdown-item :divided="card.canCopy" @click="removeSkill(card.resource, card.owned)">{{ card.owned ? '删除' : '移除' }}</el-dropdown-item>
+            <el-dropdown-item class="danger-action" :divided="card.canCopy" @click="removeSkill(card.resource, card.owned)">{{ card.owned ? '删除' : '移除' }}</el-dropdown-item>
           </template>
         </AssistantCard>
       </template>
@@ -290,8 +290,8 @@ async function removeSkill(resource: Resource, owned: boolean) {
             <AssistantCardAction kind="grant" :name="card.resource.name" @click="shareResource(card.resource)" />
           </template>
           <template #more>
-            <el-dropdown-item v-if="card.owned" @click="deletingLibrary = { id: card.resource.id, name: card.resource.name }">删除</el-dropdown-item>
-            <el-dropdown-item v-else @click="dismissLibrary(card.resource)">移除</el-dropdown-item>
+            <el-dropdown-item class="danger-action" v-if="card.owned" @click="deletingLibrary = { id: card.resource.id, name: card.resource.name }">删除</el-dropdown-item>
+            <el-dropdown-item class="danger-action" v-else @click="dismissLibrary(card.resource)">移除</el-dropdown-item>
           </template>
         </AssistantCard>
       </template>

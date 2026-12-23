@@ -292,8 +292,6 @@ async function cancel() {
 <style>
 body .el-dialog.grant-manager {
   --gap: clamp(10px, 1.6vw, 18px);
-  --text: #17263e; --muted: #647596; --line: #e3eaf4; --surface-muted: #f5f7fb;
-  --el-text-color-regular: #354766; --el-border-color: #d2ddef;
   display: flex; flex-direction: column; max-width: calc(100vw - 24px); max-height: calc(100dvh - 24px);
   padding: 0; border-radius: 14px; container: authorization / inline-size;
 }
@@ -306,7 +304,7 @@ body .el-dialog.grant-manager > .el-dialog__body {
 body .el-dialog.grant-manager > .el-dialog__footer {
   background: white; border-radius: 0 0 14px 14px; padding: 11px var(--gap); border-top: 1px solid var(--line);
 }
-.grant-manager input[type="checkbox"] { width: 15px; height: 15px; flex: none; margin: 0; accent-color: var(--accent); cursor: pointer; }
+.grant-manager input[type="checkbox"] { width: 15px; height: 15px; flex: none; margin: 0; cursor: pointer; }
 .grant-manager .el-input { --el-input-height: 32px; font-size: 13px; }
 </style>
 
@@ -336,40 +334,38 @@ body .el-dialog.grant-manager > .el-dialog__footer {
 .is-readonly .grant-grid { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.25fr) minmax(0, 1fr) 72px; }
 .grant-head { position: sticky; top: 0; z-index: 1; min-height: 34px; color: var(--muted); font-size: 12px;
   border-radius: 6px; background: var(--surface-muted); }
-.grant-head strong { font-weight: 600; color: #354766; margin-right: 4px; }
-.grant-bulk { padding-block: 3px; background: var(--soft); }
-.grant-bulk strong { margin-right: 0; color: var(--accent); }
+.grant-head strong { font-weight: 600; color: var(--text-secondary); margin-right: 4px; }
+.grant-bulk { padding-block: 3px; background: var(--surface-muted); }
+.grant-bulk strong { margin-right: 0; color: var(--muted); }
 .grant-selection { grid-column: 2 / -3; flex-wrap: wrap; row-gap: 0; }
 .clear-checks { margin-left: auto; }
 .grant-bulk .grant-op { grid-column: -2; }
 .grant-grid .grant-level { width: 100%; }
-.grant-row { min-height: 42px; border-bottom: 1px solid var(--line); color: #354766; }
-.grant-row:hover { background: #f8faff; }
-.grant-row.checked { background: #f1f5ff; }
+.grant-row { min-height: 42px; border-bottom: 1px solid var(--line); color: var(--text-secondary); }
+.grant-row:hover { background: var(--surface-hover); }
+.grant-row.checked { background: var(--soft); }
 .grant-row.removed { background: #fff7f6; }
 .grant-row.removed .grant-person strong { text-decoration: line-through; }
 .grant-person { min-width: 0; gap: 8px; }
 .grant-person strong { color: var(--text); font-weight: 600; }
 .grant-person small { margin-left: 4px; font-size: 11px; color: var(--muted); }
-.creator-role, .grant-person .changed { color: var(--accent); }
+.creator-role, .grant-person .changed { color: var(--muted); }
 .grant-roster:not(.is-readonly) .creator-role {
-  display: flex; align-items: center; height: 28px; padding-inline: 10px; border-radius: 5px; background: var(--soft);
+  display: flex; align-items: center; height: 28px; padding-inline: 10px; border-radius: 5px; background: var(--surface-muted);
 }
 .grant-avatar { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; flex: none;
-  background: #ecf3ff; color: #2e5bff; font-size: 12px; font-weight: 600; }
-.grant-row:nth-child(3n) .grant-avatar { background: #e3f6f2; color: #077966; }
-.grant-row:nth-child(3n+2) .grant-avatar { background: #f1edff; color: #7750cc; }
+  background: var(--surface-muted); color: var(--muted); font-size: 12px; font-weight: 600; }
 .grant-login, .grant-sub { color: var(--muted); }
 .grant-row .grant-login { font-size: 12px; line-height: 16px; overflow-wrap: anywhere; white-space: normal;
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .grant-person .grant-sub { display: none; margin-left: 0; }
 .grant-op { display: flex; flex-wrap: wrap; justify-content: flex-end; }
 .grant-op button, .grant-bulk button, .grant-footer button:not(.el-button) {
-  border: none; color: var(--accent); cursor: pointer; background: transparent; padding: 2px 0; font: inherit; font-size: 13px;
+  border: none; color: var(--link); cursor: pointer; background: transparent; padding: 2px 0; font: inherit; font-size: 13px;
 }
 .grant-op button:hover, .grant-bulk button:hover, .grant-footer button:not(.el-button):hover { text-decoration: underline; }
 .grant-op button:disabled { color: var(--muted); cursor: default; }
-.grant-row .revoke, .grant-bulk .revoke { color: #d52a3c; }
+.grant-row .revoke, .grant-bulk .revoke { color: var(--palette-red); }
 .grant-quota { gap: 3px; }
 .grant-quota input, .grant-quota select { height: 28px; font: inherit; border: 1px solid var(--line); border-radius: 4px; color: inherit; }
 .grant-quota input { min-width: 0; width: 100%; padding-inline: 4px; }

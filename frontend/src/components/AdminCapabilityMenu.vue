@@ -64,7 +64,7 @@ async function confirmDeletion() {
         : '资源将从目录移除，已有引用将无法继续使用。'
     try {
       await ElMessageBox.confirm(impact, `确认删除「${name}」？`, {
-        type: 'warning', confirmButtonText: '确认删除', cancelButtonText: '取消', confirmButtonClass: 'el-button--danger',
+        type: 'warning', confirmButtonText: '确认删除', cancelButtonText: '取消', confirmButtonType: 'danger',
       })
     } catch { return }
     if (management.remove(id)) ElMessage.success(`已删除「${name}」`)
@@ -92,7 +92,7 @@ async function confirmDeletion() {
       ]),
     ]), `确认删除「${name}」？`, {
       type: 'warning', customClass: 'capability-delete-dialog',
-      confirmButtonText: '确认删除', cancelButtonText: '取消', confirmButtonClass: 'el-button--danger',
+      confirmButtonText: '确认删除', cancelButtonText: '取消', confirmButtonType: 'danger',
     })
   } catch { return }
   if (deleteData.value && data !== platform.capabilityDataSummary(id)) {

@@ -248,9 +248,9 @@ const dateFormat = new Intl.DateTimeFormat('zh-CN', { month: 'short', day: 'nume
 .task-list ul { margin: 0; padding: 0; list-style: none; }
 .task-columns { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(86px, .7fr) 70px 75px minmax(0, 1.45fr); align-items: center; gap: 12px; padding: 12px 14px; }
 .is-scoped .task-columns { grid-template-columns: minmax(0, 1.2fr) 70px 75px minmax(0, 1.45fr); }
-.task-list-heading { border-radius: 11px 11px 0 0; background: var(--soft); color: var(--muted); font-size: 12px; }
+.task-list-heading { border-radius: 11px 11px 0 0; background: var(--surface-muted); color: var(--muted); font-size: 12px; }
 .task-row { min-height: 62px; border-top: 1px solid var(--line); color: var(--text); font-size: 13px; }
-.task-row:hover, .task-row:focus-visible { background: var(--soft); }
+.task-row:hover, .task-row:focus-visible { background: var(--surface-hover); }
 .task-row:focus-visible { outline-offset: -2px; }
 .task-list li:last-child .task-row { border-radius: 0 0 11px 11px; }
 .task-title { min-width: 0; overflow-wrap: anywhere; font-size: 14px; font-weight: 650; }

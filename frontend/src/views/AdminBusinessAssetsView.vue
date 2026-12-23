@@ -165,9 +165,9 @@ const tones = { 待确认: 'warning', 导入中: 'primary', 导入成功: 'succe
 .package-row > :last-child { justify-self: end; }
 .package-entry button { font: inherit; color: inherit; cursor: pointer; background: transparent; padding: 0; border: 0; text-align: left; overflow-wrap: anywhere; }
 .identity, .action, h2 { display: flex; gap: 10px; align-items: center; }
-.package-entry .action { color: var(--accent); gap: 2px; white-space: nowrap; }
-.identity:hover strong { color: var(--accent); }
-.package-icon { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 9px; color: var(--accent); background: var(--el-color-primary-light-9); flex: none; }
+.package-entry .action { color: var(--link); gap: 2px; white-space: nowrap; }
+.identity:hover strong { color: var(--link); }
+.package-icon { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 9px; color: var(--muted); background: var(--el-color-primary-light-9); flex: none; }
 .packages small { display: block; color: var(--text-secondary); font-size: 12px; line-height: 1.65; font-weight: 400; }
 .packages .pending { color: #996013; }
 .progress :deep(.el-progress) { margin-top: 6px; width: 112px; }
@@ -190,7 +190,7 @@ const tones = { 待确认: 'warning', 导入中: 'primary', 导入成功: 'succe
   color: #996013; background: transparent; font: inherit;
 }
 .card-progress::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
-.card-progress[data-state="导入中"] { color: var(--accent); }
+.card-progress[data-state="导入中"] { color: var(--link); }
 .card-progress[data-state="导入失败"] { color: #b53434; }
 .card-progress:hover { text-decoration: underline; }
 .blank { text-align: center; padding-top: min(16vh, 130px); }

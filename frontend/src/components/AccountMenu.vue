@@ -6,7 +6,6 @@ import { usePlatformStore } from '@/stores/platform'
 import PersonalSettingsDialog from './PersonalSettingsDialog.vue'
 
 const store = usePlatformStore()
-const theme = defineModel<string>('theme', { default: 'blue' })
 const emit = defineEmits<{ switch: []; logout: [] }>()
 const menu = ref<HTMLElement>()
 const settingsOpen = ref(false)
@@ -50,7 +49,7 @@ async function logout() {
     </button>
   </div>
 
-  <PersonalSettingsDialog v-model="settingsOpen" v-model:theme="theme" />
+  <PersonalSettingsDialog v-model="settingsOpen" />
 </template>
 
 <style scoped>
@@ -60,8 +59,8 @@ async function logout() {
 }
 .account-name { max-width: 8em; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .account-chevron { flex: none; color: var(--muted); transition: transform .16s; }
-.account-button:hover:not(:has(+ :popover-open)) { background: var(--surface-muted); }
-.account-button:has(+ :popover-open) { background: var(--soft); color: var(--accent); }
+.account-button:hover:not(:has(+ :popover-open)) { background: var(--surface-hover); }
+.account-button:has(+ :popover-open) { background: var(--surface-hover); color: var(--text); }
 .account-button:has(+ :popover-open) .account-avatar { background: var(--surface); }
 .account-button:has(+ :popover-open) .account-chevron { color: inherit; transform: rotate(180deg); }
 .account-menu {
@@ -80,7 +79,7 @@ async function logout() {
   padding: 0 12px; background: transparent; color: var(--text); border: 0; border-radius: 8px;
 }
 .account-menu button svg { color: var(--muted); stroke-width: 1.8; }
-.account-menu button:is(:hover, :focus-visible) { color: var(--accent); background: var(--soft); outline-offset: -1px; }
+.account-menu button:is(:hover, :focus-visible) { color: var(--text); background: var(--surface-hover); outline-offset: -1px; }
 .account-menu .logout:is(:hover, :focus-visible) { color: #bd3434; background: #fff2f2; }
 .account-menu button:is(:hover, :focus-visible) svg { color: inherit; }
 .account-menu hr { margin: 6px 10px; border: 0; border-top: 1px solid var(--line); }

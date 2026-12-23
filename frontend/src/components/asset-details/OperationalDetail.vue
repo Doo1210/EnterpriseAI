@@ -101,8 +101,8 @@ const featureSet = computed(() => props.sections.find(section => ['可办理事�
 .ops-section h2 { margin: 0; font-size: 16px; font-weight: 670; }
 .ontology-entities { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)); gap: 12px; }
 .ontology-entity { overflow: clip; min-width: 0; border: 1px solid var(--line); border-radius: var(--radius-surface); }
-.ontology-entity h3 { display: flex; align-items: center; gap: 7px; margin: 0; padding: 11px 12px; border-bottom: 1px solid var(--line); background: var(--soft); font-size: 14px; }
-.ontology-entity h3 svg { color: var(--accent); }
+.ontology-entity h3 { display: flex; align-items: center; gap: 7px; margin: 0; padding: 11px 12px; border-bottom: 1px solid var(--line); background: var(--surface-muted); font-size: 14px; }
+.ontology-entity h3 svg { color: var(--muted); }
 .ontology-entity dl { display: grid; gap: 8px; margin: 0; padding: 12px; }
 .ontology-entity dt { color: var(--muted); font-size: 12px; }
 .ontology-entity dd { margin: 3px 0 0; color: var(--text-secondary); font-size: 13px; overflow-wrap: anywhere; }
@@ -110,12 +110,12 @@ const featureSet = computed(() => props.sections.find(section => ['可办理事�
 .ontology-relations { display: grid; gap: 7px; max-width: 720px; margin: 0; padding: 0; list-style: none; }
 .ontology-relations li { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) auto; align-items: center; gap: 7px; font-size: 13px; }
 .relation-object { padding: 7px; border: 1px solid var(--line); border-radius: 6px; text-align: center; overflow-wrap: anywhere; }
-.relation-edge { display: inline-flex; align-items: center; justify-content: center; gap: 5px; color: var(--accent); }
+.relation-edge { display: inline-flex; align-items: center; justify-content: center; gap: 5px; color: var(--muted); }
 .ontology-relations small { color: var(--muted); white-space: nowrap; }
 .workflow-steps { display: grid; gap: 11px; margin: 0; padding: 0; list-style: none; }
 .workflow-steps li { display: grid; grid-template-columns: 30px minmax(0, 1fr); align-items: start; gap: 12px; position: relative; }
 .workflow-steps li:not(:last-child)::before { position: absolute; top: 30px; bottom: -11px; left: 14px; width: 2px; background: var(--line); content: ''; }
-.workflow-index { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--soft); color: var(--accent); font-size: 13px; font-weight: 650; }
+.workflow-index { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--surface-muted); color: var(--muted); font-size: 13px; font-weight: 650; }
 .workflow-node { display: grid; gap: 6px; padding: 11px 13px; border: 1px solid var(--line); border-radius: var(--radius-surface); }
 .workflow-node h3, .workflow-node p { margin: 0; overflow-wrap: anywhere; }
 .workflow-node h3 { font-size: 14px; }
@@ -123,11 +123,11 @@ const featureSet = computed(() => props.sections.find(section => ['可办理事�
 .workflow-branch { padding: 6px 8px; border-radius: 5px; background: var(--surface-muted); }
 .workflow-branch strong, .workflow-role { margin-inline-end: 8px; }
 .workflow-conditions { padding: 13px; border: 1px solid var(--line); border-radius: var(--radius-surface); background: var(--surface-muted); }
-.connector-intro { display: flex; align-items: center; gap: 11px; padding: 13px; background: var(--soft); border-radius: var(--radius-surface); }
-.connector-intro svg { flex: none; color: var(--accent); }
+.connector-intro { display: flex; align-items: center; gap: 11px; padding: 13px; background: var(--surface-muted); border-radius: var(--radius-surface); }
+.connector-intro svg { flex: none; color: var(--muted); }
 .feature-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(195px, 100%), 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
 .feature-list li { display: flex; align-items: flex-start; gap: 9px; padding: 13px; border: 1px solid var(--line); border-radius: var(--radius-surface); line-height: 1.55; }
-.feature-list li svg { flex: none; color: var(--accent); }
+.feature-list li svg { flex: none; color: var(--muted); }
 .extension-detail .feature-list { grid-template-columns: minmax(0, 1fr); gap: 0; border-top: 1px solid var(--line); }
 .extension-detail .feature-list li { padding: 12px 0; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
 @container asset-detail-main (max-width: 630px) { .tool-contract { grid-template-columns: minmax(0, 1fr); } }

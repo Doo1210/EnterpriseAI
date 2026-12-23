@@ -137,7 +137,7 @@ function downloadFile() {
 .sidebar-list { padding: 10px 12px; border-top: 1px solid var(--line); }
 .sidebar-list h3 { margin: 2px 0 5px; font-size: 12px; color: var(--muted); }
 .sidebar-list :is(button, a) { display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 5px; border: 0; border-radius: 5px; background: transparent; text-align: start; color: var(--text); overflow-wrap: anywhere; }
-.sidebar-list :is(button, a):hover { background: var(--soft); }
+.sidebar-list :is(button, a):hover { background: var(--surface-hover); }
 .sidebar-list :is(svg, small) { flex: none; }
 .sidebar-list small { margin-inline-start: auto; color: var(--muted); }
 .preview-bar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px; padding: 11px 12px; border-bottom: 1px solid var(--line); }

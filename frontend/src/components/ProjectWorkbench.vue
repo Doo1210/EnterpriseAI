@@ -218,7 +218,7 @@ function saveReview() {
   <section class="pm-workbench" aria-label="项目管理工作台">
     <PageHeader :title="pageTitle">
       <template #actions>
-        <button class="pm-button" type="button" @click="openProject"><Plus :size="14" aria-hidden="true" />新建项目</button>
+        <button class="pm-button theme-secondary" type="button" @click="openProject"><Plus :size="14" aria-hidden="true" />新建项目</button>
         <button v-if="tab === 'ideas'" class="pm-button pm-primary" type="button" @click="openIdea()"><Plus :size="16" aria-hidden="true" />新建想法</button>
         <button v-else class="pm-button pm-primary" type="button" @click="openTask()"><Plus :size="16" aria-hidden="true" />新建任务</button>
       </template>
@@ -296,7 +296,7 @@ function saveReview() {
             <div><h2>项目排期</h2><p>{{ days[0] }} – {{ days[6] }}</p></div>
             <div class="pm-week-nav">
               <button class="pm-button" type="button" aria-label="上一周" @click="weekAnchor = shiftProjectDay(weekAnchor, -7)"><ChevronLeft :size="16" /></button>
-              <button class="pm-button" type="button" @click="weekAnchor = today">回到本周</button>
+              <button class="pm-button theme-secondary" type="button" @click="weekAnchor = today">回到本周</button>
               <button class="pm-button" type="button" aria-label="下一周" @click="weekAnchor = shiftProjectDay(weekAnchor, 7)"><ChevronRight :size="16" /></button>
             </div>
           </header>
@@ -363,8 +363,8 @@ function saveReview() {
               <span class="pm-chip">{{ ideaStatuses[idea.status] }}</span>
               <button class="pm-idea-title" type="button" @click="openIdea(idea)"><Lightbulb :size="16" aria-hidden="true" />{{ idea.title }}</button>
               <p v-if="idea.note">{{ idea.note }}</p>
-              <button v-if="linkedIdeas.has(idea.id)" class="pm-button" type="button" @click="openTask(linkedIdeas.get(idea.id))">查看关联任务</button>
-              <button v-else class="pm-button" type="button" @click="openTask(undefined, today, idea)"><ArrowDownRight :size="14" aria-hidden="true" />转为任务</button>
+              <button v-if="linkedIdeas.has(idea.id)" class="pm-button theme-secondary" type="button" @click="openTask(linkedIdeas.get(idea.id))">查看关联任务</button>
+              <button v-else class="pm-button theme-secondary" type="button" @click="openTask(undefined, today, idea)"><ArrowDownRight :size="14" aria-hidden="true" />转为任务</button>
             </article>
           </div>
           <div v-else class="pm-empty"><Lightbulb :size="22" aria-hidden="true" /><strong>暂无符合条件的想法</strong></div>
@@ -421,7 +421,7 @@ function saveReview() {
           <label>任务说明<textarea v-model="taskDraft.note" rows="2" maxlength="1000" /></label>
         </template>
         <p v-if="error" class="pm-form-error" role="alert">{{ error }}</p>
-        <footer><button class="pm-button" type="button" @click="dialog = undefined">取消</button><button class="pm-button pm-primary" type="submit">保存</button></footer>
+        <footer><button class="pm-button theme-secondary" type="button" @click="dialog = undefined">取消</button><button class="pm-button pm-primary" type="submit">保存</button></footer>
       </form>
     </el-dialog>
   </section>

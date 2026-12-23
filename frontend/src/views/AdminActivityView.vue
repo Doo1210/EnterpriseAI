@@ -228,6 +228,6 @@ const usageLink = computed(() => {
 
 <style scoped>
 .run-table { min-width: 660px; }
-.run-link { color: var(--accent); }
+.run-link { color: var(--link); }
 .run-link:hover { text-decoration: underline; }
 </style>

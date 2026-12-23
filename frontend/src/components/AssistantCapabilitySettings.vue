@@ -112,7 +112,7 @@ watch([() => props.query, () => props.toolTab], () => catalog.value?.scrollTo(0,
 
 <style scoped>
 .capability-catalog { container-type: inline-size; padding: 1px 3px 14px 1px; }
-.capability-group { --group-ink: var(--accent); }
+.capability-group { --group-ink: var(--muted); }
 .capability-group + .capability-group { margin-top: 25px; }
 .capability-group h3 { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 0 0 11px; font-size: 14px; font-weight: 650; line-height: 1.5; }
 .tool-count, .entry-state { color: var(--muted); font-weight: 400; font-size: 12px; font-variant-numeric: tabular-nums; }

@@ -54,7 +54,8 @@ async function checkDesktopLayout() {
 async function open() {
   await button('用户菜单').click()
   await button('设置', page.locator('#account-menu')).click()
-  await panel('外观主题').waitFor()
+  await panel('会话偏好').waitFor()
+  assert.doesNotMatch(await nav.innerText(), /外观/)
   await page.locator('#account-menu').waitFor({ state: 'hidden' })
 }
 async function close() {
@@ -71,7 +72,7 @@ try {
   await open()
   await capture('settings')
   await checkDesktopLayout()
-  assert.equal(await nav.getByRole('button').count(), 6)
+  assert.equal(await nav.getByRole('button').count(), 5)
   assert(await nav.evaluate(el => el.getBoundingClientRect().right <= el.nextElementSibling.getBoundingClientRect().left))
   await show('会话偏好')
   await capture('settings-conversation')
@@ -322,7 +323,7 @@ try {
   await open()
   assert(await nav.evaluate(el => el.getBoundingClientRect().bottom <= el.nextElementSibling.getBoundingClientRect().top))
   await capture('settings-mobile')
-  for (const name of ['外观主题', '交互偏好', '关于', '修改密码', 'Agent运行', '会话偏好']) {
+  for (const name of ['交互偏好', '关于', '修改密码', 'Agent运行', '会话偏好']) {
     await show(name)
     if (name === 'Agent运行') {
       assert.doesNotMatch(await dialog.innerText(), hiddenCopy)

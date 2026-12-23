@@ -9,7 +9,8 @@ import { adminCatalogs, adminRunsVisible, adminScenarioRunsVisible } from '@/adm
 import { capabilityNodes, dependencyIssues, pluginIssues, pluginRequirementIssues } from '@/adminDependencies'
 import { useAdminUsageStore, filterUsage } from './adminUsage'
 import { isAdminRunRoute } from '@/adminRunRoutes'
-import { computed } from 'vue'
+import { computed, shallowRef } from 'vue'
+import { defaultAppearance, validAppearance, type OrganizationAppearance } from '@/organizationAppearance'
 import { defineStore } from 'pinia'
 import { extensionCategories, pluginTypeLabel } from '@/extensionCatalog'
 import { configuredMenus, managementRoleFor as resolveManagementRole, menuDifference, permissionsForRole, resourceMenus,
@@ -140,6 +141,13 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
   const platform = usePlatformStore()
   const roles = computed(() => platform.organizationRoles)
   const isAdmin = computed(() => platform.currentUser.role === 'admin' && platform.currentUser.status !== 'disabled')
+  const appearance = shallowRef<Readonly<OrganizationAppearance>>(defaultAppearance)
+  function applyAppearance(next: OrganizationAppearance) {
+    if (!isAdmin.value || !validAppearance(next)) return false
+    appearance.value = { ...next, name: next.name.trim() }
+    return true
+  }
+
   const menuGroups = computed(() => roleMenuGroups(platform.agentDirectories))
   const menuIds = computed(() => menuGroups.value.flatMap(group => group.menus.map(item => item.id)))
   const accessibleDirectories = computed(() => platform.agentDirectories.filter(item => hasManagementPermission(platform.currentUser, item.id)))
@@ -1326,7 +1334,7 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
   function resetMemberPassword(id: string, password: string, confirmation: string) {
     const member = platform.users.find(user => user.id === id)
     if (!member || !canManageMember(member) || passwordResetIssue(password, confirmation)) return false
-    // 演示账号通过切换身份进入，密码只在本次提交校验，不写入用户资料及操作记录。
+    // 重置只校验本次输入，不保存密码，也不改变登录页使用的演示凭据。
     record('重置密码', { id, name: member.name, type: 'member' }, '—', '密码已重置')
     return true
   }
@@ -1354,6 +1362,7 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
     return '/work/chat'
   })
   function canVisitAdmin(name: string, directoryId?: string): boolean {
+    if (name === 'admin-appearance') return isAdmin.value
     if (name === 'admin-extensions') return managedExtensionCategories.value.length > 0
     if (name === 'admin-agent-directory') return accessibleDirectories.value.some(item => item.id !== 'knowledge' && item.extensionId === directoryId)
     if (name === 'admin-knowledge') return hasManagementPermission(platform.currentUser, 'knowledge')
@@ -1542,7 +1551,7 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
   return {
     adminHome, managedExtensionCategories, canVisitAdmin, organizationAssistantReferences, resourceMemberFor, assistantForResourceMember, skillForResourceMember, canViewRuns, canManagePlatform, canViewCapabilities, visibleChanges, capabilityIssues,
     plugins, affectedByPlugin, affectedByPluginIds, affectedByCapability, affectedByConnection, savePlugin, setPluginEnabled, checkPlugin, setPluginVersion, saveWorkbenchConfiguration, workbenchConfigurationIssues,
-    capabilities, connections, changes, myEmployeeMaintenance,
+    capabilities, connections, changes, myEmployeeMaintenance, appearance, applyAppearance,
     canConfigureCapability, canPublishCapability, employeeResponsibles, prepareCapabilityEdit, setCapabilityPublishers, publishCapability,
     setEmployeeConfigurators, createOrganizationResource, saveKnowledgeLibrary,
     setCapabilityMembers, setCapabilityDiscoverable, setCapabilityPersonnel, setCapabilityPair, setMembersCapabilities, setCapabilityEnabled, setCapabilityVersion, setCapabilityMaintainer,

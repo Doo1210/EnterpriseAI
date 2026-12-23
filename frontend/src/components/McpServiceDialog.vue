@@ -411,7 +411,7 @@ function save(enabled = false) {
 .mcp-dialog .el-dialog__footer {
   padding: 12px var(--el-dialog-padding-primary);
   border-top: 1px solid var(--line);
-  background: var(--soft);
+  background: var(--surface);
   border-radius: 0 0 14px 14px;
 }
 .mcp-dialog :is(.el-input__inner, .el-textarea__inner):focus-visible { outline: none; }
@@ -433,7 +433,7 @@ function save(enabled = false) {
   width: 100%; height: 32px; padding: 0; border: 1px dashed var(--el-border-color);
   border-radius: 8px; font-size: 13px; font-weight: 400;
 }
-.mcp-row-list .mcp-add-row:hover { border-color: var(--accent); }
+.mcp-row-list .mcp-add-row:hover { border-color: var(--line-strong); }
 .mcp-arg-row { display: grid; align-items: center; grid-template-columns: minmax(0, 1fr) 28px; gap: 8px; }
 .mcp-value-row {
   display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 5fr) auto 28px;

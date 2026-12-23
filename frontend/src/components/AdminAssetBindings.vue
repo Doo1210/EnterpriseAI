@@ -52,7 +52,7 @@ function update(id: string, value: string) {
 .binding-row span { margin-left: 6px; padding: 2px 5px; background: var(--el-fill-color-light); border-radius: 4px; }
 .binding-row span, .binding-row small { font-size: 12px; color: var(--text-secondary); }
 .binding-row small { display: block; margin-top: 4px; line-height: 1.55; }
-.binding-row a { color: var(--accent); }
+.binding-row a { color: var(--link); }
 .binding-row .warning { color: #996013; }
 @container (max-width: 450px) {
   .binding-row { grid-template-columns: minmax(0, 1fr); gap: 6px; }

@@ -170,7 +170,7 @@ async function manageResource(id: string, action: 'transfer' | 'remove') {
     }
     try {
       await ElMessageBox.confirm(`确认删除「${target.item.name}」？关联授权将同时移除。`,
-        '删除资源', { type: 'warning', confirmButtonText: '删除', cancelButtonText: '取消' })
+        '删除资源', { type: 'warning', confirmButtonType: 'danger', confirmButtonText: '删除', cancelButtonText: '取消' })
     } catch { return }
     if (ownedResource(id) && management.remove(id)) ElMessage.success('已删除')
   }
@@ -257,7 +257,7 @@ const paging = useListPaging({
             </template>
             <template v-if="item.owned && organization.isAdmin" #more>
               <el-dropdown-item @click="manageResource(item.id, 'transfer')">变更归属人</el-dropdown-item>
-              <el-dropdown-item divided @click="manageResource(item.id, 'remove')">删除</el-dropdown-item>
+              <el-dropdown-item class="danger-action" divided @click="manageResource(item.id, 'remove')">删除</el-dropdown-item>
             </template>
           </AssistantCard>
           <ModelCatalogCard v-else-if="item.model" opens-dialog :name="item.name"
@@ -281,7 +281,7 @@ const paging = useListPaging({
             </template>
             <template v-if="section === '技能' && item.owned && organization.isAdmin" #more>
               <el-dropdown-item @click="manageResource(item.id, 'transfer')">变更归属人</el-dropdown-item>
-              <el-dropdown-item divided @click="manageResource(item.id, 'remove')">删除</el-dropdown-item>
+              <el-dropdown-item class="danger-action" divided @click="manageResource(item.id, 'remove')">删除</el-dropdown-item>
             </template>
           </AssistantCard>
         </template>
@@ -340,7 +340,7 @@ const paging = useListPaging({
 }
 .category-scroll.previous { --edge: left; left: 0; padding: 0 10px 0 0; }
 .category-scroll.next { --edge: right; right: 0; padding: 0 0 0 10px; }
-.category-scroll:hover { color: var(--accent); }
+.category-scroll:hover { color: var(--text); }
 .category-scroll:focus-visible { outline-offset: -2px; }
 @media (prefers-reduced-motion: no-preference) {
   .member-resource-nav { scroll-behavior: smooth; }

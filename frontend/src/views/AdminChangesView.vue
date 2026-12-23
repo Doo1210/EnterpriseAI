@@ -115,7 +115,7 @@ function clearTarget() {
 .audit-entry { border-top: 1px solid var(--line); }
 .audit-summary { min-height: 54px; cursor: pointer; list-style: none; }
 .audit-summary::-webkit-details-marker { display: none; }
-.audit-summary:hover { background: var(--soft); }
+.audit-summary:hover { background: var(--surface-hover); }
 .audit-summary:focus-visible { outline-offset: -3px; }
 .audit-object, .audit-action, .audit-actor { min-width: 0; overflow-wrap: anywhere; }
 .audit-object { font-weight: 620; }
@@ -125,7 +125,7 @@ function clearTarget() {
 .audit-entry[open] .audit-chevron { transform: rotate(180deg); }
 .audit-diff { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding: 0 16px 14px; }
 .audit-diff > div { border: 1px solid var(--line); border-radius: 8px; padding: 12px; background: var(--canvas); }
-.audit-diff > div + div { background: var(--soft); }
+.audit-diff > div + div { background: var(--surface-muted); }
 .audit-diff h2 { margin: 0 0 5px; color: var(--muted); font-size: 12px; font-weight: 650; }
 .audit-diff p { margin: 0; line-height: 1.6; overflow-wrap: anywhere; white-space: pre-wrap; }
 

@@ -72,7 +72,6 @@ const pageEntries = computed(() => paging.slice(discoveryEntries.value, showAsse
 <style scoped>
 .asset-catalog {
   container-name: asset-catalog;
-  --asset-link: #2347d9;
   background: var(--surface);
 }
 .asset-catalog-filters {

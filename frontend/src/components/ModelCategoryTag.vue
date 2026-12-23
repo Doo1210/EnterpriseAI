@@ -13,8 +13,8 @@ const props = defineProps<{ modelCategory?: ModelCategory }>()
   display: inline-flex;
   padding: 2px 8px;
   border-radius: var(--radius-pill);
-  background: var(--soft);
-  color: var(--accent);
+  background: var(--surface-muted);
+  color: var(--muted);
   font-size: 12px;
   font-weight: 620;
   line-height: 1.5;

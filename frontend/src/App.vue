@@ -3,9 +3,10 @@ import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from
 import { useRoute, useRouter } from 'vue-router'
 import {
   ArrowLeft, Calculator, ChevronDown, ChevronLeft, ChevronRight, ClipboardList, Clock, CodeXml,
-  FileSearch, FolderArchive, FolderOpen, LibraryBig, ListChecks, Menu, Package, PanelsTopLeft, PenTool,
+  FileSearch, FolderArchive, FolderOpen, LibraryBig, ListChecks, Menu, Package, Palette, PanelsTopLeft, PenTool,
   Plus, Settings2, ShieldCheck, Ship, UsersRound, X, type LucideIcon,
 } from 'lucide-vue-next'
+import PlatformMark from '@/components/PlatformMark.vue'
 import AccountMenu from '@/components/AccountMenu.vue'
 import DemoAccountDialog from '@/components/DemoAccountDialog.vue'
 import EmployeesSidebar from '@/components/EmployeesSidebar.vue'
@@ -18,20 +19,25 @@ import { capabilityExtensionLocation, extensionMenuIcon, resourceIcons, resource
 import { useAssetAccessStore } from '@/stores/assetAccess'
 import { usePlatformStore } from '@/stores/platform'
 import { useOrganizationAdminStore } from '@/stores/organizationAdmin'
+import { themeVars } from '@/themeColors'
 import { workspaceName } from '@/workspaceDirectory'
 
 const store = usePlatformStore()
 const assetAccess = useAssetAccessStore()
 const organization = useOrganizationAdminStore()
+watch(() => organization.appearance.name, name => { document.title = name }, { immediate: true })
+// 写到根节点，让挂载在 body 下的弹窗与当前页面共用已保存的配色。
+watch(() => organization.appearance.theme, theme => {
+  for (const [key, value] of Object.entries(themeVars(theme))) document.documentElement.style.setProperty(key, value)
+}, { immediate: true })
 const route = useRoute()
 const router = useRouter()
 const main = ref<HTMLElement>()
 const mobileViewport = window.matchMedia('(max-width: 700px)')
 const isMobile = ref(mobileViewport.matches)
 const mobileMenu = ref(false)
-const signedOut = ref(false)
+const signedOut = computed(() => route.name === 'login')
 const accountPickerOpen = ref(false)
-const themes = reactive<Record<string, string>>({})
 const sidebarCollapsed = ref(false)
 const isCompact = computed(() => sidebarCollapsed.value && !isMobile.value)
 const workbenchCollapsed = reactive<Record<string, boolean>>({})
@@ -70,6 +76,9 @@ const adminNavigation = [
     { name: '插件管理', path: '/admin/plugins', icon: Package, route: 'admin-plugins' },
     { name: '资源包管理', path: '/admin/business-assets', icon: FolderArchive, route: 'admin-business-assets' },
     { name: '资产申请', path: '/admin/asset-requests', icon: ClipboardList, route: 'admin-asset-requests' },
+  ] },
+  { id: 'settings', name: '系统设置', items: [
+    { name: '外观设置', path: '/admin/appearance', icon: Palette, route: 'admin-appearance' },
   ] },
 ] as const
 const adminHome = computed(() => organization.adminHome)
@@ -171,9 +180,17 @@ function updateViewport(event: MediaQueryListEvent) {
 onMounted(() => mobileViewport.addEventListener('change', updateViewport))
 onUnmounted(() => mobileViewport.removeEventListener('change', updateViewport))
 
+function resetNavigation() {
+  for (const tab of portalTabs) lastPortalPage[tab.id] = tab.home
+  lastUse.value = lastPortalPage.work
+  lastAdmin.value = adminHome.value
+}
+
 watch(() => route.fullPath, async (path, previous) => {
   if (!route.matched.length) return
   mobileMenu.value = false
+  if (signedOut.value) return
+  if (previous === '/login') resetNavigation()
   if (isAdmin.value) {
     lastAdmin.value = path
   } else {
@@ -186,40 +203,27 @@ watch(() => route.fullPath, async (path, previous) => {
   }
 }, { immediate: true })
 
-async function changeDemoSession(id: string | null) {
+async function switchDemoAccount(id: string) {
   mobileMenu.value = false
-  if (!signedOut.value && id === store.currentUser.id) return
+  if (id === store.currentUser.id) return
   const home = portalTabs[0].home
   if (route.fullPath !== home && await router.replace(home)) return
-  for (const tab of portalTabs) lastPortalPage[tab.id] = tab.home
-  if (id !== null) {
-    store.setCurrentUser(id)
-    if (store.currentUser.id !== id) return
-  }
-  signedOut.value = id === null
-  lastUse.value = lastPortalPage.work
-  lastAdmin.value = adminHome.value
+  store.setCurrentUser(id)
+  resetNavigation()
 }
 </script>
 
 <template>
-  <main v-if="signedOut" class="signed-out">
-    <span class="brand-mark" aria-hidden="true"><span class="brand-glyph"></span></span>
-    <h1>已退出登录</h1>
-    <el-button type="primary" @click="accountPickerOpen = true">选择演示账号</el-button>
-  </main>
-  <div v-else class="app-shell" :data-theme="themes[store.currentUser.id]"
+  <RouterView v-if="signedOut" />
+  <div v-else class="app-shell"
     :class="{ 'admin-mode': isAdmin, 'without-sidebar': !showSidebar }" @keydown.esc="mobileMenu = false">
     <header class="shell-header">
       <button v-if="showSidebar" type="button" class="icon-button header-menu" :aria-label="mobileMenu ? '关闭菜单' : '打开菜单'" aria-controls="main-sidebar" :aria-expanded="mobileMenu" @click="mobileMenu = !mobileMenu">
         <component :is="mobileMenu ? X : Menu" :size="19" aria-hidden="true" />
       </button>
       <RouterLink class="brand-link" :to="isAdmin ? adminHome : '/work/chat'" :aria-label="isAdmin ? '管理后台首页' : '工作门户首页'" @click="mobileMenu = false">
-        <span class="brand-logo" :class="{ 'has-badge': isAdmin }" aria-hidden="true">
-          <span class="brand-mark"><span class="brand-glyph"></span></span>
-          <span class="brand-wordmark">AI 工作台</span>
-          <span v-if="isAdmin" class="brand-badge">管理</span>
-        </span>
+        <span class="brand-logo"><PlatformMark :logo="organization.appearance.logo" /></span>
+        <span v-if="isAdmin" class="brand-badge" aria-hidden="true">管理</span>
       </RouterLink>
       <nav v-if="!isAdmin" class="header-tabs" aria-label="工作门户区域">
         <RouterLink v-for="tab in portalHeaderTabs" :key="tab.id" :to="lastPortalPage[tab.id]" class="header-tab"
@@ -233,7 +237,7 @@ async function changeDemoSession(id: string | null) {
       <div class="header-actions">
         <RouterLink v-if="isAdmin" class="mode-action" :to="lastUse" :aria-label="returnToPortalLabel" :title="returnToPortalLabel" @click="mobileMenu = false"><ArrowLeft :size="16" aria-hidden="true" /><span>{{ returnToPortalLabel }}</span></RouterLink>
         <RouterLink v-else-if="organization.canOpenAdmin" class="mode-action" :to="lastAdmin" :aria-label="enterAdminLabel" :title="enterAdminLabel" @click="mobileMenu = false"><Settings2 :size="16" aria-hidden="true" /><span>{{ enterAdminLabel }}</span></RouterLink>
-        <AccountMenu v-model:theme="themes[store.currentUser.id]" @switch="accountPickerOpen = true" @logout="changeDemoSession(null)" />
+        <AccountMenu @switch="accountPickerOpen = true" @logout="router.replace({ name: 'login' })" />
       </div>
     </header>
     <button v-if="showSidebar && mobileMenu" class="sidebar-scrim" type="button" aria-label="关闭侧栏" @click="mobileMenu = false"></button>
@@ -272,7 +276,7 @@ async function changeDemoSession(id: string | null) {
         </template>
         <template v-else>
           <section :aria-label="portalTabs[0].name">
-            <RouterLink class="new-chat" to="/work/chat" aria-label="新建会话" :title="isCompact ? '新建会话' : undefined" @click="mobileMenu = false">
+            <RouterLink class="new-chat theme-primary" to="/work/chat" aria-label="新建会话" :title="isCompact ? '新建会话' : undefined" @click="mobileMenu = false">
               <Plus :size="18" aria-hidden="true" /><span>新建会话</span>
             </RouterLink>
             <div class="sidebar-nav">
@@ -334,5 +338,5 @@ async function changeDemoSession(id: string | null) {
       <RouterView v-slot="{ Component }"><component :is="Component" :key="store.currentUser.id + (Object.hasOwn(resourceModules, String(route.name)) ? String(route.name) : '')" /></RouterView>
     </main>
   </div>
-  <DemoAccountDialog v-model="accountPickerOpen" :signed-out="signedOut" @select="changeDemoSession" />
+  <DemoAccountDialog v-if="!signedOut" v-model="accountPickerOpen" :signed-out="false" @select="switchDemoAccount" />
 </template>

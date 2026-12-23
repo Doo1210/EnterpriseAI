@@ -124,8 +124,8 @@ watch(() => props.webLink, link => {
 }
 .browser-go {
   flex: 0 0 34px;
-  color: var(--accent);
-  background: var(--soft);
+  color: var(--muted);
+  background: var(--surface-muted);
 }
 .browser-go:disabled { opacity: .45; }
 .browser-error {
@@ -160,7 +160,7 @@ watch(() => props.webLink, link => {
   color: var(--muted);
   font-size: 12px;
 }
-.browser-footer a { display: inline-flex; align-items: center; gap: 5px; color: var(--accent); }
+.browser-footer a { display: inline-flex; align-items: center; gap: 5px; color: var(--link); }
 .browser-footer a:hover { text-decoration: underline; }
 .browser-empty {
   display: grid;

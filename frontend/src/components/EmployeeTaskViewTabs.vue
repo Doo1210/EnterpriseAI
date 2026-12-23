@@ -33,5 +33,5 @@ const pendingCount = computed(() => {
 </template>
 
 <style scoped>
-.pending-count { border-radius: 5px; padding: 0 5px; background: var(--soft); font-size: 11px; font-variant-numeric: tabular-nums; }
+.pending-count { border-radius: 5px; padding: 0 5px; background: var(--surface-muted); font-size: 11px; font-variant-numeric: tabular-nums; }
 </style>

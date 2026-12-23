@@ -234,17 +234,17 @@ defineProps<{ pageTitle: string }>()
     <PageHeader :title="pageTitle">
       <template v-if="tab === 'loading' || draft.packingList" #actions>
         <template v-if="tab === 'loading'">
-          <button class="trade-button" type="button" :disabled="!plan.loaded" @click="playback">
+          <button class="trade-button theme-secondary" type="button" :disabled="!plan.loaded" @click="playback">
             <Pause v-if="playing" :size="15" aria-hidden="true" /><Play v-else-if="shown < plan.loaded" :size="15" aria-hidden="true" /><RotateCcw v-else :size="15" aria-hidden="true" />
             {{ playing ? '暂停' : shown < plan.loaded ? '继续' : '重播' }}
           </button>
-          <button class="trade-button" type="button" :disabled="!draft.packingList?.lines.length" @click="useDocumentCargo">从单证取货</button>
-          <button class="trade-button" type="button" @click="resetExample">载入示例</button>
+          <button class="trade-button theme-secondary" type="button" :disabled="!draft.packingList?.lines.length" @click="useDocumentCargo">从单证取货</button>
+          <button class="trade-button theme-secondary" type="button" @click="resetExample">载入示例</button>
           <button class="trade-button trade-primary" type="button" :disabled="dirty || !plan.loaded" @click="generateDocument">生成单据 <ArrowRight :size="16" aria-hidden="true" /></button>
         </template>
         <template v-else>
-          <button type="button" class="trade-button" @click="useDocumentCargo"><Package :size="15" aria-hidden="true" />带回装柜计算</button>
-          <button type="button" class="trade-button" @click="exportPackingList"><ArrowDownToLine :size="15" aria-hidden="true" />下载 CSV</button>
+          <button type="button" class="trade-button theme-secondary" @click="useDocumentCargo"><Package :size="15" aria-hidden="true" />带回装柜计算</button>
+          <button type="button" class="trade-button theme-secondary" @click="exportPackingList"><ArrowDownToLine :size="15" aria-hidden="true" />下载 CSV</button>
           <button type="button" class="trade-button trade-primary" @click="printPackingList"><Printer :size="15" aria-hidden="true" />打印装箱单</button>
         </template>
       </template>

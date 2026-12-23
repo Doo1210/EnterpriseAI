@@ -84,13 +84,13 @@ const filteredEmployees = computed(() => {
   width: 30px;
   height: 30px;
   border-radius: 7px;
-  color: var(--employee-color, var(--accent));
-  background: var(--soft);
-  background: color-mix(in srgb, var(--employee-color, var(--accent)) 13%, white);
+  color: var(--employee-color, var(--muted));
+  background: var(--surface-muted);
+  background: color-mix(in srgb, var(--employee-color, var(--muted)) 13%, white);
   font-size: 13px;
   font-weight: 700;
 }
-.employee-avatar.all-employees { background: var(--sidebar); color: var(--muted); }
+.employee-avatar.all-employees { background: var(--surface-subtle); color: var(--muted); }
 .employee-info { min-width: 0; }
 .employee-name, .employee-role { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .employee-name { font-size: 13px; font-weight: 650; }
@@ -99,7 +99,7 @@ const filteredEmployees = computed(() => {
   position: relative;
   padding: 2px 5px;
   border-radius: 5px;
-  background: var(--sidebar);
+  background: var(--surface-subtle);
   color: var(--muted);
   font-size: 11px;
   font-variant-numeric: tabular-nums;

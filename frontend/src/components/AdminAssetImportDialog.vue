@@ -253,13 +253,16 @@ button:not(.el-button) { border: none; background: transparent; font: inherit; c
 .stages li:not(:last-child) { flex: 1; }
 .stages li:not(:last-child)::after { content: ''; flex: 1; height: 1px; margin-inline: 4px 11px; background: var(--el-border-color); }
 .stages b { display: grid; place-items: center; width: 23px; height: 23px; background: var(--el-fill-color); border-radius: 50%; font-size: 12px; }
-.current, .done, .refs svg, .checks svg, .stage-row svg, .success svg, .import-body a { color: var(--accent); }
+.current { color: var(--accent); }
+.done, .checks svg, .success svg { color: var(--el-color-success-dark-2); }
+.refs svg, .stage-row svg { color: var(--muted); }
+.import-body a { color: var(--link); }
 .stages .current { font-weight: 600; }
 .current b { background: var(--accent); color: white; }
-.done b { background: var(--el-color-primary-light-9); }
+.done b { background: var(--el-color-success-light-9); }
 .import-body { display: grid; gap: 17px; font-size: 13px; line-height: 1.55; }
 .import-body > * { min-width: 0; }
-.import-body button.picker { display: grid; place-items: center; padding: 25px 8px; gap: 5px; color: var(--accent); border: 1px dashed var(--el-color-primary-light-5); border-radius: 10px; }
+.import-body button.picker { display: grid; place-items: center; padding: 25px 8px; gap: 5px; color: var(--text-secondary); border: 1px dashed var(--line-strong); border-radius: 10px; }
 .import-body small { display: block; font-size: 12px; color: var(--text-secondary); }
 .import-body h3 { display: flex; gap: 10px; align-items: center; justify-content: space-between; margin: 0 0 8px; font-size: 14px; }
 h3 small { font-weight: normal; }

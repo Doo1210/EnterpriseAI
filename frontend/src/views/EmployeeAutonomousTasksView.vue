@@ -111,13 +111,13 @@ function formatDate(value: string) {
 .task-card-heading h2 { min-width: 0; margin: 0; font-size: 15px; line-height: 1.5; overflow-wrap: anywhere; }
 .detail-panel .task-card-heading { margin-bottom: 10px; }
 .task-status { flex: none; border-radius: 6px; padding: 3px 7px; font-size: 12px; font-weight: 600; white-space: nowrap; }
-.task-status.running { background: var(--soft); color: var(--accent); }
+.task-status.running { background: var(--surface-muted); color: var(--link); }
 .task-status.review { background: #fff3db; color: #825012; }
 .task-status.completed { background: #e9f5ed; color: #216841; }
 .task-summary, .detail-copy { margin: 0; font-size: 13px; line-height: 1.7; overflow-wrap: anywhere; white-space: pre-wrap; }
 .task-summary { flex: 1; color: var(--muted); }
 .task-card-footer { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 5px 8px; border-top: 1px solid var(--line); padding-top: 9px; }
-.task-action { display: inline-flex; align-items: center; gap: 4px; color: var(--accent); font-size: 12px; font-weight: 600; }
+.task-action { display: inline-flex; align-items: center; gap: 4px; color: var(--link); font-size: 12px; font-weight: 600; }
 .updated-at { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 .autonomous-detail { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 295px), 1fr)); gap: 12px; }
 .detail-panel { min-width: 0; padding: 16px; }

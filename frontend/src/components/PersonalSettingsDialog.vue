@@ -1,29 +1,29 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref } from 'vue'
 import { ElMessageBox } from 'element-plus'
-import { Info, KeyRound, MessageSquareText, MousePointerClick, Palette, SlidersHorizontal } from 'lucide-vue-next'
+import { Info, KeyRound, MessageSquareText, MousePointerClick, SlidersHorizontal } from 'lucide-vue-next'
 import { version } from '../../package.json'
 import { conversationPermissions, type ConversationPermission } from '@/conversationPermission'
 import { usePersonalSettings } from '@/stores/personalSettings'
 import { usePlatformStore } from '@/stores/platform'
+import { useOrganizationAdminStore } from '@/stores/organizationAdmin'
+import PlatformMark from './PlatformMark.vue'
 import SettingsPasswordForm from './SettingsPasswordForm.vue'
 import SettingsRuntime from './SettingsRuntime.vue'
-import SettingsThemePicker from './SettingsThemePicker.vue'
 
 const open = defineModel<boolean>({ required: true })
-const theme = defineModel<string>('theme', { required: true })
 const platform = usePlatformStore()
+const organization = useOrganizationAdminStore()
 const settings = usePersonalSettings()
 const prefs = computed(() => settings.current)
 const sections = {
-  appearance: { title: '外观主题', icon: Palette },
   conversation: { title: '会话偏好', icon: MessageSquareText },
   interaction: { title: '交互偏好', icon: MousePointerClick },
   runtime: { title: 'Agent运行', icon: SlidersHorizontal },
   password: { title: '修改密码', icon: KeyRound },
   about: { title: '关于', icon: Info },
 }
-const active = ref<keyof typeof sections>('appearance')
+const active = ref<keyof typeof sections>('conversation')
 const conversationRows = [
   { key: 'steps', title: '工作步骤展示', hint: '选择助理处理任务时展示的细节',
     options: { compact: '简洁', standard: '标准', detailed: '详细', verbose: '完全展开' } },
@@ -66,7 +66,7 @@ onBeforeUnmount(() => {
 
 <template>
   <el-dialog v-model="open" title="设置" width="776px" class="personal-settings" align-center
-    append-to-body destroy-on-close @open="active = 'appearance'">
+    append-to-body destroy-on-close @open="active = 'conversation'">
     <template #header>
       <div class="settings-heading">
         <h2>设置</h2>
@@ -82,8 +82,7 @@ onBeforeUnmount(() => {
         </button>
       </nav>
       <section :key="active" :aria-label="sections[active].title">
-        <SettingsThemePicker v-if="active === 'appearance'" v-model="theme" />
-        <template v-else-if="active === 'conversation' || active === 'interaction'">
+        <template v-if="active === 'conversation' || active === 'interaction'">
           <div v-if="active === 'conversation'" class="preference-row">
             <div>新会话默认权限<small>只影响新建会话，可在会话中单独调整</small></div>
             <el-select :model-value="platform.effectiveConversationPermission(prefs.permission)"
@@ -105,9 +104,9 @@ onBeforeUnmount(() => {
         <SettingsPasswordForm v-else-if="active === 'password'" @close="open = false" />
         <template v-else>
           <div class="brand-logo">
-            <span class="brand-mark" aria-hidden="true"><span class="brand-glyph"></span></span>
-            <span class="brand-wordmark">AI 工作台</span>
+            <PlatformMark :logo="organization.appearance.logo" />
           </div>
+          <div class="about-row">平台名称 <span class="platform-name">{{ organization.appearance.name }}</span></div>
           <div class="about-row">平台版本 <span>v{{ version }}</span></div>
           <div class="about-row">服务连接状态
             <span class="connection" :class="{ offline: !online }" title="原型按浏览器联网状态模拟">{{ online ? '正常' : '离线' }}</span>
@@ -147,8 +146,8 @@ nav button {
 }
 nav button + button { margin-top: 4px; }
 nav button:focus-visible { outline-offset: -2px; }
-nav button:hover { background: #eceef3; }
-nav button[aria-current] { background: color-mix(in srgb, var(--accent) 13%, var(--surface)); color: var(--accent); font-weight: 600; }
+nav button:hover { background: var(--surface-hover); color: var(--text); }
+nav button[aria-current] { background: var(--soft); color: var(--accent); font-weight: 600; }
 section { padding: 6px var(--settings-padding) 22px; }
 .preference-row, .about-row {
   display: flex; align-items: center; justify-content: space-between; gap: 14px;
@@ -158,7 +157,8 @@ section { padding: 6px var(--settings-padding) 22px; }
 .preference-row + .preference-row, .about-row + .about-row { border-top: 1px solid var(--line); }
 small { display: block; margin-top: 4px; font-size: 13px; line-height: 18px; font-weight: 400; color: var(--muted); }
 .preference-row .el-select { width: 164px; flex: none; font-weight: 400; }
-.brand-logo { margin: 8px 0 16px; }
+.brand-logo { margin: 8px 0 16px; width: min(144px, 100%); }
+.platform-name { max-width: 68%; overflow-wrap: anywhere; text-align: right; }
 .about-row { padding: 16px 0; }
 .about-row span { color: var(--muted); font-variant-numeric: tabular-nums; }
 .connection { display: inline-flex; align-items: center; gap: 6px; }

@@ -92,10 +92,10 @@ function confirmImport() {
 
 <style scoped>
 .skill-import-file { display: flex; align-items: flex-start; gap: 12px; padding: 14px; border: 1px solid var(--line); border-radius: var(--radius-surface); }
-.skill-import-file > svg { flex: none; color: var(--accent); }
+.skill-import-file > svg { flex: none; color: var(--muted); }
 .skill-import-file > div { min-width: 0; }
 .skill-import-file label { display: inline-block; margin-right: 10px; padding: 6px 12px; border: 1px solid var(--line); border-radius: 7px; cursor: pointer; }
-.skill-import-file label:hover { color: var(--accent); background: var(--soft); }
+.skill-import-file label:hover { color: var(--text); background: var(--surface-hover); }
 .skill-import-file input:focus-visible + label { outline: 2px solid var(--accent); }
 .skill-import-file p, .skill-import-status { margin: 4px 0 8px; color: var(--text-secondary); font-size: 13px; }
 .skill-import-status { overflow-wrap: anywhere; }

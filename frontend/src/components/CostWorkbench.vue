@@ -318,10 +318,10 @@ ${current.entries.filter(item => item.kind === 'change').map(item => `${item.tit
             <button type="button" class="cost-ai-button" :aria-expanded="assistantOpen" @click="assistantOpen = !assistantOpen">
               <Sparkles :size="17" aria-hidden="true" /> AI 助手
             </button>
-            <button v-if="section === 'overview'" class="cost-button" type="button" @click="openProjectDialog('rename')">重命名</button>
+            <button v-if="section === 'overview'" class="cost-button theme-secondary" type="button" @click="openProjectDialog('rename')">重命名</button>
             <button v-else-if="section === 'model'" class="cost-button cost-primary" type="button" @click="openBuilding()"><Plus :size="15" aria-hidden="true" />添加楼栋</button>
             <button v-else-if="section === 'ledger'" class="cost-button cost-primary" type="button" @click="openEntry()"><Plus :size="15" aria-hidden="true" />新增记录</button>
-            <button v-else-if="section === 'calculator'" class="cost-button" type="button" @click="openLedger('calculation')">计算记录 <ArrowUpRight :size="14" aria-hidden="true" /></button>
+            <button v-else-if="section === 'calculator'" class="cost-button theme-secondary" type="button" @click="openLedger('calculation')">计算记录 <ArrowUpRight :size="14" aria-hidden="true" /></button>
             <button v-else-if="section === 'attachments'" class="cost-button cost-primary" type="button" :disabled="uploading" @click="attachmentInput?.click()"><Upload :size="15" aria-hidden="true" />上传附件</button>
           </template>
           <button v-else class="cost-button cost-primary" type="button" @click="openProjectDialog('create')"><Plus :size="15" aria-hidden="true" />新建项目</button>
@@ -363,7 +363,7 @@ ${current.entries.filter(item => item.kind === 'change').map(item => `${item.tit
                   <div><dt>合同金额</dt><dd>{{ project.contractAmount ? formatCny(project.contractAmount) : '待录入' }}</dd></div>
                   <div><dt>签证变更 · 签证金额</dt><dd>{{ ledgerCounts.change ? formatCny(changeTotal) : '暂无记录' }}</dd></div>
                 </dl>
-                <button class="cost-button cost-accent" type="button" @click="navigate('archive')">造价档案 <ArrowUpRight :size="14" aria-hidden="true" /></button>
+                <button class="cost-button theme-secondary cost-accent" type="button" @click="navigate('archive')">造价档案 <ArrowUpRight :size="14" aria-hidden="true" /></button>
               </div>
               <div class="cost-viewport">
                 <CostModelPreview :key="project.id" :buildings="project.buildings" @configure="navigate('model')" />
@@ -404,7 +404,7 @@ ${current.entries.filter(item => item.kind === 'change').map(item => `${item.tit
                 </table>
               </div>
               <div v-else class="cost-empty"><Box :size="25" aria-hidden="true" /><p>暂无楼栋</p></div>
-              <button v-if="project.buildings.length" class="cost-button cost-accent cost-preview-button" type="button" @click="navigate('overview')">查看体量预览 <ArrowUpRight :size="14" aria-hidden="true" /></button>
+              <button v-if="project.buildings.length" class="cost-button theme-secondary cost-accent cost-preview-button" type="button" @click="navigate('overview')">查看体量预览 <ArrowUpRight :size="14" aria-hidden="true" /></button>
             </div>
           </template>
 
@@ -452,7 +452,7 @@ ${current.entries.filter(item => item.kind === 'change').map(item => `${item.tit
                 <li v-for="item in project.attachments" :key="item.id" :class="{ 'is-highlighted': highlightedId === item.id }">
                   <Paperclip :size="18" aria-hidden="true" />
                   <div><strong>{{ item.name }}</strong><small>{{ numberFormat.format(item.size / 1024) }} KB</small></div>
-                  <a class="cost-button" :href="item.data" :download="item.name"><Download :size="15" aria-hidden="true" />下载</a>
+                  <a class="cost-button theme-secondary" :href="item.data" :download="item.name"><Download :size="15" aria-hidden="true" />下载</a>
                 </li>
               </ul>
               <div v-else class="cost-empty"><Paperclip :size="25" aria-hidden="true" /><p>暂无项目附件</p></div>
@@ -477,7 +477,7 @@ ${current.entries.filter(item => item.kind === 'change').map(item => `${item.tit
         <span role="status">{{ dirty ? '有未保存更改' : '已保存' }} <small>· 可按 Ctrl / ⌘ + S 保存</small></span>
         <div>
           <button class="cost-button cost-save" type="button" :disabled="!dirty || uploading" @click="save">保存更改</button>
-          <button class="cost-button" type="button" :disabled="!dirty || uploading" @click="undo">撤销</button>
+          <button class="cost-button theme-secondary" type="button" :disabled="!dirty || uploading" @click="undo">撤销</button>
         </div>
       </footer>
     </div>
@@ -485,7 +485,7 @@ ${current.entries.filter(item => item.kind === 'change').map(item => `${item.tit
     <el-dialog v-model="dialogVisible" :title="dialog ? dialogTitles[dialog] : ''" width="min(500px, calc(100vw - 28px))" append-to-body>
       <form v-if="dialog === 'create' || dialog === 'rename'" class="cost-dialog-form" @submit.prevent="submitProject">
         <label>项目名称<input v-model="projectName" required maxlength="60" /></label>
-        <div class="cost-dialog-actions"><button class="cost-button" type="button" @click="dialog = undefined">取消</button><button class="cost-button cost-primary" type="submit" :disabled="!projectName.trim()">确定</button></div>
+        <div class="cost-dialog-actions"><button class="cost-button theme-secondary" type="button" @click="dialog = undefined">取消</button><button class="cost-button cost-primary" type="submit" :disabled="!projectName.trim()">确定</button></div>
       </form>
       <form v-else-if="dialog === 'building'" class="cost-dialog-form" @submit.prevent="submitBuilding">
         <label>楼栋名称<input v-model="buildingDraft.name" required maxlength="40" /></label>
@@ -493,7 +493,7 @@ ${current.entries.filter(item => item.kind === 'change').map(item => `${item.tit
           <label>层数<input v-model.number="buildingDraft.floors" type="number" required min="1" max="80" step="1" /></label>
           <label>建筑面积（m²）<input v-model.number="buildingDraft.area" type="number" required min="0.01" max="1000000" step="0.01" /></label>
         </div>
-        <div class="cost-dialog-actions"><button class="cost-button" type="button" @click="dialog = undefined">取消</button><button class="cost-button cost-primary" type="submit">应用</button></div>
+        <div class="cost-dialog-actions"><button class="cost-button theme-secondary" type="button" @click="dialog = undefined">取消</button><button class="cost-button cost-primary" type="submit">应用</button></div>
       </form>
       <form v-else-if="dialog === 'entry'" class="cost-dialog-form" @submit.prevent="submitEntry">
         <label>记录名称<input v-model="entryDraft.title" required maxlength="80" /></label>
@@ -503,7 +503,7 @@ ${current.entries.filter(item => item.kind === 'change').map(item => `${item.tit
           <label>单价（元）<input v-model.number="entryDraft.unitPrice" type="number" required :min="entryDraft.kind === 'change' ? -999999999 : 0" max="999999999" step="0.01" /></label>
           <label>日期<input v-model="entryDraft.date" type="date" required /></label>
         </div>
-        <div class="cost-dialog-actions"><button class="cost-button" type="button" @click="dialog = undefined">取消</button><button class="cost-button cost-primary" type="submit">应用</button></div>
+        <div class="cost-dialog-actions"><button class="cost-button theme-secondary" type="button" @click="dialog = undefined">取消</button><button class="cost-button cost-primary" type="submit">应用</button></div>
       </form>
       <div v-else-if="dialog === 'search'" class="cost-dialog-form">
         <label>搜索台账、楼栋和附件<input v-model="searchText" class="filter-field" type="search" /></label>

@@ -121,7 +121,7 @@ th:first-child { width: 25%; }
 th:last-child { width: 136px; text-align: right; }
 tbody tr:hover { background: var(--admin-row-hover); }
 .group-list-name { color: inherit; }
-.group-list-name:hover { color: var(--accent); }
+.group-list-name:hover { color: var(--link); }
 @container (max-width: 820px) {
   th, td { padding-inline: 9px; }
   :is(th, td):nth-child(3), :is(th, td):nth-child(4) { width: 62px; }

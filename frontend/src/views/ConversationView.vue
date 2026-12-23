@@ -797,7 +797,7 @@ function adoptPlan(message: Message) {
 @import '../conversationSurface.css';
 
 .conversation-layout.embedded { flex: 1; min-width: 0; }
-.open-main { flex: none; color: var(--accent); font-size: 12px; }
+.open-main { flex: none; color: var(--link); font-size: 12px; }
 .approval-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .approval-actions span { flex: 1; }
 .session-drop { position: absolute; inset: 8px 8px 8px auto; width: min(44vw, 58%); z-index: 5; display: grid; justify-items: center;
@@ -916,7 +916,7 @@ function adoptPlan(message: Message) {
   border: 1px solid var(--line); background: var(--surface); color: var(--text-secondary);
 }
 .binding-issue { padding: 10px; color: var(--muted); background: var(--surface); border: 1px solid var(--line); border-radius: 9px; }
-.binding-issue a { color: var(--accent); margin-inline: 4px; }
+.binding-issue a { color: var(--link); margin-inline: 4px; }
 .recovery-panel { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px 16px; padding: 14px; }
 .recovery-status { display: flex; align-items: flex-start; gap: 9px; min-width: 0; }
 .recovery-status svg { flex: none; margin-top: 2px; color: var(--text-secondary); }
@@ -925,17 +925,17 @@ function adoptPlan(message: Message) {
 .recovery-actions, .recovery-source { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; }
 .recovery-source { width: min(100%, var(--composer-width)); margin: 0 auto 6px; font-size: 13px; color: var(--muted); }
 .recovery-source p, .composer .binding-issue p { margin: 0; }
-.recovery-source a { color: var(--accent); }
+.recovery-source a { color: var(--link); }
 .message-execution-warning summary, .binding-issue summary { cursor: pointer; }
 .message-execution-warning ul, .binding-issue ul { padding-inline-start: 18px; margin: 8px 0; }
 .message-execution-warning { margin: 8px 0; padding: 8px 10px; border-radius: 6px; background: var(--surface-muted); color: var(--el-color-warning-dark-2); font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }
 .drawing-conversation-context { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 12px; margin-bottom: 12px; padding: 8px 10px; background: var(--surface-muted); border-radius: 8px; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
 .drawing-conversation-context span { display: inline-flex; align-items: center; gap: 5px; min-width: 0; }
 .drawing-conversation-context svg { flex: none; }
-.drawing-conversation-context a { color: var(--accent); }
-.composer .binding-issue button { padding: 0; border: 0; background: none; color: var(--accent); cursor: pointer; }
+.drawing-conversation-context a { color: var(--link); }
+.composer .binding-issue button { padding: 0; border: 0; background: none; color: var(--palette-red); cursor: pointer; }
 .archived-conversation { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; }
-.archived-conversation button { padding: 2px 4px; border: 0; background: transparent; color: var(--accent); }
+.archived-conversation button { padding: 2px 4px; border: 0; background: transparent; color: var(--link); }
 .composer .binding-issue { margin: 0 0 5px; padding: 3px 7px; border: 0; font-size: 12px; }
 
 @media (max-width: 767px) {

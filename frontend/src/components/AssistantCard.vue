@@ -78,7 +78,7 @@ const emit = defineEmits<{ open: [] }>()
 .assistant-card[data-resource-kind] .assistant-card-main { min-height: 42px; }
 .assistant-avatar {
   display: grid; flex: none; place-items: center; width: 40px; height: 40px; border-radius: 12px;
-  background: var(--soft); color: var(--accent);
+  background: var(--card-tint); color: var(--card-ink);
 }
 .assistant-card-identity { flex: 1; min-width: 0; }
 .assistant-card-title-row { display: flex; align-items: center; gap: 8px; }
@@ -90,7 +90,6 @@ const emit = defineEmits<{ open: [] }>()
 button.assistant-card-link {
   padding: 0; border: 0; background: transparent; font: inherit; cursor: pointer;
 }
-.assistant-card-link:hover { color: var(--card-ink, var(--accent)); }
 .assistant-card-link::after { position: absolute; inset: 0; border-radius: 12px; content: ''; }
 .assistant-card-link:focus-visible { outline: none; }
 .assistant-card-link:focus-visible::after { outline: 2px solid var(--accent); outline-offset: 2px; }
