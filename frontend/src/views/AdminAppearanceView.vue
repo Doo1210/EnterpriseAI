@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { RotateCcw } from 'lucide-vue-next'
 import PageHeader from '@/components/PageHeader.vue'
 import FilterTabs from '@/components/FilterTabs.vue'
@@ -25,23 +25,27 @@ const busy = computed(() => loadingLogo.value || loadingBackground.value)
 const previewStyle = computed(() => themeVars(draft.value.theme))
 const invalidColor = ref(false)
 const changed = computed(() => invalidColor.value || !sameAppearance(draft.value, organization.appearance))
-const saved = ref(false)
+const canSave = computed(() => changed.value && !busy.value && !invalidColor.value && validAppearance(draft.value))
 const revision = ref(0)
 
 function reset(values: Readonly<OrganizationAppearance>) {
   draft.value = { ...values }
   invalidColor.value = false
-  saved.value = false
   revision.value++
 }
-function save() {
-  if (busy.value || invalidColor.value || !changed.value) return
+async function save() {
+  if (!canSave.value) return
+  try {
+    await ElMessageBox.confirm('保存后，外观设置将对所有成员生效。', '保存外观设置？', {
+      confirmButtonText: '确认保存', cancelButtonText: '取消',
+    })
+  } catch { return }
   if (!organization.applyAppearance(draft.value)) {
     ElMessage.warning('外观设置未保存，请核对管理权限和设置内容')
     return
   }
   reset(organization.appearance)
-  saved.value = true
+  ElMessage.success({ message: '外观设置已保存，对所有成员生效。', grouping: true })
 }
 </script>
 
@@ -50,11 +54,10 @@ function save() {
     <PageHeader title="外观设置">
       <template #actions>
         <el-button v-if="changed" :disabled="busy" @click="reset(organization.appearance)">取消</el-button>
-        <el-button type="primary" :disabled="busy || invalidColor || !changed || !validAppearance(draft)" @click="save">保存设置</el-button>
+        <el-button type="primary" :disabled="!canSave" @click="save">保存设置</el-button>
       </template>
     </PageHeader>
     <div class="page-body">
-      <p role="status">{{ saved && !changed ? '外观设置已保存，对所有成员生效。' : '保存后，外观设置将对所有成员生效。' }}</p>
       <div class="layout">
         <div class="editor">
           <div class="fields" :key="revision">
@@ -88,7 +91,6 @@ function save() {
 <style scoped>
 .appearance { overflow: visible; }
 .appearance :deep(.page-controls) { position: sticky; top: 0; z-index: 3; }
-p { margin: 0 0 24px; font-size: 13px; line-height: 1.6; color: var(--muted); }
 .layout {
   display: grid; align-items: start; grid-template-columns: minmax(310px, 36%) minmax(0, 1fr);
   gap: clamp(32px, 5cqi, 76px); max-width: 1330px; padding-bottom: 16px;

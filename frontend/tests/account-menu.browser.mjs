@@ -28,9 +28,15 @@ try {
     if (await entry.getAttribute('aria-current') !== 'page') await entry.click()
     await palette.waitFor()
   }
+  const saveAppearance = async () => {
+    await apply.click()
+    const dialog = page.getByRole('dialog', { name: '保存外观设置？', exact: true })
+    await button('确认保存', dialog).click()
+    await dialog.waitFor({ state: 'hidden' })
+  }
   const applyTheme = async name => {
     await theme(name).check()
-    if (await apply.isEnabled()) await apply.click()
+    if (await apply.isEnabled()) await saveAppearance()
     assert(await apply.isDisabled())
     assert.equal(await theme(name).getAttribute('aria-describedby'), 'applied-theme')
   }
@@ -170,7 +176,7 @@ try {
   await theme('红色').check()
   await checkThemeLayout()
   await capture('appearance-mobile-pending')
-  await apply.click()
+  await saveAppearance()
   assert.equal(await color('.shell-header'), '#b2323a')
   await applyTheme('绿色')
   await checkThemeLayout()
