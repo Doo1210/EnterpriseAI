@@ -14,25 +14,23 @@ export const defaultAppearance: Readonly<OrganizationAppearance> = {
 export const platformNameLimit = 30
 export const imageLimits = { logo: 2, loginBackground: 10 } as const
 const svgType = 'image/svg+xml'
-const bitmapFormats = { 'image/png': 'PNG', 'image/jpeg': 'JPG', 'image/webp': 'WebP' }
 export const imageFormats = {
-  logo: { [svgType]: 'SVG', ...bitmapFormats },
-  loginBackground: bitmapFormats,
-}
+  'image/png': 'PNG', 'image/jpeg': 'JPG', 'image/webp': 'WebP', [svgType]: 'SVG',
+} as const
 
 export function sameAppearance(a: OrganizationAppearance, b: OrganizationAppearance) {
   return a.name === b.name && a.theme === b.theme && a.logo === b.logo && a.loginBackground === b.loginBackground
 }
 
 export function validAppearance(value: OrganizationAppearance) {
-  const localImage = (kind: AppearanceImage) => !value[kind] || Object.keys(imageFormats[kind])
-    .some(type => value[kind].startsWith('data:' + type + ';base64,'))
+  const localImage = (image: string) => !image || Object.keys(imageFormats)
+    .some(type => image.startsWith('data:' + type + ';base64,'))
   return !!value.name.trim() && value.name.length <= platformNameLimit && validTheme(value.theme)
-    && localImage('logo') && localImage('loginBackground')
+    && localImage(value.logo) && localImage(value.loginBackground)
 }
 
 // 仅检查独立的 SVG 文档。显示时始终使用 <img>，不把上传的节点插入页面。
-async function checkLogoSvg(file: File) {
+async function checkAppearanceSvg(file: File) {
   const doc = new DOMParser().parseFromString(await file.text(), svgType)
   const root = doc.documentElement
   if (root.localName !== 'svg' || root.namespaceURI !== 'http://www.w3.org/2000/svg' || doc.querySelector('parsererror')) {
@@ -49,13 +47,13 @@ async function checkLogoSvg(file: File) {
 export async function readAppearanceImage(file: File, kind: AppearanceImage) {
   // 部分系统拖入 .svg 时不提供 MIME 类型，仍需通过 SVG 解析和图片解码。
   const type = !file.type && /\.svg$/i.test(file.name) ? svgType : file.type
-  if (!Object.hasOwn(imageFormats[kind], type)) {
-    const formats = Object.values(imageFormats[kind])
+  if (!Object.hasOwn(imageFormats, type)) {
+    const formats = Object.values(imageFormats)
     throw new Error('请选择 ' + formats.slice(0, -1).join('、') + ' 或 ' + formats.at(-1) + ' 图片')
   }
   const limit = imageLimits[kind]
   if (file.size > limit * 1024 * 1024) throw new Error('图片不能超过 ' + limit + ' MB')
-  if (type === svgType) await checkLogoSvg(file)
+  if (type === svgType) await checkAppearanceSvg(file)
   try {
     const source = await new Promise<string>((resolve, reject) => {
       const reader = new FileReader()

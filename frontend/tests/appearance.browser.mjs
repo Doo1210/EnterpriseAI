@@ -21,6 +21,7 @@ const save = button('保存设置')
 const previewTabs = page.getByRole('radiogroup', { name: '预览页面' })
 const screen = label => previewTabs.getByRole('radio', { name: label, exact: true }).check()
 const header = page.locator('.brand-link .brand-logo')
+const adminHome = link('管理后台首页').locator('.admin-home')
 const checkMark = async root => {
   const mark = root.locator('.platform-mark')
   await mark.waitFor()
@@ -67,6 +68,19 @@ async function checkRadio(root) {
   assert.equal(await dot.evaluate(el => getComputedStyle(el, '::after').backgroundColor), rgb(controlBlue))
 }
 async function checkAdminTheme() {
+  for (const home of [adminHome, stage.locator('.preview-header .admin-home')]) {
+    assert.equal((await home.textContent()).trim(), '管理后台')
+    await checkColor(home, 'color', '#41464e')
+    assert.equal(await home.locator('svg').count(), 0)
+    const divider = await home.evaluate(el => {
+      const style = getComputedStyle(el, '::before')
+      return [style.width, style.backgroundColor, getComputedStyle(el).columnGap, getComputedStyle(el.parentElement).columnGap]
+    })
+    assert.deepEqual(divider.slice(0, 2), ['1px', rgb('#d6dae0')])
+    assert.equal(divider[2], divider[3])
+    assert.equal(await css(home, 'background-color'), 'rgba(0, 0, 0, 0)')
+    assert.equal(await css(home, 'border-left-width'), '0px')
+  }
   const selected = stage.locator('.preview-side .active')
   await checkColor(selected, 'background-color', await css(stage, '--soft'))
   await checkColor(selected, 'color', await css(stage, '--accent'))
@@ -119,6 +133,7 @@ const checkPreview = async () => {
 try {
   await page.goto(server.resolvedUrls.local[0] + '#/work/workspace')
   await page.locator('.workspace-directory').waitFor()
+  assert.equal(await page.locator('.brand-link .admin-home').count(), 0)
   await checkColor(page.locator('.shell-header'), 'background-color', '#ffffff')
   await checkSidebar(page.locator('.shell-sidebar'))
   await capture('sidebar-workspace')
@@ -128,6 +143,12 @@ try {
   await button('展开导航栏').click()
   await page.goto(entry)
   await name.waitFor()
+  assert.equal(await css(adminHome, 'font-size'), '15px')
+  assert.equal(await css(adminHome, 'column-gap'), '14px')
+  assert.equal(await adminHome.evaluate(el => getComputedStyle(el, '::before').height), '18px')
+  await adminHome.hover()
+  assert.equal(await css(adminHome, 'background-color'), 'rgba(0, 0, 0, 0)')
+  await page.mouse.move(1, 1)
   assert.deepEqual(await previewTabs.locator('label').allTextContents(), ['登录页', '工作门户', '管理后台'])
   assert(await previewTabs.getByRole('radio', { name: '登录页' }).isChecked())
   assert.equal(await name.inputValue(), 'AI 工作台')
@@ -316,12 +337,28 @@ try {
 
   await page.getByRole('heading', { name: '平台 logo', exact: true }).waitFor()
   await page.getByRole('heading', { name: '平台主题色', exact: true }).waitFor()
-  assert((await logo.getAttribute('accept')).split(',').includes('image/svg+xml'))
-  assert(!(await backdrop.getAttribute('accept')).split(',').includes('image/svg+xml'))
+  for (const [input, limit] of [[logo, 2], [backdrop, 10]]) {
+    assert.equal(await input.getAttribute('accept'), 'image/png,image/jpeg,image/webp,image/svg+xml')
+    await page.getByText(`PNG、JPG、WebP、SVG，最大 ${limit} MB`, { exact: true }).waitFor()
+  }
   const vectorFile = file('mark.svg', Buffer.from(
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 100">' +
     '<path fill="#186053" d="M0 50 50 0h100l-50 50 50 50H50ZM140 50l50-50h210l-50 50 50 50H190Z"/></svg>'
   ), 'image/svg+xml')
+  const vectorBackground = file('background.svg', Buffer.from(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900">' +
+    '<rect width="1600" height="900" fill="#f3f8fa"/><circle cx="170" cy="820" r="550" fill="#cfe8e7"/>' +
+    '<circle cx="1450" cy="0" r="490" fill="#dbe5f7"/></svg>'
+  ), 'image/svg+xml')
+  const checkInvalidSvg = async input => {
+    await input.setInputFiles(file('broken.svg', Buffer.from('<svg>'), 'image/svg+xml'))
+    await page.getByText('SVG 文件无法读取，请检查文件后重试').waitFor()
+    for (const content of ['<script/>', '<g onload=""/>', '<foreignObject/>']) {
+      const svg = '<svg xmlns="http://www.w3.org/2000/svg">' + content + '</svg>'
+      await input.setInputFiles(file('invalid.svg', Buffer.from(svg), 'image/svg+xml'))
+      await page.getByText('请使用不含脚本或嵌入网页的 SVG 图片').waitFor()
+    }
+  }
   const logoFile = file('logo.png', await page.locator('.brand-link .platform-mark').screenshot())
   const backgroundFile = file('background.png', await page.locator('.thumbnail.background').screenshot())
   await name.fill('  ')
@@ -348,10 +385,7 @@ try {
   await checkMark(page.locator('.thumbnail:not(.background)'))
   await logo.setInputFiles(logoFile)
   await page.waitForFunction(() => document.querySelector('.thumbnail img')?.naturalWidth === 128)
-  await logo.setInputFiles(file('broken.svg', Buffer.from('<svg>'), 'image/svg+xml'))
-  await page.getByText('SVG 文件无法读取，请检查文件后重试').waitFor()
-  await logo.setInputFiles(file('script.svg', Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><script/></svg>'), 'image/svg+xml'))
-  await page.getByText('请使用不含脚本或嵌入网页的 SVG 图片').waitFor()
+  await checkInvalidSvg(logo)
   assert.equal(await stage.locator('img.platform-mark').getAttribute('src'), 'data:image/png;base64,' + logoFile.buffer.toString('base64'))
   const svgDrop = await page.evaluateHandle(bytes => {
     const data = new DataTransfer()
@@ -362,14 +396,21 @@ try {
   await svgDrop.dispose()
   await stage.locator('img.platform-mark[src^="data:image/svg+xml"]').waitFor()
   await checkPreview()
-  await backdrop.setInputFiles(vectorFile)
-  await page.getByText('请选择 PNG、JPG 或 WebP 图片').waitFor()
+  await backdrop.setInputFiles(vectorBackground)
+  const previewBackground = stage.locator('.login-backdrop img')
+  await previewBackground.waitFor()
+  const expectedBackground = 'data:image/svg+xml;base64,' + vectorBackground.buffer.toString('base64')
+  assert.equal(await previewBackground.getAttribute('src'), expectedBackground)
   await capture('svg-preview')
-  console.log('PASS — platform labels, SVG drop, invalid images, blocked scripts and background restrictions')
+  await checkInvalidSvg(backdrop)
+  await backdrop.setInputFiles(file('large.svg', Buffer.alloc(10 * 1024 * 1024 + 1), 'image/svg+xml'))
+  await page.getByText('图片不能超过 10 MB').waitFor()
   await backdrop.setInputFiles(file('document.txt', Buffer.from('sample'), 'text/plain'))
-  await page.getByText('请选择 PNG、JPG 或 WebP 图片').waitFor()
+  await page.getByText('请选择 PNG、JPG、WebP 或 SVG 图片').waitFor()
+  assert.equal(await previewBackground.getAttribute('src'), expectedBackground)
+  console.log('PASS — matching image formats, size limits, SVG preview and validation for logo and background')
   await backdrop.setInputFiles(backgroundFile)
-  await stage.locator('.login-backdrop img').waitFor()
+  await stage.locator('.login-backdrop img[src^="data:image/png"]').waitFor()
   await checkMark(header)
   assert.equal(await page.title(), 'AI 工作台')
   await capture('draft')
@@ -389,9 +430,9 @@ try {
   await logo.setInputFiles(vectorFile)
   const transfer = await page.evaluateHandle(bytes => {
     const data = new DataTransfer()
-    data.items.add(new File([Uint8Array.from(bytes)], 'background.png', { type: 'image/png' }))
+    data.items.add(new File([Uint8Array.from(bytes)], 'background.svg'))
     return data
-  }, [...backgroundFile.buffer])
+  }, [...vectorBackground.buffer])
   await page.getByRole('region', { name: '登录页背景' }).dispatchEvent('drop', { dataTransfer: transfer })
   await transfer.dispose()
   await stage.locator('img.platform-mark').waitFor()
@@ -435,7 +476,7 @@ try {
   await button('退出登录', page.locator('.el-message-box')).click()
   await page.getByRole('heading', { name: savedName }).waitFor()
   await verifyImage('.login-page .platform-mark', vectorFile)
-  await verifyImage('.login-page .login-backdrop img', backgroundFile)
+  await verifyImage('.login-page .login-backdrop img', vectorBackground)
   await checkMark(page.locator('.login-page .brand-logo'))
   await capture('login')
   await page.setViewportSize({ width: 320, height: 568 })
@@ -457,6 +498,12 @@ try {
     await page.setViewportSize({ width, height: width > 700 ? 800 : 640 })
     await noOverflow()
     await checkMark(header)
+    assert(await adminHome.isVisible())
+    const title = await adminHome.boundingBox()
+    const mark = await header.boundingBox()
+    assert.equal(title.x - mark.x - mark.width, width <= 700 ? 9 : 14)
+    const right = await link('返回工作门户').boundingBox()
+    assert(title.x + title.width <= right.x)
     await link('返回工作门户').click()
     await page.locator('.new-chat').waitFor({ state: 'attached' })
     await noOverflow()
@@ -469,6 +516,18 @@ try {
   await save.click()
   await checkMark(header)
   assert.equal(await page.title(), 'AI 工作台')
+  await screen('管理后台')
+  await capture('admin-header-preview')
+  if (process.env.QA_DIR) {
+    await page.screenshot({ path: process.env.QA_DIR + '/brand-admin-divider.png', clip: { x: 0, y: 0, width: 260, height: 56 } })
+  }
+  await button('收起导航栏').click()
+  await adminHome.click()
+  await page.waitForURL('**/#/admin/members')
+  await page.locator('.member-table').waitFor()
+  await page.mouse.move(1, 1)
+  await capture('admin-header')
+  console.log('PASS — admin logo and title divider, preview, home link and compact sidebar')
   assert.deepEqual(errors, [])
   console.log('PASS — long platform names, responsive headers, saved defaults')
 } catch (error) {

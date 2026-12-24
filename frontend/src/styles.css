@@ -129,13 +129,16 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
   padding: 0 var(--header-inset);
 }
 .brand-link {
-  display: inline-flex; align-items: center; gap: 8px; flex: 0 1 170px; min-width: 0; min-height: 36px; border-radius: 8px;
+  display: inline-flex; align-items: center; flex: 0 1 170px; min-width: 0; min-height: 36px; border-radius: 8px;
 }
 .brand-link .brand-logo { width: 128px; min-width: 0; }
-.brand-badge {
-  flex: none; padding: 1px 5px; border: 1px solid var(--line); border-radius: 4px;
-  background: var(--surface-muted); color: var(--text-secondary); font-size: 11px; font-weight: 700; line-height: 1.3; white-space: nowrap;
+.admin-mode .brand-link { flex-basis: auto; gap: 14px; font-size: 15px; }
+.admin-home {
+  display: inline-flex; align-items: center; flex: none; gap: inherit;
+  color: var(--text-secondary); font-weight: 600; white-space: nowrap;
 }
+.admin-home::before { content: ''; width: 1px; height: 1.2em; background: #d6dae0; }
+.brand-link:hover .admin-home { color: var(--text); }
 .header-tabs { display: flex; flex: none; align-items: center; gap: 8px; }
 .header-tab {
   display: flex; align-items: center; justify-content: center; gap: 7px; min-height: 40px; padding: 5px 14px;
@@ -615,10 +618,9 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
   .shell-main { --page-control-inline: 8px; }
   .shell-header { gap: 5px; --header-inset: 8px; }
   .icon-button.header-menu { display: grid; flex: 0 0 30px; width: 30px; height: 34px; padding: 0; }
-  .brand-link { flex-basis: 108px; gap: 5px; }
-  .admin-mode .brand-link { flex-basis: 144px; }
+  .brand-link { flex-basis: 108px; }
+  .admin-mode .brand-link { gap: 9px; font-size: 13px; }
   .brand-link .brand-logo { width: 108px; }
-  .brand-badge { padding-inline: 3px; font-size: 10px; }
   .header-tabs { gap: 2px; }
   .header-tab { min-height: 34px; padding: 4px 6px; font-size: 13px; }
   .header-tab > svg { width: 14px; height: 14px; }

@@ -223,7 +223,7 @@ async function switchDemoAccount(id: string) {
       </button>
       <RouterLink class="brand-link" :to="isAdmin ? adminHome : '/work/chat'" :aria-label="isAdmin ? '管理后台首页' : '工作门户首页'" @click="mobileMenu = false">
         <span class="brand-logo"><PlatformMark :logo="organization.appearance.logo" /></span>
-        <span v-if="isAdmin" class="brand-badge" aria-hidden="true">管理</span>
+        <span v-if="isAdmin" class="admin-home">{{ enterAdminLabel }}</span>
       </RouterLink>
       <nav v-if="!isAdmin" class="header-tabs" aria-label="工作门户区域">
         <RouterLink v-for="tab in portalHeaderTabs" :key="tab.id" :to="lastPortalPage[tab.id]" class="header-tab"

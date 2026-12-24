@@ -209,6 +209,7 @@ try {
   await switchDemoAccount(page, '郑奕辰')
   await link('管理后台').click()
   await link('插件管理').waitFor()
+  assert.match(await link('管理后台首页').getAttribute('href'), /#\/admin\/plugins$/)
   assert.equal(await link('外观设置').count(), 0)
   await page.goto(server.resolvedUrls.local[0] + '#/admin/appearance')
   await page.waitForURL('**/#/admin/plugins')

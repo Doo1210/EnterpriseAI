@@ -10,7 +10,8 @@ const image = defineModel<string>({ required: true })
 const busy = defineModel<boolean>('busy', { required: true })
 const isLogo = computed(() => props.kind === 'logo')
 const label = computed(() => isLogo.value ? '平台 logo' : '登录页背景')
-const formats = computed(() => imageFormats[props.kind])
+const acceptedTypes = Object.keys(imageFormats).join(',')
+const formatLabels = Object.values(imageFormats).join('、')
 const picker = useTemplateRef<HTMLInputElement>('picker')
 const error = ref('')
 const dragging = ref(false)
@@ -47,7 +48,7 @@ function selectFile() {
       </button>
       <div class="image-controls">
         <input ref="picker" hidden type="file" :aria-label="label + ' 图片文件'"
-          :accept="Object.keys(formats).join(',')" @change="selectFile" />
+          :accept="acceptedTypes" @change="selectFile" />
         <div class="buttons">
           <el-button :icon="Upload" :loading="busy" @click="picker?.click()">
             {{ image ? '更换' : '上传' }}{{ isLogo ? ' logo' : '背景' }}
@@ -55,7 +56,7 @@ function selectFile() {
           <el-button v-if="image" link :disabled="busy" :aria-label="'恢复默认' + label"
             @click="image = ''; error = ''">恢复默认</el-button>
         </div>
-        <p>{{ Object.values(formats).join('、') }}，<span>最大 {{ imageLimits[kind] }} MB</span></p>
+        <p>{{ formatLabels }}，<span>最大 {{ imageLimits[kind] }} MB</span></p>
         <p>{{ isLogo ? '建议横版 4∶1，位图用 512 × 128 像素' : '建议使用 16∶9 横图，居中裁剪' }}</p>
       </div>
     </div>

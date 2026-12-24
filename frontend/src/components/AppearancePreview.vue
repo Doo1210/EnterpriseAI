@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ArrowUp, Bot, Clock, Folder, Plus, UsersRound, ShieldCheck, Blocks, Settings2, EyeOff } from 'lucide-vue-next'
+import { ArrowLeft, ArrowUp, Bot, Clock, Folder, Plus, UsersRound, ShieldCheck, Blocks, Settings2, EyeOff } from 'lucide-vue-next'
 import type { OrganizationAppearance } from '@/organizationAppearance'
 import LoginBackdrop from './LoginBackdrop.vue'
 import PlatformMark from './PlatformMark.vue'
@@ -28,10 +28,11 @@ const adminItems = [[UsersRound, '用户管理'], [ShieldCheck, '角色与权限
     <div v-else class="shell-preview">
       <div class="preview-header">
         <PlatformMark :logo="appearance.logo" />
-        <b v-if="screen === 'admin'" class="brand-badge">管理</b>
+        <span v-if="screen === 'admin'" class="admin-home">管理后台</span>
         <b v-else class="active">工作区</b>
         <span v-if="screen === 'portal'">资源库</span>
-        <span class="mode"><Settings2 v-if="screen === 'portal'" />{{ screen === 'admin' ? '返回工作门户' : '管理后台' }}</span>
+        <span v-if="screen === 'admin'" class="mode"><ArrowLeft />返回工作门户</span>
+        <span v-else class="mode"><Settings2 />管理后台</span>
         <span class="avatar">林</span>
       </div>
       <div class="preview-side">
@@ -94,9 +95,9 @@ strong { display: flex; align-items: center; gap: .45em; overflow: hidden; }
 .shell-preview { grid-template: 4.35em 1fr / 23% 1fr; }
 .preview-header, .mode, .preview-side div, .context, .composer div, .preview-members > div { display: flex; align-items: center; }
 .preview-header { grid-column: 1 / -1; padding: 0 1.25em; gap: 1.25em; }
+.preview-header:has(.admin-home) { gap: .93em; }
 .preview-header .platform-mark { width: 15%; }
 .active { background: var(--soft); color: var(--accent); border-radius: .5em; padding: .6em; }
-.brand-badge { font-size: .85em; }
 .avatar { background: var(--surface-pressed); color: var(--accent); border-radius: 50%; padding: .6em; }
 .mode { margin-left: auto; gap: .4em; font-size: .92em; }
 svg:not(.platform-mark) { width: 1.2em; height: 1.2em; flex: none; }
