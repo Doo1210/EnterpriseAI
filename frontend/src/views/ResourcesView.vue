@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { knowledgeDocumentsFor } from '@/assetDetailContent'
-import { matchesTool, memberTools } from '@/toolCatalog'
+import { catalogTools, matchesTool } from '@/toolCatalog'
 import { useAssetAccessStore } from '@/stores/assetAccess'
 import AssetCatalog from '@/components/AssetCatalog.vue'
 import AssistantCard from '@/components/AssistantCard.vue'
@@ -12,7 +12,7 @@ import KnowledgeLibraryEditor from '@/components/KnowledgeLibraryEditor.vue'
 import DeleteByNameDialog, { type DeleteTarget } from '@/components/DeleteByNameDialog.vue'
 import ModelAccessDialog from '@/components/ModelAccessDialog.vue'
 import ModelAccessForm from '@/components/ModelAccessForm.vue'
-import { debugLabel, useDevelopmentPlugins } from '@/useDevelopmentPlugins'
+import { useDevelopmentPlugins } from '@/useDevelopmentPlugins'
 import type { Resource as DebugTool } from '@/stores/platform'
 import ToolCatalogGroups from '@/components/ToolCatalogGroups.vue'
 import ToolInfoDialog from '@/components/ToolInfoDialog.vue'
@@ -74,14 +74,14 @@ const permissionsOpen = ref(false)
 const permissionResourceId = ref('')
 const addedModels = ref(new Set<string>())
 const plugins = useDevelopmentPlugins()
-const debugTools = computed(() => plugins.value.filter(p => p.debugType === 'tool').map((p): DebugTool & { debugVersion: string; debugLabel: string } => ({
+const debugTools = computed(() => plugins.value.filter(p => p.debugType === 'tool').map((p): DebugTool & { debugVersion: string } => ({
   id:'debug:'+p.id, name:p.name, type:'工具', description:p.description || '供测试助理调用的工具', toolIdentifier:p.bundle,
-  status:'可用', scope:'personal', ownerId:platform.currentUser.id, allowedUserIds:[], debugLabel:debugLabel(p), debugVersion:p.debug.version.replace(/^v/,''),
+  status:'可用', scope:'personal', ownerId:platform.currentUser.id, allowedUserIds:[], debugVersion:p.debug.version.replace(/^v/,''),
 })))
 const visibleTools = computed(() => {
   const term = search.value.trim().toLowerCase()
-  return [...debugTools.value, ...memberTools(platform.catalogResources, access.extensionCatalogFor(platform.currentUser.id))]
-    .filter(tool => matchesTool(tool, term, tab.value))
+  return [...debugTools.value, ...catalogTools(platform.catalogResources, access.extensionCatalogFor(platform.currentUser.id))]
+    .filter(tool => matchesTool(tool, term))
 })
 const visible = computed(() => {
   const term = search.value.trim().toLowerCase()
@@ -282,7 +282,7 @@ async function removeSkill(resource: Resource, owned: boolean) {
           </template>
         </AssistantCard>
       </template>
-      <ToolCatalogGroups v-else-if="typeFilter === '工具'" :tools="visibleTools" :paging="paging" />
+      <ToolCatalogGroups v-else-if="typeFilter === '工具'" :tools="visibleTools" />
       <template v-else-if="typeFilter === '知识'">
         <AssistantCard v-for="card in paging.slice(libraryCards)" :key="card.resource.id" :name="card.resource.name"
           :description="card.resource.description || '暂无用途说明'" kind="知识"

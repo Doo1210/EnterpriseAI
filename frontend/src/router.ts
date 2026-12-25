@@ -49,7 +49,7 @@ export function makeRouter(pinia: Pinia) {
       { path: '/work/development/:projectId', name: 'development-project', meta: { requiresDevelopment: true, studio: true }, component: () => import('@/views/DevelopmentView.vue') },
       { path: '/work/workbenches/bom-compare', name: 'bom-preview', meta: { requiresDevelopment: true }, component: () => import('@/views/ProjectDebugView.vue') },
       { path: '/work/plugin-preview/:projectId', name: 'project-debug', meta: { requiresDevelopment: true }, component: () => import('@/views/ProjectDebugView.vue') },
-      { path: '/work/chat/:id?', component: () => import('@/views/ConversationView.vue') },
+      { path: '/work/chat/:id?', component: () => import('@/views/ConversationPage.vue') },
       { path: '/work/assistants', name: 'personal-assistants', component: () => import('@/views/AssistantsView.vue') },
       { path: '/work/assistants/manage', redirect: { name: 'personal-assistants', query: {} } },
       { path: '/work/assistants/:id/configuration', name: 'personal-assistant-configuration', component: () => import('@/views/AssistantConfigurationView.vue') },
@@ -201,6 +201,14 @@ export function makeRouter(pinia: Pinia) {
       return { name: 'personal-assistants', query: { ...to.query, scope: 'own' }, replace: true }
     }
     const organization = useOrganizationAdminStore(pinia)
+    // 旧的调试草稿链接只恢复同一轮会话，结束调试后回到普通新会话。
+    if (to.path === '/work/chat' && to.query.debugSession) {
+      const project = organization.canOpenDevelopment && useDevelopmentStore(pinia).forMember(store.currentUser.id).projects
+        .find(p => p.running && p.debug.debugging && p.debugType === 'session' && p.runtime.draftId === to.query.debugSession)
+      if (!project) return { path: '/work/chat', replace: true }
+      const { chatId } = project.runtime
+      if (chatId && store.personalConversations.some(chat => chat.id === chatId)) return { path: '/work/chat/' + chatId }
+    }
     if (to.meta.requiresDevelopment && !organization.canOpenDevelopment) return { path: organization.portalHome, replace: true }
     if (to.meta.requiresDevelopment) {
       const development = useDevelopmentStore(pinia)
@@ -213,6 +221,9 @@ export function makeRouter(pinia: Pinia) {
         const id = to.name === 'bom-preview' ? 'bom-compare' : to.params.projectId
         const project = projects.find(item => item.id === id)
         if (!project || (!to.meta.studio && !project.running)) return { name: 'development', replace: true }
+        if (!to.meta.studio && project.debugType === 'session') {
+          return { path: '/work/chat', query: { debugSession: project.runtime.draftId } }
+        }
         if (to.meta.studio) {
           try { development.enter(project) } catch (error) {
             ElMessage.warning((error as Error).message)

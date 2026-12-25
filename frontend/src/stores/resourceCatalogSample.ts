@@ -40,6 +40,18 @@ const memberExamples: readonly (MemberExample & { recipientId: string })[] = [
     instructions: '逐条对应需求版本和验收记录，区分影响上线的问题与可继续跟进的事项。',
   },
   {
+    id: 'plugin-check', ownerId: 'sample-user-lumingzhe', recipientId: 'sample-user-shenzhixia',
+    assistant: '插件联调助理', skill: '插件依赖检查', model: '插件开发模型（个人）',
+    description: '根据插件清单和调试日志，整理依赖缺失和入口异常。',
+    instructions: '核对入口、依赖版本和所需权限，逐项列出日志依据和复现步骤。',
+  },
+  {
+    id: 'agent-evaluation', ownerId: 'sample-user-shenzhixia', recipientId: 'sample-user-lumingzhe',
+    assistant: '助理评测助手', skill: '对话用例复核', model: '助理评测模型（个人）',
+    description: '对照预期结果，检查测试会话的回复与工具调用。',
+    instructions: '按用例记录预期结果和实际结果，列出有差异的对话轮次与待复测项。',
+  },
+  {
     id: 'drawing-issue', ownerId: 'sample-user-design-1', recipientId: 'sample-user-design-2',
     assistant: '图纸变更说明助理', skill: '图纸变更条目整理', model: '工程规范对照模型（个人）',
     description: '从图纸版本和评审记录中提取变更位置、原因和影响。',

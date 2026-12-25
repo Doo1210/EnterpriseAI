@@ -11,6 +11,7 @@ import EtDrawingCanvas from './EtDrawingCanvas.vue'
 
 const props = defineProps<{
   conversationId?: string
+  draftId?: string
   directory?: ResolvedWorkspaceDirectory
   host: 'local' | 'remote' | 'unavailable'
   permission: ConversationPermission
@@ -19,7 +20,7 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ ask: [prompt: string] }>()
 const platform = usePlatformStore()
-const key = computed(() => platform.cadKey(props.conversationId))
+const key = computed(() => platform.cadKey(props.conversationId ?? props.draftId))
 const drawing = computed(() => platform.cadDrawings.get(key.value))
 const choosing = ref(false)
 const files = computed(() => props.directory?.files.filter(file => /\.dxf$/i.test(file.name)) ?? [])
@@ -40,7 +41,7 @@ const selectionIds = computed(() => {
 function open(file?: DirectoryFile) {
   if (!props.directory) return
   try {
-    platform.openCadDrawing(props.conversationId, file)
+    platform.openCadDrawing(props.conversationId ?? props.draftId, file)
   } catch (error) { ElMessage.warning((error as Error).message) }
   choosing.value = false
 }
@@ -73,7 +74,7 @@ function save() {
   if (!props.canWrite || !available.value || !drawing.value?.output) return
   const name = drawing.value.output.name.trim()
   if (!/\.dxf$/i.test(name)) return ElMessage.warning('请使用 .dxf 文件名。')
-  if (!platform.saveCadOutput(props.conversationId, props.directory, props.permission)) {
+  if (!platform.saveCadOutput(props.conversationId, props.directory, props.permission, props.draftId)) {
     return ElMessage.warning('无法保存，请检查重名文件、文件名、目录权限和剩余空间。')
   }
   ElMessage.success('已保存到当前工作目录')

@@ -14,9 +14,8 @@ import AssistantResourceCards, { type ReferenceCard, type ReferenceKind } from '
 import AssistantResourceRow from '@/components/AssistantResourceRow.vue'
 import AssistantCapabilitySettings, { type CapabilityCard } from '@/components/AssistantCapabilitySettings.vue'
 import { toolIdentifier, toolPresentation } from '@/toolPresentation'
-import { extensionTools, toolSection, toolTabs, type ToolTab } from '@/toolCatalog'
+import { extensionTools, toolSection } from '@/toolCatalog'
 import { dshTools, isDshToolId } from '@/dshTools'
-import FilterTabs from '@/components/FilterTabs.vue'
 import { organizationExtensions } from '@/extensionCatalog'
 import AssistantResourcePicker, { type AssistantOption } from '@/components/AssistantResourcePicker.vue'
 import PageHeader from '@/components/PageHeader.vue'
@@ -281,12 +280,8 @@ function capabilityCards(target: 'tools' | 'connectors'): CapabilityCard[] {
   return cards
 }
 const capabilityQuery = ref('')
-const toolTab = ref<ToolTab>('')
 const capabilities = computed(() => {
-  if (section.value === 'connectors') return capabilityCards('connectors')
-  if (section.value !== 'tools') return
-  const tools = capabilityCards('tools')
-  return toolTab.value ? tools.filter(tool => tool.group?.source === toolTab.value) : tools
+  if (section.value === 'tools' || section.value === 'connectors') return capabilityCards(section.value)
 })
 const noun = computed(() => section.value === 'knowledge' ? '知识库' : section.value === 'mcp' ? ' MCP 服务' : activeSection.value?.label ?? '')
 const sectionDescription = computed(() => {
@@ -397,7 +392,6 @@ watch([() => route.params.id, () => route.params.memberId, () => platform.curren
 watch(section, () => { pickerOpen.value = false })
 watch([section, bindingMemberId, () => shownAssistant.value?.id, () => route.name], () => {
   capabilityQuery.value = ''
-  toolTab.value = ''
 })
 watch(visibleSections, items => {
   if (!items.some(item => item.id === section.value)) section.value = 'information'
@@ -601,18 +595,14 @@ function save() {
         <div class="configuration-heading">
           <div class="heading-actions">
             <h2>{{ activeSection?.label }}</h2>
-            <el-input v-if="section === 'connectors' && capabilities?.length" v-model="capabilityQuery" class="capability-search"
-              clearable :prefix-icon="Search" aria-label="搜索连接器" placeholder="搜索名称或用途" @keydown.enter.prevent />
+            <el-input v-if="capabilities?.length" v-model="capabilityQuery" class="capability-search"
+              clearable :prefix-icon="Search" :aria-label="'搜索' + activeSection?.label"
+              :placeholder="section === 'tools' ? '搜索名称、标识或用途' : '搜索名称或用途'" @keydown.enter.prevent />
             <el-button v-if="assistant && supportsPicker" aria-haspopup="dialog" @click="pickerOpen = true">
               <Plus :size="15" />添加{{ noun }}
             </el-button>
           </div>
           <p v-if="sectionDescription">{{ sectionDescription }}</p>
-          <div v-if="section === 'tools'" class="tool-toolbar">
-            <FilterTabs v-model="toolTab" :options="toolTabs" label="工具来源" />
-            <el-input v-model="capabilityQuery" class="capability-search" clearable :prefix-icon="Search"
-              aria-label="搜索工具" placeholder="搜索名称、标识或用途" @keydown.enter.prevent />
-          </div>
         </div>
         <div v-if="deploymentBlockers.length" class="configuration-conflict" role="status">{{ deploymentBlockers.join('；') }}</div>
         <div v-if="configurationConflict" class="configuration-conflict" role="status">
@@ -654,7 +644,7 @@ function save() {
         <AssistantResourceCards v-else-if="referenceKind" :key="section" :kind="referenceKind" :label="noun"
           :icon="activeSection?.extensionId ? activeSection.icon : undefined"
           :items="referenceCards" :read-only="!assistant" @remove="removeBinding" />
-        <AssistantCapabilitySettings v-else-if="capabilities && activeSection" :key="section" :items="capabilities" :tool-tab="toolTab"
+        <AssistantCapabilitySettings v-else-if="capabilities && activeSection" :key="section" :items="capabilities"
           :query="capabilityQuery" :read-only="!assistant" :organization="organizationConfiguration"
           :icon="activeSection.icon" :label="activeSection.label" @toggle="toggleCapability" />
         <section v-else-if="activeSection?.extensionId" class="panel configuration-panel binding-panel" :aria-label="'助理' + noun">
@@ -707,8 +697,6 @@ function save() {
 .heading-actions { display: flex; align-items: center; justify-content: space-between; gap: 6px 12px; flex-wrap: wrap; }
 .heading-actions :deep(.el-button svg) { margin-inline-end: 5px; }
 .capability-search { width: min(232px, 100%); }
-.tool-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-top: 10px; }
-.tool-toolbar .capability-search { flex: 0 1 240px; min-width: 0; }
 .catalog-page { height: 100%; }
 .catalog-page .configuration-layout { min-height: 0; grid-template-rows: minmax(0, 1fr); }
 .catalog-page .configuration-content { display: flex; flex-direction: column; align-self: stretch; min-height: 0; }
@@ -731,8 +719,6 @@ function save() {
   .configuration-section-break { margin-top: 0; padding-top: 0; padding-inline-start: 4px; border-top: 0; border-inline-start: 1px solid var(--line); }
 }
 @container (max-width: 440px) {
-  .tool-toolbar .capability-search { flex-basis: 100%; }
-  .tool-toolbar :deep(.page-segment) { padding-inline: 8px; }
   .profile-identity { grid-template-columns: minmax(0, 1fr); gap: 12px; }
   .profile-identity > :deep(.el-form-item .el-form-item__content) { justify-content: flex-start; }
 }

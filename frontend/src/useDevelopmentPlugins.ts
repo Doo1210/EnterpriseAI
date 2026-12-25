@@ -17,6 +17,3 @@ export function matchesProject(p: Project, query: string) {
   return [p.name,p.description,pluginTypes[p.debugType].name,p.bundle].join(' ').toLowerCase()
     .includes(query.trim().toLowerCase())
 }
-export function debugLabel(p: Project) {
-  return p.debugRelease ? '版本调试' : '开发版'
-}

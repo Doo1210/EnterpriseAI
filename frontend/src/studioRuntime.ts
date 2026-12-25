@@ -1,6 +1,7 @@
 import { pluginTypes, type PluginType } from './pluginProjects'
 import type { Project } from './stores/development'
 import type { LogTab } from './stores/bomPreview'
+import { makeId } from './stores/platform'
 
 // 开发版只保存在当前项目。测试助理、服务和文件均为独立的演示数据。
 export const destinations = {
@@ -8,7 +9,7 @@ export const destinations = {
   connector: { mount: '资源库 / 连接器', targets: ['ERP 物料服务', '模拟认证失效'] },
   workbench: { mount: '工作区 / 工作台', targets: ['主轴总成 · A 与 B 版', '主轴总成 · B 与 C 版'] },
   resource: { mount: '资源库 / 资源目录、测试助理', targets: ['全部工艺资料', '作业指导书'] },
-  session: { mount: '测试会话 / 消息操作区、右侧栏', targets: ['主轴零件图 A-102', '主轴零件图 A-103'] },
+  session: { mount: '工作区 / 新建会话 / 右侧多功能栏', targets: ['主轴零件图 A-102', '主轴零件图 A-103'] },
 }
 export function targetOptions(p: Project, type: PluginType) {
   if (type === 'workbench' && !p.bom) return ['主轴总成工艺检查', '物料清单复核']
@@ -20,10 +21,11 @@ export function targetFor(p: Project, type: PluginType, selected: string) {
 }
 export const folderLink = (type: Project['type']) => type === 'connector'
   ? { name: 'asset-connectors' } : type === 'tool'
-    ? { name: 'asset-resources', query: { type: '工具', tab: 'independent' } }
+    ? { name: 'asset-resources', query: { type: '工具' } }
     : { name: 'asset-extensions', query: { tab: type } }
 export function createRuntime() {
   return {
+    toolbarPosition: undefined as { left: number; top: number } | undefined,
     enabled: true, target: '', length: '3500', converted: '', service: 'ERP 物料服务',
     connected: false, authError: false, code: 'SP-1001', answer: '', failed: false,
     filter: '', scope: '全部工艺资料', referenced: true, selected: 0,
@@ -32,18 +34,28 @@ export function createRuntime() {
       { title: '精密加工参数表', kind: '参数表', number: 'GY-032', text: '按物料编码核对材料、工艺版本与设备编号。变更工艺参数时保留原始记录，注明变更原因。' },
       { title: '装配作业指导书', kind: '作业指导书', number: 'ZY-106', text: '主轴装配前核对零件清单和图纸版本。记录轴承批次、装配日期及复核人。' },
     ],
-    thread: [] as { request:string; result:string }[], message: '', drawingOpen: true,
+    thread: [] as { request:string; result:string }[], message: '',
+    draftId: '', chatId: '',
     point: 0, note: '', notes: [] as { point:number; text:string }[],
   }
 }
 export function isTestChat(p: Project, view: unknown) {
-  return p.debugType === 'session' || (['tool','connector','resource'].includes(p.debugType)
-    && (view === 'chat' || (!view && p.runtime.target === '测试会话')))
+  return ['tool','connector','resource'].includes(p.debugType)
+    && (view === 'chat' || (!view && p.runtime.target === '测试会话'))
 }
 export function record(p: Project, tab: LogTab, message: string, detail: Record<string,unknown> = {}) {
   p.debug.logs.push({ tab, message, source: pluginTypes[p.debugType].name,
     time: new Date().toTimeString().slice(0,8), detail: { 模式: '本地模拟', 调试目标: p.runtime.target, ...detail } })
   if (p.debug.logs.length > 200) p.debug.logs.shift()
+}
+export const drawingPoints = ['轴颈','轴肩','键槽']
+export function drawingReply(project: Project, chatId: string, prompt: string) {
+  const r = project.runtime
+  if (!project.running || !project.debug.debugging || project.debugger.paused || !r.enabled || r.chatId !== chatId) return
+  if (!/(汇总|查看|总结|列出|读取|有哪些).*(图纸)?(批注|标注)|(批注|标注).*(汇总|有哪些)/.test(prompt)) return
+  record(project,'工具调用','读取图纸批注',{图纸:r.target, 数量:r.notes.length})
+  return { text: r.notes.length ? r.notes.map(n => drawingPoints[n.point]+' · '+n.text).join('\n')
+    : '目前没有批注。请在右侧图纸上选择标记点并填写批注。' }
 }
 export function loadRuntime(p: Project) {
   const type = p.debugType
@@ -51,6 +63,7 @@ export function loadRuntime(p: Project) {
   const target = targetFor(p,type,p.debugger.target)
   const r = p.runtime = createRuntime()
   r.target = target
+  if (type === 'session') r.draftId = makeId('debug-session')
   if (type === 'resource') r.scope = target
   if (type === 'connector') r.authError = target === destinations.connector.targets[1]
   if (type === 'workbench' && !p.bom) r.code = target

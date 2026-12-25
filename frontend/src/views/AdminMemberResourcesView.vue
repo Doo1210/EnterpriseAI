@@ -4,7 +4,7 @@ import ListPagination from '@/components/ListPagination.vue'
 import { computed, ref, useTemplateRef, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { extensionTabs } from '@/extensionCatalog'
-import { matchesTool, toolTabs, type ToolTab } from '@/toolCatalog'
+import { matchesTool } from '@/toolCatalog'
 import { adminCardStatus } from '@/adminCatalogs'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { ChevronLeft, ChevronRight, Search } from 'lucide-vue-next'
@@ -52,7 +52,6 @@ const section = computed(() => selected.value?.type ?? '助理')
 const sectionLabel = computed(() => selected.value?.label ?? '助理')
 const scope = ref<Scope>('all')
 const extensionTab = ref('')
-const toolTab = ref<ToolTab>('')
 const tabs = computed(() => extensionTabs(organization.managedExtensionCategories))
 const search = ref('')
 const permissionId = ref('')
@@ -71,7 +70,6 @@ function selectSection(type: string, nextScope: Scope = 'all', nextSearch = '') 
   selectedKey.value = match ? sectionKey(match) : ''
   scope.value = nextScope
   extensionTab.value = ''
-  toolTab.value = ''
   search.value = nextSearch
   permissionId.value = ''
   viewedModelId.value = ''
@@ -198,7 +196,7 @@ const visible = computed(() => {
     const matchesFilter = !hasScope.value || scope.value === 'all' || item.owned === (scope.value === 'owned')
     if (!matchesFilter) return false
     if (section.value === '助理') return [item.name, item.description].some(value => value.toLocaleLowerCase().includes(term))
-    return item.tool ? matchesTool(item.tool, term, toolTab.value) : matchesResourceSearch(item.model ?? item, term)
+    return item.tool ? matchesTool(item.tool, term) : matchesResourceSearch(item.model ?? item, term)
   })
 })
 const emptyDescription = computed(() => {
@@ -208,7 +206,7 @@ const emptyDescription = computed(() => {
 
 const paging = useListPaging({
   directory: () => 'member-resources:' + route.params.id, total: () => visible.value.length,
-  filters: () => [selectedKey.value, scope.value, extensionTab.value, toolTab.value, search.value],
+  filters: () => [selectedKey.value, scope.value, extensionTab.value, search.value],
 })
 </script>
 
@@ -236,14 +234,13 @@ const paging = useListPaging({
     <section v-if="member && selected" id="member-resource-catalog" class="page-body list-column member-resource-catalog" :aria-label="sectionLabel">
       <div class="page-toolbar page-tab-toolbar member-resource-toolbar">
         <FilterTabs v-if="hasScope" v-model="scope" :options="scopes" label="资源归属" />
-        <FilterTabs v-else-if="section === '工具'" v-model="toolTab" :options="toolTabs" label="工具来源" />
         <FilterTabs v-else-if="section === '扩展'" v-model="extensionTab" :options="tabs" label="扩展类型" />
         <el-input v-model="search" class="filter-field admin-list-search" :prefix-icon="Search"
           :aria-label="'搜索' + sectionLabel" :placeholder="'搜索' + sectionLabel" clearable />
         <span class="muted member-resource-count" role="status">{{ visible.length }} 项</span>
       </div>
       <div v-if="visible.length" :key="selectedKey" :ref="paging.bind" class="admin-resource-grid list-scroll member-resource-grid">
-        <ToolCatalogGroups v-if="section === '工具'" :tools="visible.flatMap(item => item.tool ?? [])" :paging="paging" />
+        <ToolCatalogGroups v-if="section === '工具'" :tools="visible.flatMap(item => item.tool ?? [])" />
         <template v-for="item in section === '工具' ? [] : paging.slice(visible)" :key="item.id">
           <AssistantCard v-if="section === '助理'" :name="item.name" :description="item.description"
             kind="助理" :assistant-icon-id="item.assistantIconId" :detail="resourceDetail(item)" :unavailable-reason="item.reason"
@@ -287,7 +284,7 @@ const paging = useListPaging({
         </template>
       </div>
       <el-empty v-else :description="emptyDescription" :image-size="72" />
-      <ListPagination :paging="paging" />
+      <ListPagination v-if="section !== '工具'" :paging="paging" />
     </section>
     <el-empty v-else :description="member ? '该用户暂无可查看的资源分类' : '用户不存在或当前账号无权查看'" :image-size="72" />
     <McpServiceDialog v-if="viewedMcp" :key="viewedMcp.id" scope="readonly" :service="viewedMcp" @close="closeMcp" />
@@ -348,7 +345,7 @@ const paging = useListPaging({
 .member-resource-catalog { container-type: inline-size; }
 .member-resource-toolbar { margin-bottom: 12px; padding-inline: 0; }
 .member-resource-toolbar .admin-list-search { flex: 0 1 280px; min-width: 0; }
-.member-resource-toolbar:has([aria-label="扩展类型"], [aria-label="工具来源"]) .admin-list-search { flex-basis: min(280px, 100% - 68px); }
+.member-resource-toolbar:has([aria-label="扩展类型"]) .admin-list-search { flex-basis: min(280px, 100% - 68px); }
 .member-resource-count { margin-inline-start: auto; font-size: 13px; white-space: nowrap; }
 .member-resource-grid { grid-auto-rows: max-content; }
 @container (max-width: 640px) {

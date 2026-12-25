@@ -37,6 +37,7 @@ watch([() => entries.value.at(-1), list, () => session.panel], () => {
           </span>
         </button>
       </nav>
+      <slot />
       <div class="actions">
         <button v-if="!collapsed" class="icon-button" title="清空全部调试记录" aria-label="清空全部调试记录"
           @click="session.logs = []"><Trash2 :size="15" /></button>
@@ -80,7 +81,7 @@ watch([() => entries.value.at(-1), list, () => session.panel], () => {
 .debug.full { flex: 1; }
 header, nav, .actions, .kind { display: flex; align-items: center; }
 header { flex: none; justify-content: space-between; gap: 10px; border-bottom: 1px solid var(--line); padding-inline: var(--page-control-inline); }
-nav { overflow: auto; gap: 22px; scrollbar-width: none; }
+nav { overflow: auto; gap: 22px; scrollbar-width: none; margin-right:auto; }
 .page-tab { padding: 0; min-height: 43px; font-size: 13px; }
 .page-tab span { font-size: 11px; line-height: 18px; min-width: 18px; background: var(--surface-muted); color: var(--muted); border-radius: 5px; }
 .page-tab span.error { background: #ffefee; color: var(--palette-red); }
@@ -119,6 +120,10 @@ pre { background: var(--surface-muted); border-radius: 6px; padding: 12px; max-h
   .page-tab span { display: none; }
   .actions { gap: 0; }
   .icon-button { width: 26px; }
+}
+@container (max-width: 600px) {
+  header { flex-wrap:wrap; row-gap:0; }
+  nav { min-width:0; flex:1; }
 }
 @container (max-width: 360px) {
   header { gap: 4px; }

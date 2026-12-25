@@ -5,7 +5,7 @@ export interface OrganizationRole {
   name: string
   description: string
   kind: 'business' | 'management'
-  systemRole?: 'admin' | 'member' | 'operator' | 'platform-operator'
+  systemRole?: keyof typeof organizationRoleLabels
   builtin?: boolean
   enabled: boolean
   capabilityIds: string[]
@@ -22,7 +22,7 @@ export const portalMenus = {
 } as const
 
 export function hasDevelopmentMenu(role: OrganizationRole) {
-  return role.systemRole === 'admin' || (!role.builtin && role.developmentAccess === true)
+  return role.builtin ? role.systemRole === 'developer' : role.developmentAccess === true
 }
 
 export function configuredPortalMenus(development: boolean) {
@@ -138,7 +138,8 @@ export function managementRoleFor(member: { id: string; role: OrganizationRole['
 export function makeOrganizationRoles(): OrganizationRole[] {
   return [
     { id: 'role-admin', name: '系统管理员', description: '管理全部后台功能，自动获得后续新增的后台菜单权限。', kind: 'management', systemRole: 'admin', builtin: true, enabled: true, capabilityIds: [], version: 1 },
-    { id: 'role-member', name: organizationRoleLabels.member, description: '仅使用工作门户，按授权使用助理、工作台和资源。', kind: 'management', systemRole: 'member', builtin: true, enabled: true, capabilityIds: [], version: 1 },
+    { id: 'role-member', name: organizationRoleLabels.member, description: '使用工作区和资源库，按授权使用助理、工作台和资源。', kind: 'management', systemRole: 'member', builtin: true, enabled: true, capabilityIds: [], version: 1 },
+    { id: 'role-developer', name: organizationRoleLabels.developer, description: '默认进入开发区，可开发和调试插件，使用工作区和资源库。', kind: 'management', systemRole: 'developer', builtin: true, enabled: true, capabilityIds: [], version: 1 },
   ]
 }
 

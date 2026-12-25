@@ -117,7 +117,16 @@ try {
     assert.equal(await cards.count(), 12)
   }
 
-  for (const path of ['/work/resources?type=技能','/admin/skills','/admin/knowledge','/admin/models','/admin/tools']) {
+  for (const path of ['/work/resources?type=工具', '/admin/tools']) {
+    await visit(path)
+    assert.equal(await main.locator('.list-pager, .page-segments').count(), 0)
+    assert.equal(await cards.count(), parseInt(await main.locator('.admin-list-count,.asset-catalog-count').innerText()))
+    await bottom()
+    await settle()
+    assert(await top() > 0)
+    assert(await cards.last().evaluate(el => el.getBoundingClientRect().bottom <= innerHeight))
+  }
+  for (const path of ['/work/resources?type=技能','/admin/skills','/admin/knowledge','/admin/models']) {
     await visit(path)
     await checkCardEdge(path)
     await checkDefaultSize()
@@ -290,13 +299,13 @@ try {
 
   await visit('/admin/members')
   await checkDefaultSize()
-  assert.equal(await main.locator('tbody tr').count(), 36)
+  assert.equal(await main.locator('tbody tr').count(), 38)
   assert(!await pager.isVisible())
   await size.selectOption('24')
   await checkLayout()
   await next.click()
   await settle()
-  assert.equal(await main.locator('tbody tr').count(), 12)
+  assert.equal(await main.locator('tbody tr').count(), 14)
   assert.equal(await top(), 0)
   await bottom()
   const last = await top()
@@ -309,7 +318,7 @@ try {
   await capture('members')
   await size.selectOption('48')
   await pager.waitFor({state:'hidden'})
-  assert.equal(await main.locator('tbody tr').count(), 36)
+  assert.equal(await main.locator('tbody tr').count(), 38)
   assert.equal(await size.inputValue(), '48')
   await size.selectOption('24')
   await pager.waitFor()

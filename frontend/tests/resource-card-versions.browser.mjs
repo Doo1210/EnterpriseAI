@@ -82,7 +82,8 @@ try {
   }
 
   async function checkStaticCard(type, { actions = false } = {}) {
-    const cards = page.locator(`article[data-resource-kind="${type}"]`)
+    const scope = type === '工具' && actions ? page.locator('.admin-tool-groups [data-source="independent"]') : page
+    const cards = scope.locator(`article[data-resource-kind="${type}"]`)
     const card = cards.first()
     await card.waitFor()
     const catalogUrl = page.url()
@@ -219,9 +220,7 @@ try {
     let upgrades = 0
     for (const [type, path] of Object.entries({ 工具: 'tools', 连接器: 'connectors', 能力扩展: 'extensions', 工作台: 'workbenches' })) {
       await visit('/admin/' + path)
-      if (type === '工具') await page.getByRole('radio', { name: '独立工具', exact: true }).check()
       if (type === '工具' || type === '连接器') await checkStaticCard(type, { actions: true })
-      if (type === '工具') await page.getByRole('radio', { name: '全部', exact: true }).check()
       const plugins = (await allCards(type)).filter(row => !row.builtin)
       if (type === '连接器') {
         const identity = ({ name, logo, description }) => ({ name, logo, description })

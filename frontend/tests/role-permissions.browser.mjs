@@ -46,7 +46,7 @@ async function saveAssigned() {
   await roleDialog.waitFor({ state: 'hidden' })
 }
 async function checkPortalMenus() {
-  const role = '开发人员'
+  const role = '项目试用人员'
   const tabs = control('navigation', '工作门户区域')
   const developer = control('checkbox', '开发区', roleDialog)
   const checkFixed = async () => {
@@ -130,6 +130,35 @@ async function checkPortalMenus() {
 }
 try {
   await visit('roles')
+  await row('开发人员').getByText('内置').waitFor()
+  assert(await control('switch', '角色状态：开发人员').isDisabled())
+  assert.equal(await row('开发人员').locator('td:last-child button').count(), 0)
+  await openDetail('开发人员')
+  for (const menu of ['开发区', '工作区', '资源库']) await roleDialog.getByLabel(menu + '，已授权', { exact: true }).waitFor()
+  await roleDialog.getByText('无后台菜单权限').waitFor()
+  if (process.env.QA_DIR) await roleDialog.screenshot({ path: process.env.QA_DIR + '/developer-role.png', animations: 'disabled' })
+  await click('关闭', roleDialog)
+  await openDetail('开发人员', true)
+  const developers = ['陆明哲', '沈知夏']
+  assert.deepEqual((await roleDialog.locator('.member a > span').allInnerTexts()).map(name => name.trim()).sort(), [...developers].sort())
+  await click('关闭', roleDialog)
+  await visit('members')
+  await control('combobox', '按角色筛选').locator('xpath=ancestor::div[contains(@class,"el-select__wrapper")]').click()
+  await control('option', '开发人员').click()
+  await page.locator('.member-total').getByText('2 人', { exact:true }).waitFor()
+  assert.deepEqual((await page.locator('.member-table .member-name').allTextContents()).sort(), [...developers].sort())
+  if (process.env.QA_DIR) await page.screenshot({ path: process.env.QA_DIR + '/developer-members.png', animations: 'disabled' })
+  for (const name of developers) {
+    await switchAccount(name)
+    await page.waitForURL('**/#/work/development')
+    assert.deepEqual(await control('navigation', '工作门户区域').locator('a').allTextContents(), ['开发区', '工作区', '资源库'])
+    assert.equal(await control('link','管理后台').count(),0)
+    await control('link','打开CAD 图纸批注').waitFor()
+  }
+  await switchAccount('林知远')
+  await visit('roles')
+  await page.reload()
+  await row('开发人员').waitFor()
   await checkPortalMenus()
   const name = '资源管理员'
   await row(name).waitFor()
@@ -161,6 +190,8 @@ try {
   await roleDialog.getByText('无后台菜单权限').waitFor()
   await click('关闭', roleDialog)
   await openDetail('系统管理员')
+  await roleDialog.getByLabel('开发区，未授权', { exact: true }).waitFor()
+  await roleDialog.getByText('默认首页为工作区').waitFor()
   await roleDialog.locator('[aria-label="知识，已授权"]').waitFor()
   await control('region', '资产管理', roleDialog).getByLabel('资源包管理，已授权').waitFor()
   await control('region', '系统设置', roleDialog).getByLabel('外观设置，已授权').waitFor()

@@ -399,6 +399,7 @@ try {
   assert.equal(await input.inputValue(), '')
   assert.equal(await active.count(), 0)
   await switchUser('林知远')
+  await page.waitForURL('**/#/work/chat')
   assert.equal(await historyToggle.getAttribute('aria-expanded'), 'false')
   await historyToggle.click()
   assert.equal(await input.inputValue(), '一条仅本人可见的草稿')

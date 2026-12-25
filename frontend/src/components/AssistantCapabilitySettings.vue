@@ -24,7 +24,7 @@ export interface CapabilityCard {
 
 const props = defineProps<{
   items: CapabilityCard[]; label: string; icon: LucideIcon; readOnly: boolean; query: string; organization: boolean
-  toolTab: ToolTab
+  toolTab?: ToolTab
 }>()
 const emit = defineEmits<{ toggle: [id: string, enabled: boolean] }>()
 const headingId = useId()
@@ -57,6 +57,7 @@ watch([() => props.query, () => props.toolTab], () => catalog.value?.scrollTo(0,
         {{ group.title }}
         <template v-if="group.extension || group.source === 'builtin'">
           <span class="tool-count">已开启 {{ group.enabled }}/{{ group.items.length }}</span>
+          <el-tag v-if="group.source === 'builtin' && toolTab === undefined" size="small" round disable-transitions>内置</el-tag>
           <span v-if="!readOnly && group.extension?.entryEnabled === false" class="entry-state">个人入口已关闭</span>
         </template>
       </h3>

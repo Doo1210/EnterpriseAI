@@ -1,20 +1,18 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import {
-  ArrowLeftRight, ArrowRight, ChevronDown, ChevronRight, CircleAlert, CodeXml, Download,
-  FileSpreadsheet, GitCompareArrows, Minus, Pencil, Plus, RefreshCw, Search, Square,
+  ArrowLeftRight, ArrowRight, ChevronDown, ChevronRight, CircleAlert, Download,
+  FileSpreadsheet, GitCompareArrows, Minus, Pencil, Plus, Search,
 } from 'lucide-vue-next'
-import { ElMessage } from 'element-plus'
 import PageHeader from '@/components/PageHeader.vue'
 import FilterTabs from '@/components/FilterTabs.vue'
 import PluginDebugPanel from '@/components/PluginDebugPanel.vue'
-import { projectLink } from '@/pluginProjects'
+import PluginDebugBadge from '@/components/PluginDebugBadge.vue'
 import {
-  clearResult, files, runComparison, startDebug, type Difference, type PreviewSession,
+  clearResult, files, runComparison, type Difference, type PreviewSession,
 } from '@/stores/bomPreview'
 
-const props = defineProps<{ runtime: PreviewSession; projectId: string; version: string }>()
-const emit = defineEmits<{ stop:[] }>()
+const props = defineProps<{ runtime: PreviewSession }>()
 const session = props.runtime
 const view = computed(() => session.display)
 const counts = computed(() => (['新增', '修改', '删除'] as const).map(type =>
@@ -42,10 +40,6 @@ function swap() {
   if (session.result) runComparison(session)
   else clearResult(session)
 }
-function reload() {
-  startDebug(session, true)
-  ElMessage.success('已重新加载，当前对比结果已保留')
-}
 function exportDiff() {
   const rows = [
     ['变更类型', '物料编码', '物料名称', '变更项', files[session.base].name, files[session.target].name],
@@ -64,13 +58,7 @@ function exportDiff() {
   <section class="page page-surface page-with-control-inset bom" :class="{ compact: view.compact }">
     <PageHeader :title="view.title">
       <template #after-title>
-        <span class="preview-label">{{ version }}</span>
-      </template>
-      <template #actions>
-        <span v-if="session.debugging" class="running">模拟调试中</span>
-        <button v-if="session.debugging" class="action" @click="reload"><RefreshCw :size="15" />重新加载</button>
-        <button class="action" @click="emit('stop')"><Square class="stop" :size="13" fill="currentColor" />停止调试</button>
-        <RouterLink :to="projectLink(projectId)" class="action back"><CodeXml :size="16" />返回开发区</RouterLink>
+        <PluginDebugBadge v-if="session.debugging" :version="session.version" />
       </template>
     </PageHeader>
 

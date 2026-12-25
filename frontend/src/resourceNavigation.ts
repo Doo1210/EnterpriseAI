@@ -3,7 +3,6 @@ import type { LocationQueryRaw, RouteLocationRaw } from 'vue-router'
 import type { AssetKind, AssetType } from '@/assetAccess'
 import { mcpDirectoryExtension, resourceApplicationsEnabled } from '@/assetAccess'
 import type { Resource, User } from '@/stores/platform'
-import { toolTabs } from '@/toolCatalog'
 
 export const resourceTypes = ['模型', '技能', '工具', 'MCP', '知识', '可调用服务'] as const satisfies readonly Resource['type'][]
 
@@ -73,7 +72,7 @@ export function assetCatalogTabs(type: AssetType) {
     case 'MCP':
     case '知识':
     case '技能': return ownershipTabs
-    case '工具': return toolTabs
+    case '工具':
     case '会话扩展': return []
     case '工作台':
     case '连接器':

@@ -66,7 +66,6 @@
   --font-ui: 'Host Grotesk Variable', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif;
 }
 .admin-navigation { display: grid; gap: 17px; }
-.admin-navigation .sidebar-label { margin: 0; }
 @media (min-width: 701px) and (max-height: 799px) {
   .admin-navigation { gap: 10px; }
   .admin-navigation .side-link { min-height: 33px; }

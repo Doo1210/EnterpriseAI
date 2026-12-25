@@ -1,5 +1,9 @@
 export type SidebarTab = 'guide' | 'files' | 'terminal' | 'browser' | 'tasks' | `file:${string}` | `artifact:${string}` | `session:${string}` | `extension:${string}`
 export type SidebarPaneId = 'primary' | 'secondary'
+export interface SidebarDebugExtension {
+  tab: `extension:${string}`
+  label: string
+}
 
 export interface SidebarPane {
   tabs: SidebarTab[]

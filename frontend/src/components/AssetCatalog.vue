@@ -65,7 +65,7 @@ const pageEntries = computed(() => paging.slice(discoveryEntries.value, showAsse
       <template v-if="!showAssetDiscovery && $slots.empty" #empty><slot name="empty" /></template>
     </AssetDiscovery>
     <slot v-if="!showAssetDiscovery" :paging="paging" />
-    <ListPagination :paging="paging" />
+    <ListPagination v-if="type !== '工具'" :paging="paging" />
   </section>
 </template>
 

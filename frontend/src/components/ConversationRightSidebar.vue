@@ -4,7 +4,8 @@ import { Box, Clock, Columns2, Compass, FileText, FolderOpen, Globe, Maximize2, 
 import { usePlatformStore, type Conversation } from '@/stores/platform'
 import { useConversationUi } from '@/stores/conversationUi'
 import type { ResolvedWorkspaceDirectory } from '@/workspaceDirectory'
-import { sidebarGuide, type SidebarLayout, type SidebarPane, type SidebarPaneId, type SidebarTab } from './conversationSidebarLayout'
+import { sidebarGuide, type SidebarDebugExtension, type SidebarLayout, type SidebarPane, type SidebarPaneId, type SidebarTab } from './conversationSidebarLayout'
+import PluginDebugBadge from './PluginDebugBadge.vue'
 import { ElMessage } from 'element-plus'
 import { cadExtensionId } from '@/stores/sessionExtensionSample'
 import ConversationSidebarPane from './ConversationSidebarPane.vue'
@@ -12,6 +13,8 @@ import ConversationSidebarPane from './ConversationSidebarPane.vue'
 const props = defineProps<{
   layout: SidebarLayout
   conversation?: Conversation
+  draftId?: string
+  debugExtension?: SidebarDebugExtension
   directory?: ResolvedWorkspaceDirectory
   expanded: boolean
   overlay: boolean
@@ -79,6 +82,7 @@ watch(() => [props.layout.open, props.layout.active, props.layout.secondary?.act
 })
 
 function tabLabel(tab: SidebarTab) {
+  if (tab === props.debugExtension?.tab) return props.debugExtension.label
   if (tab.startsWith('extension:')) return platform.activeSessionExtensions.find(item => item.id === tab.slice(10))?.name ?? '会话扩展'
   if (tab.startsWith('session:')) return platform.personalConversations.find(chat => chat.id === tab.slice(8))?.title || '会话'
   if (tab.startsWith('file:')) return props.directory?.files.find(file => file.id === tab.slice(5))?.name ?? '文件'
@@ -154,7 +158,7 @@ function openTab(tab: SidebarTab, id = focused.value, replaceGuide = false) {
   if (tab.startsWith('file:') && platform.activeSessionExtensions.some(item => item.id === cadExtensionId)) {
     const file = props.directory?.files.find(item => item.id === tab.slice(5))
     if (file && /\.dxf$/i.test(file.name)) {
-      try { platform.openCadDrawing(props.conversation?.id, file) }
+      try { platform.openCadDrawing(props.conversation?.id ?? props.draftId, file) }
       catch (error) { ElMessage.warning((error as Error).message) }
       tab = `extension:${cadExtensionId}`
     }
@@ -338,6 +342,7 @@ defineExpose({ dropSession, openTab, openFile, openArtifact, focusTab, openWeb }
                 :aria-controls="tabId(item.id, tab) + '-panel'" :tabindex="item.state.active === tab ? 0 : -1" :title="tabLabel(tab)"
                 @keydown="onTabKey($event, item.id, tab)" @click="select(item.id, tab)">
                 <component :is="tabIcon(tab)" :size="14" aria-hidden="true" /><span>{{ tabLabel(tab) }}</span>
+                <PluginDebugBadge v-if="tab === debugExtension?.tab" />
               </button>
               <button v-if="canClose(tab)" type="button" class="tab-close" :aria-label="'关闭标签 ' + tabLabel(tab)"
                 :tabindex="item.state.active === tab ? 0 : -1" @click="closeTab(item.id, tab)">
@@ -379,7 +384,8 @@ defineExpose({ dropSession, openTab, openFile, openArtifact, focusTab, openWeb }
       :style="{ gridArea: body.id + '-body' }" @focusin="focusPane(body.id)" @pointerdown="focusPane(body.id)">
       <slot v-if="body.tab.startsWith('session:')" name="session" :id="body.tab.slice(8)" :visible="body.active && layout.open" />
       <slot v-else-if="body.tab === 'extension:' + cadExtensionId" name="cad" />
-      <ConversationSidebarPane v-else :tab="body.tab" :web-link="webLink" :active-file-id="activeFileId" :conversation="conversation" :directory="directory" :tasks="tasks" :can-save="canSave" :can-reference="canReference"
+      <slot v-else-if="body.tab === debugExtension?.tab" name="debug-extension" />
+      <ConversationSidebarPane v-else :tab="body.tab" :debug-extension="debugExtension" :web-link="webLink" :active-file-id="activeFileId" :conversation="conversation" :directory="directory" :tasks="tasks" :can-save="canSave" :can-reference="canReference"
         @open-tab="(tab, replaceGuide) => openTab(tab, body.id, replaceGuide)" @reference="emit('reference', $event)" @edit-artifact="emit('editArtifact', $event)" />
     </div>
     <template v-if="ui.dragging && ui.dragging !== conversation?.id">

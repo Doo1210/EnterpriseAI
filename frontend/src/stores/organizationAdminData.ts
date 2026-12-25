@@ -214,6 +214,7 @@ export function buildDepartmentTree(departments: OrganizationDepartment[]) {
 
 export const organizationRoleLabels = {
   admin: '系统管理员',
+  developer: '开发人员',
   operator: '运行运营人员',
   'platform-operator': '平台运维人员',
   member: '普通用户',

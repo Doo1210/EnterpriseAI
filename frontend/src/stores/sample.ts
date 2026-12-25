@@ -298,6 +298,10 @@ export function makeSampleState(): PlatformState {
     resources, files, workspaceFolders, conversations, employees, threads, tasks, workbenches,
   }
   addOrganizationUserSamples(state)
+  state.users.push(
+    { id: organizationUserSamplePrefix + 'lumingzhe', loginName: 'lumingzhe', name: '陆明哲', role: 'developer', department: '产品研发部', departmentId: 'department-product', title: '插件开发工程师', initials: '陆', status: 'active' },
+    { id: organizationUserSamplePrefix + 'shenzhixia', loginName: 'shenzhixia', name: '沈知夏', role: 'developer', department: '产品研发部', departmentId: 'department-product', title: 'Agent 开发工程师', initials: '沈', status: 'active' },
+  )
   addRoleSamples(state)
   for (const [index, user] of state.users.entries()) {
     user.roleAssignedAt ??= '2026-12-01T09:00:00+08:00'

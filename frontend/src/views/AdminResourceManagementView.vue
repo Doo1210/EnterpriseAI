@@ -33,9 +33,8 @@ import { activeCapabilityVersion, capabilityConnectionId, type AdminConnection, 
 import { usePlatformStore, type Resource } from '@/stores/platform'
 import { useResourceManagementStore } from '@/stores/resourceManagement'
 import { isAssetDiscoverable, resourceApplicationsEnabled } from '@/assetAccess'
-import { catalogTools, groupTools, matchesTool, toolSection, toolTabs, type CatalogTool, type ToolSection } from '@/toolCatalog'
+import { catalogTools, groupTools, matchesTool, toolSection, type CatalogTool } from '@/toolCatalog'
 import { organizationExtensions } from '@/extensionCatalog'
-import FilterTabs from '@/components/FilterTabs.vue'
 
 const props = defineProps<{ module: ResourceModule }>()
 const platform = usePlatformStore()
@@ -52,11 +51,6 @@ const infrastructureCatalog = computed(() => mode.value === 'workbenches' || mod
 const capabilityCatalog = computed(() => infrastructureCatalog.value || mode.value === 'tools')
 const { field } = useAdminListQuery()
 const query = field('q')
-const requestedTab = field('tab')
-const toolTab = computed({
-  get: () => toolTabs.find(item => item.value === requestedTab.value)?.value ?? '',
-  set: (value: string) => { requestedTab.value = value },
-})
 
 interface Row {
   id: string
@@ -77,7 +71,6 @@ interface Row {
   bundle?: AdminPlugin
   connection?: AdminConnection
   tool?: CatalogTool
-  toolGroup?: ToolSection
 }
 function bindingFields(item: Parameters<typeof resourceBindingState>[0]) {
   const { current, pending } = resourceBindingState(item)
@@ -105,7 +98,7 @@ const rows = computed<Row[]>(() => {
       })
     case 'tools': {
       return catalogTools(management.tools, organizationExtensions(platform)).map(tool => ({
-        ...tool, tool, toolGroup: toolSection(tool),
+        ...tool, tool,
         bundle: tool.builtInTool ? undefined : management.sourceBundleFor(tool.extension?.id ?? tool.id),
       }))
     }
@@ -132,28 +125,23 @@ function connectorRow(item: AdminConnection, info?: { name: string; description:
 const owner = (id?: string) => platform.users.find(user => user.id === id)
 const filtered = computed(() => rows.value.filter(row => {
   const term = query.value.trim().toLowerCase()
-  if (row.tool) return matchesTool(row.tool, term, toolTab.value)
+  if (row.tool) return matchesTool(row.tool, term)
   const user = owner(row.ownerId)
   return !term || [row.name, row.description, row.bundle?.name, row.bundle?.id, row.modelIdentifier, user?.name,
     row.connection?.name, row.connection?.endpoint].some(value => value?.toLowerCase().includes(term))
 }))
 
 const paging = useListPaging({
-  directory: () => props.module, total: () => filtered.value.length, filters: () => [query.value, toolTab.value], routePage: true,
+  directory: () => props.module, total: () => filtered.value.length, filters: () => [query.value], routePage: true,
 })
-const matchingGroups = computed(() => mode.value === 'tools' ? groupTools(filtered.value, row => row.toolGroup!) : [])
-const ordered = computed(() => mode.value === 'tools' ? matchingGroups.value.flatMap(group => group.items) : filtered.value)
 const visible = computed(() => {
-  const items = paging.slice(ordered.value)
+  const items = mode.value === 'tools' ? filtered.value : paging.slice(filtered.value)
   return items.map(row => ({
     ...row,
     authorization: row.bundle ? management.bundleAuthorization(row.tool?.extension?.id ?? row.id, row.bundle) : undefined,
   }))
 })
-const toolGroups = computed(() => {
-  const totals = new Map(matchingGroups.value.map(group => [group.key, group.items.length]))
-  return groupTools(visible.value, row => row.toolGroup!).map(group => ({ ...group, total: totals.get(group.key) }))
-})
+const toolGroups = computed(() => groupTools(visible.value, row => toolSection(row.tool!)))
 const permissionId = ref('')
 const permissionOpen = ref(false)
 const summaryId = ref<string>()
@@ -219,7 +207,7 @@ watch(() => [route.params.id, route.query.tab, props.module], () => {
   const row = rows.value.find(item => item.id === id)
   if (mode.value === 'tools' && !row && management.tools.some(tool => tool.id === id && tool.builtInTool)) {
     // 历史演示工具的授权链接回到只读清单。
-    void router.replace({ name: props.module, params: { id: '' }, query: { tab: 'builtin' } })
+    void router.replace({ name: props.module, params: { id: '' } })
     return
   }
   if (!row) return
@@ -356,7 +344,6 @@ function discoveryOpen(id: string) {
         <el-button v-else type="primary" :icon="Plus" @click="openEditor('model')">接入模型</el-button>
       </template>
       <div class="page-toolbar page-tab-toolbar admin-list-toolbar admin-resource-toolbar">
-        <FilterTabs v-if="mode === 'tools'" v-model="toolTab" :options="toolTabs" label="工具来源" />
         <el-input v-model="query" class="filter-field admin-list-search" :prefix-icon="Search" :aria-label="`搜索${title}`"
           :placeholder="mode === 'tools' ? '搜索工具或扩展' : `搜索${title}`" clearable />
         <span class="admin-list-count" role="status">{{ filtered.length }} {{ mode === 'assistants' ? '个' : '项' }}{{ title }}</span>
@@ -421,11 +408,12 @@ function discoveryOpen(id: string) {
             </ModelCatalogCard>
           </template>
           <template v-else-if="mode === 'tools'">
-            <section v-for="group in toolGroups" :key="group.key" :aria-label="group.title">
-              <div v-if="toolTab !== 'independent'" class="admin-tool-heading">
+            <section v-for="group in toolGroups" :key="group.key" :aria-label="group.title" :data-source="group.source">
+              <div class="admin-tool-heading">
                 <h2>{{ group.title }}</h2>
-                <span>{{ group.total }} 项</span>
-                <el-tag v-if="group.extension" size="small" effect="plain" disable-transitions>{{ group.extension.category.label }}</el-tag>
+                <span>{{ group.items.length }} 项</span>
+                <el-tag v-if="group.source === 'builtin'" size="small" round disable-transitions>内置</el-tag>
+                <el-tag v-else-if="group.extension" size="small" effect="plain" disable-transitions>{{ group.extension.category.label }}</el-tag>
               </div>
               <div class="tool-catalog-grid">
                 <template v-for="row in group.items" :key="row.id">
@@ -464,7 +452,7 @@ function discoveryOpen(id: string) {
           </template>
         </div>
         <el-empty v-else :description="`暂无匹配的${title}`" :image-size="80" />
-        <ListPagination :paging="paging" />
+        <ListPagination v-if="mode !== 'tools'" :paging="paging" />
       </div>
     </div>
 
@@ -539,17 +527,6 @@ function discoveryOpen(id: string) {
 
 <style scoped>
 .resource-management { container-type: inline-size; }
-@container (max-width: 680px) {
-  .admin-resource-toolbar:has(.page-segments) {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    column-gap: 12px;
-  }
-  .admin-resource-toolbar .page-segments { grid-column: 1 / -1; }
-}
-@container (max-width: 360px) {
-  .admin-resource-toolbar :deep(.page-segment) { padding-inline: 8px; }
-}
 .admin-tool-groups { padding-block-end: 10px; }
 .admin-tool-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-bottom: 10px; font-size: 12px; color: var(--muted); }
 .admin-tool-heading h2 { margin: 0; color: var(--text); font-size: 15px; font-weight: 650; }

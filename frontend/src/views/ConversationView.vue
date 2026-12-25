@@ -20,12 +20,15 @@ import ConversationMessage from '@/components/ConversationMessage.vue'
 import ConversationRightSidebar from '@/components/ConversationRightSidebar.vue'
 import ConversationAssistantSelect from '@/components/ConversationAssistantSelect.vue'
 import CadSessionPanel from '@/components/CadSessionPanel.vue'
+import StudioDrawingPanel from '@/components/StudioDrawingPanel.vue'
+import type { Project } from '@/stores/development'
+import { drawingReply } from '@/studioRuntime'
 import { cadExtensionId } from '@/stores/sessionExtensionSample'
-import { filterSidebarExtensions, readSidebarLayout, resetSidebarFiles, sidebarGuide, type SidebarLayout } from '@/components/conversationSidebarLayout'
+import { filterSidebarExtensions, readSidebarLayout, resetSidebarFiles, sidebarGuide, type SidebarLayout, type SidebarDebugExtension } from '@/components/conversationSidebarLayout'
 import type { ConversationAttachment } from '@/conversationAttachments'
 import { conversationPermissions, type ConversationPermission } from '@/conversationPermission'
 
-const props = withDefaults(defineProps<{ embeddedId?: string; visible?: boolean }>(), { visible: true })
+const props = withDefaults(defineProps<{ embeddedId?: string; visible?: boolean; debugProject?: Project }>(), { visible: true })
 const ui = useConversationUi()
 const platform = usePlatformStore()
 const settings = usePersonalSettings()
@@ -114,7 +117,12 @@ const automationTaskIds = computed(() => new Set(automations.tasks.map(task => t
 const associatedAutomations = computed(() => conversation.value && !conversation.value.archived
   ? automations.tasks.filter(task => task.status === 'active' && task.sessionId === conversation.value!.id) : [])
 const artifact = computed(() => conversation.value?.messages.find(message => message.id === artifactId.value && message.role === 'assistant' && message.artifactName))
-const sidebarSession = computed(() => conversation.value?.id ?? 'new')
+const debugDraftId = computed(() => props.debugProject?.runtime.draftId)
+const debugExtension = computed<SidebarDebugExtension | undefined>(() => {
+  const project = props.debugProject
+  if (project?.runtime.enabled) return { tab: `extension:${project.runtime.draftId}`, label: project.debugDisplay.title }
+})
+const sidebarSession = computed(() => conversation.value?.id ?? debugDraftId.value ?? 'new')
 const activeAssistant = computed(() => platform.visibleAssistants.find(item =>
   item.id === platform.resolveAssistantId(conversation.value?.assistantId ?? selectedAssistant.value)))
 const runtime = computed(() => conversation.value ? platform.conversationRuntime(conversation.value.id, composerModelId.value,
@@ -186,11 +194,18 @@ watch([() => sidebarLayout.value.open, sidebarOverlay], ([open, overlay], [wasOp
   }
 })
 
-const enabledExtensions = computed(() => new Set(platform.activeSessionExtensions.map(item => item.id)))
+const enabledExtensions = computed(() => {
+  const allowed = new Set(platform.activeSessionExtensions.map(item => item.id))
+  if (debugExtension.value && debugDraftId.value) allowed.add(debugDraftId.value)
+  return allowed
+})
 watch(enabledExtensions, allowed => {
   if (props.embeddedId) return
   const layout = filterSidebarExtensions(sidebarLayout.value, allowed)
   if (layout !== sidebarLayout.value) updateSidebarLayout(layout)
+})
+watch(debugExtension, (extension, previous) => {
+  if (extension && !previous) rightSidebar.value?.openTab(extension.tab, undefined, true)
 })
 
 watch([sidebarSession, () => platform.currentUser.id], ([id]) => {
@@ -199,6 +214,10 @@ watch([sidebarSession, () => platform.currentUser.id], ([id]) => {
   if (props.embeddedId) return
   const saved = readSidebarLayout(JSON.parse(demoStorage.get(key) ?? 'null'))
   if (saved) sidebarLayout.value = filterSidebarExtensions(saved, enabledExtensions.value)
+  else if (debugExtension.value) {
+    const { tab } = debugExtension.value
+    sidebarLayout.value = { tabs: [tab], active: tab, open: !narrowScreen.value }
+  }
 }, { immediate: true })
 
 function storeSidebarLayout(id: string, layout: SidebarLayout) {
@@ -228,6 +247,12 @@ function askAboutDrawing(prompt: string) {
   draft.value = [draft.value.trim(), prompt].filter(Boolean).join('\n')
   if (sidebarOverlay.value) toggleSidebar()
   void nextTick(() => composer.value?.focus())
+}
+
+function summarizeDrawing() {
+  const hasDraft = draft.value.trim() || attachments.value.length || attachedIds.value.length
+  askAboutDrawing('汇总图纸批注')
+  if (!hasDraft) void send()
 }
 
 function addSidebarReference(id: string) {
@@ -323,7 +348,7 @@ watch(() => selectedDirectory.value && workspaceDirectoryKey(selectedDirectory.v
   if (requestedConversation.value || restoring) return
   attachedIds.value = []
   composer.value?.closeReferences()
-  platform.cadDrawings.delete(platform.cadKey())
+  platform.cadDrawings.delete(platform.cadKey(debugDraftId.value))
   const layout = sidebarLayout.value
   updateSidebarLayout({ ...layout, ...resetSidebarFiles(layout),
     secondary: layout.secondary && resetSidebarFiles(layout.secondary) })
@@ -476,27 +501,31 @@ async function send() {
   attachments.value = []
   let unsent = text
   let queuedTurn = false
+  const project = props.debugProject
+  const extensionReply = project ? (prompt: string) => drawingReply(project, id, prompt) : undefined
   try {
     if (!conversation.value) {
-      const drawing = platform.cadDrawings.get(platform.cadKey())
+      const draftId = sidebarSession.value
+      const drawing = platform.cadDrawings.get(platform.cadKey(draftId))
       if (drawing) {
         platform.cadDrawings.set(platform.cadKey(id), drawing)
-        platform.cadDrawings.delete(platform.cadKey())
+        platform.cadDrawings.delete(platform.cadKey(draftId))
       }
       storeSidebarLayout(id, sidebarLayout.value)
-      demoStorage.delete(sidebarStorageKey('new'))
+      demoStorage.delete(sidebarStorageKey(draftId))
+      if (project) project.runtime.chatId = id
       await router.replace('/work/chat/' + id)
     }
     if (!scheduling) ui.followUps.set(id, [])
     let openedCad = await platform.sendConversationMessage(id, message, references,
-      scheduling ? () => replyToAutomation(id, text, previousRequest) : undefined, { attachments: sentAttachments })
+      scheduling ? () => replyToAutomation(id, text, previousRequest) : undefined, { attachments: sentAttachments, extensionReply })
     // Start a separate turn for each queued message, rechecking the live session and permissions.
     const queue = ui.followUps.get(id)
     while (queue?.length && owner === platform.currentUser.id) {
       queuedTurn = true
       unsent = queue.shift()!
       const task = isAutomationRequest(unsent) ? () => replyToAutomation(id, unsent, undefined) : undefined
-      const opened = await platform.sendConversationMessage(id, unsent, [], task)
+      const opened = await platform.sendConversationMessage(id, unsent, [], task, { extensionReply })
       openedCad ||= opened
     }
     if (openedCad && requestedConversation.value === id && owner === platform.currentUser.id && enabledExtensions.value.has(cadExtensionId)) {
@@ -556,6 +585,8 @@ function adoptPlan(message: Message) {
           </div>
         </div>
         <RouterLink v-if="embeddedId && conversation" class="open-main" :to="'/work/chat/' + conversation.id">主区打开</RouterLink>
+        <el-button v-if="debugProject && !debugProject.runtime.enabled" link type="primary"
+          @click="debugProject.runtime.enabled = true">重新开启扩展</el-button>
         <button v-if="!embeddedId && associatedAutomations.length" type="button" class="icon-button sidebar-toggle" aria-label="关联自动化任务"
           title="关联自动化任务" @click="rightSidebar?.openTab('tasks')"><Clock :size="17" /></button>
         <button v-if="!embeddedId" v-show="!sidebarLayout.open" ref="sidebarToggle" class="icon-button sidebar-toggle" type="button"
@@ -716,11 +747,18 @@ function adoptPlan(message: Message) {
     </div>
     <ConversationRightSidebar v-if="!embeddedId" v-show="sidebarLayout.open" :key="sidebarStorageKey(sidebarSession)" ref="rightSidebar" class="conversation-sidebar"
       :layout="sidebarLayout" :conversation="conversation" :directory="activeDirectory" :expanded="sidebarExpanded"
+      :debug-extension="debugExtension" :draft-id="debugDraftId"
+      :class="{ 'debug-overlay': debugProject && sidebarOverlay }"
       :overlay="sidebarOverlay" :can-save="canSaveArtifact" :can-reference="canCompose" :tasks="associatedAutomations"
       @update:layout="updateSidebarLayout" @close="toggleSidebar" @expand="toggleSidebarExpanded"
       @reference="addSidebarReference" @edit-artifact="openArtifact">
+      <template #debug-extension>
+        <StudioDrawingPanel v-if="debugProject" :project="debugProject" :can-ask="canCompose && !pendingId"
+          @summarize="summarizeDrawing" />
+      </template>
       <template #cad>
         <CadSessionPanel v-if="enabledExtensions.has(cadExtensionId)" :conversation-id="conversation?.id"
+          :draft-id="debugDraftId"
           :directory="activeDirectory" :host="platform.cadHost(activeAssistant)" :permission="permission"
           :can-write="conversation ? canSaveArtifact : canCompose && permission !== 'read-only'" :can-ask="canCompose && !pendingId"
           @ask="askAboutDrawing" />
@@ -752,6 +790,7 @@ function adoptPlan(message: Message) {
 }
 .conversation-sidebar { min-height: 0; border-inline-start: 1px solid var(--line); }
 .sidebar-expanded .conversation-sidebar { position: fixed; inset: 0; z-index: 22; border: 0; }
+.conversation-layout .conversation-sidebar.debug-overlay { position:absolute; inset:0; z-index:5; border:0; }
 .conversation-header {
   display: flex; align-items: center; flex: none; gap: 10px; justify-content: space-between;
   min-height: var(--conversation-header-height); padding: 5px 16px; border-bottom: 1px solid var(--line);

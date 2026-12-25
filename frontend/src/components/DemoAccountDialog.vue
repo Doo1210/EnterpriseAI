@@ -13,13 +13,33 @@ const organization = useOrganizationAdminStore()
 const query = ref('')
 const currentId = computed(() => props.signedOut ? undefined : store.currentUser.id)
 const accounts = computed(() => store.users.filter(user => user.status !== 'disabled').map(user => {
-  const role = organization.managementRoleFor(user)?.name ?? organizationRoleLabels[user.role]
+  const role = organization.managementRoleFor(user)
   const job = Object.values(organizationRoleLabels).includes(user.title) ? '' : user.title
   return {
     id: user.id, name: user.name, initials: user.initials, login: user.loginName || user.id,
-    details: [user.department, job, role].filter(Boolean).join(' · '),
+    department: user.department, roleId: role?.id,
+    details: [user.department, job, role?.name ?? organizationRoleLabels[user.role]].filter(Boolean).join(' · '),
   }
-}).sort((a, b) => Number(b.id === currentId.value) - Number(a.id === currentId.value)))
+}))
+const quickSwitch = computed(() => !props.signedOut && !query.value.trim())
+const roleOrder = ['role-admin', 'role-developer', 'role-member']
+const shortcuts = computed(() => {
+  // 固定常用角色的位置，切换后仅改变当前账号标记。
+  const groups = new Map<string, typeof accounts.value>()
+  for (const user of accounts.value) {
+    if (!user.roleId) continue
+    const group = groups.get(user.roleId) ?? []
+    const limit = user.roleId === 'role-admin' ? 1 : 2
+    if (group.length < limit) group.push(user)
+    else if (user.id === currentId.value) group[limit - 1] = user
+    groups.set(user.roleId, group)
+  }
+  const roles = organization.roles.filter(role => groups.has(role.id))
+  const rank = (id: string) => roleOrder.includes(id) ? roleOrder.indexOf(id) : roleOrder.length
+  return roles.sort((a, b) => rank(a.id) - rank(b.id)).map(role => ({
+    id: role.id, label: role.name, users: groups.get(role.id)!,
+  }))
+})
 const results = computed(() => {
   const term = query.value.trim().toLowerCase()
   return accounts.value.filter(user => [user.name, user.login, user.details].some(field => field.toLowerCase().includes(term)))
@@ -32,11 +52,26 @@ function select(id: string) {
 </script>
 
 <template>
-  <el-dialog v-model="open" :title="signedOut ? '选择演示账号' : '切换账号'" width="440px" align-center
+  <el-dialog v-model="open" :title="signedOut ? '选择演示账号' : '切换账号'" :width="signedOut ? '440px' : 'min(480px, 94vw)'" align-center
     append-to-body destroy-on-close @closed="query = ''">
-    <p class="demo-note">{{ signedOut ? '选择后自动填入演示用户名和密码，输入图形验证码即可登录。' : '仅用于原型演示，选择账号后进入工作门户。' }}</p>
-    <el-input v-model="query" :prefix-icon="Search" aria-label="搜索演示账号" placeholder="搜索姓名、用户名、部门或角色" clearable />
-    <div :key="query" class="demo-accounts">
+    <p v-if="signedOut" class="demo-note">选择后自动填入演示用户名和密码，输入图形验证码即可登录。</p>
+    <el-input v-model="query" :prefix-icon="Search" aria-label="搜索演示账号" placeholder="搜索全部账号、姓名、部门或角色" clearable />
+    <div v-if="quickSwitch" class="demo-accounts shortcuts">
+      <div v-for="group in shortcuts" :key="group.id" class="role-row" role="group" :aria-label="group.label">
+        <span class="role-name" :title="group.label">{{ group.label }}</span>
+        <button v-for="user in group.users" :key="user.id" class="demo-account" type="button"
+          :title="user.name + '（' + user.login + '） · ' + user.details"
+          :disabled="user.id === currentId" @click="select(user.id)">
+          <span class="account-avatar" aria-hidden="true">{{ user.initials }}</span>
+          <span class="demo-account-info">
+            <strong>{{ user.name }}</strong>
+            <span v-if="user.id === currentId" class="current-account"><Check :size="13" aria-hidden="true" />当前账号</span>
+            <small v-else>{{ user.department }}</small>
+          </span>
+        </button>
+      </div>
+    </div>
+    <div v-else :key="query" class="demo-accounts">
       <button v-for="user in results" :key="user.id" type="button" class="demo-account"
         :disabled="user.id === currentId" @click="select(user.id)">
         <span class="account-avatar" aria-hidden="true">{{ user.initials }}</span>
@@ -72,7 +107,22 @@ function select(id: string) {
 .demo-account-info small, .no-accounts { font-size: 13px; color: var(--muted); }
 .current-account { display: flex; align-self: center; align-items: center; flex: none; gap: 4px; margin-left: auto; font-size: 12px; }
 .no-accounts { margin: 32px 0; text-align: center; }
+.shortcuts { height:auto; max-height:calc(100dvh - 170px); }
+.role-row { display:grid; grid-template-columns:100px repeat(2, minmax(0,1fr)); align-items:center; gap:6px; padding-block:5px; }
+.role-row + .role-row { border-top:1px solid var(--line); }
+.role-name { padding-left:4px; font-size:13px; font-weight:550; color:var(--text-secondary); overflow-wrap:anywhere; }
+.shortcuts .demo-account { min-width:0; min-height:52px; padding:6px 8px; margin:0; gap:8px; }
+.shortcuts .demo-account:enabled:hover { color:var(--accent); background:var(--soft); }
+.shortcuts .current-account { margin:0; gap:3px; }
+.shortcuts .demo-account-info { gap:0; }
+.shortcuts strong { font-size:14px; font-weight:550; }
+.shortcuts small { font-size:12px; }
+.shortcuts strong, .shortcuts small { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 @media (max-width: 420px) {
+  .role-row { grid-template-columns:82px repeat(2, minmax(0,1fr)); gap:2px; }
+  .role-name { padding-left:0; }
+  .shortcuts .demo-account { padding-inline:4px; }
+  .shortcuts .account-avatar { display:none; }
   .demo-account { padding-inline: 6px; gap: 8px; }
   .demo-account-info small { font-size: 12px; }
   .demo-account-name { gap: 4px; }

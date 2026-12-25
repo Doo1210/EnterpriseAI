@@ -3,7 +3,7 @@ import { computed } from 'vue'
 import { type Project } from '@/stores/development'
 import { debugLink, pluginTypes } from '@/pluginProjects'
 import { record } from '@/studioRuntime'
-import { debugLabel } from '@/useDevelopmentPlugins'
+import PluginDebugBadge from './PluginDebugBadge.vue'
 import AssistantCard from './AssistantCard.vue'
 import PortalEntrySwitch from './PortalEntrySwitch.vue'
 
@@ -19,7 +19,7 @@ function toggle(enabled: boolean) {
   <AssistantCard compact :name="p.name" :description="p.description || pluginTypes[p.debugType].hint"
     :kind="kind" :detail="p.runtime.enabled ? debugLink(p.id) : undefined" :current-version="p.debug.version.replace(/^v/,'')">
     <template #subtitle><small class="muted">{{ pluginTypes[p.debugType].name }} · 仅本人可见</small></template>
-    <template #status><span class="preview-label">{{ debugLabel(p) }}</span></template>
+    <template #status><PluginDebugBadge /></template>
     <template #switch><PortalEntrySwitch :enabled="p.runtime.enabled" :label="p.name + '调试入口'" @change="toggle" /></template>
   </AssistantCard>
 </template>

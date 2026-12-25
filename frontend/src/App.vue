@@ -20,7 +20,8 @@ import { useAssetAccessStore } from '@/stores/assetAccess'
 import { usePlatformStore } from '@/stores/platform'
 import { useOrganizationAdminStore } from '@/stores/organizationAdmin'
 import { configuredPortalMenus, portalMenus } from '@/stores/organizationRoles'
-import { useDevelopmentPlugins, debugLabel } from '@/useDevelopmentPlugins'
+import { useDevelopmentPlugins } from '@/useDevelopmentPlugins'
+import PluginDebugBadge from '@/components/PluginDebugBadge.vue'
 import { isTestChat } from '@/studioRuntime'
 import { debugLink } from '@/pluginProjects'
 import { themeVars } from '@/themeColors'
@@ -280,15 +281,18 @@ async function switchDemoAccount(id: string) {
           </div>
         </nav>
         <nav v-else-if="portalTab === 'resources'" class="sidebar-nav" aria-label="资源库">
+          <h2 class="sidebar-label">资源</h2>
           <template v-for="item in resourceNavigationItems" :key="item.key">
             <template v-if="item.key === '工具'">
               <RouterLink v-for="p in debugResources" :key="p.id" :to="{...debugLink(p.id),query:{view:'direct'}}"
-                class="side-link" :class="{active:debugDirectory === 'resource:'+p.id}" :title="p.name" :aria-label="p.name + '调试目录'">
+                class="side-link" :class="{active:debugDirectory === 'resource:'+p.id}" :title="p.name + ' · 调试 ' + p.debug.version" :aria-label="p.name + '调试目录'">
                 <component :is="resourceIcons.能力扩展" :size="18" />
-                <span>{{ p.name.replace(/引擎$/, '') || p.name }}</span><small v-if="!isCompact" class="preview-label">{{ debugLabel(p) }}</small>
+                <span>{{ p.name.replace(/引擎$/, '') || p.name }}</span>
+                <PluginDebugBadge v-if="!isCompact" />
               </RouterLink>
+              <hr class="asset-nav-divider" />
+              <h2 class="sidebar-label">插件</h2>
             </template>
-            <hr v-if="item.key === '工具' || item.key === '扩展'" class="asset-nav-divider" />
             <RouterLink :to="item.to" custom v-slot="{ href, navigate }">
               <a :href="href" class="side-link" :class="{ active: item.active }"
                 :aria-current="item.active ? (assetDetailKind ? 'location' : 'page') : undefined"
@@ -339,11 +343,11 @@ async function switchDemoAccount(id: string) {
                   <span>{{ workbench.name }}</span>
                 </RouterLink>
                 <RouterLink v-for="project in debugProjects" :key="project.id" :to="debugLink(project.id)" class="side-link"
-                  exact-active-class="active" :aria-label="project.name + '（' + (project.debugRelease ? 'v' + project.debugRelease : '开发版') + '）'"
-                  :title="project.name + ' · ' + (project.debugRelease ? '版本调试 v' + project.debugRelease : '开发版')" @click="mobileMenu = false">
+                  exact-active-class="active" :aria-label="project.name + '（调试）'"
+                  :title="project.name + ' · 调试 ' + project.debug.version" @click="mobileMenu = false">
                   <Columns2 :size="18" :stroke-width="1.8" aria-hidden="true" />
                   <span>{{ project.name }}</span>
-                  <small v-if="!isCompact" class="preview-label">{{ project.debugRelease ? 'v' + project.debugRelease : '开发版' }}</small>
+                  <PluginDebugBadge v-if="!isCompact" />
                 </RouterLink>
                 <p v-if="!debugProjects.length && !store.workbenchNavigationItems.length" class="history-empty">{{ store.workbenchDirectoryItems.length ? '暂无已启用的工作台' : '暂无可用工作台' }}</p>
               </nav>

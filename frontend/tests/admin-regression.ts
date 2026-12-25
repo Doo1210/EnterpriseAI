@@ -400,7 +400,12 @@ function updateUserRole(store: ReturnType<typeof useOrganizationAdminStore>, sta
   const member = state.users.find(item => item.id === id)!
   return store.updateMember(id, { ...member, roleId })
 }
-assert.deepEqual(admin.roles.filter(role => role.builtin).map(role => [role.name, role.builtin]), [['系统管理员', true], ['普通用户', true]])
+assert.deepEqual(admin.roles.filter(role => role.builtin).map(role => role.name), ['系统管理员', '普通用户', '开发人员'])
+assert(updateUserRole(admin, platform, 'zhou', 'role-developer'))
+platform.setCurrentUser('zhou')
+assert(admin.canOpenDevelopment && !admin.canOpenAdmin)
+platform.setCurrentUser('lin')
+assert(updateUserRole(admin, platform, 'zhou', 'role-member'))
 assert(admin.saveRole({ name: '通用办公', description: '', kind: 'business', capabilityIds: ['assistant-org-documents', 'model-deepseek', 'skill-summary'] }))
 const office = admin.roles.find(role => role.name === '通用办公')!
 const officeRole = office.id

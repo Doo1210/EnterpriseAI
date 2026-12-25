@@ -21,7 +21,7 @@ interface ToolExtension {
   status?: string
 }
 
-type PluginTool = Resource & { extension?: ToolExtension; debugVersion?: string; debugLabel?: string }
+type PluginTool = Resource & { extension?: ToolExtension; debugVersion?: string }
 export type CatalogTool = PluginTool | (DshTool & { extension?: never; risk?: never })
 
 // 门户与后台「查看资源」只为插件提供的工具展示授权和成员版本。
@@ -71,7 +71,7 @@ export function toolSection(tool: CatalogTool) {
 
 export type ToolSection = ReturnType<typeof toolSection>
 
-// 先分节再分页，跨页的节保留标题并使用完整的匹配数。
+// 工具目录和助理配置按同一顺序分节，失效引用排在最后。
 export function groupTools<T>(items: T[], sectionOf: (item: T) => ToolSection) {
   const groups = new Map<string, ToolSection & { items: T[] }>()
   for (const item of items) {
@@ -80,9 +80,12 @@ export function groupTools<T>(items: T[], sectionOf: (item: T) => ToolSection) {
     if (group) group.items.push(item)
     else groups.set(section.key, { ...section, items: [item] })
   }
-  // 「全部」按页签排列来源，来源内部保留各自的分节顺序。失效引用排在末尾。
-  const rank = (section: ToolSection) => sourceOrder.get(section.source) ?? toolTabs.length
+  const rank = (section: ToolSection) => sourceOrder.get(section.source) ?? sourceOrder.size
   return [...groups.values()].sort((a, b) => rank(a) - rank(b) || a.order - b.order)
+}
+
+export function memberToolGroups(tools: CatalogTool[]) {
+  return groupTools(tools, toolSection)
 }
 
 // 目录用 dsh 实际调用名替代旧的模拟内置工具。助理绑定和会话仍使用各自的运行数据。
@@ -93,11 +96,10 @@ export function catalogTools(resources: Resource[], extensions: ToolExtension[])
 }
 
 export function memberTools(resources: Resource[], extensions: ToolExtension[]): CatalogTool[] {
-  return groupTools(catalogTools(resources, extensions), toolSection).flatMap(group => group.items)
+  return memberToolGroups(catalogTools(resources, extensions)).flatMap(group => group.items)
 }
 
-export function matchesTool(tool: CatalogTool, term: string, tab = '') {
-  if (tab && toolSection(tool).source !== tab) return false
+export function matchesTool(tool: CatalogTool, term: string) {
   const labels = 'purpose' in tool ? [tool.purpose, tool.condition, '内置工具'] : [tool.extension?.name]
   return !term || [tool.name, tool.description, tool.toolIdentifier, tool.id, ...labels]
     .some(value => value?.toLowerCase().includes(term))

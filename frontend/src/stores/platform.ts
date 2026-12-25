@@ -3837,7 +3837,11 @@ export const usePlatformStore = defineStore('platform', () => {
 
   async function sendConversationMessage(
     id: string, text: string, references: string[] = [], automationReply?: () => AutomationReply,
-    options: { attachments?: ConversationAttachment[]; review?: 'accept' | 'decline' } = {},
+    options: {
+      attachments?: ConversationAttachment[]
+      review?: 'accept' | 'decline'
+      extensionReply?: (prompt: string) => Pick<Message, 'text' | 'artifactName' | 'artifactContent'> | undefined
+    } = {},
   ) {
     const conversation = personalConversations.value.find(item => item.id === id)
     const initialText = text.trim()
@@ -3913,7 +3917,7 @@ export const usePlatformStore = defineStore('platform', () => {
       } else {
         const host = cadHost(latest.assistant)
         const useWorkbenchDrawing = conversation.etDrawing && !initialDrawing && !/\.dxf|CAD 图纸/i.test(content)
-        const cad = useWorkbenchDrawing ? undefined : cadReply({
+        const cad = options.extensionReply?.(content) ?? (useWorkbenchDrawing ? undefined : cadReply({
           prompt: content, host, disabledExtensionToolIds, current: host === 'local' ? cadSnapshot : undefined,
           files: directory.files, references: userMessage.references,
           canWrite: permission !== 'read-only' && canSaveConversationArtifact(conversation),
@@ -3922,7 +3926,7 @@ export const usePlatformStore = defineStore('platform', () => {
             if (drawing !== cadSnapshot) cadDrawings.set(cadSessionKey, drawing)
             openedCad = true
           },
-        })
+        }))
         const officeDocument = cad ?? (conversation.etDrawing ? draftEtDrawingReply(content, conversation.etDrawing)
           : draftOfficeDocument(content, [...allowedFiles, ...attachments]))
         const reply = officeDocument ?? draftReply(content, configuration.assistantName ?? latest.assistant.name,
@@ -3968,11 +3972,11 @@ export const usePlatformStore = defineStore('platform', () => {
     return writeOutputFile(directory, id, name, content, folderId, !!options)
   }
 
-  function saveCadOutput(chatId: string | undefined, draftDirectory?: WorkspaceDirectory, draftPermission?: ConversationPermission) {
+  function saveCadOutput(chatId: string | undefined, draftDirectory?: WorkspaceDirectory, draftPermission?: ConversationPermission, draftId?: string) {
     const chat = personalConversations.value.find(item => item.id === chatId)
     if (chatId ? !chat || !canSaveConversationArtifact(chat) : !draftDirectory || draftPermission === 'read-only') return
     const directory = resolveConversationDirectory(chat ? chat.directory : draftDirectory)
-    const drawing = cadDrawings.get(cadKey(chatId))
+    const drawing = cadDrawings.get(cadKey(chatId ?? draftId))
     if (!directory?.canWrite || !drawing?.output || !currentCad(drawing, directory.files)
       || !activeSessionExtensions.value.some(item => item.id === cadExtensionId)) return
     const output = drawing.output

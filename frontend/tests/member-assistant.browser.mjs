@@ -218,7 +218,7 @@ try {
   const cards = config.locator('.capability-card')
   const groups = config.locator('.capability-group h3')
   const catalog = config.locator('.capability-catalog')
-  const columnCount = () => config.locator('.capability-grid').first()
+  const columnCount = () => config.locator('.capability-group:not([data-source="builtin"]) .capability-grid').first()
     .evaluate(grid => getComputedStyle(grid).gridTemplateColumns.split(' ').length)
   const assertCapabilityLayout = async () => {
     const misplaced = await cards.evaluateAll(items => items.filter(card => {
@@ -243,6 +243,7 @@ try {
   assert.equal(await groups.count(), 14)
   assert.equal(await cards.count(), 70)
   assert.equal(await groups.nth(3).innerText(), '独立工具')
+  assert.match(await groups.nth(4).innerText(), /^文件读写与搜索\s*已开启 7\/7\s*内置/)
   assert.match(await groups.last().innerText(), /^MCP 资源\s*已开启 3\/3/)
   assert.equal(await cards.locator('.el-switch').count(), await cards.count())
   assert.equal(await columnCount(), 4)

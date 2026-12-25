@@ -3,7 +3,8 @@ import { computed } from 'vue'
 import { Box, Clock, Compass, FileText, FolderOpen, Globe, Terminal } from 'lucide-vue-next'
 import { usePlatformStore, type Conversation, type Message } from '@/stores/platform'
 import type { ResolvedWorkspaceDirectory } from '@/workspaceDirectory'
-import type { SidebarTab } from './conversationSidebarLayout'
+import type { SidebarDebugExtension, SidebarTab } from './conversationSidebarLayout'
+import PluginDebugBadge from './PluginDebugBadge.vue'
 import { cadExtensionId } from '@/stores/sessionExtensionSample'
 import EtSharedDrawingPreview from './EtSharedDrawingPreview.vue'
 import ConversationFileTree from './ConversationFileTree.vue'
@@ -13,6 +14,7 @@ import ConversationSidebarTerminal from './ConversationSidebarTerminal.vue'
 
 const props = defineProps<{
   tab: SidebarTab
+  debugExtension?: SidebarDebugExtension
   webLink?: { url: string }
   activeFileId?: string
   conversation?: Conversation
@@ -28,6 +30,7 @@ const emit = defineEmits<{
 }>()
 const platform = usePlatformStore()
 const tools = computed(() => [
+  ...(props.debugExtension ? [{ id: props.debugExtension.tab, label: props.debugExtension.label, description: '', icon: Box }] : []),
   { id: 'files' as const, label: '工作区文件', description: '查看或引用当前工作目录的资料', icon: FolderOpen },
   ...platform.activeSessionExtensions.map(item => ({
     id: `extension:${item.id}` as const, label: item.name, description: '', icon: Box,
@@ -74,6 +77,7 @@ function downloadFile() {
         <button v-for="tool in tools" :key="tool.id" :data-tool="tool.id" type="button" :title="tool.description || tool.label" @click="emit('openTab', tool.id, true)">
           <component :is="tool.icon" :size="21" aria-hidden="true" />
           <span>{{ tool.label }}</span>
+          <PluginDebugBadge v-if="tool.id === debugExtension?.tab" />
         </button>
       </div>
     </div>
