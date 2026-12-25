@@ -72,7 +72,7 @@ export function buildOfflinePackage(snapshot: Snapshot) {
     '1. 解压 ZIP，保留 bundle.json、release.json 和 dist 目录。',
     '2. 在管理后台的「资产管理 → 插件管理」选择「导入插件」，上传 bundle.json 进行预检。',
     '3. 核对版本及插件依赖。外部服务、凭据与运行环境由接收方另行配置。',
-    '运行入口为 ' + metadata.entry + '。外部模块未随包提供，详见 release.json。',
+    '入口文件为 ' + metadata.entry + '。外部模块未随包提供，详见 release.json。',
     '本包用于原型验证。后台仅模拟清单导入，尚未接入正式 dsh 安装与签名流程。',
   ].join('\r\n'))
   const bytes = zipSync(files, { mtime: new Date(createdAt) })

@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 import { Play, Tag, Info } from 'lucide-vue-next'
 import './projectDialogs.css'
 import { pluginTypes, typeKeys, type PluginType } from '@/pluginProjects'
+import { destinations, targetFor, targetOptions } from '@/studioRuntime'
 import { ElMessage } from 'element-plus'
 import { useDevelopmentStore, type Project } from '@/stores/development'
 import { entryIssue, latestVersion, versionIssue, versionOptions } from '@/studioReleases'
@@ -19,6 +20,8 @@ const mode = ref<keyof typeof titles>('debug')
 const visible = ref(false)
 const entry = ref<PluginType>()
 const note = ref('')
+const target = ref('')
+const args = ref('')
 const store = useDevelopmentStore()
 const version = ref('')
 const failure = ref('')
@@ -37,6 +40,9 @@ const tested = computed(() => !project.debugRelease && Object.keys(project.debug
 function open(action: keyof typeof titles) {
   mode.value = action
   entry.value = project.type === 'draft' ? undefined : project.type
+  target.value = project.debugger.target
+  args.value = project.debugger.args
+  if (!creating.value) entry.value = project.debugger.entry ?? entry.value
   failure.value = ''
   if (creating.value) {
     entry.value ??= project.releases[0]?.snapshot.type
@@ -62,7 +68,11 @@ async function confirm() {
     } finally {
       building.value = false
     }
-  } else emit('debug', entry.value)
+  } else {
+    project.debugger.target = targetFor(project,entry.value, target.value)
+    project.debugger.args = args.value
+    emit('debug', entry.value)
+  }
   visible.value = false
 }
 </script>
@@ -76,7 +86,7 @@ async function confirm() {
     <div class="delivery" :inert="building">
       <div class="summary">
         <strong>{{ project.name }}</strong>
-        <p v-if="mode === 'debug'">选择个人 dsh 中的运行入口，下次调试将沿用本次选择。</p>
+        <p v-if="mode === 'debug'">开发版仅在你的个人 dsh 中模拟运行。停止调试后自动移除临时入口。</p>
         <p v-else>{{ project.bundle }} · {{ latest ? '上一版本 v' + latest : '尚未创建版本' }}</p>
       </div>
       <template v-if="creating">
@@ -97,16 +107,32 @@ async function confirm() {
         </div>
       </template>
       <div>
-        <h3>运行入口 <span>{{ creating ? '单选，仅对本版本生效' : '单选' }}</span></h3>
-        <div class="chips" role="group" aria-label="运行入口">
+        <h3>插件类型 <b>*</b> <span>{{ creating ? '单选，仅对本版本生效' : '单选' }}</span></h3>
+        <div class="chips" role="group" aria-label="插件类型">
           <button v-for="key in typeKeys" :key="key" type="button"
             :aria-pressed="entry === key" @click="entry = key">
             <component :is="pluginTypes[key].icon" :size="15" />{{ pluginTypes[key].name }}
           </button>
         </div>
         <p v-if="entryWarning" class="entry-warning" role="status">{{ entryWarning }}</p>
-        <p v-else>{{ entry ? pluginTypes[entry].hint : '请选择插件的使用方式。' }}</p>
+        <p v-else-if="entry && entry !== project.type && project.type !== 'draft'" class="entry-warning">
+          清单中为「{{ pluginTypes[project.type].name }}」。{{ creating ? '该版本将使用新类型，建议先重新调试。' : '启动后将同步修改 manifest.json 中的类型。' }}
+        </p>
+        <p v-else>{{ entry ? pluginTypes[entry].hint : '请选择插件在平台中的使用方式。' }}</p>
       </div>
+      <template v-if="!creating && entry">
+        <div class="mount"><span>挂载位置</span><strong>{{ destinations[entry].mount }}</strong></div>
+        <div class="fields">
+          <div><h3>调试目标</h3>
+            <el-select :model-value="targetFor(project,entry,target)" aria-label="调试目标" @change="target = $event">
+              <el-option v-for="option in targetOptions(project,entry)" :key="option" :value="option" :label="option" />
+            </el-select>
+          </div>
+          <div><h3>调试参数 <span>可选</span></h3>
+            <el-input v-model="args" aria-label="调试参数" placeholder="例如 --verbose" clearable />
+          </div>
+        </div>
+      </template>
       <div v-if="creating" class="notice">
         <Info :size="15" /><span>{{ tested ? '' : '当前修改尚未调试。' }}系统用当前代码构建离线包，跳过未应用的 AI 建议。构建成功后，系统为代码快照添加版本标签{{ invalid ? '' : ' v' + version.trim() }}，该版本不可覆盖。</span>
       </div>
@@ -120,6 +146,11 @@ async function confirm() {
 </template>
 
 <style scoped>
+.fields { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(190px,100%),1fr)); gap:14px; }
+.fields > div { min-width:0; }
+.mount { display:flex; gap:16px; color:var(--muted); align-items:baseline; background:var(--surface-muted); border-radius:8px; padding:12px; }
+.mount span { flex:none; }
+.mount strong { font-size:13px; font-weight:500; color:var(--text); }
 .delivery { display:grid; gap:20px; color:var(--text); font-size:13px; overflow-wrap:anywhere; }
 .delivery > * { min-width:0; }
 strong { font-size:15px; }

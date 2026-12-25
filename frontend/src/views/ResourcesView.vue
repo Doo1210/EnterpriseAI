@@ -12,6 +12,8 @@ import KnowledgeLibraryEditor from '@/components/KnowledgeLibraryEditor.vue'
 import DeleteByNameDialog, { type DeleteTarget } from '@/components/DeleteByNameDialog.vue'
 import ModelAccessDialog from '@/components/ModelAccessDialog.vue'
 import ModelAccessForm from '@/components/ModelAccessForm.vue'
+import { debugLabel, useDevelopmentPlugins } from '@/useDevelopmentPlugins'
+import type { Resource as DebugTool } from '@/stores/platform'
 import ToolCatalogGroups from '@/components/ToolCatalogGroups.vue'
 import ToolInfoDialog from '@/components/ToolInfoDialog.vue'
 import SkillImportDialog from '@/components/SkillImportDialog.vue'
@@ -71,9 +73,14 @@ watch([infoType, infoId, selectedModel], ([type, id, model]) => {
 const permissionsOpen = ref(false)
 const permissionResourceId = ref('')
 const addedModels = ref(new Set<string>())
+const plugins = useDevelopmentPlugins()
+const debugTools = computed(() => plugins.value.filter(p => p.debugType === 'tool').map((p): DebugTool & { debugVersion: string; debugLabel: string } => ({
+  id:'debug:'+p.id, name:p.name, type:'工具', description:p.description || '供测试助理调用的工具', toolIdentifier:p.bundle,
+  status:'可用', scope:'personal', ownerId:platform.currentUser.id, allowedUserIds:[], debugLabel:debugLabel(p), debugVersion:p.debug.version.replace(/^v/,''),
+})))
 const visibleTools = computed(() => {
   const term = search.value.trim().toLowerCase()
-  return memberTools(platform.catalogResources, access.extensionCatalogFor(platform.currentUser.id))
+  return [...debugTools.value, ...memberTools(platform.catalogResources, access.extensionCatalogFor(platform.currentUser.id))]
     .filter(tool => matchesTool(tool, term, tab.value))
 })
 const visible = computed(() => {

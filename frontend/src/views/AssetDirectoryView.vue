@@ -4,6 +4,8 @@ import { useResourceManagementStore } from '@/stores/resourceManagement'
 import { portalAuthorizedCount, resourceCardStatus } from '@/resourceCard'
 import { useRoute, useRouter } from 'vue-router'
 import { Plus } from 'lucide-vue-next'
+import { matchesProject, useDevelopmentPlugins } from '@/useDevelopmentPlugins'
+import DevelopmentPluginCard from '@/components/DevelopmentPluginCard.vue'
 import AssistantCard from '@/components/AssistantCard.vue'
 import AssistantCardAction from '@/components/AssistantCardAction.vue'
 import ResourcePermissionDialog from '@/components/ResourcePermissionDialog.vue'
@@ -83,16 +85,20 @@ async function removeMcp({ id, name, owned, personal }: typeof access.mcpDirecto
 function showImportedMcp() {
   void router.replace(resourceLibraryLocation({ type: 'MCP', tab: 'mine' }, 'MCP'))
 }
+const plugins = useDevelopmentPlugins()
+const debugging = computed(() => plugins.value.filter(p => !props.mcpOnly && !discover.value && p.debugType === 'connector'
+  && matchesProject(p, search.value)))
 </script>
 
 <template>
-  <AssetCatalog v-model:search="search" :type="title" :discover="discover" :search-label="`搜索${title}`" :count="visibleConnectors.length">
+  <AssetCatalog v-model:search="search" :type="title" :discover="discover" :search-label="`搜索${title}`" :count="visibleConnectors.length + debugging.length">
     <template v-if="mcpOnly" #actions>
       <el-button type="primary" :icon="Plus" @click="importingMcp = true">导入 MCP 服务</el-button>
     </template>
     <template #default="{ paging }">
-      <div v-if="visibleConnectors.length" :ref="paging.bind" class="page-body asset-grid list-scroll">
-        <AssistantCard v-for="item in paging.slice(visibleConnectors)" :key="item.id" :compact="!mcpOnly"
+      <div v-if="visibleConnectors.length || debugging.length" :ref="paging.bind" class="page-body asset-grid list-scroll">
+        <DevelopmentPluginCard v-for="project in paging.slice(debugging)" :key="'debug:'+project.id" :project="project" />
+        <AssistantCard v-for="item in paging.slice(visibleConnectors, debugging.length)" :key="item.id" :compact="!mcpOnly"
           :name="item.name" :description="item.description"
           :detail="!mcpOnly ? detail(item.id) : undefined"
           :opens-dialog="mcpOnly && !item.suspended" @open="open(item.id)"

@@ -4,15 +4,15 @@ import { validWorkspaceEntryName } from './workspaceDirectory'
 import { isWorkspaceTextFileName, workspaceFileSizeLimit, workspaceTotalSizeLimit } from './workspaceTextFiles'
 
 export const pluginTypes = {
-  draft: { name: '通用入口', icon: FolderCode, hint: '输入一段内容，查看运行结果', label: '运行', example: '我的插件' },
+  draft: { name: '未配置', icon: FolderCode, hint: '输入一段内容，查看运行结果', label: '运行', example: '我的插件' },
   workbench: { name: '工作台', icon: resourceIcons.工作台, hint: '提供独立的业务操作界面', label: '开始处理', example: '工艺编制' },
   session: { name: '会话扩展', icon: resourceIcons.会话扩展, hint: '在会话中增加功能或侧栏', label: '添加批注', example: '图纸批注' },
   resource: { name: '资源扩展', icon: resourceIcons.能力扩展, hint: '扩展资源目录与助理配置', label: '检索', example: '工艺知识' },
   connector: { name: '连接器', icon: resourceIcons.连接器, hint: '连接企业系统和外部服务', label: '测试连接', example: 'ERP 查询' },
-  tool: { name: '独立工具', icon: resourceIcons.工具, hint: '供助理调用的独立能力', label: '测试工具', example: '单位换算' },
+  tool: { name: '工具', icon: resourceIcons.工具, hint: '供助理调用的独立能力', label: '测试工具', example: '单位换算' },
 } as const
 export type PluginType = Exclude<keyof typeof pluginTypes, 'draft'>
-export const typeKeys = Object.keys(pluginTypes).filter((key): key is PluginType => key !== 'draft')
+export const typeKeys = ['tool', 'connector', 'workbench', 'resource', 'session'] as const satisfies readonly PluginType[]
 export interface ProjectInfo {
   name: string
   bundle: string
@@ -36,7 +36,7 @@ export function validateInfo(info: ProjectInfo) {
   if (!info.name.trim() || info.name.length > 24) throw Error('项目名称需为 1 至 24 个字符。')
   if (!bundlePattern.test(info.bundle) || !validWorkspaceEntryName(info.bundle) || info.bundle.length > 64)
     throw Error('manifest.json 中的 id 格式无效，请检查源码。')
-  if (info.type !== 'draft' && !typeKeys.includes(info.type)) throw Error('不支持此运行入口。')
+  if (info.type !== 'draft' && !typeKeys.includes(info.type)) throw Error('不支持此插件类型。')
 }
 export type ProjectFiles = Record<string, string>
 export interface SourceLocation {
@@ -52,7 +52,7 @@ export function inspectFiles(source: ProjectFiles): ProjectInfo {
   if (typeof manifest?.name !== 'string' || typeof manifest.id !== 'string')
     throw Error('manifest.json 缺少有效的 name 或 id。')
   if (manifest.type !== undefined && !typeKeys.includes(manifest.type))
-    throw Error('manifest.json 中的 type 不是支持的运行入口。')
+    throw Error('manifest.json 中的 type 不是支持的插件类型。')
   if (manifest.tags !== undefined && (!Array.isArray(manifest.tags) || !manifest.tags.every((tag: unknown) => typeof tag === 'string')))
     throw Error('manifest.json 中的 tags 应为字符串数组。')
   if (!Object.hasOwn(source, manifest.entry || 'src/index.ts')) throw Error('找不到清单中声明的入口文件。')

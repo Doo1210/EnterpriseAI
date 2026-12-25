@@ -58,7 +58,7 @@ watch([() => entries.value.at(-1), list, () => session.panel], () => {
         <span class="source">{{ log.source }}</span>
         <ChevronRight :size="14" />
       </button>
-      <div v-if="!entries.length" class="empty">{{ session.tab === '异常' ? '未发现异常' : '暂无记录，运行对比后可在此查看。' }}</div>
+      <div v-if="!entries.length" class="empty">{{ session.tab === '异常' ? '未发现异常' : '暂无记录，操作插件后可在此查看。' }}</div>
     </div>
     <el-dialog :model-value="!!selected" :title="selected?.tab === '控制台' ? '运行详情' : selected?.tab + '详情'"
       width="min(560px, 94vw)" append-to-body @close="selected = undefined">

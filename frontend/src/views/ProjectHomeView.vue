@@ -94,7 +94,7 @@ function action(item: Project, command: string) {
             <div class="name-line">
               <RouterLink class="project-link" :to="projectLink(item.id)" :aria-label="'打开' + item.name" :title="item.name">{{ item.name }}</RouterLink>
               <RouterLink v-if="item.running && item.debug.debugging" class="live" :to="debugLink(item.id)"
-                :aria-label="'返回' + item.name + '调试'" title="在工作区继续调试">调试中</RouterLink>
+                :aria-label="'返回' + item.name + '调试'" title="继续调试">调试中</RouterLink>
             </div>
             <small :title="item.description || item.repository?.url">{{ item.description || item.repository?.url || '暂无项目描述' }}</small>
           </div>

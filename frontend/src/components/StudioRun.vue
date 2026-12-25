@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 import { ChevronRight, Pause, Play, Plus, RotateCw, Square, StepForward, X } from 'lucide-vue-next'
 import type { Project } from '@/stores/development'
 import { pluginTypes, typeKeys, type PluginType } from '@/pluginProjects'
+import { destinations, targetFor, targetOptions } from '@/studioRuntime'
 import { debugLog, pauseAt } from '@/studioDebug'
 
 const { project: p } = defineProps<{ project: Project }>()
@@ -14,7 +15,7 @@ const entry = computed(() => d.entry ?? (p.type === 'draft' ? undefined : p.type
 const panels = ['断点','变量','监视','调用堆栈','调试日志'] as const
 const expanded = ref<string[]>(['断点','调试日志'])
 const expression = ref('')
-const logs = computed(() => p.debuggingBom ? p.debug.logs.map(l => l.time+'  '+l.message) : p.runs)
+const logs = computed(() => p.debug.logs.map(l => l.time+'  '+l.message))
 const values = computed<Record<string,string>>(() => ({
   entry:pluginTypes[p.debugType].name, args:d.activeArgs || '[]', version:p.debug.version, file:d.path, line:String(d.line),
 }))
@@ -58,17 +59,26 @@ function addWatch() {
   <section class="tool-body run-tool" aria-label="运行和调试">
     <div class="tool-title"><strong>运行和调试</strong><span class="tag">模拟</span></div>
     <div class="config">
-      <label>运行入口
-        <select :value="entry || ''" aria-label="运行入口" @change="d.entry=($event.target as HTMLSelectElement).value as PluginType">
-          <option disabled value="">请选择运行入口</option>
+      <label>插件类型
+        <select :value="entry || ''" aria-label="插件类型" @change="d.entry=($event.target as HTMLSelectElement).value as PluginType">
+          <option disabled value="">请选择插件类型</option>
           <option v-for="key in typeKeys" :key="key" :value="key">{{ pluginTypes[key].name }}</option>
         </select>
       </label>
+      <template v-if="entry">
+        <div class="note">挂载位置 · {{ destinations[entry].mount }}</div>
+        <label>调试目标
+          <select :value="targetFor(p,entry,d.target)" aria-label="调试目标" @change="d.target=($event.target as HTMLSelectElement).value">
+            <option v-for="option in targetOptions(p,entry)" :key="option">{{ option }}</option>
+          </select>
+        </label>
+        <div v-if="entry !== p.type && p.type !== 'draft'" class="note">运行时将同步修改清单中的插件类型</div>
+      </template>
       <label>调试参数<input v-model="d.args" aria-label="调试参数" placeholder="可选，例如 --verbose" /></label>
       <div class="state"><i :class="{active,paused}"/>个人 dsh · {{ paused?'已暂停':active?'已加载':p.running?'已停止调试':'未加载' }}</div>
       <div v-if="active">{{ pluginTypes[p.debugType].name }} · {{ p.debugRelease ? '版本 '+p.debugRelease : '开发版' }} {{ p.debug.version }}</div>
-      <div v-if="active && (entry!==p.debugType || d.args!==d.activeArgs)" class="note">重启调试后应用配置</div>
-      <button v-if="!active" class="primary theme-primary" @click="emit('run',entry)"><Play :size="14"/>{{ entry?'启动调试':'配置运行入口' }}</button>
+      <div v-if="active && (entry!==p.debugType || d.args!==d.activeArgs || (entry && targetFor(p,entry,d.target)!==p.runtime.target))" class="note">重启调试后应用配置</div>
+      <button v-if="!active" class="primary theme-primary" @click="emit('run',entry)"><Play :size="14"/>{{ entry?'启动调试':'配置插件类型' }}</button>
       <template v-else>
         <div class="controls">
           <button class="icon-button" :title="paused?'继续运行':'暂停调试'" :aria-label="paused?'继续运行':'暂停调试'" @click="paused?resume():pause()"><component :is="paused?Play:Pause"/></button>
@@ -76,7 +86,7 @@ function addWatch() {
           <button class="icon-button" aria-label="重启调试" title="重新构建当前代码并调试" @click="emit('run',entry)"><RotateCw/></button>
           <button class="icon-button stop" aria-label="停止运行" title="停止调试" @click="emit('stop')"><Square fill="currentColor"/></button>
         </div>
-        <button class="secondary" @click="emit('workspace')">在工作区打开</button>
+        <button class="secondary" @click="emit('workspace')">打开调试页面</button>
       </template>
     </div>
     <template v-for="label in panels" :key="label">

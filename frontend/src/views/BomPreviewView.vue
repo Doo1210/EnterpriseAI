@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import {
-  ArrowLeftRight, ArrowRight, Bug, ChevronDown, ChevronRight, CircleAlert, CodeXml, Download,
+  ArrowLeftRight, ArrowRight, ChevronDown, ChevronRight, CircleAlert, CodeXml, Download,
   FileSpreadsheet, GitCompareArrows, Minus, Pencil, Plus, RefreshCw, Search, Square,
 } from 'lucide-vue-next'
 import { ElMessage } from 'element-plus'
@@ -14,6 +14,7 @@ import {
 } from '@/stores/bomPreview'
 
 const props = defineProps<{ runtime: PreviewSession; projectId: string; version: string }>()
+const emit = defineEmits<{ stop:[] }>()
 const session = props.runtime
 const view = computed(() => session.display)
 const counts = computed(() => (['新增', '修改', '删除'] as const).map(type =>
@@ -45,12 +46,6 @@ function reload() {
   startDebug(session, true)
   ElMessage.success('已重新加载，当前对比结果已保留')
 }
-function toggleDebug() {
-  if (session.debugging) {
-    session.debugging = false
-    session.panel = 'open'
-  } else startDebug(session)
-}
 function exportDiff() {
   const rows = [
     ['变更类型', '物料编码', '物料名称', '变更项', files[session.base].name, files[session.target].name],
@@ -72,12 +67,9 @@ function exportDiff() {
         <span class="preview-label">{{ version }}</span>
       </template>
       <template #actions>
-        <span v-if="session.debugging" class="running">调试中</span>
+        <span v-if="session.debugging" class="running">模拟调试中</span>
         <button v-if="session.debugging" class="action" @click="reload"><RefreshCw :size="15" />重新加载</button>
-        <button class="action" @click="toggleDebug">
-          <Square v-if="session.debugging" class="stop" :size="13" fill="currentColor" />
-          <Bug v-else :size="15" />{{ session.debugging ? '停止调试' : '开始调试' }}
-        </button>
+        <button class="action" @click="emit('stop')"><Square class="stop" :size="13" fill="currentColor" />停止调试</button>
         <RouterLink :to="projectLink(projectId)" class="action back"><CodeXml :size="16" />返回开发区</RouterLink>
       </template>
     </PageHeader>

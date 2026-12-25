@@ -29,6 +29,7 @@ import { defaultDisplay, startDebug } from '@/stores/bomPreview'
 import { downloadEntry } from '@/projectFiles'
 import { changedPaths, type Comparison, type StudioTool } from '@/studioChanges'
 import StudioTools from '@/components/StudioTools.vue'
+import { loadRuntime, record, stopRuntime } from '@/studioRuntime'
 import { breakpoint, debugLog, pauseAt } from '@/studioDebug'
 import StudioDiff from '@/components/StudioDiff.vue'
 import { debugLink, inspectFiles, pluginTypes, type PluginType } from '@/pluginProjects'
@@ -76,7 +77,7 @@ const issues = computed(() => {
   const problems = projectIssues(project.source)
   try {
     const info = inspectFiles(project.source)
-    if (info.bundle !== project.bundle || info.type !== project.type) problems.push({ path: 'manifest.json', reason: '清单与项目不一致，请核对 id 或通过项目配置调整运行入口。' })
+    if (info.bundle !== project.bundle || info.type !== project.type) problems.push({ path: 'manifest.json', reason: '清单与项目不一致，请核对 id 或通过项目配置调整插件类型。' })
   } catch (e) { problems.push({ path: 'manifest.json', reason: (e as Error).message }) }
   return problems
 })
@@ -258,11 +259,11 @@ function build(entry?: PluginType) {
   return true
 }
 async function run(entry?: PluginType) {
+  if (!entry && (!project.debugger.configured || project.type === 'draft' || (project.debugger.entry && project.debugger.entry !== project.type))) return delivery.value?.open('debug')
   entry ??= project.debugger.entry
-  if (!entry && project.type === 'draft') return delivery.value?.open('debug')
   const patch = pending.value
   if (patch && patch.before === project.source[displayPath] && canApply(patch)) {
-    const choice = await ElMessageBox.confirm('当前有一份待确认的修改。可以先应用，再到工作区调试。', '运行并调试',
+    const choice = await ElMessageBox.confirm('当前有一份待确认的修改。可以先应用，再启动调试。', '运行并调试',
       { confirmButtonText: '应用并调试', cancelButtonText: '仅运行当前代码', distinguishCancelAndClose: true })
       .catch((reason: string) => reason)
     if (choice === 'confirm') {
@@ -277,14 +278,17 @@ async function launch(release?: StudioRelease) {
   const debug = project.debug
   project.debugRelease = release?.snapshot.version ?? ''
   project.debugSource = { ...target.source }
+  const previousType = project.debugType
   project.debugType = target.type
   project.debugDisplay = readDisplay(target.source[displayPath])
     ?? { ...defaultDisplay, title: target.name, compareLabel: pluginTypes[target.type].label }
   debug.display = project.debugDisplay
   debug.plugin = target.name
   debug.version = 'v' + target.version
+  if (project.debugType !== previousType) debug.logs = []
+  loadRuntime(project)
+  if (!release) project.debugger.configured = true
   if (project.debuggingBom) startDebug(debug, project.running)
-  else project.runs.push('已加载 ' + target.name + ' ' + debug.version + ' · 个人 dsh')
   project.debugger.paused = false
   project.debugger.activeArgs = project.debugger.args
   if (project.debugger.activeArgs) debugLog(project, '调试参数 ' + project.debugger.activeArgs)
@@ -302,15 +306,12 @@ async function launch(release?: StudioRelease) {
   await router.push(debugLink(project.id))
 }
 function stopDebug() {
-  project.debugger.paused = false
-  project.running = project.debug.debugging = false
-  debugLog(project, '已停止调试')
-  project.output.push('已停止调试 ' + project.debug.version)
+  stopRuntime(project)
   ElMessage.success('已停止调试')
 }
 function reloadDebug() {
   if (project.debuggingBom) startDebug(project.debug, true)
-  else project.runs.push('已重新加载 ' + project.debug.plugin + ' ' + project.debug.version)
+  else record(project,'控制台','已重新加载 ' + project.debug.plugin + ' ' + project.debug.version)
   void router.push(debugLink(project.id))
 }
 function runTests() {
@@ -339,8 +340,9 @@ function runTests() {
             <el-dropdown trigger="click" placement="bottom-end" :show-arrow="false" :offset="7" popper-class="studio-more-menu">
               <button class="theme-primary run-options" title="运行选项" aria-label="运行选项"><ChevronDown :size="14" /></button>
               <template #dropdown><el-dropdown-menu>
+                <el-dropdown-item :icon="Settings" @click="delivery?.open('debug')">运行配置</el-dropdown-item>
                 <el-dropdown-item :icon="Hammer" @click="build()">仅构建</el-dropdown-item>
-                <el-dropdown-item :icon="FlaskConical" @click="runTests">运行测试</el-dropdown-item>
+                <el-dropdown-item :icon="FlaskConical" @click="runTests">运行单元测试</el-dropdown-item>
                 <template v-if="running">
                   <el-dropdown-item divided :icon="Play" @click="router.push(debugLink(project.id))">返回调试</el-dropdown-item>
                   <el-dropdown-item :icon="RefreshCw" @click="reloadDebug">重新加载</el-dropdown-item>

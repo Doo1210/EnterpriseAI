@@ -20,7 +20,8 @@ import { useAssetAccessStore } from '@/stores/assetAccess'
 import { usePlatformStore } from '@/stores/platform'
 import { useOrganizationAdminStore } from '@/stores/organizationAdmin'
 import { configuredPortalMenus, portalMenus } from '@/stores/organizationRoles'
-import { useDevelopmentStore } from '@/stores/development'
+import { useDevelopmentPlugins, debugLabel } from '@/useDevelopmentPlugins'
+import { isTestChat } from '@/studioRuntime'
 import { debugLink } from '@/pluginProjects'
 import { themeVars } from '@/themeColors'
 import { workspaceName } from '@/workspaceDirectory'
@@ -28,9 +29,9 @@ import { workspaceName } from '@/workspaceDirectory'
 const store = usePlatformStore()
 const assetAccess = useAssetAccessStore()
 const organization = useOrganizationAdminStore()
-const development = useDevelopmentStore()
-const debugProjects = computed(() => organization.canOpenDevelopment
-  ? development.forMember(store.currentUser.id).projects.filter(item => item.running && item.debugType === 'workbench') : [])
+const plugins = useDevelopmentPlugins()
+const debugProjects = computed(() => plugins.value.filter(p => p.runtime.enabled && p.debugType === 'workbench'))
+const debugResources = computed(() => plugins.value.filter(p => p.runtime.enabled && p.debugType === 'resource'))
 watch(() => organization.appearance.name, name => { document.title = name }, { immediate: true })
 // 写到根节点，让挂载在 body 下的弹窗与当前页面共用已保存的配色。
 watch(() => organization.appearance.theme, theme => {
@@ -105,10 +106,16 @@ const showSidebar = computed(() => {
   if (route.name === 'admin-skill-configuration') return organization.canVisitAdmin('admin-skills')
   return true
 })
+const debugDirectory = computed(() => {
+  if (route.name !== 'project-debug' && route.name !== 'bom-preview') return ''
+  const project = plugins.value.find(p => p.id === (route.params.projectId || 'bom-compare'))
+  if (!project || isTestChat(project,route.query.view)) return ''
+  return { tool:'工具', connector:'连接器', resource:'resource:' + project.id, draft:'', workbench:'', session:'' }[project.debugType]
+})
 const portalTab = computed<PortalTab>(() => {
   if (route.meta.studio) return 'development'
   if (route.path === '/employees' || route.path.startsWith('/employees/')) return 'employees'
-  if (route.path === '/work/resources' || route.path.startsWith('/work/resources/')) return 'resources'
+  if (debugDirectory.value || route.path === '/work/resources' || route.path.startsWith('/work/resources/')) return 'resources'
   return 'work'
 })
 const adminGroups = computed(() => adminNavigation
@@ -141,11 +148,11 @@ const resourceNavigationItems = computed(() => {
     if (item.type === '扩展' || item.type === '连接器') {
       const name = item.type === '扩展' ? 'asset-extensions' : 'asset-connectors'
       const kind = item.type === '扩展' ? 'extension' : 'connector'
-      return { ...item, key: item.type, to: { name }, active: route.name === name
+      return { ...item, key: item.type, to: { name }, active: debugDirectory.value === item.type || route.name === name
         || (assetDetailKind.value === kind && !inExtension) }
     }
     return { ...item, key: item.type, to: resourceLibraryLocation(inResourceCatalog.value ? route.query : {}, item.type),
-      active: inResourceCatalog.value && activeResourceType.value === item.type }
+      active: debugDirectory.value === item.type || (inResourceCatalog.value && activeResourceType.value === item.type) }
   })
 })
 
@@ -193,6 +200,7 @@ function resetNavigation() {
 watch(() => organization.canOpenDevelopment, allowed => {
   if (allowed) return
   lastPortalPage.development = portalDefaults.development
+  if (router.resolve(lastPortalPage.resources).meta.requiresDevelopment) lastPortalPage.resources = portalDefaults.resources
   if (router.resolve(lastPortalPage.work).meta.requiresDevelopment) lastPortalPage.work = portalDefaults.work
   if (router.resolve(lastUse.value).meta.requiresDevelopment) lastUse.value = organization.portalHome
   if (route.meta.requiresDevelopment) void router.replace(organization.portalHome)
@@ -207,7 +215,8 @@ watch(() => route.fullPath, async (path, previous) => {
     lastAdmin.value = path
   } else {
     lastUse.value = path
-    lastPortalPage[portalTab.value] = path
+    // 临时挂载的页面在停止调试后不可用，保留原有门户落点。
+    if (route.meta.studio || !route.meta.requiresDevelopment) lastPortalPage[portalTab.value] = path
   }
   if (previous?.split('?')[0] !== path.split('?')[0]) {
     await nextTick()
@@ -272,6 +281,13 @@ async function switchDemoAccount(id: string) {
         </nav>
         <nav v-else-if="portalTab === 'resources'" class="sidebar-nav" aria-label="资源库">
           <template v-for="item in resourceNavigationItems" :key="item.key">
+            <template v-if="item.key === '工具'">
+              <RouterLink v-for="p in debugResources" :key="p.id" :to="{...debugLink(p.id),query:{view:'direct'}}"
+                class="side-link" :class="{active:debugDirectory === 'resource:'+p.id}" :title="p.name" :aria-label="p.name + '调试目录'">
+                <component :is="resourceIcons.能力扩展" :size="18" />
+                <span>{{ p.name.replace(/引擎$/, '') || p.name }}</span><small v-if="!isCompact" class="preview-label">{{ debugLabel(p) }}</small>
+              </RouterLink>
+            </template>
             <hr v-if="item.key === '工具' || item.key === '扩展'" class="asset-nav-divider" />
             <RouterLink :to="item.to" custom v-slot="{ href, navigate }">
               <a :href="href" class="side-link" :class="{ active: item.active }"

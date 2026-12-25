@@ -173,7 +173,7 @@ async function download(item: StudioRelease) {
             <dt>提交类型</dt><dd>{{ installed ? '版本升级' : '首次提交' }}</dd>
             <dt>企业当前版本</dt><dd>{{ installed ? 'v' + installed : '未安装' }}</dd>
           </template>
-          <dt>运行入口</dt><dd>{{ pluginTypes[current.type].name }}</dd>
+          <dt>插件类型</dt><dd>{{ pluginTypes[current.type].name }}</dd>
           <template v-if="selected.submittedAt"><dt>提交时间</dt><dd>{{ format(selected.submittedAt) }}</dd></template>
           <dt>更新说明</dt><dd>{{ current.note }}</dd>
         </dl>

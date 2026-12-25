@@ -21,12 +21,13 @@ interface ToolExtension {
   status?: string
 }
 
-type PluginTool = Resource & { extension?: ToolExtension }
+type PluginTool = Resource & { extension?: ToolExtension; debugVersion?: string; debugLabel?: string }
 export type CatalogTool = PluginTool | (DshTool & { extension?: never; risk?: never })
 
 // 门户与后台「查看资源」只为插件提供的工具展示授权和成员版本。
 export function memberToolCardInfo(tool: CatalogTool, versionFor: (item: { id: string }) => string | undefined) {
   if (tool.builtInTool) return {}
+  if (tool.debugVersion) return { currentVersion: tool.debugVersion }
   return { grant: organizationUseGrant, currentVersion: versionFor(tool.extension ?? tool) }
 }
 

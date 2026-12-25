@@ -1,5 +1,6 @@
 import { computed, reactive } from 'vue'
 import { defineStore } from 'pinia'
+import { createRuntime, destinations } from '@/studioRuntime'
 import { defaultDisplay, newBomSession, version, type BomDisplay } from './bomPreview'
 import { makeId, usePlatformStore } from './platform'
 import { exampleReleases, latestVersion, makeRelease, submissionIssue, versionIssue, type StudioRelease } from '@/studioReleases'
@@ -231,9 +232,9 @@ export function propose(request: string, before: string, reference?: CodingRefer
       const fence = '~'.repeat(Math.max(3, ...(excerpt.match(/~+/g) ?? []).map(part => part.length + 1)))
       return reply('已引用 ' + reference.path + ' 第 ' + reference.start + ' 至 ' + reference.end + ' 行。'
         + (excerpt ? '\n\n' + fence + '\n' + excerpt + '\n' + fence : '')
-        + '\n\n可以在 `src/display.json` 修改显示配置，再到工作区调试。')
+        + '\n\n可以在 `src/display.json` 修改显示配置，再启动调试。')
     }
-    if (info.type === 'draft') return reply(info.name + '可通过「运行并调试」验证。首次调试或创建版本时选择运行入口。可在 src/display.json 中调整标题和按钮文案。')
+    if (info.type === 'draft') return reply(info.name + '可通过「运行并调试」验证。首次调试或创建版本时选择插件类型。可在 src/display.json 中调整标题和按钮文案。')
     if (!info.bom) return reply(info.name + '属于' + pluginTypes[info.type].name + '。' + (info.description || pluginTypes[info.type].hint)
       + ' 可在 src/display.json 中调整标题和按钮文案。')
     return reply('compareBom 按编码匹配物料，先识别新增和修改，再查找已删除的物料。汇总使用全部差异，搜索和筛选只影响下方明细。')
@@ -340,7 +341,8 @@ function createProject(info: ProjectInfo, location: SourceLocation = {}, seed = 
     source, saved: { ...source }, agentResources: studioResources(),
     scm: sourceControl(source, location.binaries ?? {}, seed === 0, location.repository?.branch),
     searchOptions: { matchCase: false, word: false, regex: false, include: '', exclude: '', ranges: false, replacing: false, replacement: '' },
-    debugger: { entry: undefined as PluginType | undefined, args: '', activeArgs: '', paused: false, line: 1, path: '',
+    runtime: { ...createRuntime(), target: seed === 0 ? destinations.workbench.targets[0] : '' },
+    debugger: { configured: seed === 0, target: '', entry: undefined as PluginType | undefined, args: '', activeArgs: '', paused: false, line: 1, path: '',
       watch: ['entry', 'args'], breaks: [] as { path: string; line: number; enabled: boolean }[] },
     tabs, active: tabs[0] ?? '', closed: [] as string[],
     explorer: '文件' as StudioTool, pinnedTools: [...studioTools], search: '', dock: '终端' as '终端' | '问题' | '输出' | '',
@@ -348,7 +350,7 @@ function createProject(info: ProjectInfo, location: SourceLocation = {}, seed = 
     threads, currentThread: 0, chatTabs: seed === 0 ? [0, 1] : [0], command: '',
     debug: newBomSession(seed === 0), running: seed === 0, debugRelease: '',
     debugSource: seed === 0 ? { ...source } : {} as ProjectFiles,
-    debugDisplay: display, runs: [] as string[], debugInput: '',
+    debugDisplay: display,
   }
 }
 export type Project = ReturnType<typeof createProject>
@@ -471,7 +473,10 @@ export const useDevelopmentStore = defineStore('development', () => {
       if (project.history.length > 40) project.history.pop()
       project.saved[key] = source[key]
     }
-    if (entry) project.source[manifestPath] = source[manifestPath]
+    if (entry) {
+      project.source[manifestPath] = source[manifestPath]
+      project.debugger.entry = undefined
+    }
   }
   function bundleVersions(project: Project) {
     return projects().filter(item => item.bundle === project.bundle).flatMap(item => item.releases)

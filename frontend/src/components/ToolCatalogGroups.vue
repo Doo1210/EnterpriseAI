@@ -29,7 +29,9 @@ const groups = computed(() => {
       </h2>
       <div class="tool-catalog-grid">
         <ToolCatalogCard v-for="tool in group.items" :key="tool.id" :tool="tool"
-          v-bind="memberToolCardInfo(tool, management.portalCardVersion)" />
+          v-bind="memberToolCardInfo(tool, management.portalCardVersion)">
+          <template v-if="'debugLabel' in tool && tool.debugLabel" #status><span class="preview-label">{{ tool.debugLabel }}</span></template>
+        </ToolCatalogCard>
       </div>
     </section>
   </div>

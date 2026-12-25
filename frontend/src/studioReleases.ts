@@ -53,7 +53,7 @@ export function latestVersion(versions: StudioRelease[]) {
 export function entryIssue(entry: PluginType, versions: StudioRelease[]) {
   const installed = versions.find(r => r.status === '已安装')?.snapshot.type
   return installed && installed !== entry
-    ? '企业已安装的是「' + pluginTypes[installed].name + '」。更换入口后可调试，但无法提交为企业升级版本。'
+    ? '企业已安装的是「' + pluginTypes[installed].name + '」。更换类型后可调试，但无法提交为企业升级版本。'
     : ''
 }
 
@@ -97,7 +97,7 @@ export function makeRelease(info: ProjectInfo, content: Content, entry: PluginTy
   const tag = 'v' + version
   const logs = [
     '已校验 manifest.json 和插件入口 ' + (manifest.entry || 'src/index.ts'),
-    '已记录 ' + Object.keys(source).length + ' 个项目文件，运行入口为' + pluginTypes[entry].name,
+    '已记录 ' + Object.keys(source).length + ' 个项目文件，插件类型为' + pluginTypes[entry].name,
     '已校验 Bundle 清单和依赖声明格式',
     '已生成离线包 ' + offlineFileName({ bundle, tag }),
     '已固定版本标签 ' + tag,

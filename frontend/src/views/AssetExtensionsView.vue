@@ -4,6 +4,8 @@ import { useResourceManagementStore } from '@/stores/resourceManagement'
 import { organizationUseGrant } from '@/resourceCard'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import { matchesProject, useDevelopmentPlugins } from '@/useDevelopmentPlugins'
+import DevelopmentPluginCard from '@/components/DevelopmentPluginCard.vue'
 import AssistantCard from '@/components/AssistantCard.vue'
 import AssetCatalog from '@/components/AssetCatalog.vue'
 import PortalEntrySwitch from '@/components/PortalEntrySwitch.vue'
@@ -99,14 +101,18 @@ async function toggleResource(item: { id: string; name: string }, enabled: boole
   }
   if (platform.currentUser.id === memberId) access.setExtensionEntryEnabled(item.id, false)
 }
+const plugins = useDevelopmentPlugins()
+const debugging = computed(() => plugins.value.filter(p => ['resource','session','workbench'].includes(p.debugType) && (!tab.value || tab.value === p.debugType)
+  && matchesProject(p, search.value)))
 </script>
 
 <template>
-  <AssetCatalog v-model:search="search" type="能力扩展" title="扩展" :discover="false" search-label="搜索扩展" :count="filtered.length">
+  <AssetCatalog v-model:search="search" type="能力扩展" title="扩展" :discover="false" search-label="搜索扩展" :count="filtered.length + debugging.length">
     <template #tabs><FilterTabs v-model="tab" :options="tabs" label="扩展类型" /></template>
     <template #default="{ paging }">
-      <div v-if="filtered.length" :ref="paging.bind" class="page-body asset-grid list-scroll">
-        <AssistantCard v-for="item in paging.slice(filtered)" :key="item.id" compact :name="item.name" :description="item.description"
+      <div v-if="filtered.length || debugging.length" :ref="paging.bind" class="page-body asset-grid list-scroll">
+        <DevelopmentPluginCard v-for="project in paging.slice(debugging)" :key="'debug:'+project.id" :project="project" />
+        <AssistantCard v-for="item in paging.slice(filtered, debugging.length)" :key="item.id" compact :name="item.name" :description="item.description"
           :kind="item.category.kind" :status="item.status" :detail="detail(item)"
           :grant="item.id === mcpDirectoryExtension.id || item.pending ? undefined : organizationUseGrant"
           :current-version="management.portalCardVersion(item)">
