@@ -3,7 +3,7 @@ import { ElTooltip } from 'element-plus'
 import { nextTick, onMounted, onUnmounted, ref, useId, watch } from 'vue'
 import { useRoute } from 'vue-router'
 
-const props = defineProps<{ label: string; compact: boolean }>()
+const props = defineProps<{ label: string; compact: boolean; offset?: number }>()
 const route = useRoute()
 const panelId = useId()
 const trigger = ref<HTMLButtonElement>()
@@ -29,13 +29,17 @@ function scheduleClose() {
   if (!pinned) closeTimer = setTimeout(close, 180)
 }
 
+function pin() {
+  pinned = true
+  show()
+}
+
 function toggle(event: MouseEvent) {
   if (pinned) {
     close()
     return
   }
-  pinned = true
-  show()
+  pin()
   if (event.detail === 0) {
     void nextTick(() => (panel.value?.querySelector<HTMLElement>('button, a') ?? panel.value)?.focus())
   }
@@ -63,6 +67,7 @@ onUnmounted(() => {
   document.removeEventListener('pointerdown', onOutsidePointerDown, true)
   document.removeEventListener('keydown', onEscape)
 })
+defineExpose({ pin, close })
 </script>
 
 <template>
@@ -70,7 +75,7 @@ onUnmounted(() => {
     <ElTooltip
       v-if="compact"
       :visible="open"
-      :offset="10"
+      :offset="offset ?? 10"
       :show-arrow="false"
       :aria-label="label"
       effect="light"
@@ -95,7 +100,8 @@ onUnmounted(() => {
       </button>
       <template #content>
         <div :id="panelId" ref="panel" class="sidebar-recent-panel" tabindex="-1" @mouseenter="show" @mouseleave="scheduleClose" @pointerdown.capture="pinned = true">
-          <slot name="heading" :append-to="overlays"><div class="sidebar-label">{{ label }}</div></slot>
+          <slot v-if="$slots.heading" name="heading" :append-to="overlays" />
+          <div v-else class="sidebar-label">{{ label }}</div>
           <div class="sidebar-recent-scroll">
             <slot :close="close" :append-to="overlays" />
           </div>

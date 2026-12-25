@@ -2,15 +2,15 @@
 import { computed, h, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
-  Archive, ArchiveRestore, ArchiveX, ArrowLeft, Bot, Check, ChevronDown, ChevronsUpDown, CircleAlert, Clock, Copy,
+  Archive, ArchiveRestore, ArchiveX, ArrowLeft, Bot, Check, ChevronDown, ChevronsUpDown, Clock, Copy,
   Ellipsis, FolderClosed, FolderOpen, GitBranch, List, Mail, MailOpen, MessagesSquare, Pencil,
   Pin, PinOff, RotateCcw, Search, SlidersHorizontal, Trash2, X,
 } from 'lucide-vue-next'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import SidebarRecentSection from './SidebarRecentSection.vue'
 import ConversationListOverlay, { type ListAction } from './ConversationListOverlay.vue'
-import ConversationStatusDot from './ConversationStatusDot.vue'
-import { useConversationList, timeLabel, type HistoryGroup, type HistoryRow } from './useConversationList'
+import ConversationListRow from './ConversationListRow.vue'
+import { useConversationList, useHistoryClock, timeLabel, type HistoryGroup, type HistoryRow } from './useConversationList'
 import { moveInOrder, type InsertSide } from '@/conversationOrder'
 import { usePersonalAutomationsStore } from '@/stores/personalAutomations'
 import { usePlatformStore, type Conversation } from '@/stores/platform'
@@ -37,7 +37,7 @@ const directoryMode = computed(() => prefs.groupBy === 'directory')
 const listExpanded = computed(() => props.compact || !prefs.listCollapsed)
 const overlay = ref<InstanceType<typeof ConversationListOverlay>>()
 const opened = ref('')
-const now = ref(Date.now())
+const now = useHistoryClock()
 const searchOpen = ref(false)
 const list = ref<HTMLElement>()
 let scrollTop = 0
@@ -254,14 +254,11 @@ function hoverChat(event: MouseEvent, row: HistoryRow) {
       row.assistantIssue, row.directoryIssue], tasks: tasksFor(chat) })
 }
 
-let clock: ReturnType<typeof setInterval>
 onMounted(() => {
-  clock = setInterval(() => { now.value = Date.now() }, 30_000)
   document.addEventListener('pointerdown', onOutside, true)
   document.addEventListener('dragend', endDrag)
 })
 onBeforeUnmount(() => {
-  clearInterval(clock)
   notice?.close()
   document.removeEventListener('pointerdown', onOutside, true)
   document.removeEventListener('dragend', endDrag)
@@ -339,12 +336,6 @@ function dropGroup(event: DragEvent, id: string) {
   const placement = dragPlacement(event, order, id)
   if (placement) prefs.groupOrders[prefs.groupBy] = placement.next
   endDrag()
-}
-
-function marquee(event: MouseEvent, row: HistoryRow) {
-  hoverChat(event, row)
-  const text = (event.currentTarget as HTMLElement).querySelector<HTMLElement>('.history-title')
-  if (text) text.style.setProperty('--overflow', Math.min(0, text.clientWidth - text.scrollWidth) + 'px')
 }
 </script>
 <template>
@@ -432,37 +423,20 @@ function marquee(event: MouseEvent, row: HistoryRow) {
             </div>
           </div>
           <div v-if="group.expanded" class="history-group-rows">
-            <div v-for="row in group.shown" :key="row.chat.id" class="conversation-list-row" :data-history-id="row.chat.id"
-              :class="{ 'is-archived': row.chat.archived, 'is-pinned': row.chat.pinned, 'is-search': term, 'menu-open': opened === row.chat.id,
-                'is-active': row.chat.id === currentId, 'is-blank': !row.chat.messages.length }"
-              :data-drop-side="dropTarget?.id === row.chat.id ? dropTarget.side : undefined"
-              @mouseenter="marquee($event, row)" @mouseleave="overlay?.leave()" @contextmenu.prevent="chatMenu($event, row)"
+            <ConversationListRow v-for="row in group.shown" :key="row.chat.id" :data-history-id="row.chat.id"
+              :name="row.chat.title || '未命名'" :to="row.chat.id === 'draft' ? route.fullPath : '/work/chat/' + row.chat.id"
+              :archived="row.chat.archived" :pinned="row.chat.pinned" :search="!!term" :menu-open="opened === row.chat.id"
+              :active="row.chat.id === currentId" :blank="!row.chat.messages.length" :hide-actions="!row.chat.messages.length"
+              :status-label="markLabel(row)" :issue="!!(row.assistantIssue || row.directoryIssue)"
+              :dot="row.status.attention || (!term && !row.chat.archived && scheduledIds.has(row.chat.id)) ? row.status.state : undefined"
+              :subtitle="[row.directory, row.assistant].filter(Boolean).join(' · ')" :snippet="row.snippet"
+              :time="row.chat.messages.length ? timeLabel(row.chat, now, true) : undefined"
+              :drag-enabled="canReorder(row.chat)" :data-drop-side="dropTarget?.id === row.chat.id ? dropTarget.side : undefined"
+              @open="openRow($event, row.chat, close)" @rename="rename(row.chat)" @menu="chatMenu($event, row)"
+              @hover="hoverChat($event, row)" @mouseleave="overlay?.leave()"
+              @dragstart="startDrag($event, canReorder(row.chat) ? group.id : undefined, row.chat.id)"
               @dragover="dragOver($event, conversationDragOrder(group), row.chat.id)"
-              @dragleave="leaveDrop($event, row.chat.id)" @drop="dropConversation($event, group, row.chat.id)">
-              <RouterLink :to="row.chat.id === 'draft' ? route.fullPath : '/work/chat/' + row.chat.id"
-                class="history-link" :draggable="canReorder(row.chat)" @click="openRow($event, row.chat, close)"
-                @keydown.space.prevent="($event.currentTarget as HTMLElement).click()"
-                @dragstart="startDrag($event, canReorder(row.chat) ? group.id : undefined, row.chat.id)">
-                <span class="history-mark" role="img" :aria-label="markLabel(row)">
-                  <ConversationStatusDot v-if="row.status.attention || (!term && !row.chat.archived && scheduledIds.has(row.chat.id))"
-                    :state="row.status.state" />
-                  <CircleAlert v-if="row.assistantIssue || row.directoryIssue" class="history-binding-status" :size="11" aria-hidden="true" />
-                </span>
-                <span class="conversation-list-text">
-                  <span class="history-title" @dblclick="!term && row.chat.messages.length && rename(row.chat)"><span>{{ row.chat.title || '未命名' }}</span></span>
-                  <template v-if="term">
-                    <small>{{ [row.directory, row.assistant].filter(Boolean).join(' · ') }}</small>
-                    <small v-if="row.snippet" class="history-snippet">{{ row.snippet }}</small>
-                  </template>
-                </span>
-                <time v-if="!term && row.chat.messages.length" class="history-meta">{{ timeLabel(row.chat, now, true) }}</time>
-              </RouterLink>
-              <div v-if="row.chat.messages.length" class="row-actions">
-                <Pin v-if="row.chat.pinned" class="pinned" :size="13" fill="currentColor" aria-hidden="true" />
-                <button class="list-tool more" type="button" :aria-label="'更多操作：' + row.chat.title"
-                  title="更多操作" aria-haspopup="menu" :aria-expanded="opened === row.chat.id" @click="chatMenu($event, row)"><Ellipsis /></button>
-              </div>
-            </div>
+              @dragleave="leaveDrop($event, row.chat.id)" @drop="dropConversation($event, group, row.chat.id)" />
             <button v-if="group.label && group.canCollapse" class="history-more" type="button" @click="group.more()">
               {{ group.remaining ? '展开其余 ' + group.remaining + ' 个会话' : '收起' }}
             </button>
@@ -513,36 +487,20 @@ function marquee(event: MouseEvent, row: HistoryRow) {
 .history-nav { min-height: 0; flex: 1; overflow-y: auto; overscroll-behavior: contain; align-content: start; gap: 4px; padding-bottom: 8px; }
 .history-group, .history-group-rows { position: relative; display: grid; gap: 2px; min-width: 0; }
 .history-group.has-heading + .history-group:not(.has-heading) { padding-top: 6px; border-top: 1px solid var(--line); }
-.group-line, .conversation-list-row { position: relative; display: flex; align-items: center; min-height: 32px; min-width: 0; border-radius: 8px; }
-.group-line, .conversation-list-row, .history-group-label { color: var(--text); }
-.history-group-label, .conversation-list-row > .history-link {
+.group-line { position: relative; display: flex; align-items: center; min-height: 32px; min-width: 0; border-radius: 8px; }
+.group-line, .history-group-label { color: var(--text); }
+.history-group-label {
   flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; height: 100%; border: none; border-radius: inherit;
   background: transparent; color: inherit; text-align: start; font-size: 14px; padding: 4px 8px;
 }
-.history-group-label > svg, .history-link > svg { flex: none; color: var(--muted); }
-.history-group-label span, .conversation-list-text small { text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
+.history-group-label > svg { flex: none; color: var(--muted); }
+.history-group-label span { text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
 .history-disclosure { display: none; }
 .history-group-label[aria-expanded="false"] .history-disclosure { transform: rotate(-90deg); }
 .history-group-label.contains-active svg { color: var(--accent); }
-.group-line:has(:focus-visible), .conversation-list-row:has(:focus-visible), .menu-open { background: var(--surface-hover); }
-.conversation-list-row.is-active { background: var(--soft); color: var(--accent); font-weight: 600; }
-.history-link:focus-visible, .history-group-label:focus-visible, .list-tool:focus-visible { outline-offset: -2px; }
-.conversation-list-row > .history-link { font-size: 13px; gap: 5px; }
-.conversation-list-row:not(.is-search) { height: 32px; }
-.history-link .history-mark {
-  flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 3px;
-  min-width: 16px; height: 18px; overflow: visible; color: var(--muted);
-}
-.row-actions .pinned { transform: rotate(40deg); color: #757b86; }
-.conversation-list-text { flex: 1; min-width: 0; display: grid; gap: 3px; }
-.history-link .history-title { display: block; }
-.history-title > span { display: inline; }
-.history-meta { flex: none; min-width: 22px; text-align: end; color: var(--muted); font-size: 11px; white-space: nowrap; }
-.history-mark .history-binding-status { color: #c07b23; }
-.is-archived { color: var(--muted); }
-.is-search .history-link { padding-block: 7px; align-items: baseline; }
-.is-search small, .history-caption { font-size: 12px; color: var(--muted); }
-.is-search .history-snippet { color: var(--text-secondary); white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
+.group-line:has(:focus-visible), .group-line.menu-open { background: var(--surface-hover); }
+.history-group-label:focus-visible, .list-tool:focus-visible { outline-offset: -2px; }
+.history-caption { font-size: 12px; color: var(--muted); }
 .history-more { width: fit-content; font-size: 12px; line-height: 24px; border: none; background: none; color: var(--muted); padding: 1px 4px; margin-left: 26px; }
 .history-more:hover { color: var(--link); }
 .history-empty { display: grid; justify-items: center; gap: 7px; padding: 26px 0; }
@@ -552,26 +510,13 @@ function marquee(event: MouseEvent, row: HistoryRow) {
 .list-tool:is(:hover, [aria-expanded=true]) { background: #23395e10; color: var(--text); }
 .row-actions .list-tool.more { background: transparent; }
 @media (hover: hover) {
-  .group-line:hover, .conversation-list-row:not(.is-active):hover { background: var(--surface-hover); }
+  .group-line:hover { background: var(--surface-hover); }
   .group-line:hover .history-group-icon { display: none; }
   .group-line:hover .history-disclosure { display: block; }
-  .conversation-list-row .row-actions { width: 26px; padding-right: 0; justify-content: center; }
-  .conversation-list-row:is(.is-pinned,:hover,:has(:focus-visible),.menu-open) .history-link { padding-right: 0; }
-  .is-pinned .history-meta { min-width: 0; }
-  :is(.group-line,.conversation-list-row:not(.is-pinned)):not(:hover,:has(:focus-visible),.menu-open) .row-actions,
-  .is-pinned:not(:hover,:has(:focus-visible),.menu-open) .more,
-  .conversation-list-row:is(:hover,:has(:focus-visible),.menu-open) :is(.pinned,.history-meta) { display: none; }
-  .conversation-list-row:hover .history-title { text-overflow: clip; }
-  .conversation-list-row:hover .history-title span { display: block; width: max-content; animation: history-title-slide 2.6s .35s ease-in-out both; }
-  @keyframes history-title-slide { to { transform: translateX(var(--overflow, 0)); } }
+  .group-line:not(:hover,:has(:focus-visible),.menu-open) .row-actions { display: none; }
 }
 @media (hover: none) {
   .group-line:has([aria-expanded="false"].history-group-label) .row-actions { display: none; }
-  .conversation-list-row > .history-link { padding-right: 0; gap: 4px; }
-  .conversation-list-row .row-actions { padding-right: 0; }
   .conversation-list-search input { font-size: 16px; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .conversation-list-row:hover .history-title span { animation: none; }
 }
 </style>

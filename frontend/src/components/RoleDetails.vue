@@ -3,7 +3,7 @@ import { computed } from 'vue'
 import { RouterLink } from 'vue-router'
 import { Info, ShieldCheck, Users } from 'lucide-vue-next'
 import { useOrganizationAdminStore } from '@/stores/organizationAdmin'
-import { configuredMenus, type OrganizationRole } from '@/stores/organizationRoles'
+import { configuredAdminMenus, configuredPortalMenus, hasDevelopmentMenu, type OrganizationRole } from '@/stores/organizationRoles'
 import type { User } from '@/stores/platform'
 import { adminDetailLocation } from '@/adminDetailDialog'
 import RoleMenuMatrix from './RoleMenuMatrix.vue'
@@ -14,9 +14,10 @@ import ListPagination from './ListPagination.vue'
 const props = defineProps<{ role: OrganizationRole; members: User[]; showMembers: boolean }>()
 const emit = defineEmits<{ close: [] }>()
 const admin = useOrganizationAdminStore()
-const configured = computed(() => configuredMenus(props.role, admin.menuGroups))
+const development = computed(() => hasDevelopmentMenu(props.role))
+const configured = computed(() => configuredAdminMenus(props.role, admin.menuGroups))
 const menus = computed(() => configured.value.map(menu => menu.id))
-const activeCount = computed(() => configured.value.filter(menu => !menu.paused).length)
+const activeCount = computed(() => configuredPortalMenus(development.value).length + configured.value.filter(menu => !menu.paused).length)
 const historical = computed(() => props.role.kind === 'business')
 const capabilities = computed(() => admin.capabilities.filter(item => props.role.capabilityIds.includes(item.id)))
 const heading = computed(() => props.showMembers ? '用户' : historical.value ? '资源权限' : '菜单权限')
@@ -51,8 +52,7 @@ function dateText(value?: string) {
       </template>
       <template v-else>
         <p v-if="!role.enabled" class="role-hint"><Info :size="15" />角色已停用，保留以下权限配置。</p>
-        <RoleMenuMatrix v-if="menus.length" :model-value="menus" />
-        <el-empty v-else :image-size="68" description="无后台菜单权限" />
+        <RoleMenuMatrix :model-value="menus" :development="development" />
       </template>
     </section>
     <section v-else aria-label="角色成员">
@@ -82,7 +82,7 @@ function dateText(value?: string) {
     <template #footer>
       <div class="organization-dialog-actions">
         <span v-if="showMembers && !historical && admin.isAdmin" class="role-hint">
-          <Info :size="15" /><span>用户的后台角色在<RouterLink :to="{ name: 'admin-members', query: { role: role.id } }">「用户管理」</RouterLink>中调整。</span>
+          <Info :size="15" /><span>用户的角色在<RouterLink :to="{ name: 'admin-members', query: { role: role.id } }">「用户管理」</RouterLink>中调整。</span>
         </span>
         <span v-else-if="!showMembers && role.builtin" class="role-hint"><Info :size="15" />内置角色的权限固定。</span>
         <span v-else-if="!showMembers && !historical" class="role-hint"><Info :size="15" />门户资源使用权需单独授权。</span>

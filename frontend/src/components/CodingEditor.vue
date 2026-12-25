@@ -2,8 +2,8 @@
 import { computed, ref } from 'vue'
 import { codingLanguage, type CodingReference } from '@/stores/codingWorkbench'
 
-const props = defineProps<{ modelValue: string; path: string; readonly?: boolean }>()
-const emit = defineEmits<{ 'update:modelValue': [text: string]; position: [line: number, column: number]; save: []; reference: [] }>()
+const props = defineProps<{ modelValue: string; path: string; readonly?: boolean; breakpoints?:number[]; pausedLine?:number }>()
+const emit = defineEmits<{ 'update:modelValue': [text: string]; position: [line: number, column: number]; save: []; reference: []; breakpoint:[line:number] }>()
 const field = ref<HTMLTextAreaElement>()
 const painting = ref<HTMLElement>()
 const scrollTop = ref(0)
@@ -51,6 +51,11 @@ function inputChanged(event: Event) {
 }
 
 function shortcuts(event: KeyboardEvent) {
+  if (event.key === 'F9' && props.breakpoints && !event.isComposing) {
+    event.preventDefault()
+    emit('breakpoint', activeLine.value)
+    return
+  }
   const key = event.key.toLowerCase()
   if (event.isComposing || !(event.metaKey || event.ctrlKey)) return
   if (key === 's') {
@@ -88,10 +93,26 @@ defineExpose({ selectedReference, reveal })
 
 <template>
   <div class="coding-editor">
-    <div class="coding-line-numbers" aria-hidden="true"><div :style="{ transform: `translateY(-${scrollTop}px)` }"><span v-for="(_, index) in lines" :key="index" :class="{ current: index + 1 === activeLine }">{{ index + 1 }}</span></div></div>
+    <div class="coding-line-numbers" :aria-hidden="!breakpoints">
+      <div :style="{ transform: `translateY(-${scrollTop}px)` }">
+        <span v-for="(_, index) in lines" :key="index" :class="{ current: index + 1 === activeLine, paused: pausedLine===index+1 }">
+          <button v-if="breakpoints" class="breakpoint" tabindex="-1" :aria-label="'行断点 '+(index+1)" :aria-pressed="breakpoints.includes(index+1)" title="切换断点 · F9" @click="emit('breakpoint',index+1)" />
+          {{ index + 1 }}
+        </span>
+      </div>
+    </div>
     <div class="coding-editor-content">
       <pre ref="painting" class="coding-syntax" aria-hidden="true"><code><span v-for="(tokens, index) in highlighted" :key="index" class="coding-code-line" :class="{ current: index + 1 === activeLine }"><span v-for="(token, tokenIndex) in tokens" :key="tokenIndex" :class="token.style">{{ token.text }}</span>{{ tokens.length ? '' : ' ' }}</span></code></pre>
       <textarea ref="field" :value="modelValue" :readonly="readonly" :aria-label="`${readonly ? '查看' : '编辑'} ${path}`" wrap="off" spellcheck="false" autocapitalize="off" autocomplete="off" @input="inputChanged" @scroll="syncScroll" @click="updatePosition" @keyup="updatePosition" @select="updatePosition" @focus="updatePosition" @keydown="shortcuts"></textarea>
     </div>
   </div>
 </template>
+
+<style scoped>
+.coding-line-numbers span { position:relative; }
+.breakpoint { position:absolute; inset:0; width:100%; border:0; background:none; padding:0; }
+.breakpoint::before { content:''; position:absolute; left:4px; top:7px; border-radius:50%; width:8px; height:8px; }
+.breakpoint:hover::before { background:#f5a4a4; }
+.breakpoint[aria-pressed=true]::before { background:#d83440; }
+.coding-line-numbers span.paused { box-shadow:inset 0 0 0 18px #ffcb5670; }
+</style>

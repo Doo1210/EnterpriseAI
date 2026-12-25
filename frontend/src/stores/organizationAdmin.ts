@@ -13,7 +13,7 @@ import { computed, shallowRef } from 'vue'
 import { defaultAppearance, validAppearance, type OrganizationAppearance } from '@/organizationAppearance'
 import { defineStore } from 'pinia'
 import { extensionCategories, pluginTypeLabel } from '@/extensionCatalog'
-import { configuredMenus, managementRoleFor as resolveManagementRole, menuDifference, permissionsForRole, resourceMenus,
+import { configuredMenus, hasDevelopmentMenu, managementRoleFor as resolveManagementRole, menuDifference, permissionsForRole, portalMenus, resourceMenus,
   roleMenuGroups, type ManagementPermission, type OrganizationRole, type RoleTransfer } from './organizationRoles'
 import { makeId, nowIso, usePlatformStore, type Assistant, type Employee, type Resource, type User, type Workbench } from './platform'
 import { isAssetDiscoverable, resourceApplicationsEnabled } from '@/assetAccess'
@@ -154,6 +154,11 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
   const canManageUsers = computed(() => hasManagementPermission(platform.currentUser, 'members'))
   const canManageRoles = computed(() => hasManagementPermission(platform.currentUser, 'roles'))
   const canManageGroups = computed(() => hasManagementPermission(platform.currentUser, 'groups'))
+  const canOpenDevelopment = computed(() => {
+    const role = managementRoleFor(platform.currentUser)
+    return platform.currentUser.status !== 'disabled' && !!role?.enabled && hasDevelopmentMenu(role)
+  })
+  const portalHome = computed(() => canOpenDevelopment.value ? portalMenus.development.home : portalMenus.work.home)
   const enabledRoles = computed(() => roles.value.filter(role => role.enabled && role.kind === 'management' && role.systemRole))
   const selectableUserRoles = computed(() => enabledRoles.value.filter(role => isAdmin.value || (role.builtin && role.systemRole === 'member')))
   const canViewRuns = computed(() => hasManagementPermission(platform.currentUser, 'runs'))
@@ -262,12 +267,14 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
     }
   }
 
-  function saveRole(draft: Pick<OrganizationRole, 'name' | 'description' | 'kind' | 'systemRole' | 'capabilityIds' | 'managementPermissions'>, id?: string) {
+  function saveRole(draft: Pick<OrganizationRole, 'name' | 'description' | 'kind' | 'systemRole' | 'capabilityIds' | 'managementPermissions' | 'developmentAccess'>, id?: string) {
     const current = roles.value.find(role => role.id === id)
     if (!canManageRoles.value || (id && (!current || !canEditRole(current)))) return false
-    if (!isAdmin.value && (draft.kind !== 'management' || !draft.managementPermissions?.length)) return false
+    const developmentAccess = draft.kind === 'management' && draft.developmentAccess === true
+    const hasMenu = developmentAccess || !!draft.managementPermissions?.length
+    if (!isAdmin.value && (draft.kind !== 'management' || !hasMenu)) return false
     const name = draft.name.trim()
-    const systemRole = draft.managementPermissions ? current?.systemRole ?? 'member' : draft.systemRole
+    const systemRole = draft.managementPermissions || developmentAccess ? current?.systemRole ?? 'member' : draft.systemRole
     const allowed = new Set<ManagementPermission>()
     const previousPermissions = current ? permissionsForRole(current) : []
     for (const legacy of ['catalog', 'runs'] as const) {
@@ -282,11 +289,12 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
       || roles.value.some(role => role.id !== id && role.name === name)
       || (current && current.kind !== draft.kind)
       || (draft.kind === 'management' && !['member', 'operator', 'platform-operator'].includes(systemRole ?? ''))
-      || (draft.kind === 'management' && !draft.managementPermissions?.length && systemRole === 'member')
+      || (draft.kind === 'management' && !hasMenu && systemRole === 'member')
       || draft.managementPermissions?.some(permission => !allowed.has(permission))
       || draft.capabilityIds.some(capabilityId => !findTarget(capabilityId))) return false
     const values = { name, description: draft.description.trim(), kind: draft.kind,
       systemRole: draft.kind === 'management' ? systemRole : undefined,
+      developmentAccess,
       managementPermissions: draft.kind === 'management' && systemRole !== 'admin' && draft.managementPermissions
         ? [...new Set(draft.managementPermissions)] : undefined,
       capabilityIds: draft.kind === 'business' ? [...new Set(draft.capabilityIds)] : [] }
@@ -305,7 +313,7 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
       const role = { ...values, id: makeId('role'), enabled: true, version: 1 }
       roles.value.push(role)
       const summary = draft.kind === 'business' ? values.capabilityIds.length + ' 项使用权限'
-        : configuredMenus(role, menuGroups.value).map(item => item.name).join('、') || '无后台菜单'
+        : configuredMenus(role, menuGroups.value).map(item => item.name).join('、')
       record('新建角色', { id: role.id, name, type: 'role' }, '无', summary)
     }
     return true
@@ -1359,7 +1367,7 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
     if (menu) return '/admin/' + menu.route.slice('admin-'.length)
     if (accessibleDirectories.value[0]) return accessibleDirectories.value[0].path
     if (canVisitAdmin('admin-changes')) return '/admin/changes'
-    return '/work/chat'
+    return portalHome.value
   })
   function canVisitAdmin(name: string, directoryId?: string): boolean {
     if (name === 'admin-appearance') return isAdmin.value
@@ -1559,7 +1567,7 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
     departments, departmentPath, visibleDepartments, visibleMembers, isAdmin, canOpenAdmin, canManageMember, canEditMemberRole, canAssignCapability, canEditCapabilityMembers, managementRoleFor, hasManagementPermission,
     saveDepartment, departmentNameConflict, departmentDeletionIssue, deleteDepartment, setMemberEnabled, canDeleteMember, deleteMember, resetMemberPassword,
     canManageUsers, canManageRoles, canManageGroups, canInspectResource, canImportUsers, previewOrganizationImport, importOrganization,
-    roleMembers, canEditRole, roleTransferTargets,
+    portalHome, canOpenDevelopment, roleMembers, canEditRole, roleTransferTargets,
     roles, menuGroups, menuIds, accessibleDirectories, selectableUserRoles, memberRoles, grantSources, directCapabilityIds, saveRole, setRoleEnabled, deleteRole,
     userGroups, saveGroup, previewGroupUpdate, canAssignGroups, groupsForCapability, previewCapabilityGroups, setCapabilityGroups,
   }

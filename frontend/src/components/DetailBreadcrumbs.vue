@@ -20,13 +20,17 @@ const parents = computed(() => Array.isArray(props.parent) ? props.parent : [pro
       <li v-for="(item, index) in parents" :key="index">
         <ChevronRight v-if="index > 0" class="directory-path-separator" :size="13" aria-hidden="true" />
         <RouterLink v-if="item.to !== undefined" :to="item.to" custom v-slot="{ href, navigate }">
-          <a class="directory-path-item" :href="href" :title="item.label" @click="navigate">{{ item.label }}</a>
+          <a class="directory-path-item" :href="href" :title="item.label" @click="navigate">
+            <slot name="parent-label" :item="item">{{ item.label }}</slot>
+          </a>
         </RouterLink>
         <button v-else type="button" class="directory-path-item" :title="item.label" @click="item.action()">{{ item.label }}</button>
       </li>
       <li>
         <ChevronRight class="directory-path-separator" :size="13" aria-hidden="true" />
-        <component :is="heading ?? 'span'" :id="titleId" class="directory-path-item directory-path-current" :title="title" aria-current="page">{{ title }}</component>
+        <slot name="current">
+          <component :is="heading ?? 'span'" :id="titleId" class="directory-path-item directory-path-current" :title="title" aria-current="page">{{ title }}</component>
+        </slot>
       </li>
     </ol>
   </nav>

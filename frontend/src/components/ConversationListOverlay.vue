@@ -18,6 +18,8 @@ export interface ListAction {
 }
 export interface HistoryHint {
   chat?: Conversation
+  status?: Pick<ReturnType<typeof conversationActivity>, 'state' | 'detail'>
+  pinned?: boolean
   title: string
   lines: (string | undefined)[]
   copy?: string
@@ -26,7 +28,7 @@ export interface HistoryHint {
 const opened = defineModel<string>({ required: true })
 const actions = shallowRef<ListAction[]>()
 const hint = shallowRef<HistoryHint>()
-const status = computed(() => hint.value?.chat && conversationActivity(hint.value.chat))
+const status = computed(() => hint.value?.chat ? conversationActivity(hint.value.chat) : hint.value?.status)
 const panel = ref<HTMLElement>()
 const position = ref({ left: '0px', top: '0px' })
 const copied = ref(false)
@@ -73,7 +75,7 @@ function hover(event: MouseEvent, content: HistoryHint) {
     anchorTop = rect.top
     hint.value = content
     copied.value = false
-    locate(rect.right + 12, rect.top - 4)
+    locate(rect.right + 12, rect.top - 4, rect.left - 12)
   }, hint.value ? 0 : 800)
 }
 function keepOpen() { clearTimeout(timer) }
@@ -160,7 +162,7 @@ defineExpose({ close, menu, hover, leave })
       <p v-if="hint.tasks && hint.tasks.length > 2">另有 {{ hint.tasks.length - 2 }} 个任务</p>
       <p v-if="status" class="hint-status">
         <ConversationStatusDot :state="status.state" />
-        {{ status.detail }}<template v-if="hint.chat?.pinned"> · 已置顶</template>
+        {{ status.detail }}<template v-if="hint.chat?.pinned || hint.pinned"> · 已置顶</template>
       </p>
     </div>
   </Teleport>

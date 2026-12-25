@@ -3,7 +3,7 @@ import { computed, reactive, ref } from 'vue'
 import { Info, Users } from 'lucide-vue-next'
 import { ElMessage } from 'element-plus'
 import { useOrganizationAdminStore } from '@/stores/organizationAdmin'
-import { configuredMenus, menuDifference, permissionsForRole, type OrganizationRole } from '@/stores/organizationRoles'
+import { configuredAdminMenus, configuredPortalMenus, hasDevelopmentMenu, menuDifference, permissionsForRole, type OrganizationRole } from '@/stores/organizationRoles'
 import { useUnsavedChanges } from '@/useUnsavedChanges'
 import { changedSelections } from '@/editProtection'
 import RoleMenuMatrix from './RoleMenuMatrix.vue'
@@ -13,18 +13,21 @@ const emit = defineEmits<{ close: [] }>()
 const admin = useOrganizationAdminStore()
 const original = props.role
 const version = original?.version
-const previous = original ? configuredMenus(original, admin.menuGroups) : []
+const previous = original ? configuredAdminMenus(original, admin.menuGroups) : []
 const initial = previous.map(item => item.id)
-const draft = reactive({ name: original?.name ?? '', description: original?.description ?? '', managementPermissions: [...initial] })
+const initialDevelopment = original ? hasDevelopmentMenu(original) : false
+const draft = reactive({ name: original?.name ?? '', description: original?.description ?? '',
+  developmentAccess: initialDevelopment, managementPermissions: [...initial] })
 const reviewing = ref(false)
 const menus = computed(() => admin.menuGroups.flatMap(group => group.menus))
-const available = computed(() => menus.value.filter(menu => !menu.paused))
 const selected = computed(() => menus.value.filter(item => draft.managementPermissions.includes(item.id)))
-const count = computed(() => selected.value.filter(menu => !menu.paused).length)
-const difference = computed(() => menuDifference(previous, selected.value))
-const changed = computed(() => changedSelections(initial, draft.managementPermissions).size)
+const difference = computed(() => menuDifference(
+  [...configuredPortalMenus(initialDevelopment), ...previous],
+  [...configuredPortalMenus(draft.developmentAccess), ...selected.value]))
+const changed = computed(() => changedSelections(initial, draft.managementPermissions).size + Number(initialDevelopment !== draft.developmentAccess))
 const duplicate = computed(() => admin.roles.some(item => item.id !== original?.id && item.name === draft.name.trim()))
-const valid = computed(() => draft.name.trim() && !duplicate.value && draft.managementPermissions.length
+const hasMenu = computed(() => draft.developmentAccess || draft.managementPermissions.length > 0)
+const valid = computed(() => draft.name.trim() && !duplicate.value && hasMenu.value
   && (!original || changed.value || draft.name.trim() !== original.name || draft.description.trim() !== original.description))
 const { confirmDiscard, beforeClose } = useUnsavedChanges(computed(() => changed.value >= 2), ['detail'])
 
@@ -57,7 +60,7 @@ function save() {
     :close-on-click-modal="false" :title="reviewing ? '确认调整菜单权限' : original ? '编辑角色' : '新建角色'"
     width="min(720px, calc(100vw - 24px))" class="organization-dialog role-dialog" align-center append-to-body>
     <template v-if="reviewing">
-      <p class="impact">保存后，「{{ draft.name }}」的 <strong>{{ members }} 名关联用户</strong> 将立即按新权限访问管理后台。</p>
+      <p class="impact">保存后，「{{ draft.name }}」的 <strong>{{ members }} 名关联用户</strong> 将立即按新的菜单权限访问平台。</p>
       <div class="role-difference">
         <div><strong>获得权限</strong>{{ difference.added.join('、') || '无' }}</div>
         <div><strong>失去权限</strong>{{ difference.removed.join('、') || '无' }}</div>
@@ -74,10 +77,9 @@ function save() {
           <el-input id="role-description" v-model="draft.description" aria-label="角色描述" placeholder="说明角色的职责与适用人员" maxlength="180" />
         </div>
       </div>
-      <div class="matrix-title"><strong>后台菜单权限</strong><span>已选 <b>{{ count }}</b> / {{ available.length }} 项</span></div>
-      <RoleMenuMatrix v-model="draft.managementPermissions" editable />
-      <p v-if="!draft.managementPermissions.length && (draft.name.trim() || original)" class="role-hint" role="status"><Info :size="15" />请至少选择一项后台菜单权限。</p>
-      <p v-else class="role-hint"><Info :size="15" />全选仅包含当前可选菜单，后续增加的菜单需手动授权。</p>
+      <RoleMenuMatrix v-model="draft.managementPermissions" v-model:development="draft.developmentAccess" editable />
+      <p v-if="!hasMenu && (draft.name.trim() || original)" class="role-hint" role="status"><Info :size="15" />请选择开发区或至少一项后台菜单。</p>
+      <p v-else class="role-hint"><Info :size="15" />全选仅包含当前可选的后台菜单，后续增加的菜单需手动授权。</p>
     </form>
     <template #footer>
       <div class="organization-dialog-actions">
@@ -97,11 +99,8 @@ function save() {
 
 <style scoped>
 .role-fields { display: grid; grid-template-columns: 2fr 3fr; gap: 14px; }
-.role-fields label, .matrix-title strong { display: block; margin-bottom: 8px; font-size: 13px; font-weight: 600; color: var(--text); }
+.role-fields label { display: block; margin-bottom: 8px; font-size: 13px; font-weight: 600; color: var(--text); }
 .role-fields b, .role-fields small { color: var(--el-color-danger); }
-.matrix-title { display: flex; justify-content: space-between; margin-top: 19px; }
-.matrix-title span { font-size: 12px; color: var(--muted); }
-.matrix-title b { color: var(--muted); }
 .role-hint { margin: 10px 0 0; }
 .impact { margin: 0; line-height: 1.7; }
 @media(max-width: 550px) { .role-fields { grid-template-columns: 1fr; } }

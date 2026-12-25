@@ -17,6 +17,7 @@ export interface CapabilityCard {
   condition?: DshTool['condition']
   icon?: LucideIcon
   bound: boolean
+  inherited?: boolean
   reason?: string
   bindings?: string[]
 }
@@ -88,7 +89,8 @@ watch([() => props.query, () => props.toolTab], () => catalog.value?.scrollTo(0,
               <small v-else-if="item.description">{{ item.description }}</small>
             </div>
           </ElTooltip>
-          <el-tag v-if="readOnly" size="small" effect="plain" disable-transitions :type="item.reason ? 'warning' : item.bound ? 'success' : 'info'">
+          <el-tag v-if="item.inherited" size="small" effect="plain" disable-transitions>已继承</el-tag>
+          <el-tag v-else-if="readOnly" size="small" effect="plain" disable-transitions :type="item.reason ? 'warning' : item.bound ? 'success' : 'info'">
             {{ item.reason && group.source !== 'connector' ? '暂不可用' : item.bound ? '已开启' : '已关闭' }}
           </el-tag>
           <el-switch v-else size="small" :model-value="item.bound" :aria-label="'启用' + label + ' ' + item.name"

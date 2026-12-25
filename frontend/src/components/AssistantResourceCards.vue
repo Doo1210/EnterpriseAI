@@ -20,7 +20,7 @@ export interface ReferenceCard {
   reason?: string
 }
 
-const props = defineProps<{ kind: ReferenceKind; label: string; icon?: LucideIcon; items: ReferenceCard[]; readOnly: boolean }>()
+const props = defineProps<{ kind: ReferenceKind; label: string; icon?: LucideIcon; items: ReferenceCard[]; readOnly: boolean; embedded?: boolean }>()
 const emit = defineEmits<{ remove: [id: string] }>()
 const access = useAssetAccessStore()
 const searchLabel = computed(() => '搜索已添加' + props.label)
@@ -45,6 +45,7 @@ const source = filterField('refSource')
 const sources = computed(() => props.kind === '能力扩展'
   ? [...new Set(props.items.map(item => item.source).filter(Boolean))] : [])
 const visible = computed(() => {
+  if (props.embedded) return props.items
   const query = search.value.trim().toLocaleLowerCase()
   return props.items.filter(item => (!source.value || !sources.value.includes(source.value) || source.value === item.source)
     && (!query || [item.name, item.description].some(value => value?.toLocaleLowerCase().includes(query))))
@@ -53,7 +54,7 @@ const visible = computed(() => {
 
 <template>
   <section class="reference-cards" :aria-label="'已添加的' + label">
-    <div v-if="items.length > 1 || search" class="reference-filters">
+    <div v-if="!embedded && (items.length > 1 || search)" class="reference-filters">
       <el-input v-model="search" :prefix-icon="Search" :aria-label="searchLabel" :placeholder="searchLabel"
         clearable @keydown.enter.prevent />
       <el-select v-if="sources.length > 1" v-model="source" :aria-label="label + '来源'" placeholder="全部来源" clearable :value-on-clear="''">
@@ -77,7 +78,7 @@ const visible = computed(() => {
             <span :title="item.source">{{ item.source }}</span>
           </span>
           <button v-if="!readOnly" class="reference-remove" type="button" @click="emit('remove', item.id)">移除</button>
-          <span v-if="readOnly && !item.status && !item.reason" class="reference-bound">已引用</span>
+          <span v-if="readOnly && !item.status && !item.reason" class="reference-bound">{{ embedded ? '已继承' : '已引用' }}</span>
           <small v-if="item.bindings?.length" class="binding-warning">移除将清空「{{ item.bindings.join('」「') }}」的资源绑定。</small>
         </template>
       </AssistantCard>

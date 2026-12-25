@@ -3,7 +3,7 @@ import { computed, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Info, TriangleAlert } from 'lucide-vue-next'
 import { useOrganizationAdminStore } from '@/stores/organizationAdmin'
-import { configuredMenus, menuDifference, type OrganizationRole, type RoleTransfer } from '@/stores/organizationRoles'
+import { configuredAdminMenus, configuredMenus, menuDifference, type OrganizationRole, type RoleTransfer } from '@/stores/organizationRoles'
 
 const props = defineProps<{ role: OrganizationRole; action: 'disable' | 'delete' }>()
 const emit = defineEmits<{ close: [] }>()
@@ -61,13 +61,13 @@ function confirm() {
       </div>
       <div v-if="target?.systemRole === 'admin'" class="warning" role="alert"><TriangleAlert :size="16" />
         移交后，所有关联用户将成为系统管理员，获得全部后台权限，包括角色与权限管理。</div>
-      <p v-else-if="target?.id === 'role-member'" class="role-hint"><Info :size="15" />移交后，这 {{ memberCount }} 名用户将无法进入管理后台。</p>
+      <p v-else-if="target && !configuredAdminMenus(target, admin.menuGroups).length" class="role-hint"><Info :size="15" />移交后，这 {{ memberCount }} 名用户将无法进入管理后台。</p>
       <div v-if="difference" class="role-difference" aria-live="polite">
         <div><strong>获得权限</strong>{{ difference.added.join('、') || '无' }}</div>
         <div><strong>失去权限</strong>{{ difference.removed.join('、') || '无' }}</div>
       </div>
       <p v-if="deleting" class="role-hint"><Info :size="15" />移交后将删除原角色及其菜单权限配置，无法撤销。用户账号和门户资源授权保持不变。</p>
-      <p v-else class="role-hint"><Info :size="15" />移交只调整后台角色，用户在工作门户的资源授权保持不变。</p>
+      <p v-else class="role-hint"><Info :size="15" />移交后按接收角色开放菜单，用户在工作门户的资源授权保持不变。</p>
     </template>
     <template #footer>
       <div class="organization-dialog-actions">

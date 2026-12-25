@@ -1,4 +1,4 @@
-import { computed, nextTick, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { demoStorage } from '@/demoStorage'
 import { usePlatformStore, type Conversation } from '@/stores/platform'
@@ -290,12 +290,21 @@ export function useConversationList() {
     searching: computed(() => term.value !== searched.value), truncated: computed(() => search.value.length > 20) }
 }
 
-export function timeLabel(chat: Conversation, now: number, compact = false) {
-  const seconds = Math.max(0, Math.floor((now - activityTime(chat)) / 1000))
+export function useHistoryClock() {
+  const now = ref(Date.now())
+  let clock: ReturnType<typeof setInterval>
+  onMounted(() => { clock = setInterval(() => { now.value = Date.now() }, 30_000) })
+  onBeforeUnmount(() => clearInterval(clock))
+  return now
+}
+
+export function timeLabel(chat: Conversation | number, now: number, compact = false) {
+  const time = typeof chat === 'number' ? chat : activityTime(chat)
+  const seconds = Math.max(0, Math.floor((now - time) / 1000))
   if (seconds < 60) return '刚刚'
   if (seconds < 3600) return Math.floor(seconds / 60) + (compact ? '分' : '分钟')
   if (seconds < 86400) return Math.floor(seconds / 3600) + (compact ? '时' : '小时')
   if (seconds < 86400 * 30) return Math.floor(seconds / 86400) + '天'
-  const date = new Date(activityTime(chat))
+  const date = new Date(time)
   return compact ? (date.getMonth() + 1) + '/' + date.getDate() : date.toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric' })
 }

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
+import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, useId, watch, type Component } from 'vue'
 import { ArrowUp, Check, ChevronDown, Database, FileText, FolderOpen, Paperclip, Plus, Shield, ShieldAlert, ShieldCheck, Square, X } from 'lucide-vue-next'
 import { ElMessage } from 'element-plus'
 import ComposerModelSelect from '@/components/ComposerModelSelect.vue'
@@ -8,8 +8,23 @@ import { workspaceDirectoryLocation, type ResolvedWorkspaceDirectory } from '@/w
 import { attachmentIssue, prepareAttachments, type ConversationAttachment } from '@/conversationAttachments'
 import { conversationPermissions, type ConversationPermission } from '@/conversationPermission'
 
+interface ComposerCommand {
+  id: string
+  group: '添加' | '指令'
+  label: string
+  description: string
+  icon: Component
+  alias?: string
+  selected?: boolean
+  action: () => void
+}
+
 const props = defineProps<{
   sessionId: string
+  placeholder?: string
+  inputLabel?: string
+  referenceOptions?: { id: string; name: string }[]
+  commands?: ComposerCommand[]
   directory?: ResolvedWorkspaceDirectory
   initial: boolean
   temporary?: boolean
@@ -18,6 +33,7 @@ const props = defineProps<{
   busyAction?: string
   blocked?: boolean
   permission: ConversationPermission
+  fixedPermission?: boolean
   selection?: ReturnType<ReturnType<typeof usePlatformStore>['modelSelectionStatus']>
   contextLabel?: string
   contextFileId?: string
@@ -53,17 +69,38 @@ const canSend = computed(() => (!props.pending || (props.busyAction && !attached
   && (!!draft.value.trim() || (!props.automationMode && attachments.value.length > 0)))
 const modelPicker = ref<InstanceType<typeof ComposerModelSelect>>()
 const permissionButton = ref<HTMLButtonElement>()
+const showPermissionPicker = computed(() => !props.automationMode && !props.fixedPermission)
 const permissionMenuOpen = ref(false)
 const composer = ref<HTMLTextAreaElement>()
 const composerSurface = ref<HTMLFormElement>()
 const referenceButton = ref<HTMLButtonElement>()
 const referencePanel = ref<HTMLElement>()
 const referenceMenuOpen = ref(false)
+// 嵌入窄栏时，非传送的指令弹窗只能使用输入框和会话可视区上沿之间的高度。
+const menuHeight = ref<number>()
+watch(referenceMenuOpen, (open, _, cleanup) => {
+  const form = composerSurface.value
+  const page = form?.closest('.conversation-page')
+  if (!open || !form || !page || !props.commands) return
+  function measure() {
+    if (!form || !page) return
+    menuHeight.value = Math.max(90, form.getBoundingClientRect().top - page.getBoundingClientRect().top - 30)
+  }
+  measure()
+  const observer = new ResizeObserver(measure)
+  observer.observe(page)
+  observer.observe(form)
+  page.addEventListener('scroll', measure, { passive: true })
+  cleanup(() => {
+    observer.disconnect()
+    page.removeEventListener('scroll', measure)
+  })
+}, { flush: 'post' })
 const mention = ref<{ start: number; end: number; query: string }>()
 const menuIndex = ref(0)
 const slashCommand = ref<{ start: number; end: number; query: string }>()
 
-const directoryFiles = computed(() => props.directory?.files ?? [])
+const directoryFiles = computed(() => props.referenceOptions ?? props.directory?.files ?? [])
 const attachedFiles = computed(() => directoryFiles.value.filter(file => attachedIds.value.includes(file.id)))
 const matchingReferences = computed(() => directoryFiles.value.filter(file =>
   file.name.toLocaleLowerCase().includes(mention.value?.query ?? '')))
@@ -75,7 +112,16 @@ function focus() {
   composer.value?.focus()
 }
 
-defineExpose({ focus, closeReferences, editor: composer })
+function startMention() {
+  const prefix = draft.value && !/\s$/.test(draft.value) ? ' @' : '@'
+  draft.value += prefix
+  void nextTick(() => {
+    focus()
+    composer.value?.setSelectionRange(draft.value.length, draft.value.length)
+    updateMention(new Event('input'))
+  })
+}
+defineExpose({ focus, closeReferences, editor: composer, startMention })
 
 function closeReferences() {
   referenceMenuOpen.value = false
@@ -122,20 +168,23 @@ function updateMention(event: Event) {
   referenceMenuOpen.value = true
 }
 
-const commands = [
+const commands = computed<ComposerCommand[]>(() => [
   { id: 'files', group: '添加', icon: Paperclip, label: '本机文件', description: '从本机添加文件', action: () => attachmentPicker.value?.click() },
-  { id: 'workspace', alias: 'copy', group: '添加', icon: FolderOpen, label: '工作空间文件', description: '从工作空间添加文件', action: () => { copying.value = true } },
+  ...(copyAllowed.value ? [
+    { id: 'workspace', alias: 'copy', group: '添加' as const, icon: FolderOpen, label: '工作空间文件', description: '从工作空间添加文件', action: () => { copying.value = true } },
+  ] : []),
+  ...(props.commands ?? []),
   { id: 'permission', group: '指令', icon: Shield, label: '权限', description: props.temporary ? '查看临时会话权限' : '查看或切换会话权限', action: () => permissionButton.value?.click() },
   { id: 'model', group: '指令', icon: Database, label: '模型', description: '选择下一轮使用的模型', action: () => modelPicker.value?.open() },
-]
+])
 const matchingCommands = computed(() => {
   const query = slashCommand.value?.query ?? ''
-  return commands.filter(item => (item.id.startsWith(query) || item.alias?.startsWith(query))
-    && (item.id !== 'workspace' || copyAllowed.value)
-    && (!props.automationMode || item.id !== 'permission'))
+  return commands.value.filter(item => (item.id.startsWith(query) || item.alias?.startsWith(query))
+    && (showPermissionPicker.value || item.id !== 'permission'))
 })
 const commandGroups = computed(() => ['添加', '指令'].map(label => ({ label, commands: matchingCommands.value.filter(item => item.group === label) }))
   .filter(group => group.commands.length))
+const orderedCommands = computed(() => commandGroups.value.flatMap(group => group.commands))
 
 function runComposerCommand(action: () => void) {
   const range = slashCommand.value
@@ -232,7 +281,7 @@ function handleEnter(event: KeyboardEvent) {
     return
   }
   if (slashCommand.value && referenceMenuOpen.value) {
-    const command = matchingCommands.value[menuIndex.value]
+    const command = orderedCommands.value[menuIndex.value]
     if (command) runComposerCommand(command.action)
     return
   }
@@ -241,7 +290,7 @@ function handleEnter(event: KeyboardEvent) {
 </script>
 
 <template>
-  <form ref="composerSurface" class="composer" :class="{ 'is-initial': initial }"
+  <form ref="composerSurface" class="composer" :class="{ 'is-initial': initial, 'has-commands': !!props.commands }"
     @submit.prevent="canSend && emit('send')" @keydown.esc="handleEscape" @dragover="allowAttachmentDrop" @drop="dropAttachments">
     <input ref="attachmentPicker" type="file" hidden multiple :disabled="pending" @change="pickAttachments" />
     <div v-if="contextLabel || attachedFiles.length || attachments.length || reading" class="attachments">
@@ -258,24 +307,26 @@ function handleEnter(event: KeyboardEvent) {
       </button>
       <span v-if="reading" class="file-chip" role="status">正在添加文件…</span>
     </div>
-    <textarea ref="composer" v-model="draft" rows="1" :aria-label="temporary ? '调试消息' : '工作内容'"
-      :placeholder="automationMode ? '输入执行时间和任务内容…' : '给助理发消息，输入 / 调用指令，@ 引用当前工作目录的文件'"
+    <textarea ref="composer" v-model="draft" rows="1" :aria-label="inputLabel ?? (temporary ? '调试消息' : '工作内容')"
+      :placeholder="placeholder ?? (automationMode ? '输入执行时间和任务内容…' : '给助理发消息，输入 / 调用指令，@ 引用当前工作目录的文件')"
       @input="updateMention" @compositionend="updateMention" @keydown.enter="handleEnter"
       @keydown.down="navigateComposerMenu($event, 1)" @keydown.up="navigateComposerMenu($event, -1)" @paste="pasteAttachments"></textarea>
     <slot />
     <el-popover :visible="referenceMenuOpen" :virtual-ref="composerSurface" virtual-triggering
       placement="top-start" width="calc(100cqi + 18px)" :show-arrow="false" :teleported="false"
       popper-class="conversation-command-popper">
-      <div :id="commandMenuId" ref="referencePanel" class="attach-list"
+      <div :id="commandMenuId" ref="referencePanel" class="attach-list" :style="menuHeight ? { '--menu-height': menuHeight + 'px' } : undefined"
         :aria-label="mention ? '引用文件' : '添加与指令'">
         <template v-if="!mention">
           <div v-for="group in commandGroups" :key="group.label" class="command-group">
             <strong>{{ group.label }}</strong>
             <button v-for="command in group.commands" :key="command.id" type="button" class="attach-item composer-command"
-              :class="{ 'keyboard-current': slashCommand && command === matchingCommands[menuIndex] }"
-              @click="runComposerCommand(command.action)">
+              :class="{ 'keyboard-current': slashCommand && command === orderedCommands[menuIndex] }"
+              :aria-pressed="command.selected" @click="runComposerCommand(command.action)">
               <component :is="command.icon" :size="15" aria-hidden="true" />
-              <span>{{ command.label }}</span><code>/{{ command.id }}</code><small>{{ command.description }}</small>
+              <span>{{ command.label }}</span><code>/{{ command.id }}</code>
+              <Check v-if="command.selected" :size="14" aria-label="当前模式" />
+              <small>{{ command.description }}</small>
             </button>
           </div>
           <p v-if="!matchingCommands.length">没有匹配的指令</p>
@@ -300,7 +351,7 @@ function handleEnter(event: KeyboardEvent) {
           @click="toggleReferenceMenu">
           <Plus :size="16" aria-hidden="true" />
         </button>
-        <el-dropdown v-if="!automationMode" trigger="click" placement="top-start" :show-arrow="false"
+        <el-dropdown v-if="showPermissionPicker" trigger="click" placement="top-start" :show-arrow="false"
           popper-class="conversation-permission-popper" @command="emit('permission', $event)" @visible-change="permissionMenuOpen = $event">
           <button ref="permissionButton" type="button" class="composer-mode composer-permission" aria-label="会话权限"
             :title="temporary ? '临时对话仅可查看' : conversationPermissions[permission]" :aria-expanded="permissionMenuOpen" :disabled="pending">
@@ -317,6 +368,7 @@ function handleEnter(event: KeyboardEvent) {
             </el-dropdown-menu>
           </template>
         </el-dropdown>
+        <slot name="mode" />
       </div>
       <div class="composer-trailing">
         <ComposerModelSelect ref="modelPicker" v-model="modelId" :selection="selection" class="conversation-model-select" dropdown
@@ -365,7 +417,7 @@ function handleEnter(event: KeyboardEvent) {
 .attach-button { display: grid; flex: none; place-items: center; border: 0; border-radius: 50%; }
 .attach-button { width: 30px; height: 30px; background: var(--surface-muted); color: var(--text); }
 .attach-button:is(:hover, [aria-expanded='true']) { background: var(--surface-hover); }
-.attach-list { max-height: min(40dvh, 340px); overflow: auto; }
+.attach-list { max-height: min(40dvh, 340px, var(--menu-height, 340px)); overflow: auto; }
 .composer :deep(.conversation-command-popper.el-popover) {
   padding: 5px; max-width: calc(100vw - 24px); border-radius: 13px; box-shadow: var(--el-box-shadow-light);
 }
@@ -381,6 +433,10 @@ function handleEnter(event: KeyboardEvent) {
 .attach-item:hover { background: var(--surface-hover); color: var(--text); }
 .attach-item:is(:focus-visible, .keyboard-current, [aria-pressed='true']) { background: var(--soft); color: var(--accent); }
 
+.has-commands .composer-command { padding-block:6px; }
+.has-commands .attach-list strong { margin:5px 7px 2px; }
+.has-commands .composer-command span, .composer-command code { flex:none; }
+.has-commands .composer-command small { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .composer-command small, .composer-command code { color: var(--muted); font: inherit; font-size: 12px; }
 .composer-command small { min-width: 0; margin-inline-start: auto; text-align: end; }
 

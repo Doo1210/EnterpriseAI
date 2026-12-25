@@ -2,9 +2,10 @@
 import { computed } from 'vue'
 import { Blocks, CircleCheck, CircleMinus, CirclePause, Layers, Package, Settings, Users } from 'lucide-vue-next'
 import { useOrganizationAdminStore } from '@/stores/organizationAdmin'
-import { systemSettingsGroup, type ManagementPermission, type RoleMenu } from '@/stores/organizationRoles'
+import { configuredPortalMenus, portalMenus, systemSettingsGroup, type ManagementPermission, type RoleMenu } from '@/stores/organizationRoles'
 
 const props = defineProps<{ modelValue: ManagementPermission[]; editable?: boolean }>()
+const development = defineModel<boolean>('development', { required: true })
 const emit = defineEmits<{ 'update:modelValue': [ids: ManagementPermission[]] }>()
 const organization = useOrganizationAdminStore()
 const icons = [Layers, Blocks, Users, Package, Settings]
@@ -17,6 +18,8 @@ const groups = computed(() => visibleGroups.value.map(group => {
   return { ...group, available, total: available.length, granted: count,
     checked: !!count && count === available.length, partial: !!count && count < available.length }
 }))
+const portal = computed(() => configuredPortalMenus(development.value))
+const available = computed(() => groups.value.flatMap(group => group.available))
 
 const paused = computed(() => groups.value.flatMap(group => group.menus.filter(menu => menu.paused).map(menu => menu.name)))
 function toggle(menus: RoleMenu[], checked: boolean) {
@@ -32,7 +35,21 @@ function toggle(menus: RoleMenu[], checked: boolean) {
 
 <template>
   <div class="role-matrix" :class="{ editable }">
-    <div class="matrix-grid">
+    <div class="matrix-title"><strong>工作门户菜单权限</strong><span>已选 {{ portal.length }} / {{ Object.keys(portalMenus).length }} 项</span></div>
+    <section class="matrix-grid portal-menus" aria-label="工作门户菜单权限">
+      <template v-for="menu in portalMenus" :key="menu.id">
+        <el-checkbox v-if="editable" :model-value="portal.includes(menu)" :disabled="menu.id !== 'development'"
+          :aria-label="menu.name" @change="menu.id === 'development' && (development = !!$event)">{{ menu.name }}</el-checkbox>
+        <span v-else class="menu" :class="{ granted: portal.includes(menu) }"
+          :aria-label="menu.name + (portal.includes(menu) ? '，已授权' : '，未授权')">
+          <CircleCheck v-if="portal.includes(menu)" :size="16" /><CircleMinus v-else :size="16" />{{ menu.name }}
+        </span>
+      </template>
+      <span class="home-label">默认首页为{{ portal[0].name }}</span>
+    </section>
+    <div class="matrix-title"><strong>后台菜单权限</strong><span>已选 {{ available.filter(selected).length }} / {{ available.length }} 项</span></div>
+    <div v-if="!editable && !modelValue.length" class="matrix-grid no-menus">无后台菜单权限</div>
+    <div v-else class="matrix-grid">
       <section v-for="(group, index) in groups" :key="group.name" :aria-label="group.name" class="matrix-row">
         <div class="group-name">
           <el-checkbox v-if="editable" :model-value="group.checked" :indeterminate="group.partial"
@@ -60,7 +77,7 @@ function toggle(menus: RoleMenu[], checked: boolean) {
     </div>
     <div v-if="!editable" class="matrix-legend">
       <span class="menu granted"><CircleCheck :size="16" />已授权</span>
-      <span v-if="groups.some(group => group.granted < group.total)" class="menu"><CircleMinus :size="16" />未授权</span>
+      <span v-if="!development || groups.some(group => group.granted < group.total)" class="menu"><CircleMinus :size="16" />未授权</span>
       <span v-if="paused.length" class="menu"><CirclePause :size="16" />暂停</span>
     </div>
     <p v-if="paused.length" class="role-hint">「{{ paused.join('、') }}」暂不可用，保留原有授权，暂不计入可用菜单。</p>
@@ -69,7 +86,14 @@ function toggle(menus: RoleMenu[], checked: boolean) {
 
 <style scoped>
 .role-matrix { container-type: inline-size; font-size: 13px; }
+.matrix-title { display: flex; align-items: center; justify-content: space-between; margin: 18px 0 8px; }
+.matrix-title strong { font-weight: 600; }
+.matrix-title span, .home-label, .no-menus { color: var(--muted); font-size: 12px; }
+.matrix-title span { font-variant-numeric: tabular-nums; }
 .matrix-grid { border: 1px solid var(--line); border-radius: 9px; overflow: hidden; }
+.portal-menus { display: grid; grid-template-columns: repeat(3, 1fr) auto; align-items: center; gap: 8px; padding: 14px; }
+.no-menus { padding: 14px; }
+.portal-menus .el-checkbox.is-disabled :deep(.el-checkbox__label) { color: var(--muted); }
 .matrix-row { display: grid; grid-template-columns: 160px minmax(0, 1fr); }
 .matrix-row + .matrix-row { border-top: 1px solid var(--line); }
 .group-name, .group-name strong, .menu, .matrix-legend { display: flex; align-items: center; gap: 6px; }
@@ -92,6 +116,8 @@ function toggle(menus: RoleMenu[], checked: boolean) {
 .el-checkbox :deep(.el-checkbox__inner) { width: 16px; height: 16px; border-radius: 4px; }
 .el-checkbox :deep(.el-checkbox__inner::after) { border-width: 0 2px 2px 0; width: 4px; height: 8px; }
 @container (max-width: 550px) {
+  .portal-menus { grid-template-columns: repeat(3, auto); justify-content: space-between; padding: 12px; }
+  .home-label { grid-column: 1 / -1; }
   .matrix-row, .editable .matrix-row { grid-template-columns: 1fr; }
   .group-name, .editable .group-name { flex-direction: row; justify-content: space-between; align-items: center; padding: 9px 12px; border-right: 0; }
   .group-menus { padding: 12px; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }

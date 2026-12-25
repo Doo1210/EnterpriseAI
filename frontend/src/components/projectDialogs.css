@@ -1,0 +1,45 @@
+.el-dialog.project-dialog {
+  --el-dialog-padding-primary: 0px;
+  --project-padding: 22px;
+  display:flex;
+  flex-direction:column;
+  max-height:calc(100dvh - 28px);
+  border-radius:14px;
+  overflow:hidden;
+  color:var(--text);
+  box-shadow:0 20px 64px #12254c25, 0 4px 16px #12254c12;
+}
+.project-dialog .el-dialog__header {
+  padding:17px 50px 17px var(--project-padding);
+  border-bottom:1px solid var(--line);
+  color:var(--text);
+}
+.project-dialog .el-dialog__headerbtn { width:34px; height:34px; top:13px; right:12px; }
+.project-dialog .el-dialog__headerbtn:hover { border-radius:8px; background:var(--surface-hover); }
+.project-dialog .dialog-title { display:flex; align-items:center; gap:10px; margin:0; font-weight:620; font-size:17px; line-height:26px; }
+.project-dialog .dialog-title svg { color:var(--accent); }
+.project-dialog .dialog-title.danger svg { color:var(--palette-red); }
+.project-dialog .el-dialog__body {
+  min-height:0; padding:20px var(--project-padding) 22px; overflow:auto; overscroll-behavior:contain;
+  color:var(--text-secondary); font-size:13px; line-height:1.6; overflow-wrap:anywhere;
+}
+.project-dialog .el-dialog__footer { padding:14px var(--project-padding); border-top:1px solid var(--line); }
+.project-dialog .el-dialog__footer .el-button { min-width:68px; height:34px; font-size:13px; border-radius:8px; }
+.project-dialog .el-dialog__footer .el-button + .el-button { margin-left:8px; }
+.project-dialog .field-title { display:flex; align-items:center; gap:6px; margin-bottom:7px; font-size:13px; font-weight:600; color:var(--text); }
+.project-dialog .optional { font-size:12px; font-weight:400; color:var(--hint); }
+.project-dialog .hint { font-size:12px; color:var(--muted); line-height:1.55; margin:6px 0 0; }
+.project-dialog .form-error { display:flex; align-items:flex-start; gap:7px; margin:0; font-size:13px; color:var(--palette-red); }
+.project-dialog .form-error svg { flex:none; margin-top:3px; }
+.project-dialog .el-input__wrapper,.project-dialog .el-select__wrapper { min-height:37px; }
+.project-dialog .el-textarea__inner { padding-block:9px; }
+.project-dialog .el-input__wrapper.is-focus, .project-dialog .el-textarea__inner:focus-visible {
+  outline:none; box-shadow:0 0 0 1px var(--accent) inset,0 0 0 2px var(--soft);
+}
+.project-dialog .el-input__wrapper.is-focus .el-input__inner:focus-visible { outline:none; }
+@media(max-width:520px) {
+  .el-dialog.project-dialog { --project-padding:16px; }
+  .project-dialog .el-dialog__body { padding-block:16px; }
+  .project-dialog .el-dialog__header { padding-block:14px; }
+  .project-dialog .el-dialog__headerbtn { top:10px; right:9px; }
+}

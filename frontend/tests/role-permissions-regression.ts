@@ -22,6 +22,22 @@ const members = (id: string) => store.users.filter(user => admin.managementRoleF
 const save = (id: string, managementPermissions: ManagementPermission[]) => admin.saveRole({ ...role(id), managementPermissions }, id)
 
 assert.deepEqual(admin.roles.map(item => members(item.id).length), [1, 30, 2, 2, 1, 0])
+assert.equal(admin.portalHome, '/work/development')
+assert(!admin.menuIds.includes('development' as ManagementPermission))
+assert(!save('role-hr', ['development' as ManagementPermission]))
+const developer = members('role-hr')[0]!
+const hrMenus = [...role('role-hr').managementPermissions!]
+assert(admin.saveRole({ ...role('role-hr'), managementPermissions: [], developmentAccess: true }, 'role-hr'))
+store.setCurrentUser(developer.id)
+assert(admin.canOpenDevelopment && !admin.canOpenAdmin && !admin.canManageRoles)
+assert.equal(admin.portalHome, '/work/development')
+assert.equal(admin.adminHome, admin.portalHome)
+store.setCurrentUser('lin')
+assert(admin.saveRole({ ...role('role-hr'), managementPermissions: hrMenus, developmentAccess: false }, 'role-hr'))
+store.setCurrentUser(developer.id)
+assert(admin.canOpenAdmin && !admin.canOpenDevelopment)
+assert.equal(admin.portalHome, '/work/chat')
+store.setCurrentUser('lin')
 assert(!admin.setRoleEnabled('role-admin', false))
 assert(!admin.setRoleEnabled('role-member', false))
 assert(!admin.deleteRole('role-admin', role('role-admin').version))

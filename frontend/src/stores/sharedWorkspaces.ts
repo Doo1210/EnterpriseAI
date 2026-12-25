@@ -399,6 +399,28 @@ export const useSharedWorkspacesStore = defineStore('shared-workspaces', () => {
     return saveArtifact(spaceId, id, { name, type: 'text', content, folderId: destination, size: new Blob([content]).size })
   }
 
+  function createTextProject(spaceId: string, parentId: string | undefined, name: string, entries: Record<string, string>) {
+    const id = makeId('shared-folder')
+    const created = changeWorkspace(spaceId, 'edit', workspace => {
+      if (!validEntryName(name) || directoryHasName(workspace, name, parentId)
+        || (parentId !== undefined && !workspace.folders.some(folder => folder.id === parentId))) return
+      const updatedAt = nowIso()
+      const root = { id, name, parentId, updatedAt }
+      const additions = planWorkspaceTextFiles([...workspace.folders, root], workspace.files, id,
+        Object.entries(entries), () => makeId('shared-folder'))
+      if (!additions || additions.files.some(file => file.size > fileSizeLimit)) return
+      const used = state.value.reduce((sum, item) => sum + item.files.reduce((total, file) => total + file.size, 0), 0)
+      if (additions.files.reduce((size, file) => size + file.size, used) > sharedSizeLimit) return
+      return {
+        folders: [...workspace.folders, root, ...additions.folders.map(folder => ({ ...folder, updatedAt }))],
+        files: [...workspace.files, ...additions.files.map(file => ({
+          ...file, id: makeId('shared-file'), updatedAt, uploadedById: platform.currentUser.id,
+        }))],
+      }
+    })
+    if (created) return id
+  }
+
   function writeWorkspaceTextFile(spaceId: string, rootId: string | undefined, change: WorkspaceTextWrite) {
     let fileId: string | undefined
     const saved = changeWorkspace(spaceId, 'edit', workspace => {
@@ -519,7 +541,7 @@ export const useSharedWorkspacesStore = defineStore('shared-workspaces', () => {
 
   return {
     workspaces, editableWorkspaces, canAccess, canEdit, canManage, createWorkspace, updateWorkspaceInfo, deleteWorkspace, leaveWorkspace,
-    saveMemberChanges, inviteMembers, setMember, removeMember, removeDeletedMember, createFolder, addFile, saveArtifact, saveGeneratedDocument, writeWorkspaceTextFile,
+    saveMemberChanges, inviteMembers, setMember, removeMember, removeDeletedMember, createFolder, addFile, saveArtifact, saveGeneratedDocument, writeWorkspaceTextFile, createTextProject,
     renameEntry, moveEntry, deleteEntry, transferEntries, canCopyIntoChat,
   }
 })

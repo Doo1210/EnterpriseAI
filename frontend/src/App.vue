@@ -2,7 +2,7 @@
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
-  ArrowLeft, Calculator, ChevronDown, ChevronLeft, ChevronRight, ClipboardList, Clock, CodeXml,
+  ArrowLeft, Calculator, ChevronDown, ChevronLeft, ChevronRight, ClipboardList, Clock, CodeXml, Columns2,
   FileSearch, FolderArchive, FolderOpen, LibraryBig, ListChecks, Menu, Package, Palette, PanelsTopLeft, PenTool,
   Plus, Settings2, ShieldCheck, Ship, UsersRound, X, type LucideIcon,
 } from 'lucide-vue-next'
@@ -19,12 +19,18 @@ import { capabilityExtensionLocation, extensionMenuIcon, resourceIcons, resource
 import { useAssetAccessStore } from '@/stores/assetAccess'
 import { usePlatformStore } from '@/stores/platform'
 import { useOrganizationAdminStore } from '@/stores/organizationAdmin'
+import { configuredPortalMenus, portalMenus } from '@/stores/organizationRoles'
+import { useDevelopmentStore } from '@/stores/development'
+import { debugLink } from '@/pluginProjects'
 import { themeVars } from '@/themeColors'
 import { workspaceName } from '@/workspaceDirectory'
 
 const store = usePlatformStore()
 const assetAccess = useAssetAccessStore()
 const organization = useOrganizationAdminStore()
+const development = useDevelopmentStore()
+const debugProjects = computed(() => organization.canOpenDevelopment
+  ? development.forMember(store.currentUser.id).projects.filter(item => item.running && item.debugType === 'workbench') : [])
 watch(() => organization.appearance.name, name => { document.title = name }, { immediate: true })
 // 写到根节点，让挂载在 body 下的弹窗与当前页面共用已保存的配色。
 watch(() => organization.appearance.theme, theme => {
@@ -43,17 +49,14 @@ const isCompact = computed(() => sidebarCollapsed.value && !isMobile.value)
 const workbenchCollapsed = reactive<Record<string, boolean>>({})
 const showWorkbenches = computed(() => isCompact.value || !workbenchCollapsed[store.currentUser.id])
 const sidebarAction = computed(() => isCompact.value ? '展开导航栏' : '收起导航栏')
-const portalTabs = [
-  { id: 'work', name: '工作区', home: '/work/chat', icon: PanelsTopLeft },
-  { id: 'employees', name: 'AI 员工', home: '/employees', icon: UsersRound },
-  { id: 'resources', name: '资源库', home: '/work/resources', icon: LibraryBig },
-] as const
-type PortalTab = (typeof portalTabs)[number]['id']
-const lastPortalPage = reactive<Record<PortalTab, string>>({
-  work: portalTabs[0].home,
-  employees: portalTabs[1].home,
-  resources: portalTabs[2].home,
-})
+const portalIcons = { development: CodeXml, work: PanelsTopLeft, resources: LibraryBig }
+const portalHeaderTabs = computed(() => configuredPortalMenus(organization.canOpenDevelopment))
+type PortalTab = keyof typeof portalMenus | 'employees'
+const portalDefaults = {
+  development: portalMenus.development.home, work: portalMenus.work.home,
+  resources: portalMenus.resources.home, employees: '/employees',
+}
+const lastPortalPage = reactive<Record<PortalTab, string>>({ ...portalDefaults })
 const adminNavigation = [
   { id: 'agent-resources', name: 'Agent 资源', items: [
     { name: adminCatalogs['admin-assistants'].title, path: '/admin/assistants', icon: resourceIcons.助理, route: 'admin-assistants' },
@@ -82,7 +85,7 @@ const adminNavigation = [
   ] },
 ] as const
 const adminHome = computed(() => organization.adminHome)
-const lastUse = ref(lastPortalPage.work)
+const lastUse = ref<string>(organization.portalHome)
 const lastAdmin = ref<string>(adminHome.value)
 const isAdmin = computed(() => route.path.startsWith('/admin'))
 const activeAdminPath = computed(() => {
@@ -97,11 +100,13 @@ const activeAdminPath = computed(() => {
   return route.path
 })
 const showSidebar = computed(() => {
+  if (route.meta.studio) return false
   if (route.name === 'admin-assistant-configuration') return organization.canVisitAdmin('admin-assistants')
   if (route.name === 'admin-skill-configuration') return organization.canVisitAdmin('admin-skills')
   return true
 })
 const portalTab = computed<PortalTab>(() => {
+  if (route.meta.studio) return 'development'
   if (route.path === '/employees' || route.path.startsWith('/employees/')) return 'employees'
   if (route.path === '/work/resources' || route.path.startsWith('/work/resources/')) return 'resources'
   return 'work'
@@ -118,7 +123,6 @@ const adminGroups = computed(() => adminNavigation
     return { ...group, items }
   })
   .filter(group => group.items.length))
-const portalHeaderTabs = portalTabs.filter(tab => tab.id !== 'employees')
 const activeResourceType = computed(() => resourceTypeFromQuery(route.query))
 const assetDetailKind = computed(() => route.name === 'asset-connector-detail' ? 'connector'
   : route.name === 'asset-detail' ? route.params.kind : undefined)
@@ -181,10 +185,18 @@ onMounted(() => mobileViewport.addEventListener('change', updateViewport))
 onUnmounted(() => mobileViewport.removeEventListener('change', updateViewport))
 
 function resetNavigation() {
-  for (const tab of portalTabs) lastPortalPage[tab.id] = tab.home
-  lastUse.value = lastPortalPage.work
+  Object.assign(lastPortalPage, portalDefaults)
+  lastUse.value = organization.portalHome
   lastAdmin.value = adminHome.value
 }
+
+watch(() => organization.canOpenDevelopment, allowed => {
+  if (allowed) return
+  lastPortalPage.development = portalDefaults.development
+  if (router.resolve(lastPortalPage.work).meta.requiresDevelopment) lastPortalPage.work = portalDefaults.work
+  if (router.resolve(lastUse.value).meta.requiresDevelopment) lastUse.value = organization.portalHome
+  if (route.meta.requiresDevelopment) void router.replace(organization.portalHome)
+})
 
 watch(() => route.fullPath, async (path, previous) => {
   if (!route.matched.length) return
@@ -206,10 +218,11 @@ watch(() => route.fullPath, async (path, previous) => {
 async function switchDemoAccount(id: string) {
   mobileMenu.value = false
   if (id === store.currentUser.id) return
-  const home = portalTabs[0].home
-  if (route.fullPath !== home && await router.replace(home)) return
+  // 先让原账号处理未保存内容的离开确认，再按新账号的权限进入首页。
+  if (route.fullPath !== portalDefaults.work && await router.replace(portalDefaults.work)) return
   store.setCurrentUser(id)
   resetNavigation()
+  if (route.fullPath !== organization.portalHome) await router.replace(organization.portalHome)
 }
 </script>
 
@@ -221,7 +234,7 @@ async function switchDemoAccount(id: string) {
       <button v-if="showSidebar" type="button" class="icon-button header-menu" :aria-label="mobileMenu ? '关闭菜单' : '打开菜单'" aria-controls="main-sidebar" :aria-expanded="mobileMenu" @click="mobileMenu = !mobileMenu">
         <component :is="mobileMenu ? X : Menu" :size="19" aria-hidden="true" />
       </button>
-      <RouterLink class="brand-link" :to="isAdmin ? adminHome : '/work/chat'" :aria-label="isAdmin ? '管理后台首页' : '工作门户首页'" @click="mobileMenu = false">
+      <RouterLink class="brand-link" :to="isAdmin ? adminHome : organization.portalHome" :aria-label="isAdmin ? '管理后台首页' : '工作门户首页'" @click="mobileMenu = false">
         <span class="brand-logo"><PlatformMark :logo="organization.appearance.logo" /></span>
         <span v-if="isAdmin" class="admin-home">{{ enterAdminLabel }}</span>
       </RouterLink>
@@ -229,7 +242,7 @@ async function switchDemoAccount(id: string) {
         <RouterLink v-for="tab in portalHeaderTabs" :key="tab.id" :to="lastPortalPage[tab.id]" class="header-tab"
           :class="{ 'current-area': portalTab === tab.id }" :aria-current="portalTab === tab.id ? 'location' : undefined"
           @click="mobileMenu = false">
-          <component :is="tab.icon" :size="16" :stroke-width="1.8" aria-hidden="true" />
+          <component :is="portalIcons[tab.id]" :size="16" :stroke-width="1.8" aria-hidden="true" />
           <span>{{ tab.name }}</span>
         </RouterLink>
       </nav>
@@ -275,7 +288,7 @@ async function switchDemoAccount(id: string) {
           <EmployeeRecentContacts :compact="isCompact" @navigate="mobileMenu = false" />
         </template>
         <template v-else>
-          <section :aria-label="portalTabs[0].name">
+          <section :aria-label="portalMenus.work.name">
             <RouterLink class="new-chat theme-primary" to="/work/chat" aria-label="新建会话" :title="isCompact ? '新建会话' : undefined" @click="mobileMenu = false">
               <Plus :size="18" aria-hidden="true" /><span>新建会话</span>
             </RouterLink>
@@ -288,7 +301,7 @@ async function switchDemoAccount(id: string) {
                 </a>
               </RouterLink>
             </div>
-            <div v-if="!isCompact || store.workbenchNavigationItems.length" class="workbench-section">
+            <div v-if="!isCompact || store.workbenchNavigationItems.length || organization.canOpenDevelopment" class="workbench-section">
               <button v-if="!isCompact" type="button" class="sidebar-label sidebar-section-toggle"
                 :aria-expanded="showWorkbenches" aria-controls="workbench-items"
                 @click="workbenchCollapsed[store.currentUser.id] = showWorkbenches">
@@ -309,7 +322,14 @@ async function switchDemoAccount(id: string) {
                   <component :is="workbenchIcons[workbench.icon] ?? resourceIcons.工作台" :size="18" :stroke-width="1.8" aria-hidden="true" />
                   <span>{{ workbench.name }}</span>
                 </RouterLink>
-                <p v-if="!store.workbenchNavigationItems.length" class="history-empty">{{ store.workbenchDirectoryItems.length ? '暂无已启用的工作台' : '暂无可用工作台' }}</p>
+                <RouterLink v-for="project in debugProjects" :key="project.id" :to="debugLink(project.id)" class="side-link"
+                  exact-active-class="active" :aria-label="project.name + '（' + (project.debugRelease ? 'v' + project.debugRelease : '开发版') + '）'"
+                  :title="project.name + ' · ' + (project.debugRelease ? '版本调试 v' + project.debugRelease : '开发版')" @click="mobileMenu = false">
+                  <Columns2 :size="18" :stroke-width="1.8" aria-hidden="true" />
+                  <span>{{ project.name }}</span>
+                  <small v-if="!isCompact" class="preview-label">{{ project.debugRelease ? 'v' + project.debugRelease : '开发版' }}</small>
+                </RouterLink>
+                <p v-if="!debugProjects.length && !store.workbenchNavigationItems.length" class="history-empty">{{ store.workbenchDirectoryItems.length ? '暂无已启用的工作台' : '暂无可用工作台' }}</p>
               </nav>
             </div>
           </section>
@@ -335,7 +355,7 @@ async function switchDemoAccount(id: string) {
     </div>
 
     <main ref="main" class="shell-main">
-      <RouterView v-slot="{ Component }"><component :is="Component" :key="store.currentUser.id + (Object.hasOwn(resourceModules, String(route.name)) ? String(route.name) : '')" /></RouterView>
+      <RouterView v-slot="{ Component }"><component :is="Component" :key="store.currentUser.id + (Object.hasOwn(resourceModules, String(route.name)) ? String(route.name) : '') + (route.params.projectId ?? '')" /></RouterView>
     </main>
   </div>
   <DemoAccountDialog v-if="!signedOut" v-model="accountPickerOpen" :signed-out="false" @select="switchDemoAccount" />

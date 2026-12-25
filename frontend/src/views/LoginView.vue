@@ -69,7 +69,7 @@ function chooseAccount(id: string) {
 }
 
 // 退出后，浏览器后退不能重新打开上一个账号的页面。
-onBeforeRouteLeave(to => submitting.value && to.path === '/work/chat')
+onBeforeRouteLeave(to => submitting.value && to.path === organization.portalHome)
 
 async function login() {
   if (submitting.value) return
@@ -107,7 +107,7 @@ async function login() {
   submitting.value = true
   try {
     store.setCurrentUser(user.id)
-    await router.replace('/work/chat')
+    await router.replace(organization.portalHome)
   } finally {
     submitting.value = false
   }

@@ -3479,6 +3479,14 @@ export const usePlatformStore = defineStore('platform', () => {
     return !!addWorkspaceTextFiles(id, Object.entries(entries), source, folder)
   }
 
+  function createWorkspaceTextProject(parent: WorkspaceDirectory, name: string, entries: Record<string, string>) {
+    if (!resolveConversationDirectory(parent)?.canWrite || !validWorkspaceEntryName(name)) return
+    if (parent.spaceId) return useSharedWorkspacesStore().createTextProject(parent.spaceId, parent.folderId, name, entries)
+    if (workspaceDirectoryHasName(name, parent.folderId)) return
+    const folder = { id: makeId('folder'), name, parentId: parent.folderId, userId: currentUser.value.id, updatedAt: nowIso() }
+    if (addWorkspaceTextFiles(folder.id, Object.entries(entries), 'coding', folder)) return folder.id
+  }
+
   function writeWorkspaceTextFile(directory: WorkspaceDirectory, change: WorkspaceTextWrite): string | undefined {
     if (directory.spaceId !== undefined) {
       return useSharedWorkspacesStore().writeWorkspaceTextFile(directory.spaceId, directory.folderId, change)
@@ -4197,7 +4205,7 @@ export const usePlatformStore = defineStore('platform', () => {
     setCurrentUser, importPersonalSkill, commitImportedResources, savePersonalResource, saveOrganizationSkill, skillConfigurationRevision, assistantResourceBindings, assistantConfigurationRevision, createPersonalAssistant, createOrganizationAssistant, savePersonalAssistant, saveOrganizationAssistant,
     createWorkspaceFolder, renameWorkspaceEntry, moveWorkspaceEntry, deleteWorkspaceEntry, workspaceDirectoryHasName,
     canUseEtDrawingContext, prepareEtDrawingConversation, getEtDrawingLaunch,
-    resolveConversationDirectory, writeWorkspaceTextFile, importWorkspaceTextProject, commitWorkspaceFiles,
+    resolveConversationDirectory, writeWorkspaceTextFile, importWorkspaceTextProject, createWorkspaceTextProject, commitWorkspaceFiles,
     transferResourceOwnership, conversationRuntime, conversationAssistantIssue, conversationDirectoryIssue,
     createConversation, renameConversation, forkConversation, setConversationArchived, setConversationModel,
     effectiveConversationPermission, setConversationPermission, sendConversationMessage, stopConversationReply,

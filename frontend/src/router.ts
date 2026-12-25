@@ -9,6 +9,9 @@ import { useMemberResourceCatalog } from '@/memberResourceCatalog'
 import { useAssetAccessStore } from '@/stores/assetAccess'
 import { usePlatformStore } from '@/stores/platform'
 import { useOrganizationAdminStore } from '@/stores/organizationAdmin'
+import { portalMenus } from '@/stores/organizationRoles'
+import { useDevelopmentStore } from '@/stores/development'
+import { ElMessage } from 'element-plus'
 import { useAdminRuntimeStore } from '@/stores/adminRuntime'
 import { assetDetailListLocation, memberAssetDirectories, resourceInfoLocation, type AssetDetailKind, type MemberAssetKind } from '@/resourceNavigation'
 import { mcpDirectoryExtension, resourceApplicationsEnabled } from '@/assetAccess'
@@ -18,6 +21,7 @@ const resourceManagementView = () => import('@/views/AdminResourceManagementView
 const adminActivityView = () => import('@/views/AdminActivityView.vue')
 
 function demoEntry(to: RouteLocationNormalized, pinia: Pinia): RouteLocationRaw {
+  if (to.name === 'project-debug') return { name: 'development' }
   // 资源类别和共享空间决定当前目录，保留它们，清除搜索、筛选和弹窗。
   if (to.name === 'asset-resources') return { path: to.path, query: { type: to.query.type } }
   if (to.name === 'asset-detail') return assetDetailListLocation(to.params.kind as AssetDetailKind, { type: to.query.type })
@@ -32,14 +36,19 @@ function demoEntry(to: RouteLocationNormalized, pinia: Pinia): RouteLocationRaw 
 }
 
 export function makeRouter(pinia: Pinia) {
+  const portalHome = () => useOrganizationAdminStore(pinia).portalHome
   const router = createRouter({
     history: createWebHashHistory(),
     routes: [
-      { path: '/', redirect: '/work/chat' },
+      { path: '/', redirect: portalHome },
       // 登录页仅用于本轮演示中的退出流程，刷新或直接打开时恢复默认门户。
       { path: '/login', name: 'login', component: () => import('@/views/LoginView.vue'),
-        beforeEnter: (_to, from) => from.matched.length > 0 || '/work/chat' },
-      { path: '/work', redirect: '/work/chat' },
+        beforeEnter: (_to, from) => from.matched.length > 0 || portalHome() },
+      { path: '/work', redirect: portalHome },
+      { path: portalMenus.development.home, name: 'development', meta: { requiresDevelopment: true, studio: true }, component: () => import('@/views/ProjectHomeView.vue') },
+      { path: '/work/development/:projectId', name: 'development-project', meta: { requiresDevelopment: true, studio: true }, component: () => import('@/views/DevelopmentView.vue') },
+      { path: '/work/workbenches/bom-compare', name: 'bom-preview', meta: { requiresDevelopment: true }, component: () => import('@/views/ProjectDebugView.vue') },
+      { path: '/work/plugin-preview/:projectId', name: 'project-debug', meta: { requiresDevelopment: true }, component: () => import('@/views/ProjectDebugView.vue') },
       { path: '/work/chat/:id?', component: () => import('@/views/ConversationView.vue') },
       { path: '/work/assistants', name: 'personal-assistants', component: () => import('@/views/AssistantsView.vue') },
       { path: '/work/assistants/manage', redirect: { name: 'personal-assistants', query: {} } },
@@ -117,7 +126,7 @@ export function makeRouter(pinia: Pinia) {
       { path: '/admin/runs', name: 'admin-scenario-runs', component: () => import('@/views/AdminScenarioRunsView.vue') },
       { path: '/admin/changes', name: 'admin-changes', component: () => import('@/views/AdminChangesView.vue') },
       { path: '/admin/:section?/:id?', name: 'admin-legacy', component: () => import('@/views/AdminMembersView.vue') },
-      { path: '/:pathMatch(.*)*', redirect: '/work/chat' },
+      { path: '/:pathMatch(.*)*', redirect: portalHome },
     ],
   })
 
@@ -192,6 +201,26 @@ export function makeRouter(pinia: Pinia) {
       return { name: 'personal-assistants', query: { ...to.query, scope: 'own' }, replace: true }
     }
     const organization = useOrganizationAdminStore(pinia)
+    if (to.meta.requiresDevelopment && !organization.canOpenDevelopment) return { path: organization.portalHome, replace: true }
+    if (to.meta.requiresDevelopment) {
+      const development = useDevelopmentStore(pinia)
+      const projects = development.forMember(store.currentUser.id).projects
+      if (to.name === 'development') {
+        if ((to.query.mode === 'vibe' || to.query.mode === 'ide') && projects.some(item => item.id === 'bom-compare')) {
+          return { name: 'development-project', params: { projectId: 'bom-compare' }, query: to.query, replace: true }
+        }
+      } else {
+        const id = to.name === 'bom-preview' ? 'bom-compare' : to.params.projectId
+        const project = projects.find(item => item.id === id)
+        if (!project || (!to.meta.studio && !project.running)) return { name: 'development', replace: true }
+        if (to.meta.studio) {
+          try { development.enter(project) } catch (error) {
+            ElMessage.warning((error as Error).message)
+            return { name: 'development', replace: true }
+          }
+        }
+      }
+    }
     const admin = store.currentUser.role === 'admin'
     if (!resourceApplicationsEnabled && to.name === 'admin-asset-requests') {
       return { path: organization.adminHome, replace: true }
@@ -337,7 +366,7 @@ export function makeRouter(pinia: Pinia) {
       }
       if (!admin) {
         if (organization.canVisitAdmin(String(to.name)) && !['admin-members', 'admin-departments'].includes(String(to.name))) return true
-        if (!organization.canOpenAdmin) return '/work/chat'
+        if (!organization.canOpenAdmin) return organization.portalHome
         if (to.name === 'admin-departments' && organization.canVisitAdmin('admin-departments')) return true
         if (to.name === 'admin-members' && organization.canVisitAdmin('admin-members')) {
           const { detail, tab, ...query } = to.query

@@ -10,7 +10,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { ElSwitch, ElMessage, ElMessageBox } from 'element-plus'
 import { Pencil, Plus, Search, Trash2 } from 'lucide-vue-next'
 import { useOrganizationAdminStore } from '@/stores/organizationAdmin'
-import { configuredMenus, type OrganizationRole } from '@/stores/organizationRoles'
+import { configuredAdminMenus, configuredPortalMenus, hasDevelopmentMenu, type OrganizationRole } from '@/stores/organizationRoles'
 import RoleDetails from '@/components/RoleDetails.vue'
 import RoleEditorDialog from '@/components/RoleEditorDialog.vue'
 import RoleTransferDialog from '@/components/RoleTransferDialog.vue'
@@ -42,17 +42,22 @@ const editing = ref<OrganizationRole>()
 const pendingAction = ref<{ role: OrganizationRole; action: 'disable' | 'delete' }>()
 watch(detailId, () => { editorOpen.value = false; pendingAction.value = undefined })
 
-function permissionSummary(role: OrganizationRole) {
-  if (role.kind === 'business') return role.capabilityIds.length + ' 项资源使用权'
+function adminSummary(role: OrganizationRole) {
   if (role.systemRole === 'admin') return '全部后台菜单'
-  const menus = configuredMenus(role, organization.menuGroups).filter(menu => !menu.paused)
+  const menus = configuredAdminMenus(role, organization.menuGroups).filter(menu => !menu.paused)
   return organization.menuGroups.flatMap(group => {
     const available = group.menus.filter(item => !item.paused)
     const granted = available.filter(item => menus.some(menu => menu.id === item.id))
     if (!granted.length) return []
     if (granted.length === available.length) return [group.name]
     return [granted.length === 1 ? granted[0]!.name : group.name + ' ' + granted.length + '/' + available.length]
-  }).join('、') || '无后台权限'
+  }).join('、')
+}
+function permissionSummary(role: OrganizationRole) {
+  if (role.kind === 'business') return role.capabilityIds.length + ' 项资源使用权'
+  const portal = configuredPortalMenus(hasDevelopmentMenu(role)).map(menu => menu.name).join('、')
+  const admin = adminSummary(role)
+  return admin ? portal + ' · ' + admin : portal
 }
 const permissionSummaries = computed(() => new Map(roles.value.map(role => [role.id, permissionSummary(role)])))
 
@@ -96,7 +101,7 @@ async function toggleRole(role: OrganizationRole) {
     <div class="page-body list-column">
       <div :ref="paging.bind" class="role-table-wrap list-scroll">
         <table class="roles-table" aria-label="组织角色列表">
-          <thead><tr><th>角色名称</th><th>角色描述</th><th>管理权限</th><th>用户数</th><th>状态</th><th>操作</th></tr></thead>
+          <thead><tr><th>角色名称</th><th>角色描述</th><th>菜单权限</th><th>用户数</th><th>状态</th><th>操作</th></tr></thead>
           <tbody>
             <tr v-for="row in pageRoles" :key="row.id" data-list-item>
               <td><div class="role-identity">
@@ -105,7 +110,7 @@ async function toggleRole(role: OrganizationRole) {
               </div></td>
               <td class="role-description">{{ row.description || '—' }}</td>
               <td>
-                <button class="role-link" type="button" aria-haspopup="dialog" :aria-label="'查看' + row.name + '的管理权限'"
+                <button class="role-link" type="button" aria-haspopup="dialog" :aria-label="'查看' + row.name + '的菜单权限'"
                   @click="showDetail(row.id)">{{ permissionSummaries.get(row.id) }}</button>
               </td>
               <td>

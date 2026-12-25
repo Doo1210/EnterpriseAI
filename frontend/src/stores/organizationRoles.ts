@@ -9,8 +9,24 @@ export interface OrganizationRole {
   builtin?: boolean
   enabled: boolean
   capabilityIds: string[]
+  developmentAccess?: boolean
   managementPermissions?: ManagementPermission[]
   version: number
+}
+
+// 工作区和资源库对所有角色固定开放，只有开发区需要单独保存。
+export const portalMenus = {
+  development: { id: 'development', name: '开发区', home: '/work/development' },
+  work: { id: 'work', name: '工作区', home: '/work/chat' },
+  resources: { id: 'resources', name: '资源库', home: '/work/resources' },
+} as const
+
+export function hasDevelopmentMenu(role: OrganizationRole) {
+  return role.systemRole === 'admin' || (!role.builtin && role.developmentAccess === true)
+}
+
+export function configuredPortalMenus(development: boolean) {
+  return Object.values(portalMenus).filter(menu => menu.id !== 'development' || development)
 }
 
 export const resourceMenus = [
@@ -67,14 +83,20 @@ export function roleMenuGroups(directories: RoleMenu[]): RoleMenuGroup[] {
   ]
 }
 
-export function configuredMenus(role: OrganizationRole, groups: RoleMenuGroup[]) {
+export function configuredAdminMenus(role: OrganizationRole, groups: RoleMenuGroup[]) {
   if (role.systemRole === 'admin') return [...groups, systemSettingsGroup].flatMap(group => group.menus)
   const permissions = permissionsForRole(role)
   return groups.flatMap(group => group.menus).filter(menu => permissions.includes(menu.id))
 }
 
-export function menuDifference(previous: RoleMenu[], next: RoleMenu[]) {
-  const names = (from: RoleMenu[], to: RoleMenu[]) => from.filter(a => !to.some(b => a.id === b.id)).map(item => item.name)
+type MenuEntry = { id: string; name: string; paused?: boolean }
+
+export function configuredMenus(role: OrganizationRole, groups: RoleMenuGroup[]): MenuEntry[] {
+  return [...configuredPortalMenus(hasDevelopmentMenu(role)), ...configuredAdminMenus(role, groups)]
+}
+
+export function menuDifference(previous: MenuEntry[], next: MenuEntry[]) {
+  const names = (from: MenuEntry[], to: MenuEntry[]) => from.filter(a => !to.some(b => a.id === b.id)).map(item => item.name)
   return { added: names(next, previous), removed: names(previous, next) }
 }
 

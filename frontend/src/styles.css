@@ -174,6 +174,9 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
 .side-link:hover > svg, .history-link:hover > svg { color: inherit; }
 .side-link.active, .history-link.active { background: var(--soft); color: var(--accent); }
 .side-link.active > svg, .history-link.active > svg { color: var(--accent); }
+.preview-label { padding: 2px 6px; border-radius: 4px; background: var(--soft); color: var(--accent); font-size: 11px; font-weight: 550; white-space: nowrap; }
+.side-link .preview-label { margin-left: auto; }
+.side-link.active .preview-label { background: var(--surface); }
 .workbench-section, .history-section, .compact-recent-section { border-top: 1px solid var(--line); }
 .workbench-section, .with-conversations > .history-section { margin-top: 10px; padding-top: 5px; }
 .sidebar-label.sidebar-section-toggle {

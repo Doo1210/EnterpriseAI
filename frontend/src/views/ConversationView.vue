@@ -4,9 +4,9 @@ import { usePersonalSettings } from '@/stores/personalSettings'
 import { demoStorage } from '@/demoStorage'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { AlertCircle, ArrowDown, Bot, Clock, Copy, FileText, FolderOpen, LoaderCircle, PanelRight, Paperclip } from 'lucide-vue-next'
+import { AlertCircle, ArrowDown, Bot, Clock, FileText, FolderOpen, LoaderCircle, PanelRight, Paperclip } from 'lucide-vue-next'
 import { ElMessage, ElMessageBox, ElTooltip } from 'element-plus'
-import { usePlatformStore, type Assistant, type Message } from '@/stores/platform'
+import { usePlatformStore, type Message } from '@/stores/platform'
 import { ET_DESIGN_WORKBENCH_ID } from '@/stores/sample'
 import { usePersonalAutomationsStore } from '@/stores/personalAutomations'
 import { etWorkspaceId } from '@/stores/sharedWorkspaces'
@@ -16,13 +16,13 @@ import { automationChatExample, isAutomationRequest, parseAutomationRequest } fr
 import ConversationComposer from '@/components/ConversationComposer.vue'
 import ConversationArtifactDialog from '@/components/ConversationArtifactDialog.vue'
 import ConversationDirectorySelect from '@/components/ConversationDirectorySelect.vue'
-import ConversationMarkdown from '@/components/ConversationMarkdown.vue'
+import ConversationMessage from '@/components/ConversationMessage.vue'
 import ConversationRightSidebar from '@/components/ConversationRightSidebar.vue'
-import FilterTabs from '@/components/FilterTabs.vue'
+import ConversationAssistantSelect from '@/components/ConversationAssistantSelect.vue'
 import CadSessionPanel from '@/components/CadSessionPanel.vue'
 import { cadExtensionId } from '@/stores/sessionExtensionSample'
 import { filterSidebarExtensions, readSidebarLayout, resetSidebarFiles, sidebarGuide, type SidebarLayout } from '@/components/conversationSidebarLayout'
-import { downloadAttachment, type ConversationAttachment } from '@/conversationAttachments'
+import type { ConversationAttachment } from '@/conversationAttachments'
 import { conversationPermissions, type ConversationPermission } from '@/conversationPermission'
 
 const props = withDefaults(defineProps<{ embeddedId?: string; visible?: boolean }>(), { visible: true })
@@ -35,8 +35,6 @@ const automations = usePersonalAutomationsStore()
 const route = useRoute()
 const router = useRouter()
 const selectedAssistant = ref('')
-const assistantScopes = [{ value: 'mine', label: '我的' }, { value: 'shared', label: '共享' }] as const
-const assistantScope = ref<(typeof assistantScopes)[number]['value']>('mine')
 const draftModelId = ref('')
 const draftPermission = ref<ConversationPermission>()
 const attachments = ref<ConversationAttachment[]>([])
@@ -128,10 +126,6 @@ const unavailableBindingDetails = computed(() => runtime.value?.warnings ?? (act
   ? platform.assistantResourceBindings(activeAssistant.value.id).filter(binding => binding.type !== '模型' && binding.status !== '可用')
     .map(binding => `${binding.resource?.name ?? binding.type ?? '资源'}：${binding.reason || binding.resource?.unavailableReason || binding.status}`) : []))
 const unavailableBindings = computed(() => unavailableBindingDetails.value.length)
-const assistantOptions = computed(() => (assistantScope.value === 'mine' ? platform.myAssistants : [
-  ...platform.sharedAssistants.filter(assistant => assistant.scope === 'organization'),
-  ...platform.sharedAssistants.filter(assistant => assistant.scope !== 'organization'),
-]).map(assistantOption))
 
 const activeDirectory = computed(() => {
   if (conversation.value) return platform.resolveConversationDirectory(conversation.value.directory)
@@ -170,21 +164,6 @@ const contextLabel = computed(() => drawingDraft.value
   ? `${drawingDraft.value.drawingName} · ${drawingDraft.value.scope}` : contextFile.value?.name ?? businessContext.value?.record.title)
 const attachedFiles = computed(() => directoryFiles.value.filter(file => attachedIds.value.includes(file.id)))
 const automationStartFormat = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'medium', timeStyle: 'short' })
-const messageTimeFormat = new Intl.DateTimeFormat('zh-CN', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
-
-function assistantOption({ id, name, scope, userId }: Assistant) {
-  let grant = ''
-  if (scope === 'organization') grant = '企业组织授权'
-  else if (userId !== platform.currentUser.id) {
-    const owner = platform.users.find(user => user.id === userId)
-    grant = `${owner?.name ?? '成员'} 授权`
-  }
-  return { id, name, grant, label: grant ? `${name} · ${grant}` : name }
-}
-
-function onAssistantPickerVisibility(open: boolean) {
-  if (open) assistantScope.value = platform.sharedAssistants.some(assistant => assistant.id === selectedAssistant.value) ? 'shared' : 'mine'
-}
 
 function sidebarStorageKey(id: string) {
   return 'ai-worker-conversation-sidebar:' + platform.currentUser.id + ':' + id
@@ -429,20 +408,6 @@ function isSaved(messageId: string) {
   return directoryFiles.value.some(file => file.id === 'artifact-' + messageId)
 }
 
-function messageTime(value: string) {
-  const date = new Date(value)
-  return Number.isNaN(date.getTime()) ? '' : messageTimeFormat.format(date)
-}
-
-async function copyMessage(text: string) {
-  try {
-    await navigator.clipboard.writeText(text)
-    ElMessage.success('已复制')
-  } catch {
-    ElMessage.error('复制失败，请重试')
-  }
-}
-
 function replyToAutomation(id: string, text: string, previousRequest?: string) {
   if (previousRequest && /^取消(?:创建|设置)?[。！!]*$/.test(text)) return { text: '已取消创建。' }
   const request = previousRequest ? previousRequest + '\n' + text : text
@@ -628,25 +593,21 @@ function adoptPlan(message: Message) {
                 </template>
               </ul>
             </details>
-            <article v-show="message.role === 'user' || !round.request?.execution?.permission || message === round.replies.at(-1)
+            <ConversationMessage v-show="message.role === 'user' || !round.request?.execution?.permission || message === round.replies.at(-1)
               || message.artifactName || message.interaction || message.automationTaskId || prefs.replies === 'all'
               || prefs.steps === 'verbose' || isExpanded(round.id)"
-              :id="'message-' + message.id" class="message" :class="'is-' + message.role">
-            <div class="message-body">
-              <div v-if="message.references?.length" class="message-references">
-                <template v-for="(reference, index) in message.references" :key="index">
-                  <button v-if="fileLabel(reference) && !embeddedId" type="button" @click="rightSidebar?.openFile(reference)">
-                    <Paperclip :size="14" aria-hidden="true" />{{ fileLabel(reference) }}
-                  </button>
-                  <span v-else><Paperclip :size="14" aria-hidden="true" />{{ fileLabel(reference) || '引用文件已不可用' }}</span>
-                </template>
-              </div>
-              <div v-if="message.attachments?.length" class="message-references" aria-label="本轮附件">
-                <button v-for="(item, index) in message.attachments" :key="index" type="button"
-                  :title="'下载 ' + item.name" @click="downloadAttachment(item)"><Paperclip :size="14" aria-hidden="true" />{{ item.name }}</button>
-              </div>
-              <p v-if="message.role === 'user' && message.text" class="message-text">{{ message.text }}</p>
-              <ConversationMarkdown v-else-if="message.role !== 'user'" class="assistant-response" :text="message.text" @click="openWebLink" />
+              :id="'message-' + message.id" :user="message.role === 'user'" :text="message.text"
+              :created-at="message.createdAt" :model="message.model?.name" :attachments="message.attachments" @link="openWebLink">
+              <template #references>
+                <div v-if="message.references?.length" class="message-references">
+                  <template v-for="(reference, index) in message.references" :key="index">
+                    <button v-if="fileLabel(reference) && !embeddedId" type="button" @click="rightSidebar?.openFile(reference)">
+                      <Paperclip :size="14" aria-hidden="true" />{{ fileLabel(reference) }}
+                    </button>
+                    <span v-else><Paperclip :size="14" aria-hidden="true" />{{ fileLabel(reference) || '引用文件已不可用' }}</span>
+                  </template>
+                </div>
+              </template>
               <p v-if="message.execution?.state === 'blocked'" class="message-execution-warning" role="status">本轮未执行：{{ message.execution.reason }}</p>
               <details v-if="message.execution?.warnings?.length" class="message-execution-warning"><summary>本轮使用范围提示</summary><ul><li v-for="warning in message.execution.warnings" :key="warning">{{ warning }}</li></ul></details>
               <div v-if="message.artifactName" class="artifact-card">
@@ -666,19 +627,13 @@ function adoptPlan(message: Message) {
                 class="automation-link" :to="{ name: 'personal-automation-detail', params: { id: message.automationTaskId } }">
                 <Clock :size="17" aria-hidden="true" /><span class="automation-card-copy"><strong>{{ automations.tasks.find(task => task.id === message.automationTaskId)?.name }}</strong><small>{{ automationSummary(automations.tasks.find(task => task.id === message.automationTaskId)!) }}</small></span><span>打开</span>
               </RouterLink>
-            </div>
-            <div class="message-actions">
-              <button v-if="message.text" type="button" :aria-label="message.role === 'user' ? '复制消息' : '复制回复'" title="复制" @click="copyMessage(message.text)">
-                <Copy :size="15" aria-hidden="true" />
-              </button>
-              <span v-if="message.model" class="message-model" :title="message.model.name">{{ message.model.name }}</span>
-              <span v-if="message === round.replies.at(-1) && round.request?.estimatedTokens && prefs.usage === 'detailed'">
-                耗时 {{ Math.max(0, (Date.parse(message.createdAt) - Date.parse(round.request.createdAt)) / 1000).toFixed(1) }} 秒 ·
-                预估输入 {{ round.request.estimatedTokens }} Tokens
-              </span>
-              <time :datetime="message.createdAt">{{ messageTime(message.createdAt) }}</time>
-            </div>
-            </article>
+              <template #usage>
+                <span v-if="message === round.replies.at(-1) && round.request?.estimatedTokens && prefs.usage === 'detailed'">
+                  耗时 {{ Math.max(0, (Date.parse(message.createdAt) - Date.parse(round.request.createdAt)) / 1000).toFixed(1) }} 秒 ·
+                  预估输入 {{ round.request.estimatedTokens }} Tokens
+                </span>
+              </template>
+            </ConversationMessage>
             </template>
           </section>
           <div v-if="pendingId === conversation.id" class="reply-status" role="status">
@@ -701,22 +656,7 @@ function adoptPlan(message: Message) {
           <div v-if="!requestedConversation" class="composer-bindings" role="group" aria-label="会话绑定">
             <ConversationDirectorySelect v-model="selectedDirectory" :display="activeDirectory"
               :can-copy-from-workspace="activeDirectory?.canWrite && permission !== 'read-only' && !bindingIssue && !pendingId" />
-            <el-select v-model="selectedAssistant" aria-label="选择助理" placeholder="选择助理" class="assistant-select"
-              popper-class="conversation-binding-options" @visible-change="onAssistantPickerVisibility"
-              :popper-options="{ modifiers: [{ name: 'preventOverflow', options: { padding: 8, tether: false } }] }"
-              :no-data-text="assistantScope === 'mine' ? '暂无自有助理' : '暂无共享助理'">
-              <template #prefix><Bot :size="15" aria-hidden="true" /></template>
-              <template #header>
-                <FilterTabs v-model="assistantScope" class="assistant-picker-tabs" label="助理范围" :options="assistantScopes" />
-              </template>
-              <template #label><span>{{ activeAssistant ? assistantOption(activeAssistant).label : '原助理已不可用，请重新选择' }}</span></template>
-              <el-option v-for="option in assistantOptions" :key="option.id" :value="option.id" :label="option.label">
-                <span class="assistant-option" :title="option.label">
-                  <span>{{ option.name }}</span>
-                  <small v-if="option.grant">· {{ option.grant }}</small>
-                </span>
-              </el-option>
-            </el-select>
+            <ConversationAssistantSelect v-model="selectedAssistant" />
           </div>
           <div v-if="requestedConversation && !conversation" class="binding-issue archived-conversation">
             <span role="status">会话不存在或当前账号无权查看。</span><RouterLink to="/work/chat">新建会话</RouterLink>
@@ -795,6 +735,7 @@ function adoptPlan(message: Message) {
 
 <style scoped>
 @import '../conversationSurface.css';
+@import '../conversationThread.css';
 
 .conversation-layout.embedded { flex: 1; min-width: 0; }
 .open-main { flex: none; color: var(--link); font-size: 12px; }
@@ -832,30 +773,6 @@ function adoptPlan(message: Message) {
 .session-bindings small { flex: none; color: var(--text-secondary); font-size: 11px; }
 .sidebar-toggle { display: grid; flex: none; place-items: center; width: 32px; height: 32px; color: var(--muted); }
 
-.conversation-page {
-  display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0;
-  overflow: auto; color: var(--text); scrollbar-gutter: stable both-edges; overscroll-behavior: contain;
-}
-.conversation-page:not(.with-thread) { padding-block: 16px 48px; }
-.welcome { display: flex; align-items: center; justify-content: center; gap: 10px; margin: auto 12px 16px; color: var(--text); }
-.welcome svg { flex: none; color: var(--text-secondary); }
-.welcome h1 { margin: 0; font-size: clamp(26px, 4vw, 32px); font-weight: 550; line-height: 1.3; }
-.conversation-page:not(.with-thread) .composer-section { margin-bottom: auto; }
-.conversation-page.is-new-chat { padding-block: 16px calc(16px + var(--conversation-header-height)); }
-.is-new-chat .welcome {
-  flex: none; justify-content: center;
-  width: min(var(--composer-width), calc(100% - 2 * var(--composer-gutter)));
-  margin: auto auto 12px;
-}
-.is-new-chat .welcome h1 { font-size: clamp(24px, 4.2cqi, 28px); line-height: 1.25; }
-
-.message-actions { max-width: 100%; flex-wrap: wrap; }
-.message-actions button { display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 6px; background: transparent; color: inherit; }
-.message-actions button:hover { background: var(--surface-hover); color: var(--text); }
-@media (hover: hover) {
-  .message:not(:last-child) .message-actions { opacity: 0; }
-  .message:is(:hover, :focus-within) .message-actions { opacity: 1; }
-}
 .artifact-card {
   display: flex; align-items: center; gap: 6px; width: min(100%, 370px); min-width: min(280px, 100%); margin-top: 12px;
   padding: 4px; border: 1px solid var(--line); border-radius: var(--radius-surface); background: var(--surface);
@@ -875,48 +792,6 @@ function adoptPlan(message: Message) {
 .automation-card-copy { display: grid; gap: 4px; flex: 1; min-width: 0; }
 .automation-card-copy strong { font-weight: 500; color: var(--text); overflow-wrap: anywhere; }
 .automation-card-copy small { font-size: 12px; }
-.reply-status { display: flex; align-items: center; gap: 7px; min-height: 28px; color: var(--muted); font-size: 13px; }
-.reply-status svg { animation: spin 1.2s linear infinite; }
-@keyframes spin { to { transform: rotate(360deg); } }
-
-.composer-section { position: relative; flex: none; min-width: 0; padding-inline: var(--composer-gutter); }
-.with-thread .composer-section {
-  position: sticky; z-index: 3; bottom: 0; padding-block: 22px 12px;
-  background: linear-gradient(transparent, var(--canvas) 32px);
-}
-.composer-bindings, .composer-section > .binding-issue { width: min(100%, var(--composer-width)); margin-inline: auto; }
-.composer-bindings { display: flex; align-items: center; gap: 4px; margin-bottom: 8px; padding-inline: 8px; }
-.composer-bindings :deep(.directory-trigger), .composer-bindings :deep(.el-select__wrapper) {
-  gap: 6px; min-height: 29px; padding-inline: 8px; border-radius: 6px; box-shadow: none; background: transparent; font-size: 13px;
-}
-.composer-bindings :deep(.directory-trigger:hover), .composer-bindings :deep(.el-select__wrapper.is-hovering) {
-  box-shadow: 0 0 0 1px var(--line-strong) inset;
-}
-.composer-bindings :deep(.directory-trigger:is(:focus-visible, [aria-expanded='true'])), .composer-bindings :deep(.el-select__wrapper.is-focused) {
-  outline: none; box-shadow: 0 0 0 1px var(--accent) inset;
-}
-.assistant-select { flex: 0 1 140px; min-width: 0; }
-:global(.conversation-binding-options) { width: min(312px, calc(100vw - 24px)); }
-:global(.conversation-binding-options .el-select-dropdown__header) { padding: 8px; }
-.assistant-picker-tabs { width: 100%; }
-.assistant-picker-tabs :deep(.page-segment) { flex: 1; }
-.assistant-option { display: flex; align-items: baseline; gap: 4px; }
-.assistant-option > * { overflow: hidden; text-overflow: ellipsis; }
-.assistant-option small {
-  flex: none; max-width: 48%; font-size: 12px; font-weight: 400;
-  color: color-mix(in srgb, var(--muted) 88%, var(--surface));
-}
-.conversation-turn + .conversation-turn { margin-top: 18px; }
-.turn-process { width: fit-content; max-width: 100%; margin: 4px 0 8px; color: var(--muted); font-size: 12px; }
-.turn-process summary { cursor: pointer; }
-.turn-process ul { display: flex; flex-wrap: wrap; gap: 3px 15px; margin: 6px 0; padding-inline-start: 16px; }
-.latest-button { display: grid; flex: none; place-items: center; border: 0; border-radius: 50%; }
-.latest-button {
-  position: absolute; z-index: 1; inset: -11px auto auto 50%; translate: -50% 0; width: 30px; height: 30px;
-  border: 1px solid var(--line); background: var(--surface); color: var(--text-secondary);
-}
-.binding-issue { padding: 10px; color: var(--muted); background: var(--surface); border: 1px solid var(--line); border-radius: 9px; }
-.binding-issue a { color: var(--link); margin-inline: 4px; }
 .recovery-panel { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px 16px; padding: 14px; }
 .recovery-status { display: flex; align-items: flex-start; gap: 9px; min-width: 0; }
 .recovery-status svg { flex: none; margin-top: 2px; color: var(--text-secondary); }
@@ -946,7 +821,5 @@ function adoptPlan(message: Message) {
   .conversation-header { padding-inline: 10px; }
   .session-heading, .session-bindings { gap: 8px; }
   .session-heading h1 { max-width: 42%; }
-  .conversation-page.is-new-chat { --composer-gutter: 12px; }
 }
-@media (prefers-reduced-motion: reduce) { .reply-status svg { animation: none; } }
 </style>

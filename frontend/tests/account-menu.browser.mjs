@@ -58,6 +58,8 @@ try {
     }
   }
   await page.goto(server.resolvedUrls.local[0])
+  await page.waitForURL('**/#/work/development')
+  await link('工作区').click()
   await page.locator('.new-chat').waitFor()
   assert.equal(new URL(page.url()).hash, '#/work/chat')
   assert.equal(await trigger.getAttribute('title'), '林知远')
@@ -312,6 +314,7 @@ try {
     await choose('林知远')
     await submitCode()
     await page.locator('.account-button[title="林知远"]').waitFor()
+    await page.waitForURL('**/#/work/development')
     await page.setViewportSize({ width: 1280, height: 800 })
   }
   console.log('PASS — six login palettes, narrow layout and re-entry')
@@ -324,7 +327,7 @@ try {
   assert(await login.isVisible())
 
   await page.reload()
-  await page.locator('.new-chat').waitFor()
+  await page.locator('.development-page').waitFor()
   assert.equal(await trigger.getAttribute('title'), '林知远')
   assert.equal(await color('.shell-header'), '#2e5bff')
   await openAppearance()
