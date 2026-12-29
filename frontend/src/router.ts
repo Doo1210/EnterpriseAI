@@ -46,6 +46,9 @@ export function makeRouter(pinia: Pinia) {
         beforeEnter: (_to, from) => from.matched.length > 0 || portalHome() },
       { path: '/work', redirect: portalHome },
       { path: portalMenus.development.home, name: 'development', meta: { requiresDevelopment: true, studio: true }, component: () => import('@/views/ProjectHomeView.vue') },
+      { path: '/work/development-2/:projectId?', name: 'development-two', meta: { requiresDevelopment: true, studio: true },
+        component: () => import('@/views/developmentTwo/ProjectSpace.vue'),
+        props: to => ({ memberId: usePlatformStore(pinia).currentUser.id, projectId: to.params.projectId || '' }) },
       { path: '/work/development/:projectId', name: 'development-project', meta: { requiresDevelopment: true, studio: true }, component: () => import('@/views/DevelopmentView.vue') },
       { path: '/work/workbenches/bom-compare', name: 'bom-preview', meta: { requiresDevelopment: true }, component: () => import('@/views/ProjectDebugView.vue') },
       { path: '/work/plugin-preview/:projectId', name: 'project-debug', meta: { requiresDevelopment: true }, component: () => import('@/views/ProjectDebugView.vue') },
@@ -210,7 +213,8 @@ export function makeRouter(pinia: Pinia) {
       if (chatId && store.personalConversations.some(chat => chat.id === chatId)) return { path: '/work/chat/' + chatId }
     }
     if (to.meta.requiresDevelopment && !organization.canOpenDevelopment) return { path: organization.portalHome, replace: true }
-    if (to.meta.requiresDevelopment) {
+    // 开发 2 使用独立的对象项目，不读取原开发区的插件工程。
+    if (to.meta.requiresDevelopment && to.name !== 'development-two') {
       const development = useDevelopmentStore(pinia)
       const projects = development.forMember(store.currentUser.id).projects
       if (to.name === 'development') {

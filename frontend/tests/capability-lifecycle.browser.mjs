@@ -30,6 +30,7 @@ try {
     const count = card.locator('.resource-card-authorization-count')
     const toggle = card.getByRole('switch')
     const hasSwitch = ['能力扩展', '工作台'].includes(type)
+    const category = hasSwitch ? '交互插件' : ({ 工具: '工具插件', 连接器: '连接插件' })[type] ?? type
     const choose = async action => {
       await card.hover()
       await button(card, '更多操作：' + await card.getAttribute('aria-label')).click()
@@ -79,7 +80,7 @@ try {
         if (!suspended) await form.getByText('设计交付规范', { exact: true }).first().waitFor()
         return
       }
-      await form.getByRole('heading', { name: type, exact: true }).first().waitFor()
+      await form.getByRole('heading', { name: category, exact: true }).first().waitFor()
       assert.equal(await card.count(), Number(!suspended), name)
       if (type !== 'MCP' && !suspended) assert(await toggle.isChecked())
       if (type === '连接器') {
@@ -103,7 +104,6 @@ try {
     assert.equal(await count.innerText(), before)
     await checkPortal(true)
     await visit('/admin/members/lin/resources')
-    const category = hasSwitch ? '扩展' : type
     await button(page.locator('.member-resource-nav'), category).click()
     await page.getByLabel('搜索' + category, { exact: true }).fill(name)
     await card.locator(status).waitFor()

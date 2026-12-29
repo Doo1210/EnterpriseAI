@@ -75,7 +75,7 @@ try {
     if (path.startsWith('/work/')) {
       await main.locator('.page-segment').filter({ hasText: '工作台' }).click()
     } else {
-      await main.getByRole('textbox', { name: '搜索扩展' }).fill(before[0].name)
+      await main.getByRole('textbox', { name: '搜索交互插件' }).fill(before[0].name)
     }
     await settle()
     assert(!await overflows(), path)

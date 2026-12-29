@@ -158,7 +158,7 @@ try {
     }
     await visit('/admin/members/lin/resources')
     for (const type of [...Object.keys(assets), ...Object.keys(directories)]) {
-      const category = type === '能力扩展' || type === '工作台' ? '扩展' : type
+      const category = ({ 工具: '工具插件', 连接器: '连接插件', 能力扩展: '交互插件', 工作台: '交互插件' })[type] ?? type
       await page.locator('.member-resource-nav').getByRole('button', { name: category, exact: true }).click()
       const details = page.locator('#member-resource-catalog .resource-card-footer-details')
       await details.first().waitFor()
@@ -225,7 +225,7 @@ try {
       if (type === '连接器') {
         const identity = ({ name, logo, description }) => ({ name, logo, description })
         assert.deepEqual(plugins.map(identity), portal[type].map(identity))
-        assert.equal(await page.locator('.admin-list-count').innerText(), '12 项连接器')
+        assert.equal(await page.locator('.admin-list-count').innerText(), '12 项连接插件')
         if (process.env.QA_DIR) await page.screenshot({ path: `${process.env.QA_DIR}/admin-connectors-${width}.png`, animations: 'disabled' })
       }
       for (const row of plugins) {
@@ -313,8 +313,8 @@ try {
   await visit('/work/resources/connectors?q=' + encodeURIComponent('企业文档服务'))
   assert.equal(await memberConnector.locator('.resource-card-elements').innerText(), 'v2.0.0')
   await visit('/admin/members/lin/resources')
-  await page.locator('.member-resource-nav').getByRole('button', { name: '连接器', exact: true }).click()
-  await page.getByLabel('搜索连接器', { exact: true }).fill('企业文档服务')
+  await page.locator('.member-resource-nav').getByRole('button', { name: '连接插件', exact: true }).click()
+  await page.getByLabel('搜索连接插件', { exact: true }).fill('企业文档服务')
   assert.equal(await memberConnector.locator('.resource-card-elements').innerText(), 'v2.0.0')
   console.log('PASS 连接器授权升级后，工作门户和后台查看资源同步由 v1.4.2 更新至 v2.0.0')
 } finally {

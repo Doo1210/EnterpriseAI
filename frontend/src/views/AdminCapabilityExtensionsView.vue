@@ -4,7 +4,7 @@ import ListPagination from '@/components/ListPagination.vue'
 import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { Search } from 'lucide-vue-next'
-import { extensionTabs, organizationExtensions } from '@/extensionCatalog'
+import { extensionTabs, organizationExtensions, pluginMenuNames } from '@/extensionCatalog'
 import { activeCapabilityVersion } from '@/stores/organizationAdminData'
 import FilterTabs from '@/components/FilterTabs.vue'
 import { adminCardStatus } from '@/adminCatalogs'
@@ -18,7 +18,7 @@ import { useOrganizationAdminStore } from '@/stores/organizationAdmin'
 import { usePlatformStore } from '@/stores/platform'
 import { useResourceManagementStore } from '@/stores/resourceManagement'
 
-const title = '扩展'
+const title = pluginMenuNames.扩展
 const { field } = useAdminListQuery()
 const query = field('q')
 const authorization = field('authorization')
@@ -79,7 +79,7 @@ const visible = computed(() => paging.slice(filtered.value).map(item => ({
   <section class="page-surface page-with-control-inset list-page" :aria-label="title">
     <PageHeader :title="title">
       <div class="page-toolbar page-tab-toolbar admin-list-toolbar">
-        <FilterTabs v-model="tab" :options="tabs" label="扩展类型" />
+        <FilterTabs v-model="tab" :options="tabs" label="交互插件类型" />
         <el-input v-model="query" class="filter-field admin-list-search" :prefix-icon="Search" :aria-label="'搜索' + title" :placeholder="'搜索' + title" clearable />
         <span class="admin-list-count" role="status">{{ filtered.length }} 项{{ title }}</span>
       </div>

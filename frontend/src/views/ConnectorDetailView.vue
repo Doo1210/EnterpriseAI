@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { pluginMenuNames } from '@/extensionCatalog'
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
 import { MessageSquareText } from 'lucide-vue-next'
@@ -18,8 +19,8 @@ const access = useAssetAccessStore()
 const accounts = useConnectorAccountsStore()
 const management = useResourceManagementStore()
 const { toggle, prompt, dismiss, connect } = useConnectorActivation()
-const parent = computed(() => ({ label: '连接器', to: { name: 'asset-connectors', query: { q: route.query.q } } }))
-// 使用资源库实际对成员开放的目录，避免直接访问地址时暴露未授权的实例或组织接入信息。
+const parent = computed(() => ({ label: pluginMenuNames.连接器, to: { name: 'asset-connectors', query: { q: route.query.q } } }))
+// 使用资源目录实际对成员开放的目录，避免直接访问地址时暴露未授权的实例或组织接入信息。
 const item = computed(() => access.connectorDirectory.find(entry => entry.id === route.params.id))
 const view = computed(() => item.value && accounts.inspect(item.value.id))
 const version = computed(() => item.value && management.portalCardVersion(item.value))
@@ -43,9 +44,9 @@ const examples: Record<string, string> = {
 </script>
 
 <template>
-  <section class="page-surface page-with-control-inset connector-detail" aria-label="连接器详情">
-    <PageHeader :title="item?.name ?? '连接器详情'" :parent="parent" />
-    <el-empty v-if="!item" description="此连接器已移除或你没有访问权限" :image-size="80" />
+  <section class="page-surface page-with-control-inset connector-detail" aria-label="连接插件详情">
+    <PageHeader :title="item?.name ?? '连接插件详情'" :parent="parent" />
+    <el-empty v-if="!item" description="此连接插件已移除或你没有访问权限" :image-size="80" />
     <div v-else class="page-body">
       <div class="connector-content">
         <header class="overview">
@@ -59,16 +60,16 @@ const examples: Record<string, string> = {
             <p>{{ item.description }}</p>
           </div>
           <PortalEntrySwitch v-if="item.type !== 'MCP'" :enabled="!!view?.enabled" :disabled="!view"
-            :label="item.name + '连接器'" @change="toggle(item.id, $event)" />
+            :label="item.name + pluginMenuNames.连接器" @change="toggle(item.id, $event)" />
         </header>
 
         <section v-if="item.type === 'MCP'" class="detail-block">
           <h3>企业服务</h3>
-          <p>{{ item.unavailableReason || '由企业统一管理接入和授权，可在资源库的 MCP 目录查阅工具清单。' }}</p>
+          <p>{{ item.unavailableReason || '由企业统一管理接入和授权，可在「资源 → MCP」查阅工具清单。' }}</p>
         </section>
         <section v-else-if="!view" class="detail-block">
           <h3>使用状态</h3>
-          <p>{{ item.unavailableReason || '连接器暂不可用，请联系管理员。' }}</p>
+          <p>{{ item.unavailableReason || '连接插件暂不可用，请联系管理员。' }}</p>
         </section>
         <template v-else-if="view.enabled">
           <section v-if="view.provider === 'credential'" class="detail-block">
@@ -78,10 +79,10 @@ const examples: Record<string, string> = {
           <ConnectorAccountSection v-else-if="view.provider" :key="view.key" class="detail-block" :view="view" />
           <section v-else class="detail-block">
             <h3>组织接入</h3>
-            <p>连接由企业统一管理，无需单独登录。可在助理配置中选择使用此连接器。</p>
+            <p>连接由企业统一管理，无需单独登录。可在助理配置中选择使用此连接插件。</p>
           </section>
         </template>
-        <p v-else class="off-note">{{ view.provider ? '开启连接器后可查看和管理个人认证。' : '开启后可在助理配置中使用此连接器。' }}关闭会保留已有授权和助理设置。</p>
+        <p v-else class="off-note">{{ view.provider ? '开启连接插件后可查看和管理个人认证。' : '开启后可在助理配置中使用此连接插件。' }}关闭会保留已有授权和助理设置。</p>
 
         <section v-if="examples[item.id]" class="detail-block">
           <h3>对话示例</h3>

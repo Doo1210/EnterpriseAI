@@ -15,7 +15,7 @@ const icons: Record<ResourceCardKind, LucideIcon> = {
 </script>
 
 <template>
-  <span class="resource-card-icon" :class="{ branded: logo }" :title="pluginTypeLabel(kind)" role="img" :aria-label="pluginTypeLabel(kind)">
+  <span class="resource-card-icon" :class="{ branded: logo }" :data-kind="kind" :title="pluginTypeLabel(kind)" role="img" :aria-label="pluginTypeLabel(kind)">
     <img v-if="logo" :src="logo" alt="" />
     <component v-else :is="kind === '助理' && assistantIconId ? assistantIconOption(assistantIconId).icon : icons[kind]"
       :size="23" :stroke-width="1.8" aria-hidden="true" />
@@ -29,16 +29,16 @@ const icons: Record<ResourceCardKind, LucideIcon> = {
 }
 .resource-card-icon.branded { background: #fff; box-shadow: inset 0 0 0 1px #00000014; }
 .resource-card-icon img { width: 75%; height: 75%; object-fit: contain; }
-.resource-card-icon[aria-label="助理"] { border-radius: 50%; }
-.resource-card-icon[aria-label="知识"] {
+.resource-card-icon[data-kind="助理"] { border-radius: 50%; }
+.resource-card-icon[data-kind="知识"] {
   border-radius: 5px 10px 10px 5px;
   box-shadow: inset 4px 0 color-mix(in srgb, currentColor 14%, transparent);
 }
-.resource-card-icon[aria-label="工作台"] { border-radius: 9px; }
+.resource-card-icon[data-kind="工作台"] { border-radius: 9px; }
 .resource-card-icon :deep(rect),
-.resource-card-icon[aria-label="工具"] :deep(svg),
-.resource-card-icon[aria-label="资源扩展"] :deep(svg) {
+.resource-card-icon[data-kind="工具"] :deep(svg),
+.resource-card-icon[data-kind="能力扩展"] :deep(svg) {
   fill: color-mix(in srgb, currentColor 13%, transparent);
 }
-.resource-card-icon[aria-label="MCP"] :deep(circle) { fill: var(--surface); }
+.resource-card-icon[data-kind="MCP"] :deep(circle) { fill: var(--surface); }
 </style>

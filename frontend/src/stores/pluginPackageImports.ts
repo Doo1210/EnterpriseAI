@@ -60,14 +60,14 @@ export const usePluginPackageImportsStore = defineStore('plugin-package-imports'
       } catch (error) { return (error as Error).message }
     }
     const installed = current?.version === pack.version ? current.packageManifests?.[pack.version] : undefined
-    if (pack.features.length !== 1 && !installed) return '每个 Bundle 须声明一个能力应用实例。多个实例请分别交付为独立 Bundle。'
+    if (pack.features.length !== 1 && !installed) return '每个 Bundle 须声明一个插件实例。多个实例请分别交付为独立 Bundle。'
     if (installed && JSON.stringify(installed) !== JSON.stringify(pack)) return '相同插件版本的清单内容不同。请调整版本号。'
     const [feature] = pack.features
     if (current?.removedCapability && feature && (current.removedCapability.id !== featureId(pack.id, feature.id)
-      || current.removedCapability.type !== feature.type)) return '升级须沿用原能力应用实例的标识和类型。'
+      || current.removedCapability.type !== feature.type)) return '升级须沿用原插件实例的标识和类型。'
     if (current?.capabilityIds.length && pack.features.length === 1 && feature
       && !current.capabilityIds.includes(featureId(pack.id, feature.id))) {
-      return '升级须沿用已登记的能力应用实例标识。'
+      return '升级须沿用已登记的插件实例标识。'
     }
     const catalogs = {
       工作台: platform.workbenches,
@@ -358,7 +358,7 @@ export const usePluginPackageImportsStore = defineStore('plugin-package-imports'
     if (affected.length) issues.push(`仍有 ${affected.length} 项能力依赖此插件，请先解除引用。`)
     for (const id of plugin.capabilityIds) {
       const target = platform.sharingTarget(id)
-      if (platform.resourceAssignments(id).length || platform.bundleAuthorizedMemberIds(id).length) issues.push('请先撤回对应能力应用的授权。')
+      if (platform.resourceAssignments(id).length || platform.bundleAuthorizedMemberIds(id).length) issues.push('请先撤回对应插件实例的授权。')
       if (target?.kind === 'workbench' && target.item.records.length) issues.push('工作台仍有业务记录，暂不能卸载。')
       if (target?.kind === 'extension' && !platform.organizationExtensions.some(item => item.id === id)) issues.push('平台内置引擎无法独立移除。')
       if (platform.assistants.some(item => item.resourceIds.includes(id))) issues.push('助理仍在引用此能力，请先解除引用。')
@@ -377,7 +377,7 @@ export const usePluginPackageImportsStore = defineStore('plugin-package-imports'
       targetType: 'plugin', action: plugin.pendingInstallation ? '删除待安装记录' : '卸载插件',
       before: plugin.version, after: '无', relatedIds: plugin.capabilityIds,
     }
-    if (!platform.commitPluginChanges(directory, [], { plugin, change })) throw new Error('保存失败，已保留原插件和能力应用。')
+    if (!platform.commitPluginChanges(directory, [], { plugin, change })) throw new Error('保存失败，已保留原插件及其实例。')
   }
 
   return { importPackage, retryInstallation, dependencyIssues, registrationIssue, featureId,

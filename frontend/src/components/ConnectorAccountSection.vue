@@ -21,11 +21,11 @@ const gap = computed(() => /^[A-Za-z]/.test(name.value) ? ' ' : '')
 const connectLabel = computed(() => '连接' + gap.value + name.value)
 const connectionHint = computed(() => {
   switch (provider.value) {
-    case 'wecom': return '桌面端与企业微信命令行工具 wecom-cli 共用授权。关闭连接器会保留机器人绑定。'
-    case 'feishu': return '桌面端与飞书命令行工具共用账号。关闭连接器会保留应用关联和登录状态。'
-    case 'dingtalk': return '桌面端与钉钉命令行工具 dws 共用账号。关闭连接器会保留登录状态。'
-    case 'meeting': return '桌面端与腾讯会议命令行工具 tmeet 共用账号。关闭连接器会保留登录状态。'
-    default: return '桌面端需在运行 DSH 的电脑上通过浏览器授权。此处仅模拟授权流程，关闭连接器会保留授权。'
+    case 'wecom': return '桌面端与企业微信命令行工具 wecom-cli 共用授权。关闭连接插件会保留机器人绑定。'
+    case 'feishu': return '桌面端与飞书命令行工具共用账号。关闭连接插件会保留应用关联和登录状态。'
+    case 'dingtalk': return '桌面端与钉钉命令行工具 dws 共用账号。关闭连接插件会保留登录状态。'
+    case 'meeting': return '桌面端与腾讯会议命令行工具 tmeet 共用账号。关闭连接插件会保留登录状态。'
+    default: return '桌面端需在运行 DSH 的电脑上通过浏览器授权。此处仅模拟授权流程，关闭连接插件会保留授权。'
   }
 })
 const instructions = computed(() => {
@@ -58,7 +58,7 @@ const action = computed(() => {
 const confirmText = computed<[string, string]>(() => {
   if (confirm.value === 'app') return ['更换应用', '关联新应用后，原应用和登录信息会被替换，需要重新登录飞书。']
   if (confirm.value === 'bot') return ['更换机器人', '扫码成功后，新机器人将替换当前绑定。取消或授权失败会保留当前机器人。']
-  return ['退出登录', '退出后，使用本人身份的助理将无法再调用此连接器。' +
+  return ['退出登录', '退出后，使用本人身份的助理将无法再调用此连接插件。' +
     (provider.value === 'oauth' ? '仅清除个人 dsh 保存的授权，第三方平台上的授权仍保留。' : '与此插件共用登录信息的命令行也会退出。')]
 })
 const heading = computed(() => provider.value === 'wecom' ? '企业微信授权' : name.value + gap.value + '账号')

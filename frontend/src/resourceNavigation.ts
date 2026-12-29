@@ -1,5 +1,6 @@
 import { BookOpen, Bot, Cable, Cpu, Layers3, LayoutGrid, Network, PanelsRightBottom, Plug, Puzzle, Server, Workflow, Wrench, type LucideIcon } from 'lucide-vue-next'
 import type { LocationQueryRaw, RouteLocationRaw } from 'vue-router'
+import { pluginMenuNames, pluginTypeLabel } from '@/extensionCatalog'
 import type { AssetKind, AssetType } from '@/assetAccess'
 import { mcpDirectoryExtension, resourceApplicationsEnabled } from '@/assetAccess'
 import type { Resource, User } from '@/stores/platform'
@@ -20,7 +21,7 @@ export const resourceIcons = {
   工作台: LayoutGrid,
 } satisfies Record<AssetType | '助理', LucideIcon>
 
-export const resourceTypeItems = resourceTypes.map(type => ({ type, label: type, icon: resourceIcons[type] }))
+export const resourceTypeItems = resourceTypes.map(type => ({ type, label: pluginTypeLabel(type), icon: resourceIcons[type] }))
 const assetNavigationTypes = ['模型', '技能', 'MCP', '知识', '工具', '连接器'] as const
 
 type SearchableResource = Pick<Resource, 'id' | 'name' | 'description' | 'skillSlug' | 'toolIdentifier' | 'modelIdentifier'> & { type?: Resource['type'] }
@@ -49,7 +50,7 @@ export function portalResourceMenu(extensions: readonly { id: string; name: stri
   return assetNavigationTypes.flatMap((type): PortalResourceMenuItem[] => {
     if (type === 'MCP' && !canOpenExtension(mcpDirectoryExtension.id)) return []
     if (type === '知识' && !canOpenExtension('knowledge')) return []
-    const item = { type, label: type, icon: resourceIcons[type] }
+    const item = { type, label: pluginTypeLabel(type), icon: resourceIcons[type] }
     return type === '工具' ? [...extensionItems, item] : [item]
   })
 }
@@ -57,7 +58,7 @@ export function portalResourceMenu(extensions: readonly { id: string; name: stri
 export function resourceLibraryMenu(...args: Parameters<typeof portalResourceMenu>) {
   return [
     ...portalResourceMenu(...args),
-    { type: '扩展', label: '扩展', icon: resourceIcons.能力扩展 } as const,
+    { type: '扩展', label: pluginMenuNames.扩展, icon: resourceIcons.能力扩展 } as const,
   ]
 }
 
@@ -93,7 +94,7 @@ export function capabilityExtensionLocation(id: string, query: LocationQueryRaw 
 }
 
 export function resourceTypeFromQuery(query: LocationQueryRaw) {
-  return resourceTypes.find(type => type === query.type) ?? resourceTypes[0]
+  return resourceTypes.find(type => type === query.type || pluginTypeLabel(type) === query.type) ?? resourceTypes[0]
 }
 
 export function isAssetDiscovery(query: LocationQueryRaw) {

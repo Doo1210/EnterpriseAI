@@ -29,7 +29,7 @@ function directory(id: string, label: string) {
 const entries = (id: string, label: string) => directory(id, label).entries()
 const portalLabels = () => ['助理', ...access.libraryMenu.map(item => item.label)]
 
-const defaults = ['助理', '模型', '技能', 'MCP', '知识', '工具', '连接器', '扩展']
+const defaults = ['助理', '模型', '技能', 'MCP', '知识', '工具插件', '连接插件', '交互插件']
 const members = platform.users.filter(user => user.status !== 'disabled')
 const card = ({ id, name, description }: { id: string; name: string; description: string }) => ({ id, name, description })
 let checkedCards = 0
@@ -48,9 +48,9 @@ for (const { id, name } of members) {
     技能: resources('技能'),
     MCP: access.mcpDirectory,
     知识: resources('知识'),
-    工具: memberTools(tools, access.extensionCatalogFor(id)),
-    连接器: access.connectorDirectory,
-    扩展: [...platform.workbenchDirectoryItems, ...access.extensionDirectory, ...platform.sessionExtensionDirectoryFor()],
+    工具插件: memberTools(tools, access.extensionCatalogFor(id)),
+    连接插件: access.connectorDirectory,
+    交互插件: [...platform.workbenchDirectoryItems, ...access.extensionDirectory, ...platform.sessionExtensionDirectoryFor()],
   }
   const owned = new Map([
     ['助理', ids(platform.myAssistants)],
@@ -67,7 +67,7 @@ for (const { id, name } of members) {
   const granted = platform.portalConnectors.filter(item => platform.connectorAccess(item.id).hasUsePermission)
   assert.deepEqual(ids(portal.MCP), ids(granted.filter(item => item.type === 'MCP')))
   const enterpriseServices = ['connection-mcp-files', 'connection-demo-mcp-project-calendar']
-  assert.deepEqual(ids(portal.连接器), [
+  assert.deepEqual(ids(portal.连接插件), [
     ...ids(granted.filter(item => item.type !== 'MCP')),
     ...ids(granted.filter(item => enterpriseServices.includes(item.id))),
   ])
@@ -82,7 +82,7 @@ for (const { id, name } of members) {
     const category = directory(id, label)
     assert.equal(category.count, expected.length, context + ' · 后台页签数量与门户列表一致')
     const actual = category.entries()
-    if (label === '工具') assert.deepEqual(ids(actual.filter(item => item.tool?.builtInTool)), ids(dshTools), context)
+    if (label === '工具插件') assert.deepEqual(ids(actual.filter(item => item.tool?.builtInTool)), ids(dshTools), context)
     assert.deepEqual(actual.map(card), expected.map(card), context)
     assert.equal(new Set(ids(actual)).size, actual.length, context)
     checkedCards += actual.length
@@ -98,7 +98,7 @@ for (const { id, name } of members) {
         assert.equal(item.grant, undefined, context)
         assert.equal(item.currentVersion, undefined, context)
         assert.equal(item.authorizedCount, undefined, context)
-      } else if (['工具', '连接器', '扩展'].includes(label)) {
+      } else if (['工具插件', '连接插件', '交互插件'].includes(label)) {
         const bundle = platform.sourceBundleFor(item.tool?.extension?.id ?? item.id)
         assert.match(item.currentVersion ?? '', /^\d+\.\d+\.\d+$/, context)
         if (bundle) {
@@ -114,8 +114,8 @@ for (const { id, name } of members) {
       }
       if (label === '助理') assert.equal(admin.assistantForResourceMember(item.id, id)?.id, item.id, context)
       if (label === '技能') assert.equal(admin.skillForResourceMember(item.id, id)?.id, item.id, context)
-      if ((label === '工具' && !item.tool?.builtInTool) || (label === '模型' && !item.owned)) assert.deepEqual(item.grant, organizationUseGrant, context)
-      if (label === '连接器') assert.equal(item.categoryLabel, portal.连接器.find(connector => connector.id === item.id)?.categoryLabel, context)
+      if ((label === '工具插件' && !item.tool?.builtInTool) || (label === '模型' && !item.owned)) assert.deepEqual(item.grant, organizationUseGrant, context)
+      if (label === '连接插件') assert.equal(item.categoryLabel, portal.连接插件.find(connector => connector.id === item.id)?.categoryLabel, context)
       if (item.model) {
         const { config, modelIdentifier } = item.model
         if (modelIdentifier) assert(matchesResourceSearch(item.model, modelIdentifier.toLowerCase()), context)
@@ -126,7 +126,7 @@ for (const { id, name } of members) {
       }
       if (item.tool) assert(matchesTool(item.tool, item.tool.id.toLowerCase()), context)
       if (item.skillSlug) assert(matchesResourceSearch(item, item.skillSlug.toLowerCase()), context)
-      if (label === '扩展') {
+      if (label === '交互插件') {
         assert.equal(item.metadata, switches.get(item.id) ? '个人入口已开启' : '个人入口已关闭', context)
       }
     }
@@ -194,22 +194,22 @@ const mcp = 'personal-mcp-demo-notes-zhou'
 const orgMcp = 'connection-demo-mcp-project-calendar'
 const tool = platform.resources.find(resource => resource.id === 'tool-process-parameters')!
 const toolStatus = tool.status
-assert(ids(entries('zhou', '工具')).includes(tool.id))
+assert(ids(entries('zhou', '工具插件')).includes(tool.id))
 tool.status = '停用'
-assert.equal(entries('zhou', '工具').find(item => item.id === tool.id)?.status, '已停用')
+assert.equal(entries('zhou', '工具插件').find(item => item.id === tool.id)?.status, '已停用')
 assert(platform.bundleAuthorizedMemberIds(tool.id).includes('zhou'))
 tool.status = '未连接'
-assert(entries('zhou', '工具').find(item => item.id === tool.id)?.reason)
+assert(entries('zhou', '工具插件').find(item => item.id === tool.id)?.reason)
 tool.status = toolStatus
-assert(ids(entries('zhou', '工具')).includes(tool.id))
+assert(ids(entries('zhou', '工具插件')).includes(tool.id))
 platform.organizationConnections.find(item => item.id === orgMcp)!.status = '异常'
-assert(entries('zhou', '连接器').find(item => item.id === orgMcp)?.reason)
+assert(entries('zhou', '连接插件').find(item => item.id === orgMcp)?.reason)
 assert(entries('zhou', 'MCP').find(item => item.id === orgMcp)?.reason)
 assert(entries('zhou', 'MCP').find(item => item.id === orgMcp)?.mcpTools?.length)
 const personal = entries('zhou', 'MCP').find(item => item.id === mcp)!
 assert(personal.owned && personal.mcpTools?.some(([name]) => name === 'search_notes'))
 assert(!ids(entries('lin', 'MCP')).includes(mcp))
-assert(!ids(entries('zhou', '连接器')).includes(mcp))
+assert(!ids(entries('zhou', '连接插件')).includes(mcp))
 assert(entries('zhou', '知识').find(item => item.id === 'knowledge-design')?.sections?.some(section => section.entries?.length))
 const summary = admin.skillForResourceMember('skill-summary', 'lin')!
 assert(skillResourceSections(summary, true).some(section => section.title === '参考资料'))
@@ -239,11 +239,11 @@ const changedLabels = portalLabels()
 assert.equal(platform.workbenchDirectoryItems.length, workbenchCount)
 platform.setCurrentUser('lin')
 assert.deepEqual(labels('lin'), defaults)
-assert.deepEqual(labels('zhou'), ['助理', '模型', '技能', '本体', '工作流', '工具', '连接器', '扩展'])
+assert.deepEqual(labels('zhou'), ['助理', '模型', '技能', '本体', '工作流', '工具插件', '连接插件', '交互插件'])
 assert(!catalog.detailFor('zhou', 'MCP', orgMcp))
 assert(!catalog.detailFor('zhou', '知识', 'knowledge-design'))
 assert.deepEqual(changedLabels, labels('zhou'))
-assert.equal(entries('zhou', '扩展').filter(item => item.categoryLabel === '工作台').length, workbenchCount)
+assert.equal(entries('zhou', '交互插件').filter(item => item.categoryLabel === '工作台').length, workbenchCount)
 assert.deepEqual(ids(entries('zhou', '本体')), ids(knowledgeDirectoryItems('ontology', '')))
 assert.deepEqual(ids(entries('zhou', '工作流')), ids(knowledgeDirectoryItems('workflow', '')))
 for (const label of ['本体', '工作流'] as const) {
@@ -259,8 +259,8 @@ for (const label of ['本体', '工作流'] as const) {
 }
 assert(!catalog.detailFor('zhou', '本体', 'procurement-materials'))
 assert(!catalog.detailFor('zhou', '工作流', 'delivery-archive'))
-assert(ids(entries('zhou', '连接器')).includes(orgMcp))
-assert.equal(entries('zhou', '扩展').find(item => item.id === mcpDirectoryExtension.id)?.metadata, '个人入口已关闭')
-assert.equal(entries('zhou', '扩展').find(item => item.id === workbench.id)?.metadata, '个人入口已关闭')
+assert(ids(entries('zhou', '连接插件')).includes(orgMcp))
+assert.equal(entries('zhou', '交互插件').find(item => item.id === mcpDirectoryExtension.id)?.metadata, '个人入口已关闭')
+assert.equal(entries('zhou', '交互插件').find(item => item.id === workbench.id)?.metadata, '个人入口已关闭')
 assert.equal(platform.currentUser.id, 'lin')
 console.log('Member resource checks passed: portal parity, read-only originals, removal, unavailable resources and per-member directories.')

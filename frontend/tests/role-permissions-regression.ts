@@ -98,7 +98,7 @@ for (const [permission, label] of cases) {
   store.setCurrentUser(original)
   assert(save(receiver, ['members', permission]))
   store.setCurrentUser(delegate.id)
-  const section = inspection.sectionsFor(original).find(item => item.label === '扩展')!
+  const section = inspection.sectionsFor(original).find(item => item.label === '交互插件')!
   const rows = inspection.directoryFor(original, section).entries()
   assert(rows.length && rows.every(item => item.categoryLabel === label))
   for (const row of rows) assert(store.canDistributeResource(row.id) || !store.sourceBundleFor(row.id))

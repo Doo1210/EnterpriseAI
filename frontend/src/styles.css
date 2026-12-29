@@ -107,6 +107,7 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
 }
 
 .app-shell {
+  --compact-sidebar-width: 56px;
   --shell-header-height: 56px;
   --shell-body-height: calc(100dvh - var(--shell-header-height));
   display: grid;
@@ -133,6 +134,11 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
 }
 .brand-link .brand-logo { width: 128px; min-width: 0; }
 .admin-mode .brand-link { flex-basis: auto; gap: 14px; font-size: 15px; }
+.brand-link.compact-brand {
+  flex-basis: auto;
+  margin-inline-start: calc((var(--compact-sidebar-width) - 32px) / 2 - var(--header-inset));
+}
+.compact-brand .brand-logo { width: 32px; }
 .admin-home {
   display: inline-flex; align-items: center; flex: none; gap: inherit;
   color: var(--text-secondary); font-weight: 600; white-space: nowrap;
@@ -202,6 +208,7 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
 .history-feedback { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 8px; }
 .history-feedback-action { background: none; padding: 0; border: none; color: var(--link); }
 .history-section { margin-top: 12px; padding-top: 10px; }
+h2.sidebar-label { overflow: hidden; white-space: nowrap; }
 .sidebar-label { margin: 0; color: var(--muted); font-size: 11px; font-weight: 650; padding: 0 10px 5px; }
 :is(.workbench-section, .conversation-list-toolbar) > .sidebar-label { font-size: 13px; }
 .history-nav { display: grid; gap: 2px; }
@@ -590,7 +597,7 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
 .el-table th.el-table__cell { font-weight: 650; }
 .el-drawer__header { margin-bottom: 0; }
 
-.shell-sidebar.is-compact { --current-sidebar-width: 56px; }
+.shell-sidebar.is-compact { --current-sidebar-width: var(--compact-sidebar-width); }
 .is-compact .sidebar-label,
 .is-compact :is(.new-chat, .side-link) > span { display: none; }
 .is-compact :is(.new-chat, .side-link) { justify-content: center; padding-inline: 0; }

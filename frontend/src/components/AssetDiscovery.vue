@@ -48,8 +48,8 @@ function start(asset: DiscoverableAsset) {
     if (access.activateDemo(asset)) {
       open.value = false
       ElMessage.success(asset.kind === 'extension'
-        ? '已添加到「我可用的」和资源库侧栏，刷新后恢复默认。'
-        : '已添加到「我可用的」和工作区，刷新后恢复默认列表。')
+        ? '已添加到「我可用的」和「资源」侧栏，刷新后恢复默认。'
+        : '已添加到「我可用的」和「工作」，刷新后恢复默认列表。')
     }
     return
   }

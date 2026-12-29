@@ -27,6 +27,7 @@ import { resourceBindingState } from '@/resourceCard'
 import { adminCardStatus, adminEnabledStatus, adminModelStatus } from '@/adminCatalogs'
 import { isPortalModel, modelCategories, modelCategoryOf, type ModelCategory } from '@/modelConfiguration'
 import { pluginFeatureId } from '@/pluginPackage'
+import { pluginTypeLabel } from '@/extensionCatalog'
 import { resourceModules, type ResourceModule } from '@/resourceGovernance'
 import { useOrganizationAdminStore } from '@/stores/organizationAdmin'
 import { activeCapabilityVersion, capabilityConnectionId, type AdminConnection, type AdminPlugin } from '@/stores/organizationAdminData'
@@ -170,7 +171,7 @@ const summaryBindings = computed(() => {
     const connection = management.connectors.find(item => item.id === id)
     const instance = platform.extensionInstances.get(id)
     if (instance) return instance.type + ' · ' + instance.name
-    return resource ? resource.type + ' · ' + resource.name : connection ? '连接器 · ' + connection.name : '失效引用'
+    return resource ? pluginTypeLabel(resource.type) + ' · ' + resource.name : connection ? '连接插件 · ' + connection.name : '失效引用'
   }) : []
 })
 const instructionPreview = computed(() => {
@@ -345,8 +346,8 @@ function discoveryOpen(id: string) {
       </template>
       <div class="page-toolbar page-tab-toolbar admin-list-toolbar admin-resource-toolbar">
         <el-input v-model="query" class="filter-field admin-list-search" :prefix-icon="Search" :aria-label="`搜索${title}`"
-          :placeholder="mode === 'tools' ? '搜索工具或扩展' : `搜索${title}`" clearable />
-        <span class="admin-list-count" role="status">{{ filtered.length }} {{ mode === 'assistants' ? '个' : '项' }}{{ title }}</span>
+          :placeholder="mode === 'tools' ? '搜索工具或交互插件' : `搜索${title}`" clearable />
+        <span class="admin-list-count" role="status">{{ filtered.length }} {{ mode === 'assistants' ? '个' : '项' }}{{ mode === 'tools' ? '工具' : title }}</span>
       </div>
     </PageHeader>
     <div class="page-body list-column">

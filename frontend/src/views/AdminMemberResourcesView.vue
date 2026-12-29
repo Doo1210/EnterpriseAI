@@ -234,7 +234,7 @@ const paging = useListPaging({
     <section v-if="member && selected" id="member-resource-catalog" class="page-body list-column member-resource-catalog" :aria-label="sectionLabel">
       <div class="page-toolbar page-tab-toolbar member-resource-toolbar">
         <FilterTabs v-if="hasScope" v-model="scope" :options="scopes" label="资源归属" />
-        <FilterTabs v-else-if="section === '扩展'" v-model="extensionTab" :options="tabs" label="扩展类型" />
+        <FilterTabs v-else-if="section === '扩展'" v-model="extensionTab" :options="tabs" label="交互插件类型" />
         <el-input v-model="search" class="filter-field admin-list-search" :prefix-icon="Search"
           :aria-label="'搜索' + sectionLabel" :placeholder="'搜索' + sectionLabel" clearable />
         <span class="muted member-resource-count" role="status">{{ visible.length }} 项</span>
@@ -345,7 +345,7 @@ const paging = useListPaging({
 .member-resource-catalog { container-type: inline-size; }
 .member-resource-toolbar { margin-bottom: 12px; padding-inline: 0; }
 .member-resource-toolbar .admin-list-search { flex: 0 1 280px; min-width: 0; }
-.member-resource-toolbar:has([aria-label="扩展类型"]) .admin-list-search { flex-basis: min(280px, 100% - 68px); }
+.member-resource-toolbar:has([aria-label="交互插件类型"]) .admin-list-search { flex-basis: min(280px, 100% - 68px); }
 .member-resource-count { margin-inline-start: auto; font-size: 13px; white-space: nowrap; }
 .member-resource-grid { grid-auto-rows: max-content; }
 @container (max-width: 640px) {

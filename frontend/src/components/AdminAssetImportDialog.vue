@@ -155,7 +155,7 @@ async function confirm() {
           <div class="checks">
             <p><CircleCheck :size="16" />格式和包内引用检查通过</p>
             <p v-if="slots.length"><CircleAlert :size="16" />{{ slots.length }} 项外部资源或现场参数可在下一步绑定</p>
-            <p v-if="pack.tools.length"><CircleAlert :size="16" />旧清单中的工具及连接器仅用于匹配现有实例。</p>
+            <p v-if="pack.tools.length"><CircleAlert :size="16" />旧清单中的工具插件及连接插件仅用于匹配现有实例。</p>
             <p v-if="missingAccess.length"><CircleAlert :size="16" />{{ [...new Set(missingAccess.map(item => item.type))].join('、') }}只登记定义，接入地址和凭据在对应目录配置。</p>
             <p v-if="!slots.length && internal.length"><CircleCheck :size="16" />包内引用将自动恢复，无需手动绑定。</p>
           </div>

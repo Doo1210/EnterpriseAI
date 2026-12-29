@@ -65,8 +65,8 @@ onBeforeUnmount(() => observer?.disconnect())
         <Square :size="12" fill="currentColor" /><span>停止调试</span>
       </button>
       <i aria-hidden="true" />
-      <RouterLink class="command" :to="projectLink(projectId)" aria-label="返回开发区" title="返回开发区">
-        <CodeXml :size="16" /><span>返回开发区</span>
+      <RouterLink class="command" :to="projectLink(projectId)" aria-label="返回开发" title="返回开发">
+        <CodeXml :size="16" /><span>返回开发</span>
       </RouterLink>
     </div>
   </div>

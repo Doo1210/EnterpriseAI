@@ -1,0 +1,23 @@
+:root{--accent:#315dd9;--soft:#eaf0ff;--action-fill:#315dd9;--action-border:#315dd9;--action-hover:#2553d2;--action-active:#1943c8;--action-ink:#fff}
+.offline-project{display:flex;flex-direction:column;height:100dvh;overflow:hidden;min-width:320px}
+.offline-project .shell-header{height:56px;flex:none}
+.offline-project .brand-link,.offline-project .header-tab{background:transparent;border:none;padding-block:0}
+.offline-project .brand-link{padding:0}
+.offline-project .header-tab.current-area{color:var(--accent);background:var(--soft)}
+.offline-project .header-tab:hover{background:#f4f6fc}
+.offline-project .preview-flag{font-size:12px;color:var(--muted);margin-right:7px}
+
+@media(max-width:939px){
+  .offline-project .shell-header{height:48px}
+  .offline-project .brand-link{flex-basis:auto}
+  .offline-project .brand-logo{width:82px}
+  .offline-project .header-tab{font-size:14px;min-height:34px;padding:4px 9px}
+}
+@media(max-width:620px){
+  .offline-project .shell-header{padding:0 9px;gap:7px}
+  .offline-project .brand-logo{width:55px}
+  .offline-project .header-tabs{gap:1px}
+  .offline-project .header-tab{padding-inline:9px;font-size:13px}
+  .offline-project .header-tab svg,.preview-flag{display:none}
+  .offline-project .account-avatar{width:27px;height:27px}
+}

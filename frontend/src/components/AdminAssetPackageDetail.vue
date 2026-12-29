@@ -134,7 +134,7 @@ const originalGroups = computed(() => {
               <dd :class="{ unbound: !entry.target }">{{ entry.target || (entry.type === '现场参数' ? '当时未填写' : '当时未绑定') }}</dd>
             </div>
             <div v-for="entry in receipt.connectors" :key="entry.id">
-              <dt>{{ entry.name }}<small>连接器</small></dt><dd>{{ entry.reused ? '复用已有' : '导入时新建' }}</dd>
+              <dt>{{ entry.name }}<small>连接插件</small></dt><dd>{{ entry.reused ? '复用已有' : '导入时新建' }}</dd>
             </div>
           </dl>
         </section>

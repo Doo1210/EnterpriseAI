@@ -1,3 +1,5 @@
+import { pluginMenuNames } from './extensionCatalog'
+
 export type GrantSubject = 'everyone' | 'department' | 'member' | 'group'
 export type ManagedResourcePermission = 'use' | 'copy' | 'edit'
 export type MemberGrantScope = Extract<GrantSubject, 'department' | 'group'>
@@ -87,11 +89,11 @@ export interface ResourceGovernanceFields {
 
 export const resourceModules = {
   'admin-workbenches': '工作台',
-  'admin-connectors': '连接器',
+  'admin-connectors': pluginMenuNames.连接器,
   'admin-assistants': '助理',
   'admin-skills': '技能',
   'admin-models': '模型',
-  'admin-tools': '工具',
+  'admin-tools': pluginMenuNames.工具,
 } as const
 
 export type ResourceModule = keyof typeof resourceModules

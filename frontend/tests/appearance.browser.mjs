@@ -25,22 +25,37 @@ async function confirmSave() {
   await saveDialog.getByText(saveNotice, { exact: true }).waitFor()
   await button('确认保存', saveDialog).click()
   await saveDialog.waitFor({ state: 'hidden' })
-  await page.locator('.el-message--success').getByText('外观设置已保存，对所有成员生效。').waitFor()
+  await page.locator('.el-message--success').getByText('外观设置已保存，对所有成员生效。').last().waitFor()
 }
 const previewTabs = page.getByRole('radiogroup', { name: '预览页面' })
 const screen = label => previewTabs.getByRole('radio', { name: label, exact: true }).check()
 const header = page.locator('.brand-link .brand-logo')
 const adminHome = link('管理后台首页').locator('.admin-home')
-const checkMark = async root => {
+const checkMark = async (root, ratio = 4) => {
   const mark = root.locator('.platform-mark')
   await mark.waitFor()
   const rect = await mark.boundingBox()
-  assert(rect.width > 0 && Math.abs(rect.width - 4 * rect.height) < 1, JSON.stringify(rect))
+  assert(rect.width > 0 && Math.abs(rect.width - ratio * rect.height) < 1, JSON.stringify(rect))
   assert.equal(await mark.evaluate(el => getComputedStyle(el).objectFit), 'contain')
   assert.equal((await root.textContent()).trim(), '')
 }
 const stage = page.locator('.appearance-preview')
-const logo = page.getByLabel('平台 logo 图片文件')
+const logo = page.getByLabel('横版 Logo 图片文件')
+const compactLogo = page.getByLabel('方形 Logo 图片文件')
+const logoFields = page.getByRole('group', { name: 'Logo 图片', exact: true })
+async function checkLogoLayout() {
+  const [wide, square] = await logoFields.locator('.thumbnail').evaluateAll(items => items.map(item => item.getBoundingClientRect()))
+  assert(Math.abs(wide.width - square.width) < 1 && wide.height === square.height)
+  assert(wide.x === square.x && wide.bottom < square.top)
+  const controls = await logoFields.locator('.image-controls').evaluateAll(items => items.map(item => item.getBoundingClientRect()))
+  assert(controls[0].x === controls[1].x && controls[0].x > wide.right)
+  for (const [index, rect] of [wide, square].entries()) {
+    assert(controls[index].top < rect.bottom && controls[index].bottom > rect.top)
+  }
+  assert(await logoFields.locator('section, .buttons').evaluateAll(items => items.every(item => item.scrollWidth <= item.clientWidth + 1)))
+}
+const tabIcon = () => page.locator('head link[rel=icon]').getAttribute('href')
+const compactPreview = page.getByText('收起侧边栏', { exact: true })
 const backdrop = page.getByLabel('登录页背景 图片文件')
 const capture = async id => {
   if (!process.env.QA_DIR) return
@@ -134,9 +149,9 @@ async function pressSecondary(element, card) {
   }
 }
 const savedName = '星海智能协作平台'
-const checkPreview = async () => {
+const checkPreview = async (ratio = 4) => {
   const rect = await stage.locator('.platform-mark').boundingBox()
-  assert(rect.width > 0 && Math.abs(rect.width - 4 * rect.height) < 1, JSON.stringify(rect))
+  assert(rect.width > 0 && Math.abs(rect.width - ratio * rect.height) < 1, JSON.stringify(rect))
   assert(!(await stage.textContent()).includes(savedName))
 }
 try {
@@ -148,6 +163,7 @@ try {
   await capture('sidebar-workspace')
   await button('收起导航栏').click()
   await checkSidebar(page.locator('.shell-sidebar.is-compact'))
+  await checkMark(header, 1)
   await capture('sidebar-compact')
   await button('展开导航栏').click()
   await page.goto(entry)
@@ -167,6 +183,7 @@ try {
   await checkPreview()
   assert.equal((await header.locator('.platform-mark').boundingBox()).width, 128)
   await capture('default')
+  if (process.env.QA_DIR) await logoFields.screenshot({ path: process.env.QA_DIR + '/brand-logos.png' })
   assert.equal(await hex.inputValue(), '#2E5BFF')
   await hex.fill('bad input')
   await page.locator('#hex-error').waitFor()
@@ -195,6 +212,11 @@ try {
   for (const width of [320, 390, 1024, 1120, 1366]) {
     await page.setViewportSize({ width, height: width < 700 ? 640 : 768 })
     await noOverflow()
+    await checkLogoLayout()
+    if (width < 700) {
+      await logoFields.scrollIntoViewIfNeeded()
+      await capture('logos-' + width)
+    }
     if (width === 320) {
       await save.click()
       await saveDialog.getByText(saveNotice, { exact: true }).waitFor()
@@ -357,18 +379,23 @@ try {
   await checkColor(page.locator('.login-submit'), 'background-color', '#7152cc')
   await checkColor(page.locator('.field-heading button').first(), 'color', '#245bce')
   await page.reload()
-  await page.locator('.development-page').waitFor()
+  await link('工作门户首页').waitFor()
   await page.goto(entry)
   assert.equal(await hex.inputValue(), '#2E5BFF')
   await screen('登录页')
   console.log('PASS — HEX, palette, draft isolation, three preview tabs, custom theme across accounts and reset')
 
-  await page.getByRole('heading', { name: '平台 logo', exact: true }).waitFor()
+  await page.getByRole('heading', { name: '横版 Logo', exact: true }).waitFor()
   await page.getByRole('heading', { name: '平台主题色', exact: true }).waitFor()
-  for (const [input, limit] of [[logo, 2], [backdrop, 10]]) {
+  for (const input of [logo, compactLogo, backdrop]) {
     assert.equal(await input.getAttribute('accept'), 'image/png,image/jpeg,image/webp,image/svg+xml')
-    await page.getByText(`PNG、JPG、WebP、SVG，最大 ${limit} MB`, { exact: true }).waitFor()
   }
+  assert.equal(await logoFields.getByText('PNG、JPG、WebP、SVG，最大 2 MB', { exact: true }).count(), 2)
+  assert.deepEqual(await logoFields.locator('small').allTextContents(), ['导航栏展开和登录时', '收起的导航栏和浏览器标签页'])
+  const defaultIcon = await tabIcon()
+  assert(defaultIcon)
+  assert.equal(await logoFields.locator('.square').getAttribute('src'), defaultIcon)
+  await page.getByText('PNG、JPG、WebP、SVG，最大 10 MB', { exact: true }).waitFor()
   const vectorFile = file('mark.svg', Buffer.from(
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 100">' +
     '<path fill="#186053" d="M0 50 50 0h100l-50 50 50 50H50ZM140 50l50-50h210l-50 50 50 50H190Z"/></svg>'
@@ -389,6 +416,42 @@ try {
   }
   const logoFile = file('logo.png', await page.locator('.brand-link .platform-mark').screenshot())
   const backgroundFile = file('background.png', await page.locator('.thumbnail.background').screenshot())
+  const squareFile = file('square.svg', Buffer.from(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><circle cx="16" cy="16" r="15" fill="#186053"/></svg>'
+  ), 'image/svg+xml')
+  const squareSrc = 'data:image/svg+xml;base64,' + squareFile.buffer.toString('base64')
+  await compactLogo.setInputFiles(logoFile)
+  await stage.locator('.preview-chat').waitFor()
+  assert(await page.getByRole('checkbox', { name: '收起侧边栏' }).isChecked())
+  await checkPreview(1)
+  await compactLogo.setInputFiles(squareFile)
+  await stage.locator('img.platform-mark[src^="data:image/svg+xml"]').waitFor()
+  await checkInvalidSvg(compactLogo)
+  assert.equal(await stage.locator('img.platform-mark').getAttribute('src'), squareSrc)
+  await screen('管理后台')
+  await checkPreview(1)
+  await compactPreview.click()
+  await checkPreview()
+  await compactPreview.click()
+  await button('收起导航栏').click()
+  assert.equal(await header.locator('img.square').getAttribute('src'), defaultIcon)
+  assert.equal(await tabIcon(), defaultIcon)
+  await capture('compact-preview')
+  await confirmSave()
+  assert.equal(await header.locator('img').getAttribute('src'), squareSrc)
+  await checkMark(header, 1)
+  assert.equal(await tabIcon(), squareSrc)
+  await button('恢复默认方形 Logo').click()
+  assert.equal(await stage.locator('img.square').getAttribute('src'), defaultIcon)
+  assert.equal(await tabIcon(), squareSrc)
+  assert.equal(await header.locator('img').getAttribute('src'), squareSrc)
+  await confirmSave()
+  assert.equal(await header.locator('img.square').getAttribute('src'), defaultIcon)
+  assert.equal(await tabIcon(), defaultIcon)
+  await button('展开导航栏').click()
+  await checkMark(header)
+  await compactPreview.click()
+  console.log('PASS — square logo preview, independent save and reset, SVG validation and draft isolation')
   await name.fill('  ')
   await page.getByText('请输入平台名称', { exact: true }).waitFor()
   assert(await save.isDisabled())
@@ -410,7 +473,7 @@ try {
   await logo.setInputFiles(backgroundFile)
   await stage.locator('img.platform-mark').waitFor()
   await checkPreview()
-  await checkMark(page.locator('.thumbnail:not(.background)'))
+  await checkMark(page.getByRole('region', { name: '横版 Logo' }).locator('.thumbnail'))
   await logo.setInputFiles(logoFile)
   await page.waitForFunction(() => document.querySelector('.thumbnail img')?.naturalWidth === 128)
   await checkInvalidSvg(logo)
@@ -420,7 +483,7 @@ try {
     data.items.add(new File([Uint8Array.from(bytes)], 'mark.svg'))
     return data
   }, [...vectorFile.buffer])
-  await page.getByRole('region', { name: '平台 logo' }).dispatchEvent('drop', { dataTransfer: svgDrop })
+  await page.getByRole('region', { name: '横版 Logo' }).dispatchEvent('drop', { dataTransfer: svgDrop })
   await svgDrop.dispose()
   await stage.locator('img.platform-mark[src^="data:image/svg+xml"]').waitFor()
   await checkPreview()
@@ -456,6 +519,9 @@ try {
 
   await name.fill(savedName)
   await logo.setInputFiles(vectorFile)
+  await stage.locator('img.platform-mark').waitFor()
+  await compactLogo.setInputFiles(squareFile)
+  await stage.locator('img.square[src="' + squareSrc + '"]').waitFor()
   const transfer = await page.evaluateHandle(bytes => {
     const data = new DataTransfer()
     data.items.add(new File([Uint8Array.from(bytes)], 'background.svg'))
@@ -477,12 +543,24 @@ try {
     await img.evaluate(el => el.decode())
   }
   await verifyImage('.brand-link img', vectorFile)
-  await button('恢复默认平台 logo').click()
+  await checkLogoLayout()
+  await capture('logos-saved')
+  await page.setViewportSize({ width: 1120, height: 768 })
+  await checkLogoLayout()
+  await capture('logos-saved-narrow')
+  await page.setViewportSize({ width: 1366, height: 768 })
+  await button('收起导航栏').click()
+  await verifyImage('.brand-link img', squareFile)
+  await button('展开导航栏').click()
+  await button('恢复默认横版 Logo').click()
   await button('恢复默认登录页背景').click()
   assert.equal(await stage.locator('img').count(), 0)
   assert.equal(await name.inputValue(), savedName)
   await button('取消').click()
   await button('恢复全部默认设置').click()
+  assert.equal(await page.locator('.thumbnail img').count(), 1)
+  assert.equal(await logoFields.locator('img.square').getAttribute('src'), defaultIcon)
+  assert.equal(await tabIcon(), squareSrc)
   assert.equal(await name.inputValue(), 'AI 工作台')
   await checkMark(header)
   await button('取消').click()
@@ -490,6 +568,10 @@ try {
   await switchDemoAccount(page, '周可欣')
   await checkMark(header)
   await verifyImage('.brand-link img', vectorFile)
+  await button('收起导航栏').click()
+  await checkMark(header, 1)
+  await verifyImage('.brand-link img', squareFile)
+  await button('展开导航栏').click()
   await button('用户菜单').click()
   await button('设置').click()
   await button('关于').click()
@@ -504,6 +586,7 @@ try {
   await button('退出登录', page.locator('.el-message-box')).click()
   await page.getByRole('heading', { name: savedName }).waitFor()
   await verifyImage('.login-page .platform-mark', vectorFile)
+  assert.equal(await tabIcon(), squareSrc)
   await verifyImage('.login-page .login-backdrop img', vectorBackground)
   await checkMark(page.locator('.login-page .brand-logo'))
   await capture('login')
@@ -513,9 +596,10 @@ try {
   assert(await page.locator('.demo-options').evaluate(el => el.getBoundingClientRect().bottom <= innerHeight))
   await capture('login-mobile')
   await page.reload()
-  await page.locator('.development-page').waitFor()
+  await link('工作门户首页').waitFor()
   assert.equal(await page.title(), 'AI 工作台')
   assert.equal(await page.locator('.brand-link img').count(), 0)
+  assert.equal(await tabIcon(), defaultIcon)
   console.log('PASS — applied logo, name and background, reset controls, portal, About, logout and refresh')
 
   await page.goto(entry)
@@ -533,7 +617,7 @@ try {
     const right = await link('返回工作门户').boundingBox()
     assert(title.x + title.width <= right.x)
     await link('返回工作门户').click()
-    await page.locator('.development-page').waitFor()
+    await link('工作门户首页').waitFor()
     await noOverflow()
     await checkMark(header)
     if (width === 320 || width === 1440) await capture('portal-' + width)

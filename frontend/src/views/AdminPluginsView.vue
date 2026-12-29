@@ -147,8 +147,8 @@ const selectedFeatures = computed(() => {
 
 function installationSuccessMessage(item: AdminPlugin, upgraded = false) {
   const count = includedFeatures(item).filter(feature => feature.registered).length
-  return upgraded ? `覆盖升级成功 · 已同步 ${count} 项能力到「能力应用」`
-    : `安装成功 · ${count} 项能力已自动登记到「能力应用」`
+  return upgraded ? `覆盖升级成功 · 已同步 ${count} 项能力到「插件」`
+    : `安装成功 · ${count} 项能力已自动登记到「插件」`
 }
 
 function bundleCard(item: AdminPlugin) {
@@ -200,7 +200,7 @@ const registrationSteps = {
   install: [
     { title: '校验清单与依赖', detail: '核对 Bundle 标识、版本及必需依赖。' },
     { title: '模拟安装组件', detail: '按清单准备 Bundle 组件和待登记的实例。' },
-    { title: '登记能力应用', detail: '保存 Bundle、关联实例和首次安装记录。' },
+    { title: '登记插件实例', detail: '保存 Bundle、关联实例和首次安装记录。' },
   ],
   upgrade: [
     { title: '校验目标版本', detail: '核对升级清单、原实例和必需依赖。' },
@@ -508,7 +508,7 @@ async function promptAuthorizationUpgrade() {
   if (!pendingMemberIds.length) return
   try {
     await ElMessageBox.confirm(
-      `「${bundle.name}」已升级至 v${upgrade.version}。是否立即统一更新全部 ${pendingMemberIds.length} 位已授权成员的授权版本？稍后也可在「能力应用」处理。`,
+      `「${bundle.name}」已升级至 v${upgrade.version}。是否立即统一更新全部 ${pendingMemberIds.length} 位已授权成员的授权版本？稍后也可在「插件」处理。`,
       '升级授权版本',
       { confirmButtonText: '立即升级授权版本', cancelButtonText: '稍后处理' },
     )
@@ -546,7 +546,7 @@ async function saveDelivery(data: PluginDelivery) {
     operation.target = plan.newIds.length ? result.target : undefined
     const actions = ['新安装', '升级', '待安装', '复用', '保留当前版本', '保留待安装记录', '保留异常记录']
     operation.summary = actions.filter(action => count(action)).map(action => `${action} ${count(action)} 个`).join('，') + '。'
-    if (count('升级')) operation.summary += '成员授权版本可在「能力应用」中统一升级。'
+    if (count('升级')) operation.summary += '成员授权版本可在「插件」中统一升级。'
     operation.result = pluginById.value.get(first.plugin.id)
   } catch (error) { operation.error = (error as Error).message }
 }
@@ -717,7 +717,7 @@ async function confirmMaintenance() {
             </li>
           </ul>
           <p v-else class="muted plugin-empty">暂无组件清单</p>
-          <div class="plugin-section-title plugin-instance-title"><h2>能力应用实例</h2></div>
+          <div class="plugin-section-title plugin-instance-title"><h2>插件实例</h2></div>
           <ul v-if="selectedFeatures.length" class="plugin-entries">
             <li v-for="item in selectedFeatures" :key="item.id" class="plugin-entry">
               <span class="plugin-entry-icon" aria-hidden="true">
@@ -736,7 +736,7 @@ async function confirmMaintenance() {
               </div>
             </li>
           </ul>
-          <p v-else class="muted plugin-empty">暂无能力应用实例</p>
+          <p v-else class="muted plugin-empty">暂无插件实例</p>
         </section>
         <aside class="plugin-detail-side" aria-label="来源与版本变更">
           <section aria-labelledby="plugin-source-heading" class="plugin-section">
@@ -786,7 +786,7 @@ async function confirmMaintenance() {
         <strong>{{ maintenanceTarget.name }} · v{{ maintenanceTarget.version }}</strong>
         <p v-if="maintenanceBusy" role="status">正在模拟{{ maintenance }}，请稍候…</p>
         <el-alert v-else-if="removalIssues.length" type="warning" title="暂不能卸载" :description="removalIssues.join(' ')" :closable="false" show-icon />
-        <p v-else-if="removing">{{ maintenanceTarget.pendingInstallation ? '确认删除待安装清单？' : '卸载将移除组织插件及对应的能力应用实例和配置，变更记录将保留。' }}</p>
+        <p v-else-if="removing">{{ maintenanceTarget.pendingInstallation ? '确认删除待安装清单？' : '卸载将移除组织插件及对应的插件实例和配置，变更记录将保留。' }}</p>
         <p v-else>将重新检查依赖并模拟{{ maintenance }}。</p>
         <div v-if="removing && !maintenanceBusy && !removalIssues.length && removedDirectory" class="plugin-impact">
           将同时移除「{{ removedDirectory.name }}」菜单和对应的后台角色授权。重新安装后需手动授权。
@@ -877,7 +877,7 @@ async function confirmMaintenance() {
             type="warning" :closable="false" show-icon />
           <el-alert v-else-if="needsUpgradeDetail" title="已有此插件，请前往插件详情确认升级。" type="info" :closable="false" show-icon />
           <el-alert v-else-if="usingDemo && !upgrading" title="清单校验通过，依赖已就绪。" type="success" :closable="false" show-icon />
-          <h3 class="plugin-import-heading">{{ upgrading || alreadyInstalled ? '关联能力应用实例' : '安装后登记的能力应用实例' }}</h3>
+          <h3 class="plugin-import-heading">{{ upgrading || alreadyInstalled ? '关联插件实例' : '安装后登记的插件实例' }}</h3>
           <ul v-if="importFeatures.length" class="plugin-spaced-list">
             <li v-for="item in importFeatures" :key="item.id">
               {{ pluginTypeLabel(item.type) }} · {{ item.name }}<span v-if="upgrading" class="muted"> · {{ item.retained ? '更新已有能力' : '新增' }}</span>

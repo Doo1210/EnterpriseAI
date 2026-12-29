@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { ArrowLeft, ArrowUp, Bot, Clock, Folder, Plus, UsersRound, ShieldCheck, Blocks, Settings2, EyeOff } from 'lucide-vue-next'
+import { portalMenus } from '@/stores/organizationRoles'
 import type { OrganizationAppearance } from '@/organizationAppearance'
 import LoginBackdrop from './LoginBackdrop.vue'
 import PlatformMark from './PlatformMark.vue'
 
-defineProps<{ appearance: Omit<OrganizationAppearance, 'name'>; screen: 'login' | 'portal' | 'admin' }>()
+defineProps<{ appearance: Omit<OrganizationAppearance, 'name'>; screen: 'login' | 'portal' | 'admin'; compact: boolean }>()
 const portalItems = [[Bot, '我的助理'], [Folder, '工作空间'], [Clock, '自动化任务']] as const
 const adminItems = [[UsersRound, '用户管理'], [ShieldCheck, '角色与权限'], [Blocks, '用户分组']] as const
 </script>
@@ -25,24 +26,24 @@ const adminItems = [[UsersRound, '用户管理'], [ShieldCheck, '角色与权限
         <div class="action">登录</div>
       </div>
     </div>
-    <div v-else class="shell-preview">
+    <div v-else class="shell-preview" :class="{ compact }">
       <div class="preview-header">
-        <PlatformMark :logo="appearance.logo" />
+        <PlatformMark :logo="compact ? appearance.compactLogo : appearance.logo" :square="compact" />
         <span v-if="screen === 'admin'" class="admin-home">管理后台</span>
-        <b v-else class="active">工作区</b>
-        <span v-if="screen === 'portal'">资源库</span>
+        <b v-else class="active">{{ portalMenus.work.name }}</b>
+        <span v-if="screen === 'portal'">{{ portalMenus.resources.name }}</span>
         <span v-if="screen === 'admin'" class="mode"><ArrowLeft />返回工作门户</span>
         <span v-else class="mode"><Settings2 />管理后台</span>
         <span class="avatar">林</span>
       </div>
       <div class="preview-side">
-        <div v-if="screen === 'portal'" class="action"><Plus />新建会话</div>
+        <div v-if="screen === 'portal'" class="action"><Plus /><span>新建会话</span></div>
         <small v-else>组织与用户</small>
         <div v-for="([icon, title], i) in screen === 'admin' ? adminItems : portalItems" :key="title"
-          :class="{ active: screen === 'admin' && !i }"><component :is="icon" />{{ title }}</div>
+          :class="{ active: screen === 'admin' && !i }"><component :is="icon" /><span>{{ title }}</span></div>
         <hr /><small>{{ screen === 'admin' ? '系统设置' : '会话' }}</small>
-        <div v-if="screen === 'admin'"><Settings2 />外观设置</div>
-        <div v-else><Folder />默认工作目录</div>
+        <div v-if="screen === 'admin'"><Settings2 /><span>外观设置</span></div>
+        <div v-else><Folder /><span>默认工作目录</span></div>
       </div>
       <div v-if="screen === 'portal'" class="preview-chat">
         <strong>有什么需要帮忙？</strong>
@@ -106,6 +107,11 @@ svg:not(.platform-mark) { width: 1.2em; height: 1.2em; flex: none; }
   border-inline-end: 1px solid var(--line); border-image: var(--sidebar-divider) 1;
 }
 .preview-side div { gap: .6em; padding: .7em; margin-bottom: .4em; }
+.shell-preview.compact { grid-template-columns: 4em 1fr; }
+.compact .preview-header { padding-left: .85em; }
+.compact .preview-header .platform-mark { width: 2.3em; }
+.compact .preview-side :is(span, small) { display: none; }
+.compact .preview-side div { justify-content: center; padding-inline: 0; }
 hr { margin: 1.25em 0; border: 0; border-top: 1px solid var(--line); }
 small { display: block; margin: 0 0 .8em .75em; color: var(--muted); }
 .preview-chat { align-self: center; padding: 0 8% 12%; }

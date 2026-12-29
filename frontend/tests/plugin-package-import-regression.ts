@@ -44,7 +44,7 @@ const grant = [{ subject: 'member' as const, id: 'zhou', permission: 'use' as co
 
 const cycle = { ...example, features: example.features.map(item => item.id === 'project-api' ? { ...item, requires: ['delivery-workbench'] } : item) }
 assert.throws(() => readPluginPackage(JSON.stringify(cycle)), /交付项目 API.*交付检查工作台/)
-assert.throws(() => imports.importPackage(example), /一个能力应用实例/)
+assert.throws(() => imports.importPackage(example), /一个插件实例/)
 assert(!admin.plugins.some(item => item.id === example.id))
 assert(imports.importPackage(pack).pendingInstallation)
 assert(!platform.sharingTarget(workbench))
@@ -107,7 +107,7 @@ assert(admin.setPluginEnabled(provider.id, true, { simulate: true }))
 assert(access.hasAccess({ kind: 'workbench', id: workbench }, 'zhou'))
 
 const rekeyed = { ...pack, version: '1.1.0', features: [{ ...pack.features[0]!, id: 'another-workbench' }] }
-assert.throws(() => imports.importPackage(rekeyed), /沿用已登记的能力应用实例标识/)
+assert.throws(() => imports.importPackage(rekeyed), /沿用已登记的插件实例标识/)
 assert.equal(management.sourceBundleFor(workbench)?.version, pack.version)
 const compatible = { ...pack, version: '1.1.0',
   plugins: [...sample.plugins!, { id: 'notification', name: '结果通知', requires: ['delivery-rules'] }],

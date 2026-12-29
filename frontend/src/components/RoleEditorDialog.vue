@@ -78,7 +78,7 @@ function save() {
         </div>
       </div>
       <RoleMenuMatrix v-model="draft.managementPermissions" v-model:development="draft.developmentAccess" editable />
-      <p v-if="!hasMenu && (draft.name.trim() || original)" class="role-hint" role="status"><Info :size="15" />请选择开发区或至少一项后台菜单。</p>
+      <p v-if="!hasMenu && (draft.name.trim() || original)" class="role-hint" role="status"><Info :size="15" />请选择「开发」或至少一项后台菜单。</p>
       <p v-else class="role-hint"><Info :size="15" />全选仅包含当前可选的后台菜单，后续增加的菜单需手动授权。</p>
     </form>
     <template #footer>

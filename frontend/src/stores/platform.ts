@@ -1673,7 +1673,7 @@ export const usePlatformStore = defineStore('platform', () => {
       : connection.credentialMode !== 'organization' || !!connection.credentialRef)
     const personalIssue = connection && hasUsePermission ? personalConnectorIssue(connection, memberId) : ''
     const reason = !connection ? '连接实例不存在或已删除。' : !hasUsePermission ? '未获得此连接实例的使用权。'
-      : !ready ? [...deploymentIssues, ...memberIssues].join('；') || (connection.status === '正常' ? '连接器插件未就绪，请联系管理员检查。' : `连接${connection.status}，请联系管理员检查接入。`)
+      : !ready ? [...deploymentIssues, ...memberIssues].join('；') || (connection.status === '正常' ? '连接插件未就绪，请联系管理员检查。' : `连接${connection.status}，请联系管理员检查接入。`)
         : personalIssue || (!hasCredential ? connection.credentialMode === 'member' ? '需绑定本人凭据。' : '待管理员配置组织凭据。' : '')
     return { id: canonicalId, hasUsePermission, ready, hasCredential, canBind: hasUsePermission && ready && hasCredential && !personalIssue, reason,
       sources: canonicalId ? capabilityGrantSources(canonicalId, memberId) : [] }
@@ -1798,7 +1798,7 @@ export const usePlatformStore = defineStore('platform', () => {
       sources: isOwner ? ['归属人'] : capabilityGrantSources(id, memberId),
       unavailableReason: item?.type === 'MCP' && !resolveConnectorId(id) ? '历史 MCP 条目未关联连接实例，请联系管理员补齐接入。'
         : unauthorizedDependency ? '技能依赖的资源未授权，请联系归属人或管理员补齐权限。'
-          : knowledgeIssue || deploymentIssue || apiConnection?.reason || (apiOperationMissing ? '连接器缺少兼容的业务 API 操作。' : undefined),
+          : knowledgeIssue || deploymentIssue || apiConnection?.reason || (apiOperationMissing ? '连接插件缺少兼容的业务 API 操作。' : undefined),
     }
   }
 
@@ -2628,7 +2628,7 @@ export const usePlatformStore = defineStore('platform', () => {
     const self = memberId === currentUser.value.id
     const assistants = self ? myAssistants.value : portalAssistantsFor(memberId).owned
     const references = assistants.filter(item => item.resourceIds.some(key => (connector ? canonicalBindingId(key) : key) === id))
-      .map(item => ({ id: item.id, name: item.name, kind: connector ? '引用此连接器的助理' : '引用此资产的助理', target: 'assistant' as const }))
+      .map(item => ({ id: item.id, name: item.name, kind: connector ? '引用此连接插件的助理' : '引用此资产的助理', target: 'assistant' as const }))
     if (connector) {
       const resources = self ? visibleResources.value : visibleResourcesFor(memberId)
       const related = resources.filter(item => item.connectionId === id)
@@ -3691,7 +3691,7 @@ export const usePlatformStore = defineStore('platform', () => {
     const snapshotNotice = !configuration ? '' : configuration.source === 'legacy-recovery'
       ? '历史记录缺少完整的首次配置；继续时保留已记录内容，其余按兼容配置固定，技能在首次使用时固定。'
       : configuration.snapshotVersion === 1 && conversation.assistantConfiguration
-        ? '本会话保留首次发送时的人格、知识等引用和已使用的技能内容。技能、工具、MCP 和连接器按本轮开始时的助理设置调用。' : ''
+        ? '本会话保留首次发送时的人格、知识等引用和已使用的技能内容。技能、工具、MCP 和连接插件按本轮开始时的助理设置调用。' : ''
     const skillContentChanged = Object.values(configuration?.skills ?? {}).some(snapshot => {
       const skill = state.resources.find(item => item.id === snapshot.id && item.type === '技能')
       return !!skill && JSON.stringify([snapshot.instructions, snapshot.dependencyIds, snapshot.skillSlug, snapshot.skillFiles, snapshot.skillMetadata])

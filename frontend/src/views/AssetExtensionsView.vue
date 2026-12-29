@@ -12,7 +12,7 @@ import PortalEntrySwitch from '@/components/PortalEntrySwitch.vue'
 import { mcpDirectoryExtension } from '@/assetAccess'
 import FilterTabs from '@/components/FilterTabs.vue'
 import { cadExtensionId } from '@/stores/sessionExtensionSample'
-import { extensionCategories, extensionTabs } from '@/extensionCatalog'
+import { extensionCategories, extensionTabs, pluginMenuNames } from '@/extensionCatalog'
 import { capabilityExtensionLocation } from '@/resourceNavigation'
 import { useAssetAccessStore } from '@/stores/assetAccess'
 import { usePlatformStore } from '@/stores/platform'
@@ -30,6 +30,7 @@ const search = computed({
   get: () => typeof route.query.q === 'string' ? route.query.q : '',
   set: (value: string) => { void router.replace({ query: { ...route.query, q: value || undefined } }) },
 })
+const title = pluginMenuNames.扩展
 const tabs = extensionTabs()
 const entries = computed(() => access.extensionCatalogFor(platform.currentUser.id))
 type Entry = typeof entries.value[number]
@@ -62,13 +63,13 @@ async function toggleSession(item: { id: string; name: string }, enabled: boolea
     const warning = unsaved ? `你有 ${unsaved} 份未保存的拆分结果。关闭后将丢失这些结果，可取消并返回会话保存。` : ''
     try {
       await ElMessageBox.confirm(
-        warning + '所有会话中的相关标签将关闭，你名下的助理将无法继续调用此扩展。已保存的文件和会话历史不受影响。',
+        warning + '所有会话中的相关标签将关闭，你名下的助理将无法继续调用此交互插件。已保存的文件和会话历史不受影响。',
         '关闭「' + item.name + '」？', { confirmButtonText: '确认关闭', cancelButtonText: '取消', type: 'warning', autofocus: false },
       )
     } catch { return }
   }
   if (owner !== platform.currentUser.id) return
-  if (!platform.setSessionExtensionEnabled(item.id, enabled)) return ElMessage.warning('扩展暂不可用，请检查授权和安装状态。')
+  if (!platform.setSessionExtensionEnabled(item.id, enabled)) return ElMessage.warning('交互插件暂不可用，请检查授权和安装状态。')
   if (enabled) ElMessage.success('已开启「' + item.name + '」，可在会话右侧栏使用。')
 }
 
@@ -85,8 +86,8 @@ async function toggleResource(item: { id: string; name: string }, enabled: boole
   const count = access.affectedAssistantCount(item.id)
   const impact = (count
     ? `停用后，将从你的 ${count} 个助理及其草稿中移除相关配置。重新开启后需要手动添加。资源和授权不受影响。`
-    : '资源库和个人助理配置将隐藏对应菜单。')
-    + (item.id === mcpDirectoryExtension.id ? '仍可在连接器中查看已获授权的组织服务。' : '')
+    : '「资源」和个人助理配置将隐藏对应菜单。')
+    + (item.id === mcpDirectoryExtension.id ? '仍可在「连接插件」中查看已获授权的组织服务。' : '')
   confirmingDisable.value = true
   try {
     await ElMessageBox.confirm(
@@ -107,8 +108,8 @@ const debugging = computed(() => plugins.value.filter(p => ['resource','session'
 </script>
 
 <template>
-  <AssetCatalog v-model:search="search" type="能力扩展" title="扩展" :discover="false" search-label="搜索扩展" :count="filtered.length + debugging.length">
-    <template #tabs><FilterTabs v-model="tab" :options="tabs" label="扩展类型" /></template>
+  <AssetCatalog v-model:search="search" type="能力扩展" :title="title" :discover="false" :search-label="'搜索' + title" :count="filtered.length + debugging.length">
+    <template #tabs><FilterTabs v-model="tab" :options="tabs" label="交互插件类型" /></template>
     <template #default="{ paging }">
       <div v-if="filtered.length || debugging.length" :ref="paging.bind" class="page-body asset-grid list-scroll">
         <DevelopmentPluginCard v-for="project in paging.slice(debugging)" :key="'debug:'+project.id" :project="project" />
@@ -124,7 +125,7 @@ const debugging = computed(() => plugins.value.filter(p => ['resource','session'
           </template>
         </AssistantCard>
       </div>
-      <el-empty v-else class="asset-empty" :description="search.trim() ? '没有符合搜索条件的扩展' : '暂无可用扩展'" :image-size="80" />
+      <el-empty v-else class="asset-empty" :description="search.trim() ? '没有符合搜索条件的交互插件' : '暂无可用交互插件'" :image-size="80" />
     </template>
   </AssetCatalog>
 </template>

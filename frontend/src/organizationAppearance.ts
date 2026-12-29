@@ -1,32 +1,36 @@
 import { validTheme, type OrganizationTheme } from './themeColors'
 
-export type AppearanceImage = 'logo' | 'loginBackground'
+export type AppearanceImage = 'logo' | 'compactLogo' | 'loginBackground'
 export interface OrganizationAppearance {
   name: string
   theme: OrganizationTheme
   logo: string
+  compactLogo: string
   loginBackground: string
 }
 
 export const defaultAppearance: Readonly<OrganizationAppearance> = {
-  name: 'AI 工作台', theme: 'blue', logo: '', loginBackground: '',
+  name: 'AI 工作台', theme: 'blue', logo: '', compactLogo: '', loginBackground: '',
 }
 export const platformNameLimit = 30
-export const imageLimits = { logo: 2, loginBackground: 10 } as const
+const logoLimit = 2
+export const imageLimits = { logo: logoLimit, compactLogo: logoLimit, loginBackground: 10 } as const
 const svgType = 'image/svg+xml'
 export const imageFormats = {
   'image/png': 'PNG', 'image/jpeg': 'JPG', 'image/webp': 'WebP', [svgType]: 'SVG',
 } as const
+export const imageFormatLabels = Object.values(imageFormats).join('、')
 
 export function sameAppearance(a: OrganizationAppearance, b: OrganizationAppearance) {
-  return a.name === b.name && a.theme === b.theme && a.logo === b.logo && a.loginBackground === b.loginBackground
+  return a.name === b.name && a.theme === b.theme && a.logo === b.logo
+    && a.compactLogo === b.compactLogo && a.loginBackground === b.loginBackground
 }
 
 export function validAppearance(value: OrganizationAppearance) {
   const localImage = (image: string) => !image || Object.keys(imageFormats)
     .some(type => image.startsWith('data:' + type + ';base64,'))
   return !!value.name.trim() && value.name.length <= platformNameLimit && validTheme(value.theme)
-    && localImage(value.logo) && localImage(value.loginBackground)
+    && localImage(value.logo) && localImage(value.compactLogo) && localImage(value.loginBackground)
 }
 
 // 仅检查独立的 SVG 文档。显示时始终使用 <img>，不把上传的节点插入页面。

@@ -202,7 +202,7 @@ export const useBusinessAssetImportsStore = defineStore('business-asset-imports'
         if (item.deployment?.kind === 'asset' && !connection) pending.push('模型服务未接入')
       } else {
         current = adminCardStatus(item.status)
-        if (item.businessApiOperation && !item.connectionId) pending.push('业务 API 连接器未绑定')
+        if (item.businessApiOperation && !item.connectionId) pending.push('业务 API 连接插件未绑定')
       }
       return { ...entry, current, pending, name, original: entry.name, deleted: !item }
     })

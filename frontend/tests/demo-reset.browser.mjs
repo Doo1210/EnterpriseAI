@@ -89,7 +89,7 @@ try {
   await page.reload()
   await page.getByLabel('搜索技能').waitFor()
   assert.equal(await page.getByLabel('搜索技能').inputValue(), '')
-  await link('扩展').click()
+  await link('交互插件').click()
   assert(await entry.locator('input').isChecked())
   await page.goto(base + '#/work/assistants')
   const report = page.locator('.assistant-card[aria-label="报告助理"]')

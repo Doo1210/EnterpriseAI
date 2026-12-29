@@ -21,18 +21,18 @@ try {
   await open('/work/assistants')
   const portal = { 助理: await icon(link('我的助理')) }
   await open('/work/resources/extensions')
-  await link('扩展').waitFor()
-  const library = page.getByRole('navigation', { name: '资源库', exact: true })
+  await link('交互插件').waitFor()
+  const library = page.getByRole('navigation', { name: '资源', exact: true })
   const headings = library.getByRole('heading', { level: 2 })
   assert.deepEqual(await headings.allTextContents(), ['资源', '插件'])
-  assert.deepEqual(await library.locator('h2 + a').allTextContents(), ['模型', '工具'])
+  assert.deepEqual(await library.locator('h2 + a').allTextContents(), ['模型', '工具插件'])
   assert.equal(await library.getByRole('separator').count(), 1)
-  assert.equal(await library.locator('a[aria-label="连接器"] + a[aria-label="扩展"]').count(), 1)
+  assert.equal(await library.locator('a[aria-label="连接插件"] + a[aria-label="交互插件"]').count(), 1)
   await button('收起导航栏').click()
   assert.equal(await headings.count(), 0)
   await button('展开导航栏').click()
   assert.equal(await headings.count(), 2)
-  const tabs = page.getByRole('radiogroup', { name: '扩展类型' })
+  const tabs = page.getByRole('radiogroup', { name: '交互插件类型' })
   const choose = name => tabs.locator('label').filter({ hasText: name }).click()
   const cards = page.locator('article[data-resource-kind]')
   const count = async () => {
@@ -47,7 +47,7 @@ try {
     assert(await tabs.getByRole('radio', { name: '全部' }).isChecked())
     assert.equal(await cards.first().getAttribute('data-resource-kind'), '工作台')
     const total = await count()
-    if (process.env.QA_DIR) await page.screenshot({ path: process.env.QA_DIR + '/' + name + '.png' })
+    if (process.env.QA_DIR) await page.screenshot({ animations: 'disabled', path: process.env.QA_DIR + '/' + name + '.png' })
     let sum = 0
     for (const label of categories) {
       await choose(label)
@@ -60,7 +60,7 @@ try {
       sum += await count()
     }
     assert.equal(sum, total)
-    const search = page.getByRole('textbox', { name: '搜索扩展' })
+    const search = page.getByRole('textbox', { name: '搜索交互插件' })
     await search.fill('无匹配的扩展测试')
     await cards.first().waitFor({ state: 'detached' })
     assert.equal(await count(), 0)
@@ -76,7 +76,7 @@ try {
     await choose('会话扩展')
     await tabs.locator('label:has(input:checked)').getByText('会话扩展').waitFor()
     assert(await tabs.evaluate(el => el.parentElement.scrollWidth <= el.parentElement.clientWidth + 1))
-    if (process.env.QA_DIR) await page.screenshot({ path: process.env.QA_DIR + '/' + name + '-phone.png' })
+    if (process.env.QA_DIR) await page.screenshot({ animations: 'disabled', path: process.env.QA_DIR + '/' + name + '-phone.png' })
     await choose('全部')
     await page.setViewportSize({ width: 1440, height: 900 })
     return total
@@ -84,20 +84,34 @@ try {
   const portalTotal = await inspect('portal')
   await open('/admin/extensions')
   await inspect('admin')
+  const plugins = page.getByRole('group', { name: '插件', exact: true })
+  assert.deepEqual(await plugins.getByRole('link').allTextContents(), ['工具插件', '连接插件', '交互插件'])
+  for (const path of ['/work/resources', '/admin/tools']) {
+    await open(path)
+    for (const title of ['工具插件', '连接插件', '交互插件']) {
+      await link(title).click()
+      await page.getByRole('heading', { name: title, exact: true, level: 1 }).waitFor()
+      await page.getByRole('textbox', { name: '搜索' + title, exact: true }).waitFor()
+    }
+  }
+  for (const [legacy, title] of [['工具', '工具插件'], ['连接器', '连接插件']]) {
+    await open('/work/assistants/assistant-process/configuration?section=' + legacy)
+    await page.locator('#assistant-config-form').getByRole('heading', { name: title, exact: true }).waitFor()
+  }
   await open('/admin/members/lin/resources')
-  await button('扩展').click()
+  await button('交互插件').click()
   assert.equal(await inspect('member'), portalTotal)
   assert.equal(await cards.getByRole('switch').count(), 0)
   await open('/work/resources/extensions')
   for (const name of ['本体引擎', '工作流']) {
     await page.locator(`.assistant-card[aria-label="${name}"] .portal-entry-toggle`).click()
   }
-  for (const name of ['模型', '技能', 'MCP', '知识', '工具', '连接器', '扩展', '本体', '工作流']) {
+  for (const name of ['模型', '技能', 'MCP', '知识', '工具插件', '连接插件', '交互插件', '本体', '工作流']) {
     portal[name] = await icon(link(name))
   }
-  await link('工具').click()
-  await page.locator('#main-sidebar .active[aria-label="工具"]').waitFor()
-  assert.match(await link('工具').locator('svg').getAttribute('class'), /lucide-wrench/)
+  await link('工具插件').click()
+  await page.locator('#main-sidebar .active[aria-label="工具插件"]').waitFor()
+  assert.match(await link('工具插件').locator('svg').getAttribute('class'), /lucide-wrench/)
 
   for (const [id, name] of [['ontology', '本体'], ['workflow', '工作流']]) {
     await open('/admin/plugins/plugin-sample-' + id)
@@ -105,7 +119,7 @@ try {
     await button('确认重试安装').click()
     await link(name).waitFor()
   }
-  await link('工具').click()
+  await link('工具插件').click()
   await page.waitForURL('**/#/admin/tools')
   for (const [name, expected] of Object.entries(portal)) {
     assert.deepEqual(await icon(link(name)), expected, name)
@@ -118,7 +132,7 @@ try {
   }
   await page.setViewportSize({ width: 390, height: 844 })
   await button('打开菜单').click()
-  assert.deepEqual(await icon(link('工具')), portal.工具)
+  assert.deepEqual(await icon(link('工具插件')), portal.工具插件)
   console.log('PASS — 10 类资源的门户、后台与用户资源图标一致，窄屏工具图标正常')
 } finally {
   await browser.close()

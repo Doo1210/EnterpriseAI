@@ -212,7 +212,7 @@ function run(t: Thread, message: Message, primary?: CodingReference, plan?: Mess
     } else if (mode === 'Debug') {
       const issues = props.issues
       reply = { request, answer: issues.length ? issues.map(i => i.path + ' · ' + i.reason).join('\n')
-        : '清单、入口和显示配置检查通过。可以运行到工作区，结合调试日志检查实际效果。' }
+        : '清单、入口和显示配置检查通过。可以在「工作」中运行，结合调试日志检查实际效果。' }
     } else if (mode === 'Ask') {
       reply = propose('分析 ' + request, before, primary, project)
     } else {
@@ -348,7 +348,7 @@ function run(t: Thread, message: Message, primary?: CodingReference, plan?: Mess
           <ArrowDown :size="17" />
         </button>
         <div v-if="issue" class="binding-issue" role="status">{{ issue }}</div>
-        <!-- 开发会话仅能修改当前项目的源码，不继承工作区会话的权限或目录。 -->
+        <!-- 开发会话仅能修改当前项目的源码，不继承「工作」中会话的权限或目录。 -->
         <ConversationComposer :key="thread.id" ref="prompt" v-model="thread.input" v-model:model-id="thread.model"
           v-model:attachments="thread.attachments" v-model:attached-ids="thread.attachedIds"
           :initial="!hasMessages" :blocked="!!issue" permission="directory-write" fixed-permission

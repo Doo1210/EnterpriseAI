@@ -19,7 +19,7 @@ async function toggle() {
     const impact = count ? `已授权的 ${count} 位成员将无法继续使用该资源。` : '停用期间，成员无法使用该资源。'
     const target = platform.sharingTarget(id)
     const portal = props.application || target?.kind === 'connector'
-      ? '资源库卡片将标记为「已停用」。' + (target?.kind === 'extension' || target?.kind === 'workbench'
+      ? '「资源」中的卡片将标记为「已停用」。' + (target?.kind === 'extension' || target?.kind === 'workbench'
         ? '个人入口将关闭，成员无法调整。' : '助理配置中将隐藏该资源。')
       : ''
     try {
@@ -59,7 +59,7 @@ async function confirmDeletion() {
     return
   }
   if (!application) {
-    const impact = target?.kind === 'connector' ? '对应的连接器实例和接入配置将一并删除，来源插件会保留。'
+    const impact = target?.kind === 'connector' ? '对应的连接插件实例和接入配置将一并删除，来源插件会保留。'
       : target?.kind === 'model' ? '模型将从目录移除，已选用该模型的会话需要重新选模。历史消息会保留。'
         : '资源将从目录移除，已有引用将无法继续使用。'
     try {

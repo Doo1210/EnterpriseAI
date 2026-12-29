@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { pluginMenuNames } from '@/extensionCatalog'
 import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
@@ -25,7 +26,8 @@ const type = project.debugType
 const showBom = computed(() => project.debuggingBom && project.runtime.enabled)
 const chat = computed(() => isTestChat(project,route.query.view))
 const parent = computed(() => props.sessionProject || chat.value ? undefined : {
-  label: type === 'tool' ? '工具' : type === 'connector' ? '连接器' : '扩展', to:folderLink(type),
+  label: type === 'tool' ? pluginMenuNames.工具 : type === 'connector' ? pluginMenuNames.连接器 : pluginMenuNames.扩展,
+  to: folderLink(type),
 })
 function stop() {
   stopRuntime(project)

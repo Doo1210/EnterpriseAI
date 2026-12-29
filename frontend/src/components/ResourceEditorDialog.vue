@@ -82,7 +82,7 @@ function save() {
         <el-select v-model="recipientIds" aria-label="共享成员" multiple filterable clearable placeholder="选择共享对象">
           <el-option v-for="user in recipients" :key="user.id" :value="user.id" :label="user.name + ' · ' + user.department" />
         </el-select>
-        <p class="resource-sharing-hint muted">共享后，成员可在资源库查看并绑定到自己的助理。移除成员并保存即可收回。</p>
+        <p class="resource-sharing-hint muted">共享后，成员可在「资源」中查看并绑定到自己的助理。移除成员并保存即可收回。</p>
       </el-form-item>
     </el-form>
     <template #footer>

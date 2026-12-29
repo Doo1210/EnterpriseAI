@@ -18,6 +18,7 @@ import { useConnectorActivation } from '@/useConnectorActivation'
 import PortalEntrySwitch from '@/components/PortalEntrySwitch.vue'
 import { useConnectorAccountsStore } from '@/stores/connectorAccounts'
 import { useMcpDialog } from '@/useMcpDialog'
+import { pluginMenuNames } from '@/extensionCatalog'
 import { assetCatalogTab, isAssetDiscovery, resourceLibraryLocation } from '@/resourceNavigation'
 import { useAssetAccessStore } from '@/stores/assetAccess'
 import { usePlatformStore } from '@/stores/platform'
@@ -28,7 +29,7 @@ const access = useAssetAccessStore()
 const management = useResourceManagementStore()
 const route = useRoute()
 const router = useRouter()
-const title = computed(() => props.mcpOnly ? 'MCP' : '连接器')
+const title = computed(() => props.mcpOnly ? 'MCP' : pluginMenuNames.连接器)
 const mcpTab = computed(() => props.mcpOnly ? assetCatalogTab('MCP', route.query) : '')
 const importingMcp = ref(false)
 const credentialId = ref('')
@@ -70,7 +71,7 @@ async function removeMcp({ id, name, owned, personal }: typeof access.mcpDirecto
   const verb = owned ? '删除' : '移除'
   const message = owned
     ? `删除「${name}」将清除个人接入配置和凭据，并撤回全部授权。所有引用此服务的助理都将无法再调用它。`
-    : `移除「${name}」后，你将无法再查看或调用此服务。${personal ? '' : '该服务也会从你的连接器列表移除。'}原服务和其他成员的授权将保留。`
+    : `移除「${name}」后，你将无法再查看或调用此服务。${personal ? '' : '该服务也会从你的连接插件列表移除。'}原服务和其他成员的授权将保留。`
   try {
     await ElMessageBox.confirm(message, `${verb} MCP 服务`, { type: 'warning', confirmButtonType: 'danger', confirmButtonText: verb, cancelButtonText: '取消' })
   } catch {
@@ -78,7 +79,7 @@ async function removeMcp({ id, name, owned, personal }: typeof access.mcpDirecto
   }
   const ok = props.mcpOnly && platform.currentUser.id === memberId
     && (owned ? platform.deletePersonalMcp(id) : platform.dismissSharedMcp(id))
-  if (ok) ElMessage.success(owned ? '已删除 MCP 服务' : '已从资源库移除')
+  if (ok) ElMessage.success(owned ? '已删除 MCP 服务' : '已从「资源」移除')
   else ElMessage.error(`未能${verb} MCP 服务，请核对当前权限。`)
 }
 
@@ -91,7 +92,7 @@ const debugging = computed(() => plugins.value.filter(p => !props.mcpOnly && !di
 </script>
 
 <template>
-  <AssetCatalog v-model:search="search" :type="title" :discover="discover" :search-label="`搜索${title}`" :count="visibleConnectors.length + debugging.length">
+  <AssetCatalog v-model:search="search" :type="mcpOnly ? 'MCP' : '连接器'" :discover="discover" :search-label="`搜索${title}`" :count="visibleConnectors.length + debugging.length">
     <template v-if="mcpOnly" #actions>
       <el-button type="primary" :icon="Plus" @click="importingMcp = true">导入 MCP 服务</el-button>
     </template>
@@ -114,7 +115,7 @@ const debugging = computed(() => plugins.value.filter(p => !props.mcpOnly && !di
             </span>
           </template>
           <template v-if="!mcpOnly && item.type !== 'MCP'" #switch>
-            <PortalEntrySwitch :label="item.name + '连接器'" :enabled="!!item.account?.enabled"
+            <PortalEntrySwitch :label="item.name + pluginMenuNames.连接器" :enabled="!!item.account?.enabled"
               :disabled="!item.account" @change="toggle(item.id, $event)" />
           </template>
           <template v-if="mcpOnly || item.memberCredential" #more>

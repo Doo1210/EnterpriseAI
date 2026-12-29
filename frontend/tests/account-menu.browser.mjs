@@ -59,7 +59,7 @@ try {
   }
   await page.goto(server.resolvedUrls.local[0])
   await page.waitForURL('**/#/work/chat')
-  assert.equal(await link('开发区').count(), 0)
+  assert.equal(await link('开发').count(), 0)
   await page.locator('.new-chat').waitFor()
   assert.equal(new URL(page.url()).hash, '#/work/chat')
   assert.equal(await trigger.getAttribute('title'), '林知远')

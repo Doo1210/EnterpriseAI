@@ -1,6 +1,12 @@
 import type { usePlatformStore } from './stores/platform'
 
-// Keep the identifiers in existing packages and grants stable across the menu rename.
+// 展示名与包清单、授权记录、路由中的类型标识分开维护。
+export const pluginMenuNames = {
+  工具: '工具插件',
+  连接器: '连接插件',
+  扩展: '交互插件',
+} as const
+
 export const extensionCategories = [
   { value: 'workbench', label: '工作台', kind: '工作台', permission: 'workbench' },
   { value: 'resource', label: '资源扩展', kind: '能力扩展', permission: 'extension' },
@@ -13,10 +19,13 @@ export function extensionTabs(categories: readonly ExtensionCategory[] = extensi
 }
 
 export function pluginTypeLabel(type: string) {
+  if (type === '工具' || type === '连接器' || type === '扩展') return pluginMenuNames[type]
   return extensionCategories.find(category => category.kind === type)?.label ?? type
 }
 
 export function pluginTypeKey(type: unknown) {
+  if (type === pluginMenuNames.工具) return '工具'
+  if (type === pluginMenuNames.连接器) return '连接器'
   return extensionCategories.find(category => category.label === type)?.kind ?? type
 }
 

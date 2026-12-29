@@ -1,17 +1,23 @@
 <script setup lang="ts">
 import { computed, ref, useTemplateRef } from 'vue'
 import { Upload } from 'lucide-vue-next'
-import { imageFormats, imageLimits, readAppearanceImage, type AppearanceImage } from '@/organizationAppearance'
+import { imageFormatLabels, imageFormats, imageLimits, readAppearanceImage, type AppearanceImage } from '@/organizationAppearance'
 import LoginBackdrop from './LoginBackdrop.vue'
 import PlatformMark from './PlatformMark.vue'
 
 const props = defineProps<{ kind: AppearanceImage }>()
 const image = defineModel<string>({ required: true })
 const busy = defineModel<boolean>('busy', { required: true })
-const isLogo = computed(() => props.kind === 'logo')
-const label = computed(() => isLogo.value ? '平台 logo' : '登录页背景')
+const isLogo = computed(() => props.kind !== 'loginBackground')
+const labels = { logo: '横版 Logo', compactLogo: '方形 Logo', loginBackground: '登录页背景' }
+const usage = { logo: '导航栏展开和登录时', compactLogo: '收起的导航栏和浏览器标签页', loginBackground: '' }
+const hints = {
+  logo: '建议横版 4∶1，512 × 128 像素',
+  compactLogo: '建议正方形 1∶1，128 × 128 像素',
+  loginBackground: '建议使用 16∶9 横图，居中裁剪',
+}
+const label = computed(() => labels[props.kind])
 const acceptedTypes = Object.keys(imageFormats).join(',')
-const formatLabels = Object.values(imageFormats).join('、')
 const picker = useTemplateRef<HTMLInputElement>('picker')
 const error = ref('')
 const dragging = ref(false)
@@ -39,11 +45,14 @@ function selectFile() {
 <template>
   <section :aria-label="label" @dragover.prevent="dragging = true" @dragleave="dragging = false"
     @drop.prevent="choose($event.dataTransfer?.files[0])">
-    <h2>{{ label }}</h2>
+    <div class="heading">
+      <h2>{{ label }}</h2>
+      <small v-if="isLogo">{{ usage[kind] }}</small>
+    </div>
     <div class="image-row">
       <button type="button" class="thumbnail" :class="{ background: !isLogo, dragging }" :disabled="busy"
         :aria-label="'选择' + label + '图片'" @click="picker?.click()">
-        <PlatformMark v-if="isLogo" :logo="image" />
+        <PlatformMark v-if="isLogo" :logo="image" :square="kind === 'compactLogo'" />
         <LoginBackdrop v-else :image="image" />
       </button>
       <div class="image-controls">
@@ -51,13 +60,13 @@ function selectFile() {
           :accept="acceptedTypes" @change="selectFile" />
         <div class="buttons">
           <el-button :icon="Upload" :loading="busy" @click="picker?.click()">
-            {{ image ? '更换' : '上传' }}{{ isLogo ? ' logo' : '背景' }}
+            {{ image ? '更换' : '上传' }}{{ isLogo ? ' Logo' : '背景' }}
           </el-button>
           <el-button v-if="image" link :disabled="busy" :aria-label="'恢复默认' + label"
             @click="image = ''; error = ''">恢复默认</el-button>
         </div>
-        <p>{{ formatLabels }}，<span>最大 {{ imageLimits[kind] }} MB</span></p>
-        <p>{{ isLogo ? '建议横版 4∶1，位图用 512 × 128 像素' : '建议使用 16∶9 横图，居中裁剪' }}</p>
+        <p>{{ imageFormatLabels }}，<span>最大 {{ imageLimits[kind] }} MB</span></p>
+        <p>{{ hints[kind] }}</p>
       </div>
     </div>
     <p v-if="error" role="alert">{{ error }}</p>
@@ -65,7 +74,9 @@ function selectFile() {
 </template>
 
 <style scoped>
-h2 { margin: 0 0 12px; font-size: 15px; font-weight: 600; }
+.heading { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; margin-bottom: 12px; }
+h2 { margin: 0; font-size: 15px; font-weight: 600; }
+small { font-size: 12px; color: var(--muted); }
 .image-row, .buttons { display: flex; align-items: center; gap: 16px; }
 .buttons { gap: 12px; flex-wrap: wrap; margin-bottom: 6px; }
 .buttons .el-button { margin: 0; font-size: 13px; }
@@ -75,8 +86,9 @@ h2 { margin: 0 0 12px; font-size: 15px; font-weight: 600; }
   border-radius: 12px; padding: 0;
 }
 .thumbnail:not(.background) { padding: 8px; }
+.thumbnail .square { width: 44px; }
 .thumbnail:hover { border-color: var(--line-strong); }
-.dragging { border-color: var(--accent); }
+.thumbnail.dragging { border-color: var(--accent); }
 .image-controls { min-width: 0; }
 p { margin: 0; font-size: 12px; line-height: 1.65; color: var(--muted); }
 p span { white-space: nowrap; }

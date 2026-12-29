@@ -5,7 +5,7 @@ import { defaultPanels, panelSizes, type Layout, type Project, type StudioSettin
 export type StudioSize = keyof ReturnType<typeof panelSizes>
 type MobileView = 'files' | 'editor' | 'agent' | 'list'
 
-export function useStudioLayout(p: Project, settings: StudioSettings, body: Ref<HTMLElement | undefined>) {
+export function useStudioLayout(p: Project, settings: StudioSettings, body: Ref<HTMLElement | undefined>, preferredChatShare?: () => number | undefined) {
   const route = useRoute()
   const router = useRouter()
   const width = ref(window.innerWidth)
@@ -87,7 +87,7 @@ export function useStudioLayout(p: Project, settings: StudioSettings, body: Ref<
     const desired = {
       files: show.value.files ? clamp(s.files || w * .185, mins.files, s.files ? 480 : 280) : 0,
       list: show.value.list ? clamp(s.list || w * .155, mins.list, s.list ? 380 : 250) : 0,
-      chat: show.value.chat ? clamp(s.chat || w * (agent.value ? .316 : .29), 338, s.chat ? w : 610) : 0,
+      chat: show.value.chat ? clamp(s.chat || w * (preferredChatShare?.() ?? (agent.value ? .316 : .29)), 338, s.chat ? w : 610) : 0,
     }
     const keys = ['chat', 'list', 'files'] as const
     const flex = (k: typeof keys[number]) => Math.max(0, desired[k] - mins[k])
@@ -108,6 +108,6 @@ export function useStudioLayout(p: Project, settings: StudioSettings, body: Ref<
     const upper = key === 'dock' ? limit : Math.min(limit, s[key] + free)
     p.sizes[p.layout][key] = amount === null ? 0 : clamp(s[key] + sign * amount, mins[key], upper)
   }
-  return { narrow, mobile, agent, collapsed, show, cssSizes, setLayout, restore, revealEditor, revealChat,
+  return { width, narrow, mobile, agent, collapsed, show, cssSizes, setLayout, restore, revealEditor, revealChat,
     toggleChat, toggleFiles, toggleList, toggleDock, resize }
 }

@@ -161,7 +161,7 @@ export const assetScenarios = [
     agents: [{ id: 'writer', name: '公文写作助理', description: '按机构规范起草、校对公文。', instructions: '确认公文类型和接收对象后起草，再依据校对技能复查。',
       skills: ['proofread'], slots: [{ id: 'org', type: '现场参数', name: '发文单位' }] }],
   }) },
-  { label: '独立技能', name: '会议整理资产包', description: '只导入技能，无需配置连接器。', manifest: JSON.stringify({
+  { label: '独立技能', name: '会议整理资产包', description: '只导入技能，无需配置连接插件。', manifest: JSON.stringify({
     format: 'ai-worker-package/v1', id: 'meeting-notes', name: '会议整理资产包', version: '1.0.0',
     skills: [{ id: 'minutes', name: '会议决议整理', description: '从会议纪要中提取决议、责任人与截止时间。',
       instructions: '按议题汇总决议与待办，标明责任人、截止日期和原文依据。' }],
@@ -217,17 +217,17 @@ export function readBusinessAssetPackage(json: string): BusinessAssetPackage {
   if (pack.format !== 'ai-worker-package/v1') throw new Error('资产包格式版本不受支持。')
   const version = field(pack.version, '版本', 32)
   if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error('版本须采用 1.0.0 形式。')
-  const connectors = list(pack.connectors, '连接器模板').map((value): ApiConnectorTemplate => {
-    const item = record(value, ['id', 'name', 'type'], '连接器模板')
-    if (item.type !== '业务 API') throw new Error('当前资产包仅支持业务 API 连接器。')
-    return { id: identifier(item.id, '连接器标识'), name: field(item.name, '连接器名称'), type: '业务 API' }
+  const connectors = list(pack.connectors, '连接插件模板').map((value): ApiConnectorTemplate => {
+    const item = record(value, ['id', 'name', 'type'], '连接插件模板')
+    if (item.type !== '业务 API') throw new Error('当前资产包仅支持业务 API 连接插件。')
+    return { id: identifier(item.id, '连接插件标识'), name: field(item.name, '连接插件名称'), type: '业务 API' }
   })
-  const connectorsById = byId(connectors, '连接器模板')
+  const connectorsById = byId(connectors, '连接插件模板')
   const tools = list(pack.tools, '工具').map((value): ApiToolDefinition => {
     const item = record(value, ['id', 'name', 'description', 'connector', 'operation'], '业务工具')
     const name = field(item.name, '工具名称')
-    const connector = identifier(item.connector, '连接器引用')
-    if (!connectorsById.has(connector)) throw new Error(`工具「${name}」引用的连接器不存在。`)
+    const connector = identifier(item.connector, '连接插件引用')
+    if (!connectorsById.has(connector)) throw new Error(`工具「${name}」引用的连接插件不存在。`)
     const operation = record(item.operation, ['id', 'method', 'path', 'input', 'output'], 'API 操作')
     const { method } = operation
     const path = field(operation.path, '操作路径', 200)
@@ -316,7 +316,7 @@ export function readBusinessAssetPackage(json: string): BusinessAssetPackage {
       mcps: references(item.mcps, mcpById, name, 'MCP'), slots: readSlots(item.slots, name) }
   })
   byId(agents, '助理')
-  if (!agents.length && !skills.length && !mcps.length && !knowledge.length && !models.length) throw new Error('请至少提供一项 Agent 资源。工具及连接器请通过插件管理安装。')
+  if (!agents.length && !skills.length && !mcps.length && !knowledge.length && !models.length) throw new Error('请至少提供一项 Agent 资源。工具插件及连接插件请通过插件管理安装。')
   const dependencies = dependencyDeclarations(pack.dependencies)
   return { format: pack.format, id: identifier(pack.id, '资产包标识'), name: field(pack.name, '资产包名称'), version,
     ...(pack.description !== undefined ? { description: field(pack.description, '业务说明', 500) } : {}),

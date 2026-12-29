@@ -29,7 +29,7 @@ export function useConnectorActivation() {
 
   function toggle(id: string, enabled: boolean) {
     if (!accounts.setEnabled(id, enabled)) {
-      ElMessage.warning('连接器状态已变化，请检查当前使用权和接入状态。')
+      ElMessage.warning('连接插件状态已变化，请检查当前使用权和接入状态。')
       return
     }
     dismiss()

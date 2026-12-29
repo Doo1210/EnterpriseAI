@@ -26,10 +26,10 @@ async function primaryAction() {
   if (!showPrimary.value) return
   if (extension) {
     const actor = platform.currentUser.id
-    const info = `「${name}」由「${extension.name}」提供，随扩展统一授权和升级，不能单独授权或升级。`
+    const info = `「${name}」由「${extension.name}」提供，随交互插件统一授权和升级，不能单独授权或升级。`
     try {
-      await ElMessageBox.confirm(info, '工具随扩展授权', {
-        type: 'info', confirmButtonText: '前往扩展授权', cancelButtonText: '取消', autofocus: false,
+      await ElMessageBox.confirm(info, '工具随交互插件授权', {
+        type: 'info', confirmButtonText: '前往交互插件授权', cancelButtonText: '取消', autofocus: false,
       })
     } catch { return }
     if (actor !== platform.currentUser.id || !platform.canDistributeResource(extension.id)

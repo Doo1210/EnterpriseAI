@@ -5,11 +5,11 @@ import { makeId } from './stores/platform'
 
 // 开发版只保存在当前项目。测试助理、服务和文件均为独立的演示数据。
 export const destinations = {
-  tool: { mount: '资源库 / 工具 / 独立工具', targets: ['直接测试', '测试会话'] },
-  connector: { mount: '资源库 / 连接器', targets: ['ERP 物料服务', '模拟认证失效'] },
-  workbench: { mount: '工作区 / 工作台', targets: ['主轴总成 · A 与 B 版', '主轴总成 · B 与 C 版'] },
-  resource: { mount: '资源库 / 资源目录、测试助理', targets: ['全部工艺资料', '作业指导书'] },
-  session: { mount: '工作区 / 新建会话 / 右侧多功能栏', targets: ['主轴零件图 A-102', '主轴零件图 A-103'] },
+  tool: { mount: '资源 / 工具插件 / 独立工具', targets: ['直接测试', '测试会话'] },
+  connector: { mount: '资源 / 连接插件', targets: ['ERP 物料服务', '模拟认证失效'] },
+  workbench: { mount: '工作 / 工作台', targets: ['主轴总成 · A 与 B 版', '主轴总成 · B 与 C 版'] },
+  resource: { mount: '资源 / 资源目录、测试助理', targets: ['全部工艺资料', '作业指导书'] },
+  session: { mount: '工作 / 新建会话 / 右侧多功能栏', targets: ['主轴零件图 A-102', '主轴零件图 A-103'] },
 }
 export function targetOptions(p: Project, type: PluginType) {
   if (type === 'workbench' && !p.bom) return ['主轴总成工艺检查', '物料清单复核']

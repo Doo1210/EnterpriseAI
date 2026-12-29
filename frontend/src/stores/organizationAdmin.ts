@@ -12,7 +12,7 @@ import { isAdminRunRoute } from '@/adminRunRoutes'
 import { computed, shallowRef } from 'vue'
 import { defaultAppearance, validAppearance, type OrganizationAppearance } from '@/organizationAppearance'
 import { defineStore } from 'pinia'
-import { extensionCategories, pluginTypeLabel } from '@/extensionCatalog'
+import { extensionCategories } from '@/extensionCatalog'
 import { configuredMenus, hasDevelopmentMenu, managementRoleFor as resolveManagementRole, menuDifference, permissionsForRole, portalMenus, resourceMenus,
   roleMenuGroups, type ManagementPermission, type OrganizationRole, type RoleTransfer } from './organizationRoles'
 import { makeId, nowIso, usePlatformStore, type Assistant, type Employee, type Resource, type User, type Workbench } from './platform'
@@ -1392,7 +1392,7 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
 
   function canInspectResource(type: string) {
     if (type === '扩展') return canManageUsers.value && managedExtensionCategories.value.length > 0
-    const menu = resourceMenus.find(item => item.name === pluginTypeLabel(type))
+    const menu = resourceMenus.find(item => item.type === type)
     return !!menu && canManageUsers.value && hasManagementPermission(platform.currentUser, menu.id)
   }
 
@@ -1400,7 +1400,7 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
     if (!canVisitAdmin('admin-assistants')) return []
     return platform.assistants.filter(item => item.scope === 'organization'
       && item.resourceIds.some(key => (connector ? platform.canonicalBindingId(key) : key) === id))
-      .map(item => ({ id: item.id, name: item.name, kind: connector ? '引用此连接器的助理' : '引用此资产的助理',
+      .map(item => ({ id: item.id, name: item.name, kind: connector ? '引用此连接插件的助理' : '引用此资产的助理',
         to: { name: 'admin-assistant-configuration', params: { id: item.id } } }))
   }
 

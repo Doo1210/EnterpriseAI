@@ -1,17 +1,20 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { ElMessage } from 'element-plus'
 import {
   ArrowLeft, Calculator, ChevronDown, ChevronLeft, ChevronRight, ClipboardList, Clock, CodeXml, Columns2,
   FileSearch, FolderArchive, FolderOpen, LibraryBig, ListChecks, Menu, Package, Palette, PanelsTopLeft, PenTool,
   Plus, Settings2, ShieldCheck, Ship, UsersRound, X, type LucideIcon,
 } from 'lucide-vue-next'
 import PlatformMark from '@/components/PlatformMark.vue'
+import squareLogo from '@/assets/square-logo.svg'
 import AccountMenu from '@/components/AccountMenu.vue'
 import DemoAccountDialog from '@/components/DemoAccountDialog.vue'
 import EmployeesSidebar from '@/components/EmployeesSidebar.vue'
 import EmployeeRecentContacts from '@/components/EmployeeRecentContacts.vue'
 import ConversationHistory from '@/components/ConversationHistory.vue'
+import { pluginMenuNames } from '@/extensionCatalog'
 import { adminCatalogs } from '@/adminCatalogs'
 import { UserGroupIcon } from '@/userGroupIcon'
 import { resourceModules } from '@/resourceGovernance'
@@ -51,11 +54,16 @@ const isCompact = computed(() => sidebarCollapsed.value && !isMobile.value)
 const workbenchCollapsed = reactive<Record<string, boolean>>({})
 const showWorkbenches = computed(() => isCompact.value || !workbenchCollapsed[store.currentUser.id])
 const sidebarAction = computed(() => isCompact.value ? '展开导航栏' : '收起导航栏')
-const portalIcons = { development: CodeXml, work: PanelsTopLeft, resources: LibraryBig }
-const portalHeaderTabs = computed(() => configuredPortalMenus(organization.canOpenDevelopment))
-type PortalTab = keyof typeof portalMenus | 'employees'
+const portalIcons = { development: CodeXml, developmentTwo: Columns2, work: PanelsTopLeft, resources: LibraryBig }
+// 两个原型共用开发权限，角色菜单和默认首页仍由原「开发」入口决定。
+type PortalHeaderTab = { id: keyof typeof portalIcons; name: string }
+const portalHeaderTabs = computed(() => configuredPortalMenus(organization.canOpenDevelopment).flatMap<PortalHeaderTab>(tab =>
+  tab.id === 'development' ? [tab, { id: 'developmentTwo', name: '开发 2' }] : [tab],
+))
+type PortalTab = keyof typeof portalIcons | 'employees'
 const portalDefaults = {
-  development: portalMenus.development.home, work: portalMenus.work.home,
+  development: portalMenus.development.home, developmentTwo: router.resolve({ name: 'development-two' }).path,
+  work: portalMenus.work.home,
   resources: portalMenus.resources.home, employees: '/employees',
 }
 const lastPortalPage = reactive<Record<PortalTab, string>>({ ...portalDefaults })
@@ -67,10 +75,10 @@ const adminNavigation = [
     { name: 'MCP', path: '/admin/mcp', icon: resourceIcons.MCP, route: 'admin-mcp' },
     { name: '知识', path: '/admin/knowledge', icon: resourceIcons.知识, route: 'admin-knowledge' },
   ] },
-  { id: 'capabilities', name: '能力应用', items: [
+  { id: 'capabilities', name: '插件', items: [
     { name: resourceModules['admin-tools'], path: '/admin/tools', icon: resourceIcons.工具, route: 'admin-tools' },
-    { name: '连接器', path: '/admin/connectors', icon: resourceIcons.连接器, route: 'admin-connectors' },
-    { name: '扩展', path: '/admin/extensions', icon: resourceIcons.能力扩展, route: 'admin-extensions' },
+    { name: resourceModules['admin-connectors'], path: '/admin/connectors', icon: resourceIcons.连接器, route: 'admin-connectors' },
+    { name: pluginMenuNames.扩展, path: '/admin/extensions', icon: resourceIcons.能力扩展, route: 'admin-extensions' },
   ] },
   { id: 'organization', name: '组织与用户', items: [
     { name: '用户管理', path: '/admin/members', icon: UsersRound, route: 'admin-members' },
@@ -107,6 +115,7 @@ const showSidebar = computed(() => {
   if (route.name === 'admin-skill-configuration') return organization.canVisitAdmin('admin-skills')
   return true
 })
+const useCompactLogo = computed(() => showSidebar.value && isCompact.value)
 const debugDirectory = computed(() => {
   if (route.name !== 'project-debug' && route.name !== 'bom-preview') return ''
   const project = plugins.value.find(p => p.id === (route.params.projectId || 'bom-compare'))
@@ -114,6 +123,7 @@ const debugDirectory = computed(() => {
   return { tool:'工具', connector:'连接器', resource:'resource:' + project.id, draft:'', workbench:'', session:'' }[project.debugType]
 })
 const portalTab = computed<PortalTab>(() => {
+  if (route.name === 'development-two') return 'developmentTwo'
   if (route.meta.studio) return 'development'
   if (route.path === '/employees' || route.path.startsWith('/employees/')) return 'employees'
   if (debugDirectory.value || route.path === '/work/resources' || route.path.startsWith('/work/resources/')) return 'resources'
@@ -201,6 +211,7 @@ function resetNavigation() {
 watch(() => organization.canOpenDevelopment, allowed => {
   if (allowed) return
   lastPortalPage.development = portalDefaults.development
+  lastPortalPage.developmentTwo = portalDefaults.developmentTwo
   if (router.resolve(lastPortalPage.resources).meta.requiresDevelopment) lastPortalPage.resources = portalDefaults.resources
   if (router.resolve(lastPortalPage.work).meta.requiresDevelopment) lastPortalPage.work = portalDefaults.work
   if (router.resolve(lastUse.value).meta.requiresDevelopment) lastUse.value = organization.portalHome
@@ -217,7 +228,10 @@ watch(() => route.fullPath, async (path, previous) => {
   } else {
     lastUse.value = path
     // 临时挂载的页面在停止调试后不可用，保留原有门户落点。
-    if (route.meta.studio || !route.meta.requiresDevelopment) lastPortalPage[portalTab.value] = path
+    // 开发 2 的顶部入口始终回到项目空间，具体项目从列表恢复。
+    if (portalTab.value !== 'developmentTwo' && (route.meta.studio || !route.meta.requiresDevelopment)) {
+      lastPortalPage[portalTab.value] = path
+    }
   }
   if (previous?.split('?')[0] !== path.split('?')[0]) {
     await nextTick()
@@ -230,6 +244,7 @@ async function switchDemoAccount(id: string) {
   if (id === store.currentUser.id) return
   // 先让原账号处理未保存内容的离开确认，再按新账号的权限进入首页。
   if (route.fullPath !== portalDefaults.work && await router.replace(portalDefaults.work)) return
+  ElMessage.closeAll()
   store.setCurrentUser(id)
   resetNavigation()
   if (route.fullPath !== organization.portalHome) await router.replace(organization.portalHome)
@@ -237,6 +252,9 @@ async function switchDemoAccount(id: string) {
 </script>
 
 <template>
+  <Teleport to="head">
+    <link rel="icon" :href="organization.appearance.compactLogo || squareLogo" />
+  </Teleport>
   <RouterView v-if="signedOut" />
   <div v-else class="app-shell"
     :class="{ 'admin-mode': isAdmin, 'without-sidebar': !showSidebar }" @keydown.esc="mobileMenu = false">
@@ -244,8 +262,10 @@ async function switchDemoAccount(id: string) {
       <button v-if="showSidebar" type="button" class="icon-button header-menu" :aria-label="mobileMenu ? '关闭菜单' : '打开菜单'" aria-controls="main-sidebar" :aria-expanded="mobileMenu" @click="mobileMenu = !mobileMenu">
         <component :is="mobileMenu ? X : Menu" :size="19" aria-hidden="true" />
       </button>
-      <RouterLink class="brand-link" :to="isAdmin ? adminHome : organization.portalHome" :aria-label="isAdmin ? '管理后台首页' : '工作门户首页'" @click="mobileMenu = false">
-        <span class="brand-logo"><PlatformMark :logo="organization.appearance.logo" /></span>
+      <RouterLink class="brand-link" :class="{ 'compact-brand': useCompactLogo }" :to="isAdmin ? adminHome : organization.portalHome" :aria-label="isAdmin ? '管理后台首页' : '工作门户首页'" @click="mobileMenu = false">
+        <span class="brand-logo">
+          <PlatformMark :logo="useCompactLogo ? organization.appearance.compactLogo : organization.appearance.logo" :square="useCompactLogo" />
+        </span>
         <span v-if="isAdmin" class="admin-home">{{ enterAdminLabel }}</span>
       </RouterLink>
       <nav v-if="!isAdmin" class="header-tabs" aria-label="工作门户区域">
@@ -280,7 +300,7 @@ async function switchDemoAccount(id: string) {
             </div>
           </div>
         </nav>
-        <nav v-else-if="portalTab === 'resources'" class="sidebar-nav" aria-label="资源库">
+        <nav v-else-if="portalTab === 'resources'" class="sidebar-nav" :aria-label="portalMenus.resources.name">
           <h2 class="sidebar-label">资源</h2>
           <template v-for="item in resourceNavigationItems" :key="item.key">
             <template v-if="item.key === '工具'">

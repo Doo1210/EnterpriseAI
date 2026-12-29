@@ -78,7 +78,7 @@ const parent = computed(() => {
   const label = kind.value === 'extension' ? '扩展'
     : directory.value ?? (kind.value === 'connector' ? '连接器' : resourceTypeFromQuery(route.query))
   const type = asset.value?.type ?? route.query.type
-  return { label, to: assetDetailListLocation(kind.value, { ...route.query, type }) }
+  return { label: pluginTypeLabel(label), to: assetDetailListLocation(kind.value, { ...route.query, type }) }
 })
 const request = computed(() => asset.value && access.latestRequest(asset.value))
 const demo = computed(() => !!asset.value && access.usesDemoActivation(asset.value))

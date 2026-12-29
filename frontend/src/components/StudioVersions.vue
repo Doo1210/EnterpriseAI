@@ -180,7 +180,7 @@ async function download(item: StudioRelease) {
         <div v-if="mode === 'submit'" class="checks">
           <span><CircleCheck :size="14" />版本号符合要求</span><span><CircleCheck :size="14" />Bundle 清单已校验</span>
         </div>
-        <div v-if="mode === 'submit'" class="notice"><Info :size="16" />提交内容以 v{{ current.version }} 为准，不包含后续修改。本次操作只更新开发区记录，不发送到企业后台。</div>
+        <div v-if="mode === 'submit'" class="notice"><Info :size="16" />提交内容以 v{{ current.version }} 为准，不包含后续修改。本次操作只更新「开发」中的记录，不发送到企业后台。</div>
         <div v-else class="notice"><Info :size="16" /><span>离线包包含此版本的运行文件、清单和交付说明。客户解压后，可在「插件管理」导入 bundle.json 进行预检。下载不影响企业提交状态。</span></div>
       </template>
       <p v-if="error" class="form-error" role="alert">{{ error }}</p>

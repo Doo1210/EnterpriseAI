@@ -25,6 +25,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { assetCatalogTab, assetDetailLocation, matchesResourceSearch, resourceLibraryLocation, resourceTypeFromQuery } from '@/resourceNavigation'
 import { resourceUnavailableReason } from '@/resourceAvailability'
 import { libraryCardStatus, portalAuthorizedCount, resourceCardStatus } from '@/resourceCard'
+import { pluginTypeLabel } from '@/extensionCatalog'
 import { grantSummaryLabels } from '@/resourceGovernance'
 import { usePlatformStore, type Resource } from '@/stores/platform'
 import { useCopySkill } from '@/useCopySkill'
@@ -142,7 +143,7 @@ watch(() => route.query.edit, edit => {
 }, { immediate: true })
 
 function formatTypeLabel(prefix: string, type: Resource['type'], suffix = '') {
-  return type === 'MCP' ? [prefix, type, suffix].filter(Boolean).join(' ') : `${prefix}${type}${suffix}`
+  return type === 'MCP' ? [prefix, type, suffix].filter(Boolean).join(' ') : `${prefix}${pluginTypeLabel(type)}${suffix}`
 }
 
 function isOwnResource(resource: Resource) {
@@ -227,7 +228,7 @@ async function dismissLibrary(resource: Resource) {
     await ElMessageBox.confirm(`移除「${resource.name}」后，你将无法继续访问该知识库。原库、库内资料和其他成员的授权将保留。`,
       '移除共享知识库', { type: 'warning', confirmButtonType: 'danger', confirmButtonText: '移除', cancelButtonText: '取消' })
   } catch { return }
-  if (platform.currentUser.id === memberId && platform.dismissSharedKnowledgeLibrary(resource.id)) ElMessage.success('已从资源库移除')
+  if (platform.currentUser.id === memberId && platform.dismissSharedKnowledgeLibrary(resource.id)) ElMessage.success('已从「资源」移除')
   else ElMessage.error('未能移除知识库，请核对当前权限。')
 }
 
@@ -244,7 +245,7 @@ async function removeSkill(resource: Resource, owned: boolean) {
   }
   const ok = platform.currentUser.id === memberId
     && (owned ? platform.deleteSkill(resource.id, 'portal') : platform.dismissSharedSkill(resource.id))
-  if (ok) ElMessage.success(owned ? '已删除技能' : '已从资源库移除')
+  if (ok) ElMessage.success(owned ? '已删除技能' : '已从「资源」移除')
   else ElMessage.error(`未能${verb}技能，请核对权限及浏览器存储后重试。`)
 }
 

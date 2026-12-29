@@ -328,7 +328,7 @@ export const useAssetAccessStore = defineStore('asset-access', () => {
       const canonical = canonicalAsset(request.asset)
       if (canonical.kind === 'connector' && !hasAccess(canonical, member.id)) {
         if (!platform.saveResourceAssignments(canonical.id, [...platform.resourceAssignments(canonical.id),
-          { subject: 'member', id: member.id, permission: 'use' }], 'admin') || !hasAccess(canonical, member.id)) return '连接器授权未成功。'
+          { subject: 'member', id: member.id, permission: 'use' }], 'admin') || !hasAccess(canonical, member.id)) return '连接插件授权未成功。'
       }
       if ((canonical.kind === 'resource' || canonical.kind === 'workbench') && !hasAccess(request.asset, member.id)) {
         if (canonical.kind === 'resource' && platform.sharingTarget(canonical.id)) {

@@ -66,7 +66,7 @@ const samples: PluginPackageSample[] = [
   },
   {
     id: 'plugin-sample-knowledge-files', name: '知识资料整理包', deliveryType: 'Bundle', source: '标准插件库（演示）',
-    description: '提供工作目录、文档整理工具和资料连接器，归档资料可在知识引擎查阅。',
+    description: '提供工作目录、文档整理工具和资料连接插件，归档资料可在知识引擎查阅。',
     capabilityIds: [
       'tool-file-read', 'tool-file-write', 'demo-expanded-document-page-count', 'demo-expanded-version-sort',
       'demo-expanded-ocr-fields', 'demo-expanded-file-inventory', 'demo-mine-assigned-tool-files', 'sample-catalog-tool-archive-file-check',
@@ -125,7 +125,7 @@ const samples: PluginPackageSample[] = [
   },
   {
     id: 'plugin-sample-enterprise-connectors', name: '企业系统连接包', deliveryType: 'Bundle', source: '标准插件库（演示）',
-    description: '提供工程服务与部门公告连接器。',
+    description: '提供工程服务与部门公告连接插件。',
     capabilityIds: ['connection-demo-discovery-services', 'connection-demo-department-bulletins'],
   },
 ]

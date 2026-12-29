@@ -46,7 +46,7 @@ async function checkLibrary(type, name, action) {
   assert.equal(await page.getByRole('switch', { name: '新建助理默认开启' }).count(), 0)
   await page.keyboard.press('Escape')
 }
-const examples = [['工具', '表格公式重算'], ['连接器', 'QMS 质量管理']]
+const examples = [['工具插件', '表格公式重算'], ['连接插件', 'QMS 质量管理']]
 const serviceName = '企业文档 MCP'
 const openPicker = async () => {
   await button('添加 MCP 服务').click()

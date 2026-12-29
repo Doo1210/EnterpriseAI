@@ -13,6 +13,7 @@ export interface ReferenceCard {
   name: string
   description?: string
   source: string
+  project?: boolean
   detail?: RouteLocationRaw
   mcpTools?: ConnectorTool[]
   bindings?: string[]
@@ -20,8 +21,8 @@ export interface ReferenceCard {
   reason?: string
 }
 
-const props = defineProps<{ kind: ReferenceKind; label: string; icon?: LucideIcon; items: ReferenceCard[]; readOnly: boolean; embedded?: boolean }>()
-const emit = defineEmits<{ remove: [id: string] }>()
+const props = defineProps<{ kind: ReferenceKind; label: string; icon?: LucideIcon; items: ReferenceCard[]; readOnly: boolean; embedded?: boolean; localFilters?: boolean }>()
+const emit = defineEmits<{ remove: [id: string]; removeProject: [id: string]; openProject: [id: string] }>()
 const access = useAssetAccessStore()
 const searchLabel = computed(() => '搜索已添加' + props.label)
 const emptyLabel = computed(() => (props.items.length ? '没有符合条件的' : '尚未添加') + props.label)
@@ -34,6 +35,7 @@ const route = useRoute()
 const router = useRouter()
 // 保留助理列表自身的 q 和 page，详情返回时只恢复当前配置项的筛选。
 function filterField(key: 'refSearch' | 'refSource') {
+  if (props.localFilters) return ref('')
   return computed({
     get: () => typeof route.query[key] === 'string' ? String(route.query[key]) : '',
     set: (value: string) => { void router.replace({ query: { ...route.query, [key]: value || undefined } }) },
@@ -62,7 +64,7 @@ const visible = computed(() => {
       </el-select>
     </div>
     <div v-if="visible.length" class="reference-grid list-scroll">
-      <AssistantCard v-for="item in visible" :key="item.id" class="reference-card"
+      <AssistantCard v-for="item in visible" :key="(item.project ? 'project:' : 'library:') + item.id" class="reference-card"
         :kind="kind" :icon-component="icon" :name="item.name" :description="item.description || item.reason || '暂无用途说明'"
         :opens-dialog="!!item.mcpTools" @open="viewedMcpId = item.id"
         :detail="item.detail" :status="item.status" :unavailable-reason="item.reason">
@@ -73,11 +75,14 @@ const visible = computed(() => {
           <span v-if="item.mcpTools" class="mcp-tool-count">{{ access.mcpToolLabel(item.id, item.mcpTools.length) }}
             <ChevronRight :size="14" aria-hidden="true" />
           </span>
-          <span v-if="item.source && item.source !== '我的'" class="reference-source">
+          <span v-if="item.source && item.source !== '我的'" class="reference-source" :class="{ local: item.project }">
             <UsersRound v-if="item.source.endsWith('授权')" :size="14" aria-hidden="true" />
             <span :title="item.source">{{ item.source }}</span>
           </span>
-          <button v-if="!readOnly" class="reference-remove" type="button" @click="emit('remove', item.id)">移除</button>
+          <button v-if="item.project" class="reference-open" type="button" :aria-label="'打开' + item.name"
+            @click="emit('openProject', item.id)">打开<ChevronRight :size="14" aria-hidden="true" /></button>
+          <button v-if="!readOnly" class="reference-remove" type="button"
+            @click="item.project ? emit('removeProject', item.id) : emit('remove', item.id)">移除</button>
           <span v-if="readOnly && !item.status && !item.reason" class="reference-bound">{{ embedded ? '已继承' : '已引用' }}</span>
           <small v-if="item.bindings?.length" class="binding-warning">移除将清空「{{ item.bindings.join('」「') }}」的资源绑定。</small>
         </template>
@@ -111,6 +116,10 @@ const visible = computed(() => {
 .reference-source svg { flex: none; color: var(--card-ink); }
 .reference-source span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .reference-bound, .reference-remove { margin-inline-start: auto; }
+.reference-source.local { color:var(--accent); }
+.reference-open { display:inline-flex; align-items:center; gap:2px; color:var(--accent); background:none; border:0; padding:2px; font:inherit; }
+.reference-open:hover { background:var(--soft); border-radius:4px; }
+.reference-open + .reference-remove { margin-inline-start:0; }
 .reference-remove {
   position: relative; z-index: 1; padding: 2px 4px; margin-inline-end: -4px;
   background: transparent; border: 0; border-radius: 4px; font: inherit; color: var(--palette-red);

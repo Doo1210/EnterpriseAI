@@ -102,7 +102,7 @@ export function readPluginDelivery(text: string): PluginPackage | PluginDelivery
   if (!bundles.length) throw new Error('插件包中没有插件。')
   unique(bundles.map(item => item.id), '插件包')
   unique(bundles.map(item => item.name), '插件名称')
-  unique(bundles.flatMap(item => item.features.map(feature => feature.type + ':' + feature.name.toLowerCase())), '能力应用名称')
+  unique(bundles.flatMap(item => item.features.map(feature => feature.type + ':' + feature.name.toLowerCase())), '插件实例名称')
   return { name: string(file.name, '插件包名称', 60), bundles }
 }
 
@@ -120,7 +120,7 @@ function readBundle(parsed: unknown): PluginPackage {
   const features = list(pack.features, '包内功能').map((entry): PluginPackageFeature => {
     const item = object(entry, ['id', 'name', 'description', 'type', 'requires', 'optional', 'directoryName'], '包内功能')
     const type = pluginPackageFeatureTypes.find(type => type === pluginTypeKey(item.type))
-    if (!type) throw new Error('包内功能须为工作台、工具、连接器、资源扩展或会话扩展。')
+    if (!type) throw new Error('包内功能须为工作台、工具插件、连接插件、资源扩展或会话扩展。')
     if (item.directoryName !== undefined && type !== '能力扩展') throw new Error('仅资源扩展可以声明 Agent 资源目录。')
     const references = (value: unknown) => unique(list(value, '功能依赖').map(ref => string(ref, '功能依赖标识', 180, referencePattern)), '功能依赖')
     const requires = references(item.requires)

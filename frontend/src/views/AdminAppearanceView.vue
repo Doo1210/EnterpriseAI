@@ -19,14 +19,21 @@ const screens = [
   { value: 'admin', label: '管理后台' },
 ] as const
 const screen = ref<typeof screens[number]['value']>('login')
+const compactPreview = ref(false)
 const loadingLogo = ref(false)
+const loadingCompactLogo = ref(false)
 const loadingBackground = ref(false)
-const busy = computed(() => loadingLogo.value || loadingBackground.value)
+const busy = computed(() => loadingLogo.value || loadingCompactLogo.value || loadingBackground.value)
 const previewStyle = computed(() => themeVars(draft.value.theme))
 const invalidColor = ref(false)
 const changed = computed(() => invalidColor.value || !sameAppearance(draft.value, organization.appearance))
 const canSave = computed(() => changed.value && !busy.value && !invalidColor.value && validAppearance(draft.value))
 const revision = ref(0)
+
+function previewCompactLogo() {
+  if (screen.value === 'login') screen.value = 'portal'
+  compactPreview.value = true
+}
 
 function reset(values: Readonly<OrganizationAppearance>) {
   draft.value = { ...values }
@@ -68,7 +75,12 @@ async function save() {
                 placeholder="请输入平台名称" :aria-invalid="!draft.name.trim()" @blur="draft.name = draft.name.trim()" />
               <div v-if="!draft.name.trim()" role="alert">请输入平台名称</div>
             </div>
-            <AppearanceImageField v-model="draft.logo" v-model:busy="loadingLogo" kind="logo" />
+            <div class="logo-fields" role="group" aria-label="Logo 图片">
+              <AppearanceImageField v-model="draft.logo" v-model:busy="loadingLogo" kind="logo"
+                @update:model-value="compactPreview = false" />
+              <AppearanceImageField v-model="draft.compactLogo" v-model:busy="loadingCompactLogo" kind="compactLogo"
+                @update:model-value="previewCompactLogo" />
+            </div>
             <SettingsThemePicker v-model="draft.theme" v-model:invalid="invalidColor" :applied="organization.appearance.theme" />
             <AppearanceImageField v-model="draft.loginBackground" v-model:busy="loadingBackground" kind="loginBackground"
               @update:model-value="screen = 'login'" />
@@ -78,10 +90,13 @@ async function save() {
         </div>
         <section class="preview-pane" aria-label="效果预览">
           <div class="preview-heading">
-            <h2>效果预览</h2>
+            <div class="preview-options">
+              <h2>效果预览</h2>
+              <el-checkbox v-if="screen !== 'login'" v-model="compactPreview">收起侧边栏</el-checkbox>
+            </div>
             <FilterTabs v-model="screen" label="预览页面" :options="screens" />
           </div>
-          <AppearancePreview :style="previewStyle" :appearance="draft" :screen="screen" />
+          <AppearancePreview :style="previewStyle" :appearance="draft" :screen="screen" :compact="compactPreview" />
         </section>
       </div>
     </div>
@@ -97,6 +112,7 @@ async function save() {
 }
 .editor { min-width: 0; container-type: inline-size; }
 .fields { display: grid; gap: 25px; }
+.logo-fields { display: grid; gap: 20px; }
 .name-field label, h2 { display: block; font-size: 15px; font-weight: 600; margin: 0; line-height: 22px; }
 .name-field label { display: inline-block; margin: 0 10px 10px 0; }
 .name-field small { color: var(--muted); font-size: 12px; }
@@ -104,7 +120,9 @@ async function save() {
 .name-field [role="alert"] { color: var(--palette-red); font-size: 13px; margin-top: 6px; }
 .editor > .el-button { margin: 24px 0 0; padding: 0; font-size: 13px; }
 .preview-pane { min-width: 0; position: sticky; top: 64px; }
-.preview-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: -5px 0 15px; }
+.preview-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin: -5px 0 15px; }
+.preview-options { display: flex; align-items: center; gap: 16px; }
+.preview-options :deep(.el-checkbox__label) { font-size: 13px; }
 @container (max-width: 790px) {
   .layout { grid-template-columns: minmax(0, 1fr); gap: 28px; max-width: 600px; }
   .editor { max-width: 470px; }
@@ -112,7 +130,6 @@ async function save() {
   .fields { gap: 20px; }
 }
 @container (max-width: 510px) {
-  .preview-heading { flex-wrap: wrap; }
   .preview-heading :deep(.page-segment) { padding-inline: 6px; font-size: 12px; }
 }
 </style>

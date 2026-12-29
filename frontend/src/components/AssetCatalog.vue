@@ -4,6 +4,7 @@ import ListPagination from '@/components/ListPagination.vue'
 import { useRoute } from 'vue-router'
 import { computed, useId } from 'vue'
 import { Search } from 'lucide-vue-next'
+import { pluginTypeLabel } from '@/extensionCatalog'
 import type { AssetType } from '@/assetAccess'
 import { useAssetAccessStore } from '@/stores/assetAccess'
 import { usePlatformStore } from '@/stores/platform'
@@ -24,7 +25,7 @@ const search = defineModel<string>('search', { required: true })
 const access = useAssetAccessStore()
 const platform = usePlatformStore()
 const searchId = useId()
-const title = computed(() => props.title ?? props.type)
+const title = computed(() => props.title ?? pluginTypeLabel(props.type))
 const showAssetDiscovery = computed(() => props.discover && !props.customDiscovery)
 const discoveryEntries = computed(() => {
   if (!showAssetDiscovery.value && !props.includeApplications) return []
@@ -43,7 +44,7 @@ const pageEntries = computed(() => paging.slice(discoveryEntries.value, showAsse
 </script>
 
 <template>
-  <section class="page-surface page-with-control-inset list-page asset-catalog" :data-asset-type="title" :aria-label="title">
+  <section class="page-surface page-with-control-inset list-page asset-catalog" :data-asset-type="type" :aria-label="title">
     <PageHeader :title="title">
       <template v-if="$slots.actions && !discover" #actions><slot name="actions" /></template>
       <div class="page-toolbar page-tab-toolbar">
@@ -55,7 +56,7 @@ const pageEntries = computed(() => paging.slice(discoveryEntries.value, showAsse
               <label :for="searchId" class="asset-search-label"><Search :size="16" aria-hidden="true" />{{ searchLabel }}</label>
             </template>
           </el-input>
-          <p class="asset-catalog-count" role="status">{{ resultCount }} 项{{ title === 'MCP' ? ' MCP' : title }}</p>
+          <p class="asset-catalog-count" role="status">{{ resultCount }} 项{{ type === '工具' ? '工具' : title === 'MCP' ? ' MCP' : title }}</p>
         </div>
       </div>
     </PageHeader>

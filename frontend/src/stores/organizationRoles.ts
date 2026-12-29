@@ -1,3 +1,4 @@
+import { pluginTypeLabel } from '../extensionCatalog'
 import { organizationRoleLabels } from './organizationAdminData'
 
 export interface OrganizationRole {
@@ -14,11 +15,11 @@ export interface OrganizationRole {
   version: number
 }
 
-// 工作区和资源库对所有角色固定开放，只有开发区需要单独保存。
+// 「工作」和「资源」对所有角色固定开放，只有「开发」需要单独保存。
 export const portalMenus = {
-  development: { id: 'development', name: '开发区', home: '/work/development' },
-  work: { id: 'work', name: '工作区', home: '/work/chat' },
-  resources: { id: 'resources', name: '资源库', home: '/work/resources' },
+  development: { id: 'development', name: '开发', home: '/work/development' },
+  work: { id: 'work', name: '工作', home: '/work/chat' },
+  resources: { id: 'resources', name: '资源', home: '/work/resources' },
 } as const
 
 export function hasDevelopmentMenu(role: OrganizationRole) {
@@ -29,18 +30,18 @@ export function configuredPortalMenus(development: boolean) {
   return Object.values(portalMenus).filter(menu => menu.id !== 'development' || development)
 }
 
-export const resourceMenus = [
-  { id: 'assistant', name: '助理', route: 'admin-assistants' },
-  { id: 'model', name: '模型', route: 'admin-models' },
-  { id: 'skill', name: '技能', route: 'admin-skills' },
-  { id: 'mcp', name: 'MCP', route: 'admin-mcp' },
-  { id: 'knowledge', name: '知识', route: 'admin-knowledge' },
-  { id: 'tool', name: '工具', route: 'admin-tools' },
-  { id: 'connector', name: '连接器', route: 'admin-connectors' },
-  { id: 'extension', name: '资源扩展', route: 'admin-extensions' },
-  { id: 'session-extension', name: '会话扩展', route: 'admin-session-extensions' },
-  { id: 'workbench', name: '工作台', route: 'admin-workbenches' },
-] as const
+export const resourceMenus = ([
+  { id: 'assistant', type: '助理', route: 'admin-assistants' },
+  { id: 'model', type: '模型', route: 'admin-models' },
+  { id: 'skill', type: '技能', route: 'admin-skills' },
+  { id: 'mcp', type: 'MCP', route: 'admin-mcp' },
+  { id: 'knowledge', type: '知识', route: 'admin-knowledge' },
+  { id: 'tool', type: '工具', route: 'admin-tools' },
+  { id: 'connector', type: '连接器', route: 'admin-connectors' },
+  { id: 'extension', type: '能力扩展', route: 'admin-extensions' },
+  { id: 'session-extension', type: '会话扩展', route: 'admin-session-extensions' },
+  { id: 'workbench', type: '工作台', route: 'admin-workbenches' },
+] as const).map(menu => ({ ...menu, name: pluginTypeLabel(menu.type) }))
 
 const organizationMenus = [
   { id: 'members', name: '用户管理', description: '管理企业部门及普通用户账号。' },
@@ -77,7 +78,7 @@ export const systemSettingsGroup: RoleMenuGroup = {
 export function roleMenuGroups(directories: RoleMenu[]): RoleMenuGroup[] {
   return [
     { name: 'Agent 资源', menus: [...resourceMenus.slice(0, 4), ...directories] },
-    { name: '能力应用', menus: resourceMenus.slice(5) },
+    { name: '插件', menus: resourceMenus.slice(5) },
     { name: '组织与用户', menus: [...organizationMenus] },
     { name: '资产管理', menus: managementPermissions.filter(item => item.id === 'platform' || item.id === 'assets') },
   ]
@@ -138,8 +139,8 @@ export function managementRoleFor(member: { id: string; role: OrganizationRole['
 export function makeOrganizationRoles(): OrganizationRole[] {
   return [
     { id: 'role-admin', name: '系统管理员', description: '管理全部后台功能，自动获得后续新增的后台菜单权限。', kind: 'management', systemRole: 'admin', builtin: true, enabled: true, capabilityIds: [], version: 1 },
-    { id: 'role-member', name: organizationRoleLabels.member, description: '使用工作区和资源库，按授权使用助理、工作台和资源。', kind: 'management', systemRole: 'member', builtin: true, enabled: true, capabilityIds: [], version: 1 },
-    { id: 'role-developer', name: organizationRoleLabels.developer, description: '默认进入开发区，可开发和调试插件，使用工作区和资源库。', kind: 'management', systemRole: 'developer', builtin: true, enabled: true, capabilityIds: [], version: 1 },
+    { id: 'role-member', name: organizationRoleLabels.member, description: '可进入「工作」和「资源」，按授权使用助理、工作台和资源。', kind: 'management', systemRole: 'member', builtin: true, enabled: true, capabilityIds: [], version: 1 },
+    { id: 'role-developer', name: organizationRoleLabels.developer, description: '默认进入「开发」编写和调试插件，也可使用「工作」和「资源」。', kind: 'management', systemRole: 'developer', builtin: true, enabled: true, capabilityIds: [], version: 1 },
   ]
 }
 

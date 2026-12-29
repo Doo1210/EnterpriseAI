@@ -111,7 +111,7 @@ export function dependencyIssues(id: string, nodes: CapabilityNode[], connection
   if (!node) return [`缺少功能或资源「${id}」`]
   if (path.has(id)) return [`${node.name}存在循环依赖`]
   const issues = [...(node.configurationIssues ?? [])]
-  if (node.businessApiOperation && !node.connectionId) issues.push(`「${node.name}」未绑定业务 API 连接器`)
+  if (node.businessApiOperation && !node.connectionId) issues.push(`「${node.name}」未绑定业务 API 连接插件`)
   if (checkEnabled && !node.enabled && node.connectionId !== id) issues.push(`${node.name}已停用`)
   if (node.connectionMissing) issues.push(`${node.name}尚未关联连接`)
   if (node.connectionId) {
