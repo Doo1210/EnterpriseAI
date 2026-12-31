@@ -20,7 +20,7 @@ export function copyWorkspaceFile(item: TransferItem) {
   const data = file.dataUrl
   if (!data.startsWith('data:') || !data.includes(';base64,')) throw Error('无法读取该文件，请从本机上传。')
   const bytes = Uint8Array.from(atob(data.slice(data.indexOf(',') + 1)), char => char.charCodeAt(0))
-  return new File([bytes], file.name)
+  return new File([bytes], file.name, { type: data.slice(5, data.indexOf(';')) })
 }
 
 export async function exportToDrive(file: File, destination: WorkspaceDirectory) {

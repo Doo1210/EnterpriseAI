@@ -49,17 +49,10 @@ const modelId = defineModel<string>('modelId', { required: true })
 const attachments = defineModel<ConversationAttachment[]>('attachments', { required: true })
 const attachedIds = defineModel<string[]>('attachedIds', { required: true })
 const platform = usePlatformStore()
-const WorkspaceTransferDialog = defineAsyncComponent(() => import('./WorkspaceTransferDialog.vue'))
-const copying = ref(false)
-const copyAllowed = computed(() => !props.temporary && !props.pending && !props.blocked && props.directory?.canWrite
-  && props.permission !== 'read-only')
-watch([() => props.sessionId, () => props.directory?.spaceId, () => props.directory?.folderId, copyAllowed], () => { copying.value = false })
-function addCopies(ids: string[]) {
-  if (!copyAllowed.value || !props.directory) return
-  // The parent passes the refreshed directory on the next render. Read the just-committed files now.
-  const current = new Set(platform.resolveConversationDirectory(props.directory)?.files.map(file => file.id))
-  attachedIds.value = [...new Set([...attachedIds.value, ...ids.filter(id => current.has(id))])]
-}
+const WorkspaceAttachmentPicker = defineAsyncComponent(() => import('./WorkspaceAttachmentPicker.vue'))
+const pickingWorkspace = ref(false)
+const canAttachWorkspace = computed(() => !!props.directory && !props.temporary && !props.pending && !props.blocked)
+watch([() => platform.currentUser.id, () => props.sessionId, canAttachWorkspace], () => { pickingWorkspace.value = false })
 const commandMenuId = useId()
 const permissionIcons = { 'read-only': ShieldCheck, 'directory-write': Shield, 'full-access': ShieldAlert }
 const attachmentPicker = ref<HTMLInputElement>()
@@ -170,8 +163,8 @@ function updateMention(event: Event) {
 
 const commands = computed<ComposerCommand[]>(() => [
   { id: 'files', group: '添加', icon: Paperclip, label: '本机文件', description: '从本机添加文件', action: () => attachmentPicker.value?.click() },
-  ...(copyAllowed.value ? [
-    { id: 'workspace', alias: 'copy', group: '添加' as const, icon: FolderOpen, label: '工作空间文件', description: '从工作空间添加文件', action: () => { copying.value = true } },
+  ...(canAttachWorkspace.value ? [
+    { id: 'workspace', alias: 'copy', group: '添加' as const, icon: FolderOpen, label: '工作空间文件', description: '从工作空间添加文件', action: () => { pickingWorkspace.value = true } },
   ] : []),
   ...(props.commands ?? []),
   { id: 'permission', group: '指令', icon: Shield, label: '权限', description: props.temporary ? '查看临时会话权限' : '查看或切换会话权限', action: () => permissionButton.value?.click() },
@@ -383,9 +376,8 @@ function handleEnter(event: KeyboardEvent) {
       </div>
     </div>
   </form>
-  <WorkspaceTransferDialog v-if="copying && directory && copyAllowed"
-    :chat="{ id: sessionId, root: { spaceId: directory.spaceId, folderId: directory.folderId }, readOnly: !copyAllowed }"
-    @copied="addCopies" @close="copying = false; focus()" />
+  <WorkspaceAttachmentPicker v-if="pickingWorkspace && canAttachWorkspace"
+    @select="addAttachments" @close="pickingWorkspace = false; focus()" />
 </template>
 
 <style scoped>

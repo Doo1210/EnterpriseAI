@@ -686,7 +686,7 @@ function adoptPlan(message: Message) {
           </div>
           <div v-if="!requestedConversation" class="composer-bindings" role="group" aria-label="会话绑定">
             <ConversationDirectorySelect v-model="selectedDirectory" :display="activeDirectory"
-              :can-copy-from-workspace="activeDirectory?.canWrite && permission !== 'read-only' && !bindingIssue && !pendingId" />
+              :can-attach-from-workspace="!!activeDirectory && !bindingIssue && !pendingId" />
             <ConversationAssistantSelect v-model="selectedAssistant" />
           </div>
           <div v-if="requestedConversation && !conversation" class="binding-issue archived-conversation">

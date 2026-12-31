@@ -2,7 +2,7 @@ import { demoStorage } from '@/demoStorage'
 import { etReviewMaterialsSource, reviewDrawingName, reviewDrawingSource } from '@/components/etReviewDrawing'
 import { computed, shallowRef } from 'vue'
 import { defineStore } from 'pinia'
-import { validWorkspaceEntryName as validEntryName, workspaceDirectoryKey, workspaceFolderTree, type WorkspaceDirectory } from '@/workspaceDirectory'
+import { validWorkspaceEntryName as validEntryName, workspaceFolderTree } from '@/workspaceDirectory'
 import { failedTransfer, planWorkspaceTransfer, type TransferRequest } from '@/workspaceTransfer'
 import { isWorkspaceTextFile, planWorkspaceTextFiles, workspaceFileSizeLimit, workspaceTotalSizeLimit, type WorkspaceTextWrite } from '@/workspaceTextFiles'
 import { makeId, nowIso, usePlatformStore, type WorkspaceFile, type WorkspaceFolder } from './platform'
@@ -449,23 +449,10 @@ export const useSharedWorkspacesStore = defineStore('shared-workspaces', () => {
     return saved ? fileId : undefined
   }
 
-  function canCopyIntoChat(chat: NonNullable<TransferRequest['chat']>, target: WorkspaceDirectory) {
-    if (chat.readOnly || chat.root.spaceId !== target.spaceId) return false
-    if (chat.id) {
-      const current = platform.personalConversations.find(item => item.id === chat.id)
-      if (!current || !platform.canSaveConversationArtifact(current)
-        || workspaceDirectoryKey(current.directory ?? {}) !== workspaceDirectoryKey(chat.root)) return false
-    }
-    const directory = platform.resolveConversationDirectory(chat.root)
-    return !!directory && (directory.folderId === target.folderId || directory.folders.some(item => item.id === target.folderId))
-  }
-
   function transferEntries(request: TransferRequest) {
     const fail = (reason: string) => ({ conflicts: [] as string[], results: request.items.map(item => failedTransfer(item, reason)) })
     const spaces = loadLatest()
     if (request.userId !== platform.currentUser.id || !isActive(request.userId)) return fail('账号已变更，请重新选择')
-    if (request.chat && (request.action !== 'copy' || !canCopyIntoChat(request.chat, request.target)))
-      return fail('会话没有该目录的写入权限')
     const personal = { files: platform.files.map(file => ({ ...file })), folders: platform.workspaceFolders.map(folder => ({ ...folder })) }
     const next = spaces.map(space => ({ ...space, folders: space.folders.map(folder => ({ ...folder })), files: space.files.map(file => ({ ...file })) }))
     const { results, changed, conflicts } = planWorkspaceTransfer(request, personal, next, canAccess, canEdit)
@@ -542,6 +529,6 @@ export const useSharedWorkspacesStore = defineStore('shared-workspaces', () => {
   return {
     workspaces, editableWorkspaces, canAccess, canEdit, canManage, createWorkspace, updateWorkspaceInfo, deleteWorkspace, leaveWorkspace,
     saveMemberChanges, inviteMembers, setMember, removeMember, removeDeletedMember, createFolder, addFile, saveArtifact, saveGeneratedDocument, writeWorkspaceTextFile, createTextProject,
-    renameEntry, moveEntry, deleteEntry, transferEntries, canCopyIntoChat,
+    renameEntry, moveEntry, deleteEntry, transferEntries,
   }
 })

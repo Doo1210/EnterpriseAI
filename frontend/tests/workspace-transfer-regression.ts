@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
 import { createPinia, setActivePinia } from 'pinia'
+import { copyWorkspaceFile } from '@/projectTransfer'
+import { prepareAttachments } from '@/conversationAttachments'
 import { demoStorage } from '@/demoStorage'
 import { usePlatformStore } from '@/stores/platform'
 import { useSharedWorkspacesStore, etWorkspaceId } from '@/stores/sharedWorkspaces'
@@ -50,12 +52,13 @@ assert(shared.setMember(etWorkspaceId, 'zhou', 'view'))
 platform.setCurrentUser('zhou')
 assert.equal(platform.resolveConversationDirectory(reviewDir), undefined)
 assert(!shared.deleteEntry(etWorkspaceId, 'folder', 'files'))
-assert.equal(transfer([file(etWorkspaceId)], { userId: 'zhou', chat: { id: '', root: {}, readOnly: false } }).results[0]?.status, 'done')
+assert.equal(await copyWorkspaceFile(file(etWorkspaceId)).text(), get(etWorkspaceId).files[0]!.content)
 platform.setCurrentUser('lin')
 const priorDrawing = file(etWorkspaceId)
 assert(shared.removeMember(etWorkspaceId, 'zhou'))
 platform.setCurrentUser('zhou')
 assert(!review.hasWorkspaceAccess && !review.drawingFor('V1'))
+assert.throws(() => copyWorkspaceFile(priorDrawing), /无权读取/)
 assert.equal(transfer([priorDrawing], { userId: 'zhou' }).results[0]?.status, 'failed')
 platform.setCurrentUser('lin')
 assert(shared.setMember(etWorkspaceId, 'zhou', 'edit'))
@@ -119,12 +122,16 @@ assert(get(edit).files.some(item => item.folderId === child.id && item.name === 
 const directory = { spaceId: edit, folderId: child.id }
 const chatId = platform.createConversation('default', '关联会话', directory)!
 assert(chatId)
-const chat = { id: chatId, root: directory, readOnly: false }
-assert.equal(transfer([source], { chat, target: { spaceId: edit } }).results[0]?.status, 'failed')
+const previousFiles = get(edit).files.map(entry => entry.id)
 assert(platform.setConversationPermission(chatId, 'read-only'))
-assert.equal(transfer([source], { chat, target: directory }).results[0]?.status, 'failed')
+const attachments = await prepareAttachments([copyWorkspaceFile(source)], [])
+assert.equal(attachments[0]?.content, get(read).files[0]?.content)
+await platform.sendConversationMessage(chatId, '', [], undefined, { attachments })
+const turn = platform.personalConversations.find(item => item.id === chatId)!.messages[0]!
+assert.equal(turn.attachments?.[0]?.name, source.name)
+assert.equal(turn.references?.length ?? 0, 0)
+assert.deepEqual(get(edit).files.map(entry => entry.id), previousFiles)
 assert(platform.setConversationPermission(chatId, 'directory-write'))
-assert.equal(transfer([source], { chat, target: directory }).results[0]?.status, 'done')
 const task = tasks.save({ ...taskDraft, target: 'session', sessionId: chatId })!
 assert(task)
 const recurring = tasks.save({ ...taskDraft, target: 'new_each', directory })!
@@ -154,7 +161,8 @@ assert.equal(transfer([moved], { ...move, target: destination }).results[0]?.sta
 assert(!platform.resolveConversationDirectory(directory))
 assert(platform.conversationRuntime(chatId)!.blockedReason)
 assert.equal((await tasks.runNow(task.id))?.outcome, 'failed')
-assert(get(another).files.some(item => item.name === source.name))
+assert(!get(another).files.some(item => item.name === source.name))
+assert(get(another).files.some(item => item.name === '设计交付检查清单.md'))
 assert(platform.personalConversations.find(item => item.id === chatId)!.messages.length > 0)
 const cloudFile = file(another)
 const before = platform.myFiles.length
@@ -186,6 +194,9 @@ assert(platform.myFiles.some(item => item.id === freshId))
 const payload = { name: '资料.pdf', size: 1024 * 1024, type: 'pdf' as const, dataUrl: 'data:application/pdf;base64,AA==', content: '' }
 assert(shared.addFile(another, payload))
 const binary = file(another, get(another).files.length - 1)
+const attachmentFile = copyWorkspaceFile(binary)
+assert.equal(attachmentFile.type, 'application/pdf')
+assert.deepEqual(await attachmentFile.bytes(), Uint8Array.of(0))
 const personalId = transfer([binary]).results[0]!.fileIds[0]!
 assert.equal(platform.myFiles.find(item => item.id === personalId)?.dataUrl, payload.dataUrl)
 const full = transfer([binary], { ...move, conflict: 'keep' })

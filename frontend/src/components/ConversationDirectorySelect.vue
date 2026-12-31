@@ -13,7 +13,7 @@ import {
 
 type DirectoryNode = WorkspaceDirectory & WorkspaceDirectoryDisplay & { key: string; children: DirectoryNode[] }
 
-const props = defineProps<{ display?: WorkspaceDirectoryDisplay; showPath?: boolean; canCopyFromWorkspace?: boolean }>()
+const props = defineProps<{ display?: WorkspaceDirectoryDisplay; showPath?: boolean; canAttachFromWorkspace?: boolean }>()
 const directory = defineModel<WorkspaceDirectory | undefined>({ required: true })
 const platform = usePlatformStore()
 const shared = useSharedWorkspacesStore()
@@ -31,8 +31,8 @@ const trigger = ref<HTMLButtonElement>()
 const tree = ref<InstanceType<typeof ElTree>>()
 const nameOrder = new Intl.Collator('zh-CN', { numeric: true, sensitivity: 'base' })
 const touchOnly = window.matchMedia('(hover: none)').matches
-const viewOnlyHint = computed(() => '设为工作目录需要编辑权限。\n' + (props.canCopyFromWorkspace
-  ? '如需添加文件，请选择「＋ → 工作空间文件」。'
+const viewOnlyHint = computed(() => '设为工作目录需要编辑权限。\n' + (props.canAttachFromWorkspace
+  ? '如需添加本轮附件，请选择「＋ → 工作空间文件」。'
   : '可先将所需文件保存到「我的云盘」。'))
 
 function makeTree(folders: DirectoryFolder[], spaceId?: string, name?: string) {

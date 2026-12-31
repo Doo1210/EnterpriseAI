@@ -16,7 +16,6 @@ export interface TransferRequest {
   target: WorkspaceDirectory
   conflict?: 'keep' | 'skip'
   confirmedMove?: boolean
-  chat?: { id: string; root: WorkspaceDirectory; readOnly: boolean }
 }
 
 export interface TransferResult {
