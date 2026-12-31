@@ -1,0 +1,1 @@
+import{b5 as e}from"./index-0g3YZTvq.js";const a=e("PanelLeftCloseIcon",[["rect",{width:"18",height:"18",x:"3",y:"3",rx:"2",key:"afitv7"}],["path",{d:"M9 3v18",key:"fh3hqa"}],["path",{d:"m16 15-3-3 3-3",key:"14y99z"}]]);export{a as P};
